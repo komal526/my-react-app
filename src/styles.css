@@ -5545,3 +5545,16 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .app .col-def.big{height:32px;padding:0 14px;font-size:12.5px}
 .app .btn-reset{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:4px 2px 12px}.app .btn-reset small{opacity:.7;font-size:11.5px}
 .app .qb-def{height:26px;padding:0 10px;border:0;border-radius:999px;background:#f5b301;color:#16142b;font-size:11.5px;font-weight:800;cursor:pointer;align-self:center}
+/* v141: overlay — colour first, then strength, then style */
+.app .ovk-lbl{font-size:11.5px;font-weight:700;opacity:.75;margin-top:2px}
+.app .ovk-cols{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.app .ovk-cols button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(127,127,127,.4);cursor:pointer;padding:0}
+.app .ovk-cols button.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #6c4cf1}
+.app .ovk-pick{position:relative;width:34px;height:34px;border-radius:10px;overflow:hidden;cursor:pointer;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);display:grid;place-items:center}
+.app .ovk-pick i{width:20px;height:20px;border-radius:6px;box-shadow:0 0 0 2px #fff}
+.app .ovk-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.app .ovk-str{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.app .ovk-str button,.app .ovk-typ button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 3px;border-radius:10px;border:1px solid var(--line,#e5e7ef);background:#fff;color:#141a26;font-size:11px;font-weight:700;cursor:pointer}
+.app .ovk-str button i,.app .ovk-typ button i{width:100%;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.app .ovk-str button.on,.app .ovk-typ button.on{border-color:#6c4cf1;box-shadow:0 0 0 2px rgba(108,76,241,.3)}
+.app .ovk-typ{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
