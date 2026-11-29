@@ -180,7 +180,7 @@ export default function Dashboard({ user, onLogout }) {
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
   useEffect(() => {
-    myAccount().then((m) => { setProjLimit(m); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE") setBlocked({ code: e.code, msg: e.message }); });
+    myAccount().then((m) => { setProjLimit(m); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") setBlocked({ code: e.code, msg: e.message }); });
     const f = (e) => setBlocked(e.detail); window.addEventListener("lb-blocked", f); return () => window.removeEventListener("lb-blocked", f);
   }, []);
   /* warm up the builder in the background — skipped when the browser asks to save data */
@@ -417,8 +417,8 @@ export default function Dashboard({ user, onLogout }) {
   );
 
   if (blocked) return (
-    <div className="acct-block"><div><span className="acct-ic">{blocked.code === "WRONG_WORKSPACE" ? "↪" : "⏸"}</span>
-      <h2>{blocked.code === "WRONG_WORKSPACE" ? "This account belongs to another workspace" : "Your account is paused"}</h2>
+    <div className="acct-block"><div><span className="acct-ic">{blocked.code === "WRONG_WORKSPACE" ? "↪" : blocked.code === "ACCOUNT_DELETED" ? "🗑" : "⏸"}</span>
+      <h2>{blocked.code === "WRONG_WORKSPACE" ? "This account belongs to another workspace" : blocked.code === "ACCOUNT_DELETED" ? "This account has been deleted" : "Your account is paused"}</h2>
       <p>{blocked.msg}</p>
       {BRAND.email && <p>Help: <a href={"mailto:" + BRAND.email}>{BRAND.email}</a></p>}
       <button className="pri" onClick={onLogout}>Log out</button></div></div>

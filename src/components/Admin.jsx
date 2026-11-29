@@ -6,6 +6,7 @@ import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import Robot from "./Robot.jsx";
 import { admin, ago, rootDomain } from "../lib.js";
+import { appUrl } from "../route.js";
 
 const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const since = (t) => (t ? ago(t * 1000) : "never");
@@ -84,12 +85,51 @@ function AllDomains({ me }) {
   );
 }
 
+/* v133: delete an account — a pop-up to confirm, with a choice for its websites */
+function DelAccount({ u, hasKey, onClose, onDone }) {
+  const [wipe, setWipe] = useState(false), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [done, setDone] = useState(null);
+  useEffect(() => { const k = (e) => e.key === "Escape" && !busy && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
+  const ok = typed.trim().toLowerCase() === "delete";
+  const go = async () => { if (!ok || busy) return; setBusy(true); setMsg(""); try { setDone(await admin("user_del", { uid: u.uid, sites: wipe })); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const name = u.name || u.email.split("@")[0], n = (u.sites || 0), dm = (u.domains || 0) + (u.subs || 0);
+  return (
+    <div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && !busy && (done ? onDone() : onClose())}><div className="adm-mbox adm-delbox">
+      <button className="adm-mx" onClick={done ? onDone : onClose} disabled={busy} title="Close">✕</button>
+      {done ? <div className="ad-done"><span className="ad-ic ok">✓</span><h3>Account deleted</h3>
+        <p><b>{u.email}</b> can't log in any more.</p>
+        <p className="mut">{done.wiped ? `${done.sites} website(s) and ${done.domains} domain(s) were deleted.` : `${done.sites} website(s) and ${done.domains} domain(s) were moved to your account.`}</p>
+        {done.login === "failed" && <p className="ad-warn">The login is blocked here, but Supabase didn't confirm the delete — remove it in Supabase → Authentication → Users too.</p>}
+        <button className="ad-btn" onClick={onDone}>Done</button></div>
+      : <>
+        <span className="ad-ic">🗑</span>
+        <h3>Delete {name}'s account?</h3>
+        <p className="ad-who"><span className="av">{name[0].toUpperCase()}</span><span><b>{name}</b><small>{u.email}</small></span></p>
+        <ul className="ad-list"><li>They can't log in any more.</li><li>Their saved projects, drafts and forms are removed.</li><li>This can't be undone.</li></ul>
+        {(n > 0 || dm > 0) && <div className="ad-opts"><p>They have <b>{n} live website{n === 1 ? "" : "s"}</b>{dm > 0 && <> and <b>{dm} domain{dm === 1 ? "" : "s"}</b></>}. What should happen to them?</p>
+          <label className={!wipe ? "on" : ""}><input type="radio" checked={!wipe} onChange={() => setWipe(false)} /><span><b>Keep them live</b><small>They move to your account.</small></span></label>
+          <label className={wipe ? "on" : ""}><input type="radio" checked={wipe} onChange={() => setWipe(true)} /><span><b>Delete them too</b><small>The websites go offline and the domains are disconnected.</small></span></label></div>}
+        {!hasKey && <p className="ad-warn">The Supabase secret key isn't set on the server, so the login is only blocked here (not removed from Supabase).</p>}
+        <label className="ad-type"><span>Type <b>DELETE</b> to confirm</span><input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="DELETE" autoFocus /></label>
+        {msg && <p className="ad-warn">{msg}</p>}
+        <div className="ad-acts"><button onClick={onClose} disabled={busy}>Cancel</button><button className="ad-btn red" disabled={!ok || busy} onClick={go}>{busy ? "Deleting…" : "🗑 Delete account"}</button></div>
+      </>}
+    </div></div>
+  );
+}
+
 /* ---------------- accounts ---------------- */
 function Users({ me }) {
-  const [d, setD] = useState(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState("all"), [ws, setWs] = useState(""), [busy, setBusy] = useState(""), [nw, setNew] = useState(false);
+  const [d, setD] = useState(null), [del, setDel] = useState(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState("all"), [ws, setWs] = useState(""), [busy, setBusy] = useState(""), [nw, setNew] = useState(false);
   const load = () => admin("users").then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
   const [ok, setOk] = useState("");
+  /* v134: open the account in a new tab (that tab only — your own login stays) */
+  const loginAs = async (u) => {
+    const w = window.open("about:blank", "_blank"); setBusy(u.uid);
+    try { const r = await admin("login_as", { uid: u.uid }); const url = (r.host ? "https://" + r.host + "/" : appUrl()) + "#/lb-as/" + r.token; if (w) { w.opener = null; w.location.href = url; } else location.assign(url); }
+    catch (e) { if (w) w.close(); window.alert(e.message); }
+    setBusy("");
+  };
   const set = async (u, o) => { setBusy(u.uid); try { await admin("user", { uid: u.uid, ...o }); await load(); const k = Object.keys(o)[0]; setOk(u.uid + k); setTimeout(() => setOk(""), 2500); } catch (e) { window.alert(e.message); } setBusy(""); };
   const list = useMemo(() => {
     if (!d) return [];
@@ -121,6 +161,7 @@ function Users({ me }) {
       </div>
       {nw && createPortal(<div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && setNew(false)}><div className="adm-mbox"><button className="adm-mx" onClick={() => setNew(false)} title="Close">✕</button>
         <NewAccount me={me} tenants={wsList} onDone={() => { setNew(false); load(); }} /></div></div>, document.querySelector(".dash") || document.body)}
+      {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
       <div className="adm-table"><div className="adm-th"><b>Accounts</b><span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div><table>
@@ -134,7 +175,7 @@ function Users({ me }) {
             <td>{since(u.last_seen)}{u.dev && <small className="mut"> · {u.dev}</small>}{u.ip && <small className="mut adm-ip">{u.ip}</small>}</td>
             {[["sites", "site_limit", "∞", "Live websites"], ["domains", "dom_limit", "∞", "Own domains"], ["subs", "sub_limit", "5", "Free subdomains"]].map(([n, lk, ph, t]) => (
               <td key={lk}><b>{u[n]}</b> / {!u.admin ? <><input key={u.uid + lk + (u[lk] ?? "")} className={"adm-lim" + (ok === u.uid + lk ? " saved" : "")} type="number" min="0" defaultValue={u[lk] ?? ""} placeholder={ph} disabled={busy === u.uid} title={t + " allowed for this account (empty = default, 0 = unlimited). Press Enter to save."} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value; if (String(v) !== String(u[lk] ?? "")) set(u, { [lk]: v === "" ? null : +v }); }} />{ok === u.uid + lk && <small className="adm-saved">✓ Saved</small>}</> : "∞"}</td>))}
-            <td>{u.disabled ? <span className="adm-pill off">● Paused</span> : <span className="adm-pill">● Active</span>}{!(u.admin || u.email === me.email) && <> <button className={"xs " + (u.disabled ? "pri" : "red")} disabled={busy === u.uid} onClick={() => { if (u.disabled || window.confirm(`Pause ${u.email}? They can't publish or change anything until you switch them back on. Their live websites keep working.`)) set(u, { disabled: !u.disabled }); }}>{u.disabled ? "▶ Switch on" : "⏸ Pause"}</button></>}</td>
+            <td>{u.disabled ? <span className="adm-pill off">● Paused</span> : <span className="adm-pill">● Active</span>}{!(u.admin || u.email === me.email) && <> <button className={"xs " + (u.disabled ? "pri" : "red")} disabled={busy === u.uid} onClick={() => { if (u.disabled || window.confirm(`Pause ${u.email}? They can't publish or change anything until you switch them back on. Their live websites keep working.`)) set(u, { disabled: !u.disabled }); }}>{u.disabled ? "▶ Switch on" : "⏸ Pause"}</button> <button className="xs adm-as" title={"Open " + u.email + " in a new tab and see what they see"} disabled={busy === u.uid} onClick={() => loginAs(u)}>👁 Login</button> <button className="xs adm-del" title="Delete this account" disabled={busy === u.uid} onClick={() => setDel(u)}>🗑</button></>}</td>
           </tr>))}
           {!list.length && <tr><td colSpan="9" className="mut adm-none">No accounts match.</td></tr>}
         </tbody></table></div>
@@ -172,8 +213,31 @@ function NewAccount({ me, tenants = [], onDone }) {
 /* ---------------- white-label: your software on a client's own domain ---------------- */
 const msgFor = (t, ip) => {
   const root = rootDomain(t.app_domain), sub = t.app_domain !== root ? t.app_domain.slice(0, -(root.length + 1)) : "@";
-  return `Hi! Your ${t.product || t.name} builder is ready.\n\nPlease add these 2 records in the DNS of ${root} (where you bought the domain):\n\n1) Type: A   Name: ${sub}   Value: ${ip}\n2) Type: A   Name: *   Value: ${ip}\n\nDelete any old A/AAAA records with the same names. In 10–30 minutes open https://${t.app_domain} and create your account with ${t.owner_email || "your email"}.`;
+  return `Hi! Your ${t.product || t.name} builder is ready.\n\nPlease add these 2 records in the DNS of ${root} (where you bought the domain):\n\n1) Type: A   Name: ${sub}   Value: ${ip}\n2) Type: A   Name: *   Value: ${ip}\n\nDelete any old A/AAAA records with the same names. In 10–30 minutes open https://${t.app_domain} and ${t.by === "public link" ? "log in with " + t.owner_email + " and the password you chose" : "create your account with " + (t.owner_email || "your email")}.`;
 };
+/* v134: a public link anyone can open to create their own white-label workspace (no login) */
+function PartnerLink() {
+  const [p, setP] = useState(null), [err, setErr] = useState(""), [cp, setCp] = useState(false), [saved, setSaved] = useState(false);
+  const url = location.origin + "/partner";
+  useEffect(() => { admin("partner").then(setP).catch((e) => setErr(e.message)); }, []);
+  const save = async (o) => { setP((x) => ({ ...x, partner: { ...x.partner, ...o } })); try { setP(await admin("partner", { save: 1, set: o })); setSaved(true); setTimeout(() => setSaved(false), 1500); } catch (e) { window.alert(e.message); } };
+  if (err) return /Unknown action/i.test(err) ? null : <div className="panel adm-err"><b>Partner link</b><p className="mut">{err}</p></div>;
+  if (!p) return null;
+  const P = p.partner;
+  return (
+    <div className={"panel pl-card" + (P.on ? "" : " off")}>
+      <div className="pl-h"><span className="pl-ic">🔗</span><div><b>Public partner link</b><small>Anyone with this link can create their own builder (their brand + their domain) — no login needed. They show up in the list below.</small></div>
+        <label className="pl-sw"><input type="checkbox" checked={!!P.on} onChange={(e) => save({ on: e.target.checked })} /><i />{P.on ? "On" : "Off"}</label></div>
+      <div className="pl-url"><code>{url}</code><button onClick={() => { try { navigator.clipboard.writeText(url); } catch { /* old browser */ } setCp(true); setTimeout(() => setCp(false), 1400); }}>{cp ? "✓ Copied" : "Copy link"}</button><a className="btn" href={url} target="_blank" rel="noopener">Open ↗</a><a className="btn" href={"https://wa.me/?text=" + encodeURIComponent("Start your own website builder with your brand: " + url)} target="_blank" rel="noopener">Share on WhatsApp</a></div>
+      <div className="pl-opts">
+        <label className="pl-chk"><input type="checkbox" checked={!!P.approve} onChange={(e) => save({ approve: e.target.checked })} /> New builders wait for my approval</label>
+        <label>Accounts each can have<input type="number" min="0" defaultValue={P.max_users} placeholder="no limit" onBlur={(e) => String(e.target.value) !== String(P.max_users) && save({ max_users: e.target.value })} /></label>
+        {saved && <small className="adm-saved">✓ Saved</small>}
+      </div>
+      {!p.serviceKey && <p className="ad-warn">The link needs the Supabase secret key on the server — run <code>bash /opt/launchbuilder/vps/lb-saas-setup.sh</code> once and paste it when asked.</p>}
+    </div>
+  );
+}
 function WhiteLabel({ me }) {
   const owner = me.role === "owner";
   const [d, setD] = useState(null), [err, setErr] = useState(""), [edit, setEdit] = useState(null), [chk, setChk] = useState({}), [busy, setBusy] = useState(""), [copied, setCopied] = useState("");
@@ -187,6 +251,7 @@ function WhiteLabel({ me }) {
   if (owner) return edit ? <TenantForm t={edit} owner onDone={() => load()} /> : <p className="mut">No workspace found.</p>;
   return (
     <>
+      {!edit && <PartnerLink />}
       {!edit && <div className="panel wl-how">
         <b>Give your software to a client — 3 simple steps</b>
         <div className="wl-steps">
@@ -205,9 +270,9 @@ function WhiteLabel({ me }) {
               <span className="wl-logo" style={{ background: t.color || "#f5b301" }}>{t.logo ? <img src={t.logo} alt="" /> : (t.product || t.name || "?")[0].toUpperCase()}</span>
               <div><b>{t.name}</b><small><a href={"https://" + t.app_domain} target="_blank" rel="noopener">{t.app_domain} ↗</a> · {t.users}{t.max_users ? " / " + t.max_users : ""} accounts</small></div>
               <div className="grow" />
-              <span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
+              {t.by === "public link" && <span className="wl-src" title={"Signed up through your public link" + (t.owner_name ? " · " + t.owner_name : "")}>🔗 Link</span>}<span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.pending ? "Waiting for your approval" : t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
               <button onClick={() => setEdit({ ...EMPTY, ...t })}>Edit</button>
-              <button disabled={busy === t.id} onClick={() => toggle(t)}>{t.active === false ? "▶ Switch on" : "⏸ Pause"}</button>
+              <button disabled={busy === t.id} onClick={() => toggle(t)}>{t.pending ? "✓ Approve" : t.active === false ? "▶ Switch on" : "⏸ Pause"}</button>
               {!t.users && <button className="red" onClick={() => del(t)}>Delete</button>}
             </div>
             {!t.https && t.active !== false && <div className="wl-send">

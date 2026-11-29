@@ -1,13 +1,17 @@
 // LaunchBuilder v103 — App.jsx (also reads the login handed back by Google sign-in / reset links)
 import { useEffect, useState } from "react";
 import Auth from "./components/Auth.jsx";
-import { cloudOn, cloudUser, cloudLogout, startCloud, cloudFromHash } from "./cloud.js";
+import { lazy, Suspense } from "react";
+import { cloudOn, cloudUser, cloudLogout, startCloud, cloudFromHash, cloudVerifyHash } from "./cloud.js";
+import { asOn, asToken, asExit } from "./as.js";
+const Partner = lazy(() => import("./components/Partner.jsx"));
 import Dashboard from "./components/Dashboard.jsx";
 import { Preview, FormPage, BookPage } from "./components/parts.jsx";
 import { TplView } from "./components/Rail.jsx";
 
 // Hash routes: "#/preview/<token>/<page.html>" = temporary preview link, "#/form/<id>" = form share link; everything else is the app.
 const route = () => {
+  if (/^#\/partner\/?$/.test(location.hash)) return { partner: 1 };
   const f = location.hash.match(/^#\/form\/([\w-]+)/); if (f) return { form: f[1] };
   const tp = location.hash.match(/^#\/tpl\/([\w%.-]+)/); if (tp) return { tpl: decodeURIComponent(tp[1]) };
   const bk = location.hash.match(/^#\/book\/([\w-]+)/); if (bk) return { book: bk[1] };
@@ -18,7 +22,10 @@ const route = () => {
 const INCOMING = cloudOn() ? cloudFromHash() : null;
 
 export default function App() {
-  const [user, setUser] = useState(() => { if (INCOMING) return null; try { return JSON.parse(localStorage.getItem("lb_session")); } catch { return null; } });
+  /* v134: "Login as" link → a fresh login for that account (this tab only) */
+  const [asT, setAsT] = useState(() => (cloudOn() ? asToken() : null)), [asErr, setAsErr] = useState("");
+  useEffect(() => { if (!asT) return; cloudVerifyHash(asT).then((t) => { setIncoming(t); setAsT(null); }).catch((e) => { setAsErr(e.message); setAsT(null); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [user, setUser] = useState(() => { if (INCOMING || asToken()) return null; try { return JSON.parse(localStorage.getItem("lb_session")); } catch { return null; } });
   const [pv, setPv] = useState(route);
   useEffect(() => { const f = () => { if (/access_token=|error_description=/.test(location.hash)) { location.reload(); return; } setPv(route()); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   const [incoming, setIncoming] = useState(INCOMING);   /* used once */
@@ -37,10 +44,14 @@ export default function App() {
     const waiting = !ready, t = setTimeout(() => setReady(true), 6000);
     startCloud(u).then((r) => { if (r && r.changed && !waiting) window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: ["all"] })); }).catch((e) => console.warn("cloud:", e)).finally(() => { clearTimeout(t); setReady(true); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (pv && pv.partner) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><Partner /></Suspense>;
+  if (asT) return <div className="boot"><span className="pub-spin" />Opening the account…</div>;
   if (pv && pv.form) return <FormPage key={pv.form} id={pv.form} />;
   if (pv && pv.tpl) return <TplView key={pv.tpl} k={pv.tpl} />;
   if (pv && pv.book) return <BookPage key={pv.book} id={pv.book} />;
   if (pv) return <Preview key={pv.token} token={pv.token} file={pv.file} dev={pv.dev} />;
   if (!ready) return /^#\/studio/.test(location.hash) ? <div className="ais-boot"><span className="pub-spin" /></div> : <div className="boot"><span className="pub-spin" />Loading your workspace…</div>;
-  return user ? <Dashboard key={user.email} user={user} onLogout={logout} /> : <Auth onLogin={login} incoming={incoming} />;
+  const bar = asOn() && user ? <div className="as-bar"><span>👁 You're logged in as <b>{user.email}</b> — anything you change is saved to their account.</span><button onClick={asExit}>✕ Exit</button></div> : null;
+  if (asErr && !user) return <div className="acct-block"><div><span className="acct-ic">⚠</span><h2>Couldn't open the account</h2><p>{asErr}</p><button className="pri" onClick={asExit}>Close</button></div></div>;
+  return user ? <>{bar}<Dashboard key={user.email} user={user} onLogout={asOn() ? asExit : logout} /></> : <Auth onLogin={login} incoming={incoming} />;
 }

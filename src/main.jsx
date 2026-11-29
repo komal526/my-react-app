@@ -1,3 +1,4 @@
+import "./as.js";   /* v134: must run first */
 import { StrictMode, Component } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";

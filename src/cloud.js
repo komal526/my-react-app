@@ -3,6 +3,7 @@
 // Works with Supabase's standard REST API — no extra npm package needed.
 // Settings come from the .env file:  VITE_SUPABASE_URL  and  VITE_SUPABASE_ANON_KEY
 import { appUrl, appPath } from "./route.js";
+import { asOn } from "./as.js";
 
 const URL0 = import.meta.env.VITE_SUPABASE_URL || "";
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -87,7 +88,8 @@ export async function cloudLogin(email, password) {
 export async function cloudLogout() {
   await flush();
   const t = getSession() && getSession().access_token;
-  if (t) { try { await tfetch(BASE + "/auth/v1/logout", { method: "POST", headers: H(t) }, 5000); } catch { /* offline */ } }
+  /* "Login as" tab: never sign the client out of their own devices */
+  if (t && !asOn()) { try { await tfetch(BASE + "/auth/v1/logout", { method: "POST", headers: H(t) }, 5000); } catch { /* offline */ } }
   setSession(null); uid = null; email = null; clearInterval(liveT); liveT = 0;
 }
 export const cloudUser = () => { const s = getSession(); return s && s.user ? s.user : null; };
@@ -117,6 +119,16 @@ export async function cloudAdopt(t) {
   if (!r.ok || !u.id) throw new Error(errMsg(u, "This link has expired — please try again."));
   setSession({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: Date.now() + t.expires_in * 1000, user: u });
   return u;
+}
+/* v134: "Login as" — turn the one-time link from the admin into tokens (then Auth adopts them like an email link) */
+export async function cloudVerifyHash(token_hash) {
+  let last = {};
+  for (const type of ["magiclink", "email"]) {
+    const r = await tfetch(BASE + "/auth/v1/verify", { method: "POST", headers: H(), body: JSON.stringify({ type, token_hash }) });
+    const j = await r.json().catch(() => ({})); last = j;
+    if (r.ok && j.access_token) return { access_token: j.access_token, refresh_token: j.refresh_token || "", expires_in: j.expires_in || 3600, type: "magiclink" };
+  }
+  throw new Error(errMsg(last, "This login link has expired — click Login again in the admin panel."));
 }
 /* set a new password for the logged-in account (used by the reset link) */
 export async function cloudSetPassword(password) {
@@ -186,10 +198,14 @@ function patch() {
   };
   Storage.prototype.removeItem = function (k) { _rem.call(this, k); if (this === window.localStorage) queue(k, null); };
 }
+/* v122: when THIS device last changed each item — an older copy from Supabase / the server must never replace a newer change made here */
+const LWK = (k) => "lb_lw_" + k + email;
+const getLW = (k) => +(localStorage.getItem(LWK(k)) || 0);
+const setLW = (k) => { try { _set.call(localStorage, LWK(k), String(Date.now())); } catch { /* full */ } };
 function queue(k, v) {
   const ck = cloudKey(k); if (!ck || !uid) return;
   if (v !== null && localStorage.getItem(SYNCED(ck)) === hash(v)) return; // identical to the cloud copy
-  pending.set(ck, v); status("saving");
+  pending.set(ck, v); setLW(ck); status("saving");
   clearTimeout(timer); timer = setTimeout(flush, 1200);
 }
 export async function flush() {
@@ -228,12 +244,13 @@ export async function startCloud(user) {
   /* newest copy of each item, from Supabase or from your server */
   const supaVal = new Map(rows.map((x) => [x.key, x.value])), srvVal = new Map((srows || []).map((x) => [x.key, x.value]));
   const cloud = new Map(supaVal), ctime = new Map(rows.map((x) => [x.key, Date.parse(x.updated_at) || 0]));
-  (srows || []).forEach((x) => { if (!cloud.has(x.key) || x.t > (ctime.get(x.key) || 0)) cloud.set(x.key, x.value); });
+  (srows || []).forEach((x) => { if (!cloud.has(x.key) || x.t > (ctime.get(x.key) || 0)) { cloud.set(x.key, x.value); ctime.set(x.key, x.t); } });
   let changed = false;
   SYNC.forEach((p) => {
     const lv = localStorage.getItem(p + email), cv = cloud.has(p) ? cloud.get(p) : null, last = localStorage.getItem(SYNCED(p));
     let next;
     if (cv == null) next = lv;                                   // only this browser has it → upload
+    else if (lv != null && getLW(p) && getLW(p) + 2000 >= (ctime.get(p) || 0)) next = lv;   // changed here after the newest cloud copy → keep mine
     else if (lv == null || (last && last === hash(lv))) next = cv; // this browser has no unsaved changes → take the cloud copy
     else next = mergeVals(cv, lv);                               // both changed → keep everything
     if (next == null) return;
@@ -252,11 +269,11 @@ export async function pullCloud() {
   try {
     const t = await token(); if (!t) return [];
     const got = new Map();   /* key → { value, time } — the newest copy from either place */
-    const take = (key, value, time) => { const o = got.get(key); if (value != null && (!o || time > o.time)) got.set(key, { value, time }); };
+    const take = (key, value, time) => { if (time && time <= getLW(key) + 2000) return; const o = got.get(key); if (value != null && (!o || time > o.time)) got.set(key, { value, time }); };   // older than my own last change → ignore
     try {
       const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,updated_at", { headers: H(t) }, 8000);
       if (r.ok) {
-        const keys = (await r.json()).filter((x) => SYNC.includes(x.key) && x.updated_at !== stamps[x.key]).map((x) => x.key);
+        const keys = (await r.json()).filter((x) => SYNC.includes(x.key) && Date.parse(x.updated_at) !== Date.parse(stamps[x.key] || 0)).map((x) => x.key);
         if (keys.length) {
           const r2 = await tfetch(BASE + `/rest/v1/lb_user_data?select=key,value,updated_at&key=in.(${keys.map(encodeURIComponent).join(",")})`, { headers: H(t) }, 15000);
           if (r2.ok) for (const x of await r2.json()) { stamps[x.key] = x.updated_at; take(x.key, x.value, Date.parse(x.updated_at) || 0); }

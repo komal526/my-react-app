@@ -352,6 +352,75 @@ if ($act === 'signup') {
   out(array('ok' => true));
 }
 
+/* ================= v134: public "become a partner" link (crecapo.tech/partner) =================
+   Anyone with the link can start their own white-label workspace (their brand + their domain) — no login needed.
+   The admin can switch the link off, or make new workspaces wait for approval (lb-data/partner.json). */
+function partner_cfg($DATA) { return array_merge(array('on' => true, 'approve' => false, 'max_users' => '', 'site_limit' => '', 'dom_limit' => '', 'sub_limit' => 5), jread($DATA . '/partner.json', array())); }
+function sb_admin_headers($S) { $sk = $S['service_key']; $h = array('apikey: ' . $sk, 'Content-Type: application/json'); if (strpos($sk, 'sb_') !== 0) $h[] = 'Authorization: Bearer ' . $sk; return $h; }
+if ($act === 'partner_info') {
+  $P = partner_cfg($DATA); $S = lb_saas(); $main = lb_main_domain($DATA);
+  $okHere = lb_tenant_for_host($DATA, lb_host()) === '';
+  out(array('ok' => true, 'on' => !empty($P['on']) && $okHere && !empty($S['service_key']), 'approve' => !empty($P['approve']), 'main' => $main, 'ip' => vps_info()['ip']));
+}
+if ($act === 'partner_signup') {
+  $P = partner_cfg($DATA); $S = lb_saas();
+  if (empty($P['on']) || lb_tenant_for_host($DATA, lb_host()) !== '') fail('This sign-up link is switched off. Please contact us.');
+  if (empty($S['service_key'])) fail('Sign-ups are not ready yet on this server. Please contact us.');
+  if (!empty($d['website'])) fail('Please try again.');                          /* honeypot: real people never fill this hidden box */
+  if (isset($d['t0']) && (float)$d['t0'] > 0 && time() * 1000 - (float)$d['t0'] < 4000) fail('Please check the form and try again.');
+  /* max 3 new workspaces a day from one internet address */
+  $rf = $DATA . '/partner-ip.json'; $now = time(); $ipk = substr(hash('sha256', lb_ip() . '|pt'), 0, 20);
+  $rl = jread($rf, array()); foreach ($rl as $k => $ts) { $rl[$k] = array_values(array_filter((array)$ts, function ($t) use ($now) { return $t > $now - 86400; })); if (!$rl[$k]) unset($rl[$k]); }
+  if (isset($rl[$ipk]) && count($rl[$ipk]) >= 3) fail('Too many sign-ups from this internet connection today. Please try again tomorrow.');
+  $brand = trim(clean_str(isset($d['brand']) ? $d['brand'] : '', 60)); $nm = trim(clean_str(isset($d['name']) ? $d['name'] : '', 80));
+  $em = strtolower(trim(isset($d['email']) ? (string)$d['email'] : '')); $pw = (string)(isset($d['password']) ? $d['password'] : '');
+  $dom = function ($v) { $v = strtolower(preg_replace('#^https?://|/.*$#', '', trim((string)$v))); return preg_replace('/^(\*\.|www\.)/', '', $v); };
+  $app = $dom(isset($d['app_domain']) ? $d['app_domain'] : ''); $sites = $dom(isset($d['sites_domain']) ? $d['sites_domain'] : '');
+  if ($brand === '') fail('Type your brand name.');
+  if ($nm === '') fail('Type your name.');
+  if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.');
+  if (strlen($pw) < 8) fail('Password: at least 8 characters.');
+  if (lb_is_admin_email($em)) fail('Use a different email.');
+  if (!lb_valid_domain($app)) fail('Builder address: type a domain like app.yourbrand.com');
+  if ($sites !== '' && !lb_valid_domain($sites)) fail('Websites domain: type a domain like yourbrand.com');
+  $mn = lb_main_domain($DATA);
+  foreach (array($app, $sites) as $v) if ($v !== '' && $mn !== '' && ($v === $mn || substr($v, -strlen('.' . $mn)) === '.' . $mn)) fail('Use your own domain (like app.yourbrand.com), not ' . $mn . '.');
+  $dm0 = jread($DATA . '/domains.json', array()); if (isset($dm0[$app])) fail($app . ' already shows a website. Use a new address, like app.' . $app);
+  $LK = lb_lock($DATA . '/tenants.json'); $tn = lb_tenants($DATA);
+  foreach ($tn as $ot) {
+    foreach (array($app, $sites) as $v) if ($v !== '' && ((isset($ot['app_domain']) && $ot['app_domain'] === $v) || (isset($ot['sites_domain']) && $ot['sites_domain'] === $v))) { lb_unlock($LK); fail($v . ' is already used by another workspace.'); }
+    if (isset($ot['owner_email']) && $ot['owner_email'] === $em) { lb_unlock($LK); fail('This email already has a workspace. Log in at https://' . $ot['app_domain']); }
+  }
+  $id = trim(preg_replace('/[^a-z0-9-]+/', '-', strtolower($brand)), '-') ?: 'ws'; $b0 = $id; $i = 2; while (isset($tn[$id])) $id = $b0 . '-' . $i++;
+  $col = isset($d['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color']) ? (string)$d['color'] : '#f5b301';
+  $t = array('name' => $brand, 'product' => $brand, 'app_domain' => $app, 'sites_domain' => $sites, 'owner_email' => $em, 'owner_name' => $nm,
+    'support_email' => filter_var(isset($d['support_email']) ? $d['support_email'] : '', FILTER_VALIDATE_EMAIL) ? strtolower($d['support_email']) : $em,
+    'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => '#ffd35c', 'logo' => '',
+    'max_users' => $P['max_users'], 'site_limit' => $P['site_limit'], 'dom_limit' => $P['dom_limit'], 'sub_limit' => $P['sub_limit'],
+    'active' => empty($P['approve']), 'pending' => !empty($P['approve']), 'by' => 'public link', 'created' => $now, 'updated' => $now);
+  /* the owner's login — created ready to use (no confirmation email) */
+  $c = curl_init(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users');
+  curl_setopt_array($c, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => sb_admin_headers($S), CURLOPT_POSTFIELDS => json_encode(array('email' => $em, 'password' => $pw, 'email_confirm' => true, 'user_metadata' => array('name' => $nm)))));
+  $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c); $j = json_decode((string)$b, true);
+  if ($code >= 300 || empty($j['id'])) { lb_unlock($LK); $m = isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : 'HTTP ' . $code); fail(preg_match('/already|exists|registered/i', $m) ? 'An account with this email already exists. Use another email, or contact us.' : 'Could not create your login: ' . $m); }
+  $tn[$id] = $t; lb_w($DATA . '/tenants.json', $tn); lb_unlock($LK);
+  $LK = lb_lock($DATA . '/users.json'); $users = jread($DATA . '/users.json', array());
+  $users[$j['id']] = array('email' => $em, 'name' => $nm, 'tenant' => $id, 'created' => $now, 'first_seen' => 0, 'seen' => 0, 'disabled' => false, 'by' => 'public link');
+  lb_w($DATA . '/users.json', $users); lb_unlock($LK);
+  $rl[$ipk][] = $now; jwrite($rf, $rl);
+  out(array('ok' => true, 'id' => $id, 'app_domain' => $app, 'sites_domain' => $sites, 'ip' => vps_info()['ip'], 'pending' => !empty($P['approve'])));
+}
+/* the new partner checks their own DNS (only for a workspace that exists) */
+if ($act === 'partner_check') {
+  $app = strtolower(trim(isset($d['app_domain']) ? (string)$d['app_domain'] : '')); $t = null;
+  foreach (lb_tenants($DATA) as $x) if (isset($x['app_domain']) && $x['app_domain'] === $app) $t = $x;
+  if (!$t) fail('Workspace not found.');
+  $ip = vps_info()['ip']; $res = function ($h) { $a = @gethostbynamel($h); return $a ? array_values(array_unique($a)) : array(); };
+  $a = $res($app); $probe = !empty($t['sites_domain']) ? 'lbcheck' . mt_rand(1000, 9999) . '.' . $t['sites_domain'] : ''; $w = $probe ? $res($probe) : array();
+  out(array('ok' => true, 'ip' => $ip, 'app' => $a, 'app_ok' => in_array($ip, $a, true), 'wild' => $w, 'wild_ok' => $probe !== '' && in_array($ip, $w, true),
+    'app_https' => @file_exists('/etc/nginx/lb-ssl/' . $app . '.conf'), 'pending' => !empty($t['pending'])));
+}
+
 /* v108 — WhatsApp webhook WITH a secret key (e.g. apiautomation.live answers 401 without it).
    The key is stored encrypted on the server and added as a header here; it never goes into published pages. */
 function wa_file($DATA, $uid) { $d = $DATA . '/wa'; if (!is_dir($d)) @mkdir($d, 0700, true); return $d . '/' . substr(hash('sha256', 'w:' . $uid), 0, 24) . '.json'; }
@@ -447,7 +516,7 @@ $LEGACY = !empty($cfg['key']) && $key !== '' && hash_equals((string)$cfg['key'],
 $HOSTT = lb_tenant_for_host($DATA, lb_host());
 $TU = lb_token_user(isset($d['tok']) ? (string)$d['tok'] : '', $DATA);
 $ME = null;
-if ($TU) { $ME = lb_register($TU, $DATA, $HOSTT); if (isset($ME['error'])) fail($ME['error']); }
+if ($TU) { $DEL0 = jread($DATA . '/deleted.json', array()); if (isset($DEL0[$TU['id']])) fail('ACCOUNT_DELETED: This account has been deleted. Please contact support.'); $ME = lb_register($TU, $DATA, $HOSTT); if (isset($ME['error'])) fail($ME['error']); }
 elseif ($LEGACY) { $s0 = lb_saas(); $ME = array('uid' => 'owner', 'email' => isset($s0['admins'][0]) ? strtolower($s0['admins'][0]) : '', 'name' => 'Owner', 'role' => 'admin', 'tenant' => '', 'disabled' => false, 'sub_limit' => null); }
 if (!$ME) {
   if ($TU === false) fail('LOGIN_EXPIRED: Your login expired. Log out and log in again.');
@@ -1370,6 +1439,74 @@ if ($act === 'adm_user') {
   lb_w($f, $users); lb_unlock($LK);
   out(array('ok' => true));
 }
+/* v133: delete an account for good — its login, its saved data, and (by choice) its websites + domains */
+if ($act === 'adm_user_del') {
+  $id = isset($d['uid']) ? (string)$d['uid'] : ''; $wipe = !empty($d['sites']);
+  if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
+  if ($id === $ME['uid']) fail('You can\'t delete your own account here.');
+  $f = $DATA . '/users.json'; $users = jread($f, array()); $u = isset($users[$id]) ? $users[$id] : null;
+  $S = lb_saas(); $sk = !empty($S['service_key']) ? $S['service_key'] : ''; $sh = array();
+  if ($sk !== '') { $sh = array('apikey: ' . $sk); if (strpos($sk, 'sb_') !== 0) $sh[] = 'Authorization: Bearer ' . $sk; }
+  if (!$u && $sk !== '' && $OWN_T === null) {   /* signed up but never opened the builder */
+    list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . $id, $sh, 12); $su = json_decode($b, true);
+    if ($code === 200 && !empty($su['id'])) $u = array('email' => strtolower(isset($su['email']) ? $su['email'] : ''), 'tenant' => '');
+  }
+  if (!$u) fail('Account not found — refresh the list.');
+  if ($OWN_T !== null && (isset($u['tenant']) ? $u['tenant'] : '') !== $OWN_T) fail('Not your workspace.');
+  if (lb_is_admin_email(isset($u['email']) ? $u['email'] : '')) fail('Admin accounts can\'t be deleted.');
+  /* 1) block it at once (also covers the 10-minute login cache) */
+  jmutate($DATA . '/deleted.json', array(), function (&$x) use ($id) { $x[$id] = time(); });
+  /* 2) websites + domains: delete them, or hand them to the admin who deleted the account */
+  $own = lb_owners($DATA); $dw = lb_downers($DATA); $map = jread($DATA . '/domains.json', array()); $ns = 0; $nd = 0;
+  foreach ($own as $sl => $o) if ($o === $id) { if ($wipe) { if (valid_slug($sl)) rrmdir($SITES . '/' . $sl); unset($own[$sl]); } else $own[$sl] = $ME['uid']; $ns++; }
+  foreach ($dw as $h => $o) if (isset($o['uid']) && $o['uid'] === $id) { if ($wipe) { unset($dw[$h]); unset($map[$h]); } else $dw[$h]['uid'] = $ME['uid']; $nd++; }
+  lb_w($DATA . '/owners.json', $own); jwrite($DATA . '/downers.json', $dw);
+  if ($wipe && $nd) { jwrite($DATA . '/domains.json', $map); if (!vps_info()) write_rules($ROOT, $SITES, $prefix, $map, isset($cfg['sites_domain']) ? $cfg['sites_domain'] : ''); }
+  /* 3) saved data on this server */
+  rrmdir(kv_dir($DATA, $id));
+  /* 4) the login + cloud data in Supabase (needs the secret key) */
+  $sb = 'skipped';
+  if ($sk !== '') {
+    $base = rtrim($S['supabase_url'], '/');
+    $c = curl_init($base . '/rest/v1/lb_user_data?user_id=eq.' . rawurlencode($id)); curl_setopt_array($c, array(CURLOPT_CUSTOMREQUEST => 'DELETE', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => $sh)); curl_exec($c); curl_close($c);
+    $c = curl_init($base . '/auth/v1/admin/users/' . rawurlencode($id)); curl_setopt_array($c, array(CURLOPT_CUSTOMREQUEST => 'DELETE', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => $sh));
+    curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c);
+    $sb = ($code >= 200 && $code < 300) || $code === 404 ? 'deleted' : 'failed';
+  }
+  $LK = lb_lock($f); $users = jread($f, array()); unset($users[$id]); lb_w($f, $users); lb_unlock($LK);
+  out(array('ok' => true, 'sites' => $ns, 'domains' => $nd, 'wiped' => $wipe, 'login' => $sb));
+}
+/* v134: admin "Login" — open any account in a new tab to see exactly what they see (a one-time Supabase login link) */
+if ($act === 'adm_login_as') {
+  $S = lb_saas(); if (empty($S['service_key'])) fail('“Login as” needs the Supabase secret key — run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  on the VPS and paste it when asked.');
+  $id = isset($d['uid']) ? (string)$d['uid'] : ''; if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
+  if ($id === $ME['uid']) fail('That is you.');
+  $users = jread($DATA . '/users.json', array()); $u = isset($users[$id]) ? $users[$id] : null;
+  if (!$u && $OWN_T === null) { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . $id, sb_admin_headers($S), 12); $su = json_decode($b, true); if ($code === 200 && !empty($su['email'])) $u = array('email' => strtolower($su['email']), 'tenant' => ''); }
+  if (!$u || empty($u['email'])) fail('Account not found — refresh the list.');
+  $tid = isset($u['tenant']) ? $u['tenant'] : '';
+  if ($OWN_T !== null && $tid !== $OWN_T) fail('Not your workspace.');
+  if (lb_is_admin_email($u['email'])) fail('Admin accounts can\'t be opened this way.');
+  $c = curl_init(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/generate_link');
+  curl_setopt_array($c, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => sb_admin_headers($S), CURLOPT_POSTFIELDS => json_encode(array('type' => 'magiclink', 'email' => $u['email']))));
+  $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c); $j = json_decode((string)$b, true);
+  $hash = isset($j['hashed_token']) ? $j['hashed_token'] : (isset($j['properties']['hashed_token']) ? $j['properties']['hashed_token'] : '');
+  if ($code >= 300 || !is_string($hash) || $hash === '') fail('Supabase could not make a login link (HTTP ' . $code . ').');
+  $tn = lb_tenants($DATA); $host = $tid !== '' && !empty($tn[$tid]['app_domain']) ? $tn[$tid]['app_domain'] : '';
+  @file_put_contents($DATA . '/login-as.log', date('c') . "\t" . $ME['email'] . "\t" . $u['email'] . "\t" . lb_ip() . "\n", FILE_APPEND | LOCK_EX);
+  out(array('ok' => true, 'token' => $hash, 'host' => $host, 'email' => $u['email']));
+}
+/* v134: the public partner link settings */
+if ($act === 'adm_partner') {
+  if ($OWN_T !== null) fail('Admins only.');
+  $P = partner_cfg($DATA);
+  if (!empty($d['save']) && isset($d['set']) && is_array($d['set'])) {
+    foreach (array('on', 'approve') as $k) if (isset($d['set'][$k])) $P[$k] = (bool)$d['set'][$k];
+    foreach (array('max_users', 'site_limit', 'dom_limit', 'sub_limit') as $k) if (array_key_exists($k, $d['set'])) { $v = $d['set'][$k]; $P[$k] = $v === '' || $v === null ? '' : max(0, min(100000, (int)$v)); }
+    jwrite($DATA . '/partner.json', $P);
+  }
+  out(array('ok' => true, 'partner' => $P, 'serviceKey' => !empty(lb_saas()['service_key'])));
+}
 /* create a login for a client (email + password) — needs the Supabase secret key in saas.json */
 if ($act === 'adm_create_user') {
   $S = lb_saas(); if (empty($S['service_key'])) fail('To create logins here, add the Supabase secret key: on the VPS run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  again and paste it when asked. (Or ask the client to sign up themselves on the builder address.)');
@@ -1432,7 +1569,7 @@ if ($act === 'adm_tenant_save') {
     if (isset($in['owner_email'])) $cur['owner_email'] = strtolower(trim(clean_str($in['owner_email'], 120)));
     if (!empty($cur['owner_email']) && lb_is_admin_email($cur['owner_email'])) fail('That is your admin email. Use the client\'s own email — they create their account with it on their address.');
     foreach (array('max_users', 'sub_limit', 'site_limit', 'dom_limit') as $nk) if (array_key_exists($nk, $in)) $cur[$nk] = $in[$nk] === '' || $in[$nk] === null ? '' : max(0, min(100000, (int)$in[$nk]));
-    if (isset($in['active'])) $cur['active'] = (bool)$in['active'];
+    if (isset($in['active'])) { $cur['active'] = (bool)$in['active']; if ($cur['active']) unset($cur['pending']); }
     if (isset($in['note'])) $cur['note'] = clean_str($in['note'], 500);
     if ($isNew) { $id = preg_replace('/[^a-z0-9-]+/', '-', strtolower($cur['name'])); $id = trim($id, '-') ?: 'ws'; $b0 = $id; $i = 2; while (isset($tn[$id])) $id = $b0 . '-' . $i++; }
   }

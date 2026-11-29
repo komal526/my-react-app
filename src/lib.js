@@ -443,7 +443,7 @@ export async function phpCall(srv, body) {
     await phpCall(srv, { action: "setup" });
     return phpCall(srv, { ...body, _healed: true });
   }
-  if (!j.ok) { const m = String(j.error || "Server error"), c = (m.match(/^([A-Z_]{4,}): /) || [])[1] || ""; const e = new Error(c ? m.slice(c.length + 2) : m); e.code = c; if (c === "ACCOUNT_PAUSED" || c === "WRONG_WORKSPACE") window.dispatchEvent(new CustomEvent("lb-blocked", { detail: { code: c, msg: e.message } })); throw e; }
+  if (!j.ok) { const m = String(j.error || "Server error"), c = (m.match(/^([A-Z_]{4,}): /) || [])[1] || ""; const e = new Error(c ? m.slice(c.length + 2) : m); e.code = c; if (c === "ACCOUNT_PAUSED" || c === "WRONG_WORKSPACE" || c === "ACCOUNT_DELETED") window.dispatchEvent(new CustomEvent("lb-blocked", { detail: { code: c, msg: e.message } })); throw e; }
   return j;
 }
 
