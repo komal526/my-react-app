@@ -90,7 +90,6 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
       {isBrand(v) ? <button className="col-brand" title={brandTip(doc) + " Click to turn it into a normal colour you can change."} onClick={() => onSet(brandHex(doc))}><i style={{ background: brandHex(doc) }} />Brand colour</button>
         : <input value={/^(initial|inherit|unset|transparent|none)$/.test(v || "") ? "" : v || ""} placeholder={hex(real) || "none"} onChange={(e) => onSet(e.target.value)} />}
       <button className="col-def" title={def && def.tip ? def.tip : "Default — the colour this element has when you first add it"} onClick={() => (onDefault ? onDefault() : def && def.v !== undefined ? onSet(def.v) : onClear())}>Default</button>
-      <button className="ib" title={clearTip} onClick={onClear}><Icon n="x" s={12} /></button>
     </div>
   );
   /* "Default" = what a freshly added element of this kind looks like (a new button: brand colour with white text) */

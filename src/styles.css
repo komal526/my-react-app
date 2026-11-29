@@ -5558,3 +5558,5 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .app .ovk-str button i,.app .ovk-typ button i{width:100%;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .app .ovk-str button.on,.app .ovk-typ button.on{border-color:#6c4cf1;box-shadow:0 0 0 2px rgba(108,76,241,.3)}
 .app .ovk-typ{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.app .ovk-cols{flex-wrap:nowrap}.app .ovk-cols button{flex:none}
+.app .ovk-pick{width:28px;height:28px;border-radius:50%}.app .ovk-pick i{width:16px;height:16px;border-radius:50%}

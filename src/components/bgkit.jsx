@@ -85,27 +85,27 @@ const layer = (o) => (o.t === "solid" ? `linear-gradient(${ovCss(o)},${ovCss(o)}
 export function Overlay({ el, onChange, keep, compact = false }) {
   const first = Array.isArray(el) ? el[0] : el && el.read ? el.read() : el;
   const [ov, setOv] = useState(() => (first ? ovRead(first) : null));
-  const [last, setLast] = useState(() => (ov ? ov.c : "#000000"));   /* remembers your colour even while the overlay is off */
+  const [last, setLast] = useState(() => (ov && ov.c ? ov.c : "#000000"));   /* remembers your colour even while the overlay is off */
   const put = (o) => { setOv(o); if (o) setLast(o.c); (Array.isArray(el) ? el : el && el.write ? [el.write()] : [el]).forEach((x) => x && ovWrite(x, o)); onChange(); };
   const cur = ov || { t: "solid", c: last, o: 0.5 };
-  const QUICK = ["#000000", "#ffffff", "#16142b", "#1e3a8a", "#7f1d1d", "#14532d", "#4c1d95", "#9a3412"];
+  const QUICK = ["#000000", "#ffffff", "#1e3a8a", "#7f1d1d", "#14532d", "#4c1d95"];
   const STR = [["None", 0], ["20%", 0.2], ["40%", 0.4], ["60%", 0.6], ["80%", 0.8]];
   const TYPES = [["solid", "Even"], ["fade-b", "Fade ↓"], ["fade-t", "Fade ↑"], ["fade-l", "Fade →"]];
   return (
     <div className={"ovk" + (compact ? " ovk-c" : "")}>
-      <div className="ovk-lbl">1 · Colour</div>
+      <div className="ovk-lbl">Colour</div>
       <div className="ovk-cols">
         <label className="ovk-pick" title="Pick any colour"><input type="color" value={hexOf(cur.c) || "#000000"} onChange={(e) => put({ ...cur, c: e.target.value, o: ov ? cur.o : 0.5 })} /><i style={{ background: hexOf(cur.c) || "#000" }} /></label>
         {QUICK.map((c) => <button key={c} type="button" title={c} className={hexOf(cur.c) === c ? "on" : ""} style={{ background: c }} onMouseDown={keep} onClick={() => put({ ...cur, c, o: ov ? cur.o : 0.5 })} />)}
       </div>
-      <div className="ovk-lbl">2 · Strength</div>
+      <div className="ovk-lbl">Strength</div>
       <div className="ovk-str">{STR.map(([l, o]) => {
         const on = o === 0 ? !ov : ov && Math.abs(ov.o - o) < 0.026;
         return <button key={l} type="button" className={on ? "on" : ""} title={o ? `${l} of the colour over the picture` : "No overlay"} onMouseDown={keep} onClick={() => put(o ? { ...cur, o } : null)}><i style={{ background: o ? layer({ ...cur, o }) + "," + CHECK : "#fff" }} />{l}</button>;
       })}</div>
       {ov && <>
         <div className="ovk-row"><input type="range" min="0.05" max="0.95" step="0.01" value={cur.o} onChange={(e) => put({ ...cur, o: +e.target.value })} /><b>{Math.round(cur.o * 100)}%</b></div>
-        <div className="ovk-lbl">3 · Style</div>
+        <div className="ovk-lbl">Style</div>
         <div className="ovk-typ">{TYPES.map(([t, l]) => <button key={t} type="button" className={cur.t === t ? "on" : ""} onMouseDown={keep} onClick={() => put({ ...cur, t })}><i style={{ background: layer({ ...cur, t, o: Math.max(cur.o, 0.6) }) + "," + CHECK }} />{l}</button>)}</div>
       </>}
     </div>
