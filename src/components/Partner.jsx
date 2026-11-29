@@ -1,6 +1,7 @@
-// LaunchBuilder v134 — public "Start your own builder" page (crecapo.tech/partner).
-// Anyone with the link fills in their brand + domain + login → their own white-label workspace is created.
-// No login needed. The admin can switch the link off (Admin → Give software to a client).
+// LaunchBuilder v135 — private invite page (crecapo.tech/partner/?i=CODE).
+// Each link is made in Admin → "Give software to a client" and works for ONE person only:
+// once their builder is created the link is used up, so it can't be passed on to friends.
+// They fill the same things as the admin's "Add a client" form, watch a live preview, then get their 2 DNS records.
 import { useEffect, useRef, useState } from "react";
 import { defaultServerUrl, rootDomain } from "../lib.js";
 import { BRAND } from "../brand.js";
@@ -10,64 +11,107 @@ const call = async (action, body = {}) => {
   const j = await r.json().catch(() => ({})); if (!j.ok) throw new Error(j.error || "Server error (" + r.status + ")"); return j;
 };
 const clean = (v) => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
-const COLORS = ["#f5b301", "#6c4cf1", "#0ea5e9", "#10b981", "#ef4444", "#ec4899", "#0f172a"];
+const PRESETS = [["Gold", "#f5b301", "#ffd35c"], ["Green", "#10b981", "#6ee7b7"], ["Blue", "#2563eb", "#93c5fd"], ["Purple", "#7c3aed", "#c4b5fd"], ["Pink", "#db2777", "#f9a8d4"], ["Orange", "#ea580c", "#fdba74"], ["Red", "#dc2626", "#fca5a5"], ["Teal", "#0d9488", "#5eead4"]];
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const codeFromUrl = () => { try { return new URLSearchParams(location.search).get("i") || (location.hash.match(/^#\/partner\/([a-f0-9]{24})/) || [])[1] || ""; } catch { return ""; } };
 
 export default function Partner() {
-  const [info, setInfo] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(null), [show, setShow] = useState(false);
-  const [v, setV] = useState({ brand: "", name: "", email: "", password: "", app_domain: "", whatsapp: "", color: "#6c4cf1", website: "" });
-  const t0 = useRef(Date.now());
-  useEffect(() => { document.title = "Start your own website builder"; call("partner_info").then(setInfo).catch((e) => setInfo({ on: false, error: e.message })); }, []);
+  const code = useRef(codeFromUrl()).current, t0 = useRef(Date.now());
+  const [info, setInfo] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(null), [show, setShow] = useState(false), [drag, setDrag] = useState(false);
+  const [v, setV] = useState({ brand: "", app_domain: "", email: "", password: "", logo: "", color: "#f5b301", color2: "#ffd35c", website: "" });
+  useEffect(() => {
+    document.title = "Set up your own builder";
+    call("partner_info", { code }).then((r) => { setInfo(r); if (r.email) setV((x) => ({ ...x, email: r.email })); }).catch((e) => setInfo({ state: "error", msg: e.message }));
+  }, [code]);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const app = clean(v.app_domain), root = app ? rootDomain(app) : "";
+  const c1 = HEX.test(v.color) ? v.color : "#f5b301", c2 = HEX.test(v.color2) ? v.color2 : "#ffd35c";
+  /* any picture → a crisp 256 px PNG (small enough to save) */
+  const logoFile = (f) => {
+    if (!f) return; setErr("");
+    if (!/^image\//.test(f.type)) return setErr("Please choose a picture file (PNG, JPG, SVG, WEBP…).");
+    if (f.size > 15 * 1024 * 1024) return setErr("That picture is bigger than 15 MB — choose a smaller one.");
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = () => { const w = img.naturalWidth || 256, h = img.naturalHeight || 256, k = Math.min(1, 256 / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); setV((x) => ({ ...x, logo: c.toDataURL("image/png") })); };
+    img.onerror = () => { URL.revokeObjectURL(url); setErr("This picture can't be opened — try PNG or JPG."); };
+    img.src = url;
+  };
   const go = async (e) => {
     e.preventDefault(); setErr("");
     if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(app)) return setErr("Builder address: type a domain like app.yourbrand.com");
-    if (app === root) return setErr(`Use a sub-address like app.${root} — ${root} itself usually already has your website.`);
+    if (app === root) return setErr(`Use a sub-address like app.${root} — ${root} itself usually already shows your website.`);
+    if (!HEX.test(v.color) || !HEX.test(v.color2)) return setErr("Colours must look like #f5b301");
     setBusy(true);
-    try { setDone(await call("partner_signup", { ...v, app_domain: app, sites_domain: root, t0: t0.current })); } catch (x) { setErr(x.message); }
+    try { setDone(await call("partner_signup", { ...v, code, app_domain: app, sites_domain: root, t0: t0.current })); } catch (x) { setErr(x.message); }
     setBusy(false);
   };
-  if (!info) return <div className="boot"><span className="pub-spin" /></div>;
-  return (
-    <div className="pt-page" style={{ "--pc": v.color }}>
-      <div className="pt-glow" />
-      <div className="pt-wrap">
-        <div className="pt-left">
-          <span className="pt-badge">✦ Partner program</span>
-          <h1>Your own website builder — <em>with your brand</em></h1>
-          <p>Give your customers a full landing-page &amp; website builder on <b>your</b> domain, with your name, logo and colours. No code, nothing to install.</p>
-          <ul className="pt-points">
-            <li><span>1</span><div><b>Fill this form</b><small>Your brand, your address (like app.yourbrand.com) and a password.</small></div></li>
-            <li><span>2</span><div><b>Add 2 DNS records</b><small>We show you exactly what to add where you bought your domain.</small></div></li>
-            <li><span>3</span><div><b>You're live</b><small>Log in at your address and invite your customers.</small></div></li>
-          </ul>
-          <div className="pt-prev"><span className="pt-dot" style={{ background: v.color }}>{(v.brand || "Y")[0].toUpperCase()}</span><div><b>{v.brand || "Your brand"}</b><small>{app || "app.yourbrand.com"}</small></div></div>
-        </div>
 
-        <div className="pt-card">
-          {!info.on ? <div className="pt-off"><span>⏸</span><h2>Sign-ups are closed right now</h2><p>{info.error || "Please contact us to get your own builder."}</p>{BRAND.email && <a href={"mailto:" + BRAND.email}>{BRAND.email}</a>}</div>
-          : done ? <Done d={done} brand={v.brand} email={v.email} />
-          : <form onSubmit={go} autoComplete="on">
-            <h2>Start your own builder</h2>
-            <p className="pt-sub">Takes 1 minute. Free to start.</p>
-            <input className="pt-hp" tabIndex={-1} autoComplete="off" value={v.website} onChange={set("website")} aria-hidden="true" />
-            <div className="pt-g2">
-              <label>Brand name<input required value={v.brand} onChange={set("brand")} placeholder="e.g. GrowFast" maxLength={60} /></label>
-              <label>Your name<input required value={v.name} onChange={set("name")} placeholder="Full name" maxLength={80} autoComplete="name" /></label>
+  if (!info) return <div className="boot"><span className="pub-spin" /></div>;
+  const shell = (body) => <div className="pi-page" style={{ "--c1": c1, "--c2": c2 }}><div className="pi-bg" /><div className="pi-top"><span className="pi-mark">✦</span>Private invite</div>{body}</div>;
+  if (info.state !== "ok") {
+    const M = { used: ["🔒", "This invite has already been used", "Each invite link works for one builder only. If you need another one, ask the person who sent it."], expired: ["⌛", "This invite has expired", "Ask the person who sent it for a new link."], setup: ["🛠", "Not ready yet", "Sign-ups aren't switched on on this server yet. Please try again later."], missing: ["🔗", "This link isn't valid", "Please open the exact link you were sent — every invite is personal."], error: ["⚠", "Couldn't open the invite", info.msg || "Please try again."] }[info.state] || ["🔗", "This link isn't valid", ""];
+    return shell(<div className="pi-closed"><span>{M[0]}</span><h1>{M[1]}</h1><p>{M[2]}</p>{BRAND.email && <a href={"mailto:" + BRAND.email}>{BRAND.email}</a>}</div>);
+  }
+  const brand = v.brand || "Your brand", initial = (v.brand || "Y")[0].toUpperCase();
+  return shell(
+    <div className="pi-wrap">
+      <div className="pi-head">
+        <h1>{info.for ? <>Hi {info.for} — </> : null}set up <em>your own</em> website builder</h1>
+        <p>Your brand, your domain, your colours. Your customers will never see ours.</p>
+        <ol className="pi-steps"><li className="on"><b>1</b>Your brand</li><li className={done ? "on" : ""}><b>2</b>Connect domain</li><li><b>3</b>Live</li></ol>
+      </div>
+      <div className="pi-grid">
+        <div className="pi-card">
+          {done ? <Done d={done} brand={brand} email={v.email} /> : <form onSubmit={go}>
+            <input className="pi-hp" tabIndex={-1} autoComplete="off" value={v.website} onChange={set("website")} aria-hidden="true" />
+            <div className="pi-sec"><span>A</span><b>About your builder</b></div>
+            <div className="pi-g2">
+              <label>Brand name<input required maxLength={60} value={v.brand} onChange={set("brand")} placeholder="ABC Sites" /></label>
+              <label>Your address for the builder<input required value={v.app_domain} onChange={set("app_domain")} placeholder="app.yourbrand.com" />
+                <small>{app && app !== root ? <>Customers log in at <b>{app}</b> · their sites: <b>name.{root}</b></> : "A NEW address like app.yourbrand.com — not one that already shows a website."}</small></label>
             </div>
-            <label>Your email <small>(your login)</small><input required type="email" value={v.email} onChange={set("email")} placeholder="you@yourbrand.com" autoComplete="email" /></label>
-            <label>Password<span className="pt-pw"><input required type={show ? "text" : "password"} minLength={8} value={v.password} onChange={set("password")} placeholder="At least 8 characters" autoComplete="new-password" /><button type="button" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button></span></label>
-            <label>Your builder address<input required value={v.app_domain} onChange={set("app_domain")} placeholder="app.yourbrand.com" />
-              <small className="pt-hint">{app && app !== root ? <>Your customers log in at <b>https://{app}</b> · their websites get free addresses like <b>name.{root}</b></> : "A sub-address of a domain you own (you'll point it to us in step 2)."}</small></label>
-            <div className="pt-g2">
-              <label>WhatsApp <small>(optional)</small><input value={v.whatsapp} onChange={set("whatsapp")} placeholder="+91 98765 43210" inputMode="tel" /></label>
-              <div className="pt-col">Brand colour<div>{COLORS.map((c) => <button type="button" key={c} className={v.color === c ? "on" : ""} style={{ background: c }} onClick={() => setV({ ...v, color: c })} aria-label={c} />)}<input type="color" value={v.color} onChange={set("color")} title="Any colour" /></div></div>
+            <div className="pi-sec"><span>B</span><b>Your login</b></div>
+            <div className="pi-g2">
+              <label>Login email<input required type="email" value={v.email} onChange={set("email")} readOnly={!!info.email} className={info.email ? "lock" : ""} placeholder="owner@yourbrand.com" autoComplete="email" />{info.email && <small>🔒 This invite is for this email.</small>}</label>
+              <label>Password<span className="pi-pw"><input required minLength={8} type={show ? "text" : "password"} value={v.password} onChange={set("password")} placeholder="At least 8 characters" autoComplete="new-password" /><button type="button" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button></span></label>
             </div>
-            {err && <p className="pt-err">{err}</p>}
-            <button className="pt-go" disabled={busy}>{busy ? "Creating…" : "Create my builder →"}</button>
-            <p className="pt-small">You can add your logo and more details after you log in.</p>
+            <div className="pi-sec"><span>C</span><b>Logo &amp; colours</b><small>optional</small></div>
+            <div className="pi-lc">
+              <div className="pi-logo">
+                <label className={"pi-drop" + (drag ? " on" : "")} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); logoFile(e.dataTransfer.files[0]); }}>
+                  {v.logo ? <img src={v.logo} alt="" /> : <i>⬆</i>}<span><b>{v.logo ? "Change logo" : "Upload logo"}</b><small>Click or drop any picture</small></span>
+                  <input type="file" hidden accept="image/*" onChange={(e) => { logoFile(e.target.files[0]); e.target.value = ""; }} />
+                </label>
+                <div className="pi-lin"><input value={v.logo.startsWith("data:") ? "" : v.logo} onChange={set("logo")} placeholder="…or paste an https:// image link" />{v.logo && <button type="button" onClick={() => setV({ ...v, logo: "" })}>Remove</button>}</div>
+              </div>
+              <div className="pi-theme">
+                <div className="pi-presets">{PRESETS.map(([n, a, b]) => <button key={n} type="button" title={n} className={c1 === a && c2 === b ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b })}><i style={{ background: a }} /><i style={{ background: b }} /></button>)}</div>
+                <div className="pi-cols">
+                  <label>Main colour<small>buttons, menu, highlights</small><span><input type="color" value={c1} onChange={set("color")} /><input value={v.color} onChange={set("color")} /></span></label>
+                  <label>Second colour<small>glows on dark parts</small><span><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2} onChange={set("color2")} /></span></label>
+                </div>
+              </div>
+            </div>
+            {err && <p className="pi-err">{err}</p>}
+            <button className="pi-go" disabled={busy}>{busy ? "Creating your builder…" : "Create my builder →"}</button>
+            <p className="pi-note">🔒 This private link works once. After your builder is created it can't be used again.</p>
           </form>}
         </div>
+
+        {/* live preview of THEIR builder */}
+        <div className="pi-prevwrap"><div className="pi-prev">
+          <div className="pi-bar"><i /><i /><i /><span>🔒 {app || "app.yourbrand.com"}</span></div>
+          <div className="pi-app">
+            <aside><div className="pi-brand"><span className="pi-lg" style={{ background: v.logo ? "#fff" : c1 }}>{v.logo ? <img src={v.logo} alt="" /> : initial}</span><b>{brand}</b></div>
+              <em className="on">● Dashboard</em><em>Projects</em><em>Leads</em><em>Forms</em><em>Domains</em>
+              <div className="pi-up" style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</div></aside>
+            <main><small>Good morning 👋</small><h3>Create pages that sell</h3>
+              <div className="pi-hero"><b>Launch a landing page</b><button type="button">+ New project</button></div>
+              <div className="pi-tiles">{["Projects", "Leads", "Views"].map((t, i) => <div key={t}><small>{t}</small><b>{[12, 48, "2.4k"][i]}</b><i style={{ width: [60, 80, 45][i] + "%" }} /></div>)}</div>
+              <div className="pi-sites"><span>🌐 shop.{root || "yourbrand.com"}</span><span>🌐 offer.{root || "yourbrand.com"}</span></div>
+            </main>
+          </div>
+        </div><p className="pi-cap">Live preview — this is what your customers will see</p></div>
       </div>
     </div>
   );
@@ -75,27 +119,26 @@ export default function Partner() {
 
 function Done({ d, brand, email }) {
   const [c, setC] = useState(null), [cp, setCp] = useState("");
-  const root = rootDomain(d.app_domain), sub = d.app_domain.slice(0, -(root.length + 1)) || "@";
+  const root = rootDomain(d.app_domain), sub = d.app_domain.slice(0, -(root.length + 1)) || "@", ip = d.ip || "our server IP";
   const copy = (k, val) => { try { navigator.clipboard.writeText(val); } catch { /* old browser */ } setCp(k); setTimeout(() => setCp(""), 1400); };
   const check = async () => { setC("busy"); try { setC(await call("partner_check", { app_domain: d.app_domain })); } catch (e) { setC({ error: e.message }); } };
-  const Row = ({ k, name, val }) => <tr><td><b>A</b></td><td><code>{name}</code> <button type="button" onClick={() => copy(k + "n", name)}>{cp === k + "n" ? "✓" : "Copy"}</button></td><td><code>{val}</code> <button type="button" onClick={() => copy(k + "v", val)}>{cp === k + "v" ? "✓" : "Copy"}</button></td></tr>;
+  const Rec = ({ k, name, hint }) => <div className="pi-rec"><span className="pi-t">A</span><div><small>Name / Host</small><b>{name}</b><button type="button" onClick={() => copy(k + "n", name)}>{cp === k + "n" ? "✓" : "Copy"}</button></div><div><small>Value / Points to</small><b>{ip}</b><button type="button" onClick={() => copy(k + "v", ip)}>{cp === k + "v" ? "✓" : "Copy"}</button></div><em>{hint}</em></div>;
   return (
-    <div className="pt-done">
-      <span className="pt-ok">✓</span>
-      <h2>{brand || "Your builder"} is created!</h2>
-      {d.pending && <p className="pt-wait">We'll switch it on after a quick check — usually within a day. You can add the DNS records now.</p>}
-      <p>Step 2 — add these records in the DNS of <b>{root}</b> (where you bought the domain, e.g. GoDaddy, Hostinger):</p>
-      <table className="pt-dns"><thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead><tbody>
-        <Row k="a" name={sub} val={d.ip || "our server IP"} /><Row k="w" name="*" val={d.ip || "our server IP"} />
-      </tbody></table>
-      <p className="pt-small">Delete any old A / AAAA records with the same names. It can take 10 minutes to a few hours to work.</p>
-      <button type="button" className="pt-chk" onClick={check} disabled={c === "busy"}>{c === "busy" ? "Checking…" : "Check my DNS"}</button>
-      {c && c !== "busy" && (c.error ? <p className="pt-err">{c.error}</p> : <div className="pt-res">
-        <div className={c.app_ok ? "ok" : "bad"}>{c.app_ok ? "✓" : "✕"} {d.app_domain} {c.app_ok ? "points to us" : c.app.length ? "→ " + c.app.join(", ") + " (should be " + c.ip + ")" : "not added yet"}</div>
-        <div className={c.wild_ok ? "ok" : "bad"}>{c.wild_ok ? "✓" : "✕"} * (customer websites) {c.wild_ok ? "works" : "not added yet"}</div>
-        {c.app_ok && <div className={c.app_https ? "ok" : "wait"}>{c.app_https ? "✓ https is on — you're live!" : "… https turns on by itself a few minutes after the records work"}</div>}
+    <div className="pi-done">
+      <span className="pi-ok">✓</span>
+      <h2>{brand} is created!</h2>
+      {d.pending && <p className="pi-wait">We'll switch it on after a quick check — you can add the records now.</p>}
+      <p>Now connect your domain: open the DNS settings of <b>{root}</b> (where you bought it — GoDaddy, Hostinger, Namecheap…) and add these 2 records:</p>
+      <Rec k="a" name={sub} hint={"opens your builder at " + d.app_domain} />
+      <Rec k="w" name="*" hint={"gives your customers free addresses like name." + root} />
+      <p className="pi-small">Delete any old A / AAAA records with the same names. It usually works in 10–30 minutes (sometimes a few hours).</p>
+      <button type="button" className="pi-chk" onClick={check} disabled={c === "busy"}>{c === "busy" ? "Checking…" : "↻ Check my DNS"}</button>
+      {c && c !== "busy" && (c.error ? <p className="pi-err">{c.error}</p> : <div className="pi-res">
+        <div className={c.app_ok ? "ok" : "bad"}>{c.app_ok ? "✓" : "✕"} {d.app_domain} {c.app_ok ? "is connected" : c.app.length ? "→ " + c.app.join(", ") + " (should be " + c.ip + ")" : "— not added yet"}</div>
+        <div className={c.wild_ok ? "ok" : "bad"}>{c.wild_ok ? "✓" : "✕"} * customer websites {c.wild_ok ? "work" : "— not added yet"}</div>
+        {c.app_ok && <div className={c.app_https ? "ok" : "wait"}>{c.app_https ? "✓ https is on — you're live!" : "… the secure lock (https) turns on by itself a few minutes after the records work"}</div>}
       </div>)}
-      <div className="pt-final">Step 3 — open <a href={"https://" + d.app_domain} target="_blank" rel="noopener">https://{d.app_domain} ↗</a> and log in with <b>{email}</b> and your password.</div>
+      <div className="pi-final">When it's connected, open <a href={"https://" + d.app_domain} target="_blank" rel="noopener">https://{d.app_domain} ↗</a> and log in with <b>{email}</b> and your password. You can change your logo and colours there any time.</div>
     </div>
   );
 }

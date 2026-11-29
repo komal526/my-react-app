@@ -51,7 +51,8 @@ export default function App() {
   if (pv && pv.book) return <BookPage key={pv.book} id={pv.book} />;
   if (pv) return <Preview key={pv.token} token={pv.token} file={pv.file} dev={pv.dev} />;
   if (!ready) return /^#\/studio/.test(location.hash) ? <div className="ais-boot"><span className="pub-spin" /></div> : <div className="boot"><span className="pub-spin" />Loading your workspace…</div>;
-  const bar = asOn() && user ? <div className="as-bar"><span>👁 You're logged in as <b>{user.email}</b> — anything you change is saved to their account.</span><button onClick={asExit}>✕ Exit</button></div> : null;
+  /* v136: a small pill in the bottom-left corner — never covers the editor's buttons; hover it to see whose account this is */
+  const bar = asOn() && user ? <div className="as-bar" title={"Logged in as " + user.email + " — changes are saved to their account"}><span className="as-eye">👁</span><span className="as-txt">Viewing as <b>{user.email}</b></span><button onClick={asExit} title="Leave this account">✕ Exit</button></div> : null;
   if (asErr && !user) return <div className="acct-block"><div><span className="acct-ic">⚠</span><h2>Couldn't open the account</h2><p>{asErr}</p><button className="pri" onClick={asExit}>Close</button></div></div>;
   return user ? <>{bar}<Dashboard key={user.email} user={user} onLogout={asOn() ? asExit : logout} /></> : <Auth onLogin={login} incoming={incoming} />;
 }

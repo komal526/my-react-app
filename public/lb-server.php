@@ -357,57 +357,73 @@ if ($act === 'signup') {
    The admin can switch the link off, or make new workspaces wait for approval (lb-data/partner.json). */
 function partner_cfg($DATA) { return array_merge(array('on' => true, 'approve' => false, 'max_users' => '', 'site_limit' => '', 'dom_limit' => '', 'sub_limit' => 5), jread($DATA . '/partner.json', array())); }
 function sb_admin_headers($S) { $sk = $S['service_key']; $h = array('apikey: ' . $sk, 'Content-Type: application/json'); if (strpos($sk, 'sb_') !== 0) $h[] = 'Authorization: Bearer ' . $sk; return $h; }
+/* v135: every link is a one-time invite (crecapo.tech/partner/?i=CODE) — it works for ONE workspace, then it's used up */
+function invite_state($inv) {
+  if (!$inv) return 'missing';
+  if (!empty($inv['used'])) return 'used';
+  if (!empty($inv['expires']) && $inv['expires'] < time()) return 'expired';
+  return 'ok';
+}
+function invite_code($d) { $c = isset($d['code']) ? (string)$d['code'] : ''; return preg_match('/^[a-f0-9]{24}$/', $c) ? $c : ''; }
 if ($act === 'partner_info') {
-  $P = partner_cfg($DATA); $S = lb_saas(); $main = lb_main_domain($DATA);
-  $okHere = lb_tenant_for_host($DATA, lb_host()) === '';
-  out(array('ok' => true, 'on' => !empty($P['on']) && $okHere && !empty($S['service_key']), 'approve' => !empty($P['approve']), 'main' => $main, 'ip' => vps_info()['ip']));
+  $S = lb_saas(); $code = invite_code($d); $all = jread($DATA . '/invites.json', array()); $inv = $code !== '' && isset($all[$code]) ? $all[$code] : null;
+  $st = lb_tenant_for_host($DATA, lb_host()) !== '' ? 'missing' : invite_state($inv);
+  if ($st === 'ok' && empty($S['service_key'])) $st = 'setup';
+  out(array('ok' => true, 'state' => $st, 'email' => $st === 'ok' && !empty($inv['email']) ? $inv['email'] : '', 'for' => $st === 'ok' && !empty($inv['note']) ? $inv['note'] : '', 'main' => lb_main_domain($DATA), 'ip' => vps_info()['ip']));
 }
 if ($act === 'partner_signup') {
-  $P = partner_cfg($DATA); $S = lb_saas();
-  if (empty($P['on']) || lb_tenant_for_host($DATA, lb_host()) !== '') fail('This sign-up link is switched off. Please contact us.');
+  $P = partner_cfg($DATA); $S = lb_saas(); $icode = invite_code($d);
+  if (lb_tenant_for_host($DATA, lb_host()) !== '') fail('This link can only be used on the main address.');
   if (empty($S['service_key'])) fail('Sign-ups are not ready yet on this server. Please contact us.');
-  if (!empty($d['website'])) fail('Please try again.');                          /* honeypot: real people never fill this hidden box */
-  if (isset($d['t0']) && (float)$d['t0'] > 0 && time() * 1000 - (float)$d['t0'] < 4000) fail('Please check the form and try again.');
+  $IVF = $DATA . '/invites.json'; $ILK = lb_lock($IVF); $invs = jread($IVF, array()); $inv = $icode !== '' && isset($invs[$icode]) ? $invs[$icode] : null; $ist = invite_state($inv);
+  if ($ist !== 'ok') { lb_unlock($ILK); fail($ist === 'used' ? 'This invite link has already been used. Ask for a new link.' : ($ist === 'expired' ? 'This invite link has expired. Ask for a new link.' : 'This invite link is not valid. Please use the exact link you were sent.')); }
+  if (!empty($d['website'])) { lb_unlock($ILK); fail('Please try again.'); }                          /* honeypot: real people never fill this hidden box */
+  if (isset($d['t0']) && (float)$d['t0'] > 0 && time() * 1000 - (float)$d['t0'] < 3000) { lb_unlock($ILK); fail('Please check the form and try again.'); }
   /* max 3 new workspaces a day from one internet address */
   $rf = $DATA . '/partner-ip.json'; $now = time(); $ipk = substr(hash('sha256', lb_ip() . '|pt'), 0, 20);
   $rl = jread($rf, array()); foreach ($rl as $k => $ts) { $rl[$k] = array_values(array_filter((array)$ts, function ($t) use ($now) { return $t > $now - 86400; })); if (!$rl[$k]) unset($rl[$k]); }
-  if (isset($rl[$ipk]) && count($rl[$ipk]) >= 3) fail('Too many sign-ups from this internet connection today. Please try again tomorrow.');
-  $brand = trim(clean_str(isset($d['brand']) ? $d['brand'] : '', 60)); $nm = trim(clean_str(isset($d['name']) ? $d['name'] : '', 80));
+  if (isset($rl[$ipk]) && count($rl[$ipk]) >= 5) { lb_unlock($ILK); fail('Too many sign-ups from this internet connection today. Please try again tomorrow.'); }
+  $PF = function ($m) use (&$ILK) { lb_unlock($ILK); fail($m); };
+  $brand = trim(clean_str(isset($d['brand']) ? $d['brand'] : '', 60)); $nm = trim(clean_str(isset($d['name']) ? $d['name'] : '', 80)); if ($nm === '') $nm = $brand;
   $em = strtolower(trim(isset($d['email']) ? (string)$d['email'] : '')); $pw = (string)(isset($d['password']) ? $d['password'] : '');
   $dom = function ($v) { $v = strtolower(preg_replace('#^https?://|/.*$#', '', trim((string)$v))); return preg_replace('/^(\*\.|www\.)/', '', $v); };
   $app = $dom(isset($d['app_domain']) ? $d['app_domain'] : ''); $sites = $dom(isset($d['sites_domain']) ? $d['sites_domain'] : '');
-  if ($brand === '') fail('Type your brand name.');
-  if ($nm === '') fail('Type your name.');
-  if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.');
-  if (strlen($pw) < 8) fail('Password: at least 8 characters.');
-  if (lb_is_admin_email($em)) fail('Use a different email.');
-  if (!lb_valid_domain($app)) fail('Builder address: type a domain like app.yourbrand.com');
-  if ($sites !== '' && !lb_valid_domain($sites)) fail('Websites domain: type a domain like yourbrand.com');
+  if ($brand === '') $PF('Type your brand name.');
+  if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $PF('Type a valid email.');
+  if (strlen($pw) < 8) $PF('Password: at least 8 characters.');
+  if (lb_is_admin_email($em)) $PF('Use a different email.');
+  if (!lb_valid_domain($app)) $PF('Builder address: type a domain like app.yourbrand.com');
+  if ($sites !== '' && !lb_valid_domain($sites)) $PF('Websites domain: type a domain like yourbrand.com');
   $mn = lb_main_domain($DATA);
-  foreach (array($app, $sites) as $v) if ($v !== '' && $mn !== '' && ($v === $mn || substr($v, -strlen('.' . $mn)) === '.' . $mn)) fail('Use your own domain (like app.yourbrand.com), not ' . $mn . '.');
-  $dm0 = jread($DATA . '/domains.json', array()); if (isset($dm0[$app])) fail($app . ' already shows a website. Use a new address, like app.' . $app);
+  foreach (array($app, $sites) as $v) if ($v !== '' && $mn !== '' && ($v === $mn || substr($v, -strlen('.' . $mn)) === '.' . $mn)) $PF('Use your own domain (like app.yourbrand.com), not ' . $mn . '.');
+  $dm0 = jread($DATA . '/domains.json', array()); if (isset($dm0[$app])) $PF($app . ' already shows a website. Use a new address, like app.' . $app);
+  if (!empty($inv['email']) && strtolower($inv['email']) !== $em) $PF('This invite is for ' . $inv['email'] . ' — please use that email.');
+  $logo = trim((string)(isset($d['logo']) ? $d['logo'] : '')); $okL = $logo === '' || (strlen($logo) <= 600 && preg_match('#^https://[^\s"<>]+$#', $logo));
+  if (!$okL && preg_match('#^data:image/(png|jpeg|webp|gif);base64,#', $logo, $mm)) { $raw = base64_decode(substr($logo, strlen($mm[0])), true); $okL = $raw !== false && strlen($raw) > 20 && strlen($raw) <= 400000 && @getimagesizefromstring($raw) !== false; }
+  if (!$okL) $PF('Logo: that picture could not be used — try another image, or leave it empty.');
   $LK = lb_lock($DATA . '/tenants.json'); $tn = lb_tenants($DATA);
   foreach ($tn as $ot) {
-    foreach (array($app, $sites) as $v) if ($v !== '' && ((isset($ot['app_domain']) && $ot['app_domain'] === $v) || (isset($ot['sites_domain']) && $ot['sites_domain'] === $v))) { lb_unlock($LK); fail($v . ' is already used by another workspace.'); }
-    if (isset($ot['owner_email']) && $ot['owner_email'] === $em) { lb_unlock($LK); fail('This email already has a workspace. Log in at https://' . $ot['app_domain']); }
+    foreach (array($app, $sites) as $v) if ($v !== '' && ((isset($ot['app_domain']) && $ot['app_domain'] === $v) || (isset($ot['sites_domain']) && $ot['sites_domain'] === $v))) { lb_unlock($LK); $PF($v . ' is already used by another workspace.'); }
+    if (isset($ot['owner_email']) && $ot['owner_email'] === $em) { lb_unlock($LK); $PF('This email already has a workspace. Log in at https://' . $ot['app_domain']); }
   }
   $id = trim(preg_replace('/[^a-z0-9-]+/', '-', strtolower($brand)), '-') ?: 'ws'; $b0 = $id; $i = 2; while (isset($tn[$id])) $id = $b0 . '-' . $i++;
-  $col = isset($d['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color']) ? (string)$d['color'] : '#f5b301';
+  $col = isset($d['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color']) ? (string)$d['color'] : '#f5b301'; $col2 = isset($d['color2']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color2']) ? (string)$d['color2'] : '#ffd35c';
   $t = array('name' => $brand, 'product' => $brand, 'app_domain' => $app, 'sites_domain' => $sites, 'owner_email' => $em, 'owner_name' => $nm,
     'support_email' => filter_var(isset($d['support_email']) ? $d['support_email'] : '', FILTER_VALIDATE_EMAIL) ? strtolower($d['support_email']) : $em,
-    'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => '#ffd35c', 'logo' => '',
+    'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => $col2, 'logo' => $logo, 'invite' => $icode,
     'max_users' => $P['max_users'], 'site_limit' => $P['site_limit'], 'dom_limit' => $P['dom_limit'], 'sub_limit' => $P['sub_limit'],
     'active' => empty($P['approve']), 'pending' => !empty($P['approve']), 'by' => 'public link', 'created' => $now, 'updated' => $now);
   /* the owner's login — created ready to use (no confirmation email) */
   $c = curl_init(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users');
   curl_setopt_array($c, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => sb_admin_headers($S), CURLOPT_POSTFIELDS => json_encode(array('email' => $em, 'password' => $pw, 'email_confirm' => true, 'user_metadata' => array('name' => $nm)))));
   $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c); $j = json_decode((string)$b, true);
-  if ($code >= 300 || empty($j['id'])) { lb_unlock($LK); $m = isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : 'HTTP ' . $code); fail(preg_match('/already|exists|registered/i', $m) ? 'An account with this email already exists. Use another email, or contact us.' : 'Could not create your login: ' . $m); }
+  if ($code >= 300 || empty($j['id'])) { lb_unlock($LK); $m = isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : 'HTTP ' . $code); $PF(preg_match('/already|exists|registered/i', $m) ? 'An account with this email already exists. Use another email, or contact us.' : 'Could not create your login: ' . $m); }
   $tn[$id] = $t; lb_w($DATA . '/tenants.json', $tn); lb_unlock($LK);
   $LK = lb_lock($DATA . '/users.json'); $users = jread($DATA . '/users.json', array());
   $users[$j['id']] = array('email' => $em, 'name' => $nm, 'tenant' => $id, 'created' => $now, 'first_seen' => 0, 'seen' => 0, 'disabled' => false, 'by' => 'public link');
   lb_w($DATA . '/users.json', $users); lb_unlock($LK);
   $rl[$ipk][] = $now; jwrite($rf, $rl);
+  $invs[$icode]['used'] = $now; $invs[$icode]['tenant'] = $id; $invs[$icode]['brand'] = $brand; $invs[$icode]['used_email'] = $em; jwrite($IVF, $invs); lb_unlock($ILK);
   out(array('ok' => true, 'id' => $id, 'app_domain' => $app, 'sites_domain' => $sites, 'ip' => vps_info()['ip'], 'pending' => !empty($P['approve'])));
 }
 /* the new partner checks their own DNS (only for a workspace that exists) */
@@ -1415,11 +1431,12 @@ if ($act === 'adm_users') {
     $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
       'created' => isset($u['created']) ? (int)$u['created'] : 0, 'last_login' => isset($u['last_login']) ? (int)$u['last_login'] : 0, 'last_seen' => $ls, 'seen' => isset($u['seen']) ? (int)$u['seen'] : 0,
       'ip' => $OWN_T === null && isset($u['ip']) ? $u['ip'] : '', 'dev' => isset($u['dev']) ? $u['dev'] : '', 'disabled' => !empty($u['disabled']), 'never' => !empty($u['never']) || !empty($u['pre']), 'confirmed' => isset($u['confirmed']) ? $u['confirmed'] : null,
-      'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : '')) + $k;
+      'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : ''),
+      'wsOwner' => $t !== '' && isset($tn[$t]['owner_email']) && $tn[$t]['owner_email'] === (isset($u['email']) ? $u['email'] : '')) + $k;
   }
   usort($list, function ($a, $b) { return max($b['last_seen'], $b['last_login']) - max($a['last_seen'], $a['last_login']); });
   $tot = array('users' => count($list), 'active7' => $act7, 'sites' => array_sum(array_column($list, 'sites')), 'subs' => array_sum(array_column($list, 'subs')), 'domains' => array_sum(array_column($list, 'domains')), 'tenants' => $OWN_T === null ? count($tn) : 1);
-  out(array('ok' => true, 'users' => $list, 'totals' => $tot, 'warn' => $sbErr, 'serviceKey' => !empty($S['service_key']), 'role' => $ME['role']));
+  out(array('ok' => true, 'users' => $list, 'totals' => $tot, 'warn' => $sbErr, 'serviceKey' => !empty($S['service_key']), 'role' => $ME['role'], 'main' => lb_main_domain($DATA)));
 }
 if ($act === 'adm_user') {
   $id = isset($d['uid']) ? (string)$d['uid'] : ''; $f = $DATA . '/users.json'; $LK = lb_lock($f); $users = jread($f, array());
@@ -1506,6 +1523,23 @@ if ($act === 'adm_partner') {
     jwrite($DATA . '/partner.json', $P);
   }
   out(array('ok' => true, 'partner' => $P, 'serviceKey' => !empty(lb_saas()['service_key'])));
+}
+/* v135: one-time invite links */
+if ($act === 'adm_invites' || $act === 'adm_invite_new' || $act === 'adm_invite_del') {
+  if ($OWN_T !== null) fail('Admins only.');
+  $IVF = $DATA . '/invites.json'; $LK = lb_lock($IVF); $all = jread($IVF, array()); $made = '';
+  if ($act === 'adm_invite_new') {
+    $em = strtolower(trim(isset($d['email']) ? (string)$d['email'] : '')); if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) { lb_unlock($LK); fail('That email doesn\'t look right — or leave it empty.'); }
+    $days = max(1, min(90, (int)(isset($d['days']) ? $d['days'] : 7)));
+    $made = bin2hex(random_bytes(12));
+    $all[$made] = array('note' => trim(clean_str(isset($d['note']) ? $d['note'] : '', 80)), 'email' => $em, 'created' => time(), 'expires' => time() + $days * 86400, 'by' => $ME['email']);
+    jwrite($IVF, $all);
+  }
+  if ($act === 'adm_invite_del') { $c = invite_code($d); if ($c !== '' && isset($all[$c])) { unset($all[$c]); jwrite($IVF, $all); } }
+  lb_unlock($LK);
+  $list = array(); foreach ($all as $c => $v) $list[] = array('code' => $c, 'state' => invite_state($v)) + $v;
+  usort($list, function ($a, $b) { return $b['created'] - $a['created']; });
+  out(array('ok' => true, 'invites' => $list, 'made' => $made, 'serviceKey' => !empty(lb_saas()['service_key'])));
 }
 /* create a login for a client (email + password) — needs the Supabase secret key in saas.json */
 if ($act === 'adm_create_user') {
