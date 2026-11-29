@@ -84,16 +84,18 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const Dim = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => { const v = e.target.value.trim(); set(v ? { [k]: unit(v), boxSizing: "border-box", ...(/width/i.test(k) && /%$/.test(v) && cs.display === "inline" ? { display: "inline-block" } : {}) } : { [k]: "" }); }} /></F>;
   const Sel = ({ l, k, o }) => <F l={l}><select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">Default</option>{o.map((x) => <option key={x}>{x}</option>)}</select></F>;
   /* v139: every colour box works the same — the swatch shows the REAL colour, "Brand" = your brand colour, ✕ = back to the template's own colour */
-  const ColRow = ({ v, real, onSet, onClear, clearTip = "Reset — back to the template's own colour" }) => (
+  const ColRow = ({ v, real, onSet, onClear, def, clearTip = "Remove this colour — back to the template's own" }) => (
     <div className="col">
-      <input type="color" title="Pick any colour" value={hex(real) || (isBrand(v) ? brandHex(doc) : "#ffffff")} onChange={(e) => onSet(e.target.value)} />
-      {isBrand(v) ? <button className="col-brand" title={brandTip(doc) + " Click to use it as a normal colour you can change."} onClick={() => onSet(brandHex(doc))}><i style={{ background: brandHex(doc) }} />Brand colour</button>
+      <input type="color" title="Pick any colour — drag inside the box and on the rainbow bar" value={hex(real) || (isBrand(v) ? brandHex(doc) : "#ffffff")} onChange={(e) => onSet(e.target.value)} />
+      {isBrand(v) ? <button className="col-brand" title={brandTip(doc) + " Click to turn it into a normal colour you can change."} onClick={() => onSet(brandHex(doc))}><i style={{ background: brandHex(doc) }} />Brand colour</button>
         : <input value={v || ""} placeholder={hex(real) || "none"} onChange={(e) => onSet(e.target.value)} />}
-      <button className={"ib brand" + (isBrand(v) ? " on" : "")} title={"Use the " + brandTip(doc)} onClick={() => onSet(BRANDV)}><span className="dot" style={{ background: brandHex(doc) }} /></button>
+      <button className="col-def" title={def && def.tip ? def.tip : "Default — the colour this element has when you first add it"} onClick={() => (def && def.v !== undefined ? onSet(def.v) : onClear())}>Default</button>
       <button className="ib" title={clearTip} onClick={onClear}><Icon n="x" s={12} /></button>
     </div>
   );
-  const Col = ({ l, k }) => <F l={l}><ColRow v={get(k)} real={cs[k]} onSet={(v) => set({ [k]: v })} onClear={() => set({ [k]: "" })} /></F>;
+  /* "Default" = what a freshly added element of this kind looks like (a new button: brand colour with white text) */
+  const defOf = (k) => isBtnEl ? ({ color: { v: "#ffffff", tip: "Default — white text, like a new button" }, backgroundColor: { v: BRANDV, tip: "Default — your brand colour, like a new button (" + brandHex(doc) + ")" }, borderColor: { v: BRANDV, tip: "Default — your brand colour" } })[k] : null;
+  const Col = ({ l, k }) => <F l={l}>{ColRow({ v: get(k), real: cs[k], def: defOf(k), onSet: (v) => set(k === "backgroundColor" ? solidBg(v) : { [k]: v }), onClear: () => set({ [k]: "" }) })}</F>;
   const Sides = ({ l, p }) => (
     <F l={l}><div className="sides">{["Top", "Right", "Bottom", "Left"].map((x) => (
       <label key={x}><input value={get(p + x)} placeholder={parseFloat(cs[p + x]) + ""} onChange={(e) => set({ [p + x]: unit(e.target.value) })} /><span>{x[0]}</span></label>))}
@@ -107,6 +109,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const calSlot = el.closest("[data-lb-calendar]"), formSlot = el.closest("[data-lb-formslot]"), booking = calSlot && calSlot.getAttribute("data-lb-calendar") ? null : ctx("data-lb-booking"), countdown = ctx("data-lb-countdown"), counter = el.hasAttribute("data-lb-count") ? el : null, slider = ctx("data-lb-slider"), tabs = ctx("data-lb-tabs");
   const popup = ctx("data-lb-popup"), gallery = ctx("data-lb-gallery"), wa = ctx("data-lb-wa"), prog = el.querySelector && (el.hasAttribute("data-lb-progress") ? el : null);
   const isSvgEl = tag.toLowerCase() === "svg", ibox = iconBoxOf(el);
+  const isBtnEl = tag === "BUTTON" || (tag === "A" && /background|padding/.test(el.getAttribute("style") || ""));
   const leaf = !/^(IMG|IFRAME|INPUT|TEXTAREA|SELECT|HR|BODY|SVG|VIDEO|AUDIO|CANVAS)$/.test(tag) && [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
 
   /* ---------- LINK ---------- */
@@ -206,7 +209,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
         {isSvgEl && <G t="Icon" open>
           <IconPicker current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); changed(); a.commit(); }} />
           <div className="g2">
-            <F l="Colour"><ColRow v={isBrand(el.style.color) ? el.style.color : iconColor(el)} real={iconColor(el)} onSet={(v) => { colorIcon(el, v); changed(); }} onClear={() => { colorIcon(el, ""); changed(); }} clearTip="Reset — the icon takes the text colour around it" /></F>
+            <F l="Colour">{ColRow({ v: isBrand(el.style.color) ? el.style.color : iconColor(el), real: iconColor(el), def: { v: BRANDV, tip: "Default — your brand colour (" + brandHex(doc) + ")" }, onSet: (v) => { colorIcon(el, v); changed(); }, onClear: () => { colorIcon(el, ""); changed(); }, clearTip: "Remove colour — the icon takes the text colour around it" })}</F>
             <F l="Size (px)"><input type="number" min="10" max="200" value={Math.round(parseFloat(el.getAttribute("width")) || el.getBoundingClientRect().width || 24)} onChange={(e) => { const n = Math.max(10, Math.min(200, +e.target.value || 24)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; changed(); }} /></F>
           </div>
         <F l="Style"><Seg value={iconMode(el)} onChange={(v) => { setIconMode(el, v || "line"); changed(); a.commit(); }} opts={[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]]} /></F>{!iconFillable(el) && iconMode(el) === "fill" && <p className="hint">This icon is made of lines only, so “Filled” makes it bold.</p>}
@@ -375,6 +378,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
 
       {/* ===================== STYLE ===================== */}
       {itab === "style" && <>
+        {isBtnEl && tag === "A" && <div className="btn-reset"><button className="col-def big" title="Make this button look exactly like a new button again (keeps the text and link)" onClick={() => { const keep = el.style.width && /%$/.test(el.style.width) ? "" : ""; el.setAttribute("style", "display:inline-block;padding:14px 26px;border-radius:10px;font-weight:600;text-decoration:none;background:" + BRANDV + ";color:#fff" + keep); ovWrite(el, null); changed(); a.commit(); }}>↺ Default button style</button><small>Back to the look of a new button — keeps the text and link.</small></div>}
         <G t="Typography" open>
           <F l="Font"><select value={fontName(get("fontFamily"))} onChange={(e) => { const v = e.target.value; v && ensureFont(doc, v); set({ fontFamily: v ? fontStack(v) : "" }); }}>
             <option value="">Default (from Site)</option><optgroup label="Google fonts">{GFONTS.map((f) => <option key={f}>{f}</option>)}</optgroup><optgroup label="System">{SYSFONTS.map((f) => <option key={f} value={fontName(f)}>{fontName(f)}</option>)}</optgroup></select></F>
@@ -390,7 +394,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           <p className="hint">Type 300 (px), 90%, 20rem or auto. % is a share of the box it sits in — padding and border are counted inside, so it never spills out.</p></G>
         <G t="Background" open={!!bgImg || isGrad(get("backgroundImage"))}>
           <p className="hint">Pick a colour, a gradient or a picture — the last one you pick is used.</p>
-          <F l="Colour"><ColRow v={get("backgroundColor")} real={get("backgroundImage") && get("backgroundImage") !== "none" ? "" : cs.backgroundColor} onSet={(v) => set(v ? solidBg(v) : { backgroundColor: "" })} onClear={() => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" })} /></F>
+          <F l="Colour">{ColRow({ v: get("backgroundColor"), real: get("backgroundImage") && get("backgroundImage") !== "none" ? "" : cs.backgroundColor, def: defOf("backgroundColor"), onSet: (v) => set(v ? solidBg(v) : { backgroundColor: "" }), onClear: () => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" }) })}</F>
           <F l="Gradient"><div className="grads">{GRADS.map((g) => <button key={g} className={get("backgroundImage") === g ? "on" : ""} style={{ background: g }} onClick={() => set(gradBg(g))} />)}<button className="none" title="Remove gradient" onClick={() => set({ backgroundImage: "" })}><Icon n="x" s={12} /></button></div>
             <details className="gm-more" open={isGrad(get("backgroundImage")) && !GRADS.includes(get("backgroundImage"))}><summary>🎨 Make your own gradient</summary><GradMaker key={el.getAttribute("data-lb-id") + dev} value={get("backgroundImage")} onApply={(g) => set(gradBg(g))} /></details></F>
           <F l="Picture"><div className="bgi-row"><input value={bgImg ? (bgImg[1].startsWith("data:") ? "(uploaded image)" : bgImg[1]) : ""} placeholder="https://… image link" onChange={(e) => set(e.target.value ? imgBg(e.target.value, get("backgroundSize")) : { backgroundImage: "" })} />
@@ -566,8 +570,9 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
       <b>{k === "color" ? "Text color" : k === "borderColor" ? "Border color" : "Fill color"}</b>
       <div className="qb-sw"><label className="qb-pick" title="Pick any colour"><input type="color" value={cur || "#ffffff"} onChange={(e) => apply(e.target.value)} />+</label>
         <button title={brandTip(doc)} className={"qb-c qb-brand" + (isBrand(st(k)) ? " on" : "")} style={{ background: brandHex(doc) }} onMouseDown={keep} onClick={() => apply(BRANDV)}><em>B</em></button>
+        {kind === "button" && k !== "borderColor" && <button className="qb-def" title={k === "color" ? "Default — white text, like a new button" : "Default — brand colour, like a new button"} onMouseDown={keep} onClick={() => apply(k === "color" ? "#ffffff" : BRANDV)}>Default</button>}
         {k !== "color" && <button title="No colour (see-through)" className="qb-c none" onMouseDown={keep} onClick={() => apply(k === "backgroundColor" ? "transparent" : "")} />}<button title="Reset — back to the template's own colour" className="qb-c qb-reset" onMouseDown={keep} onClick={() => set(k === "backgroundColor" ? { backgroundColor: "", backgroundImage: "" } : { [k]: "" })}>↺</button></div>
-      <p className="qb-leg"><b>+</b> any colour · <b>B</b> your brand colour{k !== "color" ? " · ⃠ none" : ""} · <b>↺</b> reset</p>
+      <p className="qb-leg"><b>+</b> any colour · <b>B</b> brand colour{kind === "button" && k !== "borderColor" ? " · Default = like a new button" : ""}{k !== "color" ? " · ⃠ none" : ""} · <b>↺</b> template's own</p>
       {dc.length > 0 && <><small>Document colors</small><div className="qb-sw">{dc.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div></>}
       <small>Default colors</small><div className="qb-sw">{PRESETS.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div>
       {k === "backgroundColor" && <><small>Gradients</small><div className="qb-sw">{GRADS.map((g) => <button key={g} className={"qb-c" + (st("backgroundImage") === g ? " on" : "")} style={{ background: g }} onMouseDown={keep} onClick={() => set(gradBg(g))} />)}<button title="Remove gradient" className="qb-c none" onMouseDown={keep} onClick={() => set({ backgroundImage: "" })} /></div>
