@@ -188,6 +188,9 @@ export function SiteSettings({ doc, changed, commit, pages, onApplyAll, curFile 
         <F l="Canonical URL"><input value={linkRel(doc, "canonical")} placeholder="https://yourdomain.com/page.html" onChange={(e) => up(() => linkRel(doc, "canonical", e.target.value))} /></F>
         <label className="tg"><input type="checkbox" checked={/noindex/.test(meta(doc, "robots"))} onChange={(e) => up(() => meta(doc, "robots", e.target.checked ? "noindex,nofollow" : ""))} /><i />Hide this page from Google (noindex)</label>
       </G>
+      <G t="Mobile menu" open>
+        <F l="Header menu on small screens" hint="Your header menu folds into a ☰ button so it never wraps into many lines. See it in Preview → phone."><select value={cfg.burger || "mobile"} onChange={(e) => setCfg({ burger: e.target.value })}><option value="mobile">☰ Button on phones</option><option value="tablet">☰ Button on phones &amp; tablets</option><option value="off">Off — always show the full menu</option></select></F>
+      </G>
       <G t="Global fonts & colors" open>
         <div className="g2"><F l="Heading font">{fontSel("heading")}</F><F l="Body font">{fontSel("body")}</F></div>
         <div className="g2">{color("primary", "Primary (buttons, accents)")}{color("text", "Text")}</div>

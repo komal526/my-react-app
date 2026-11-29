@@ -193,7 +193,8 @@ function patch() {
   if (patched) return; patched = true;
   Storage.prototype.setItem = function (k, v) {
     if (this !== window.localStorage) return _set.call(this, k, v);
-    try { _set.call(this, k, v); } catch (e) { freeSpace(false); try { _set.call(this, k, v); } catch { freeSpace(true); _set.call(this, k, v); } }   // full → free space, try again
+    /* full → free space, try again; still full → it is at least sent to the cloud, so nothing is lost */
+    try { _set.call(this, k, v); } catch (e) { freeSpace(false); try { _set.call(this, k, v); } catch { freeSpace(true); try { _set.call(this, k, v); } catch (e3) { queue(k, String(v)); throw e3; } } }
     queue(k, String(v));
   };
   Storage.prototype.removeItem = function (k) { _rem.call(this, k); if (this === window.localStorage) queue(k, null); };

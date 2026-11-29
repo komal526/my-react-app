@@ -52,6 +52,22 @@ export default function Editor({ page, user, forms = [], events = [], integ, onS
     setTick((x) => x + 1);
   };
   const commit = (now) => { const h = H.current; h.dirty = true; clearTimeout(h.t); now ? flush() : (h.t = setTimeout(flush, 400)); };
+  /* v137: pictures pasted / uploaded into the page (data:…) move to your server as files, so this browser's storage never fills up */
+  const offBusy = useRef(false);
+  const offloadDoc = async () => {
+    const put = window.__lbImgPut, d = D(); if (!put || !d || offBusy.current) return; offBusy.current = true; let n = 0;
+    const up = async (u) => { if (u.length < 4000) return ""; try { return (await put(u)) || ""; } catch { return ""; } };
+    try {
+      for (const im of [...d.querySelectorAll('img[src^="data:image"]')]) { const url = await up(im.getAttribute("src")); if (url && im.isConnected) { im.setAttribute("src", url); n++; } }
+      for (const el of [...d.querySelectorAll('[style*="data:image"]')]) {
+        let st = el.getAttribute("style") || ""; const found = st.match(/data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+/g) || [];
+        for (const u of found) { const url = await up(u); if (url) { st = st.split(u).join(url); n++; } }
+        if (n && el.isConnected && st !== el.getAttribute("style")) el.setAttribute("style", st);
+      }
+    } finally { offBusy.current = false; }
+    if (n) commit(true);
+  };
+  useEffect(() => { const t = setInterval(() => { const d = D(); if (d && d.body && d.body.innerHTML.indexOf("data:image") >= 0) offloadDoc(); }, 12000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { setTick((x) => x + 1); commit(false); };
   const restore = (s) => {
     const [st, html, head, lang] = JSON.parse(s), d = D(), b = d.body;

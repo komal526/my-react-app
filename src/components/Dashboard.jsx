@@ -142,6 +142,7 @@ export default function Dashboard({ user, onLogout }) {
   const [projects, setProjects] = useState(() => combine(loadDrafts(), loadProjects(E)));
   useEffect(() => { if (promoted.current) { promoted.current = false; setProjects((ps) => [...ps]); } }); // a promoted draft gets saved as a project
   const [toast, setToast] = useState(""); useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { const f = (e) => setToast(e.detail); window.addEventListener("lb-toast", f); return () => window.removeEventListener("lb-toast", f); }, []);
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
   const syncT = useRef(0);
@@ -234,10 +235,11 @@ export default function Dashboard({ user, onLogout }) {
     const t0 = setTimeout(run, 1500), t = setInterval(run, 60000); return () => { clearTimeout(t0); clearInterval(t); };
   }, [srv, E]); // eslint-disable-line react-hooks/exhaustive-deps
   /* saving is batched: big projects are written once after you pause (not on every keystroke) — and always before the tab closes */
-  const saveNow = useRef(null), dirty = useRef(false);
+  const saveNow = useRef(null), dirty = useRef(false), fullNote = useRef(0);
   saveNow.current = () => {
     if (!dirty.current) return; dirty.current = false;   /* nothing changed here → never overwrite what another tab saved */
-    if (!saveProjectsSafe(E, projects.filter((p) => !p.unsaved)) && !offloadAll(true)) alert("Browser storage is full. Delete an old project you don't need (⋯ → Delete), then try again.");
+    /* v137: never a pop-up loop — a quiet note at most once every 10 minutes (the cloud copy is still saved) */
+    if (!saveProjectsSafe(E, projects.filter((p) => !p.unsaved)) && !offloadAll(true) && Date.now() - fullNote.current > 600000) { fullNote.current = Date.now(); setToast("⚠ This browser's storage is full — your work is still saved to the cloud. Delete old projects you don't need to free space."); }
     try { localStorage.setItem(DK, JSON.stringify(projects.filter((p) => p.unsaved).map(({ recovered, ...p }) => p))); } catch { /* storage full: the draft just isn't kept after a reload */ }
   };
   /* v118: pictures inside projects → saved as files on your server (keeps this browser's storage free, so projects never get lost) */

@@ -173,6 +173,19 @@ export const hydrate = async (doc) => {
 // finalize() turns a saved page into the HTML that is previewed or exported.
 
 /* CSS needed by widgets (used in the editor canvas AND on the live site) */
+/* v137: automatic mobile menu — the page's own header menu folds into a ☰ button on phones (and tablets if chosen in Site settings) */
+const AB = (p) => `${p}.lb-ab-btn{display:inline-flex}${p}.lb-ab-nav{display:none!important}${p}.lb-ab-open .lb-ab-nav{display:flex!important;flex-direction:column!important;align-items:stretch!important;flex-wrap:nowrap!important;position:absolute!important;top:100%!important;left:0!important;right:0!important;width:auto!important;max-width:none!important;max-height:78vh;overflow:auto;margin:0!important;padding:8px 20px 16px!important;gap:0!important;background:var(--lb-ab-bg,#fff)!important;color:var(--lb-ab-fg,#1f1d36)!important;box-shadow:0 18px 40px rgba(0,0,0,.18);z-index:999;animation:lbAbIn .22s ease;text-align:left}${p}.lb-ab-open .lb-ab-nav ul,${p}.lb-ab-open .lb-ab-nav ol{display:flex!important;flex-direction:column!important;padding:0!important;margin:0!important;gap:0!important}${p}.lb-ab-open .lb-ab-nav li{list-style:none;display:block!important;margin:0!important}${p}.lb-ab-open .lb-ab-nav a{display:block!important;padding:13px 4px!important;margin:0!important;border-bottom:1px solid rgba(127,127,127,.18)}`;
+const AB_CSS = `.lb-ab-btn{display:none;flex-direction:column;justify-content:center;gap:5px;width:44px;height:44px;padding:10px;margin-left:auto;border:0;border-radius:10px;background:transparent;color:inherit;cursor:pointer;flex:none}
+.lb-ab-btn i{display:block;height:2px;border-radius:2px;background:currentColor;transition:transform .25s,opacity .2s}
+.lb-ab-open .lb-ab-btn i:nth-child(1){transform:translateY(7px) rotate(45deg)}.lb-ab-open .lb-ab-btn i:nth-child(2){opacity:0}.lb-ab-open .lb-ab-btn i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+@keyframes lbAbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(max-width:767px){${AB("html:not([data-lb-burger=off]) ")}}
+@media(min-width:768px) and (max-width:1024px){${AB("html[data-lb-burger=tablet] ")}}
+/* v137: overlay over a background picture (under the text, over the picture) */
+[data-lb-ov]{position:relative;isolation:isolate}
+[data-lb-ov]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--lb-ov);z-index:-1;pointer-events:none}
+/* v137: a width / max-width in % never pushes a button out of its box */
+a,button{box-sizing:border-box}`;
 export const WIDGET_CSS = `.lbw-nav{display:flex;gap:28px;align-items:center;list-style:none;margin:0;padding:0;flex-wrap:wrap}
 .lbw-nav a{color:inherit;text-decoration:none;font-weight:500}
 .lbw-nav a.lb-current{color:var(--lb-primary,#4f46e5);font-weight:700}
@@ -234,7 +247,8 @@ details.lbw-acc[open]>summary::after{transform:rotate(45deg)}
 .lb-h-dim{transition:opacity .25s}.lb-h-dim:hover{opacity:.75}
 .lb-h-tilt{transition:transform .3s}.lb-h-tilt:hover{transform:rotate(-1.5deg) scale(1.02)}
 html:has(.lbw-header[style*=sticky]) [id]{scroll-margin-top:90px}
-@media(max-width:767px){.lbw-stack{flex-direction:column!important}.lbw-stack>*{flex-basis:auto!important;width:100%!important}}`;
+@media(max-width:767px){.lbw-stack{flex-direction:column!important}.lbw-stack>*{flex-basis:auto!important;width:100%!important}}
+${AB_CSS}`;
 
 /* CSS that only applies on the live site / preview (the editor shows everything) */
 const SITE_CSS = `.lb-run [data-lb-anim]{opacity:0;transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
@@ -422,6 +436,27 @@ W.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest(
  if(a.closest('form'))return;
  lbEv('cta',a.innerText||a.getAttribute('aria-label')||a.getAttribute('href')||'')},true);
 var lbStarted={};d.addEventListener('focusin',function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var k=f.getAttribute('data-lb-form')||f.getAttribute('data-lb-formid')||'form';if(lbStarted[k])return;lbStarted[k]=1;lbEv('fstart',k)},true);
+/* v137: automatic mobile menu — the header menu of ANY page folds into a ☰ button on phones */
+(function(){var mode=d.documentElement.getAttribute('data-lb-burger')||'mobile';if(mode==='off'||d.querySelector('[data-lb-ab]'))return;
+ var cand=all('header nav,nav,header ul,[data-lb-name=Header] ul'),nav=null;
+ for(var i=0;i<cand.length;i++){var n=cand[i];if(n.closest('footer,[data-lb-popup],.lbw-header'))continue;
+  while(n.parentElement&&n.parentElement.tagName==='NAV')n=n.parentElement;
+  if(n.getBoundingClientRect().top+(W.pageYOffset||0)>420)continue;if(all('a',n).length<3)continue;
+  var h0=n.closest('header')||n.parentElement;if(h0&&h0.querySelector('[class*=burger],[class*=hamburger],[class*=menu-toggle],[class*=nav-toggle],[data-lb-burger]'))continue;
+  nav=n;break}
+ if(!nav)return;
+ var host=nav.closest('header')||nav.parentElement;nav.classList.add('lb-ab-nav');host.classList.add('lb-ab-host');
+ if(W.getComputedStyle(host).position==='static')host.style.position='relative';
+ var bg='',p=host;while(p&&p.nodeType===1){var c=W.getComputedStyle(p).backgroundColor;if(c&&c!=='transparent'&&c.replace(/ /g,'').slice(-3)!==',0)'){bg=c;break}p=p.parentElement}
+ nav.style.setProperty('--lb-ab-bg',bg||'#fff');nav.style.setProperty('--lb-ab-fg',W.getComputedStyle(nav).color);
+ var b=d.createElement('button');b.type='button';b.className='lb-ab-btn';b.setAttribute('data-lb-ab','');b.setAttribute('aria-label','Menu');b.setAttribute('aria-expanded','false');b.innerHTML='<i></i><i></i><i></i>';
+ nav.parentNode.insertBefore(b,nav.nextSibling);
+ function close(){host.classList.remove('lb-ab-open');b.setAttribute('aria-expanded','false')}
+ b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();var o=host.classList.toggle('lb-ab-open');b.setAttribute('aria-expanded',o?'true':'false')});
+ nav.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('a'))close()});
+ d.addEventListener('click',function(e){if(!host.contains(e.target))close()});
+ W.addEventListener('resize',function(){if(W.innerWidth>1024)close()});
+})();
 /* visitor city for "leads by city" — looked up once per visit, in the background */
 if(W.LB_LEAD_URL&&!W.LB_PREVIEW){try{var gg=sessionStorage.getItem('lb_geo');if(gg)W.__lbGeo=JSON.parse(gg)}catch(e){}
  if(!W.__lbGeo&&W.fetch)fetch('https://ipapi.co/json/').then(function(r){return r.json()}).then(function(j){if(j&&!j.error&&j.city){W.__lbGeo={city:j.city,region:j.region||'',country:j.country_name||''};try{sessionStorage.setItem('lb_geo',JSON.stringify(W.__lbGeo))}catch(e){}}}).catch(function(){})}
@@ -449,6 +484,7 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   doc.querySelectorAll("#lb-style,#lb-tools,#lb-ind").forEach((n) => n.remove());
 
   head.insertAdjacentHTML("afterbegin", `<script>document.documentElement.classList.add('lb-run')</script>`);
+  doc.documentElement.setAttribute("data-lb-burger", /^(off|tablet)$/.test(cfg.burger || "") ? cfg.burger : "mobile");
   const css = doc.createElement("style"); css.id = "lb-widgets"; css.textContent = WIDGET_CSS + "\n" + SITE_CSS;
   head.insertBefore(css, head.querySelector("style,link[rel=stylesheet]"));
   if (!preview) { const px = pixels || {}; head.insertAdjacentHTML("beforeend", tracking({ ...cfg, ga: cfg.ga || px.ga4, pixel: cfg.pixel || px.meta, gtm: cfg.gtm || px.gtm, ads: cfg.ads || px.ads, adsLabel: cfg.adsLabel || px.adsLabel })); }

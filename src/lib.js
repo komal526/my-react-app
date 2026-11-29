@@ -1,5 +1,7 @@
 // LaunchBuilder v66 — lib.js
 import { BRAND } from "./brand.js";
+/* v137: "storage is full" is said quietly, at most once every 10 minutes — never a pop-up loop (the cloud copy is still saved) */
+if (typeof window !== "undefined") window.lbFull = (m) => { const now = Date.now(); if (now - (window.__lbFullAt || 0) < 600000) return; window.__lbFullAt = now; window.dispatchEvent(new CustomEvent("lb-toast", { detail: "⚠ " + m + " (Your work is still saved to the cloud.)" })); };
 import { appPath, appUrl } from "./route.js";
 import { DESIGNS } from "./designs.js";
 import { cloudToken } from "./cloud.js";
@@ -106,7 +108,7 @@ export const saveProjectsSafe = (email, list) => saveProjects(email, list) || sa
 const LK = (email) => "lb_leads_" + email;
 export const loadLeads = (email) => { try { return JSON.parse(localStorage.getItem(LK(email)) || "[]"); } catch { return []; } };
 export const saveLeads = (email, list) => {
-  try { localStorage.setItem(LK(email), JSON.stringify(list)); } catch { alert("Browser storage is full. Export and delete old leads."); }
+  try { localStorage.setItem(LK(email), JSON.stringify(list)); } catch { window.lbFull("Browser storage is full. Export and delete old leads."); }
   window.dispatchEvent(new Event("lb-leads"));
 };
 export const addLead = (email, lead) => saveLeads(email, [{ id: uid(), status: "new", note: "", ts: Date.now(), ...lead }, ...loadLeads(email)]);
@@ -130,7 +132,7 @@ export const previewUrl = (token, file = "index.html", dev = "") => `${appUrl()}
 /* ==================== forms (Dashboard → Forms) ==================== */
 const FK = (email) => "lb_forms_" + email;
 export const loadForms = (email) => { try { return JSON.parse(localStorage.getItem(FK(email)) || "[]"); } catch { return []; } };
-export const saveForms = (email, list) => { try { localStorage.setItem(FK(email), JSON.stringify(list)); } catch { alert("Browser storage is full."); } };
+export const saveForms = (email, list) => { try { localStorage.setItem(FK(email), JSON.stringify(list)); } catch { window.lbFull("Browser storage is full."); } };
 export const FIELD_TYPES = [
   ["text", "Short text"], ["email", "Email"], ["tel", "Phone / WhatsApp"], ["number", "Number"], ["textarea", "Long text"],
   ["select", "Dropdown"], ["radio", "Single choice"], ["checkboxes", "Multiple choice"], ["date", "Date"], ["time", "Time"],
@@ -632,7 +634,7 @@ export const boltText = (prompt) => prompt + HANDOFF;
 /* ==================== Calendar: bookable event types ==================== */
 const CK = (email) => "lb_cal_" + email;
 export const loadCal = (email) => { try { return JSON.parse(localStorage.getItem(CK(email)) || "[]"); } catch { return []; } };
-export const saveCal = (email, list) => { try { localStorage.setItem(CK(email), JSON.stringify(list)); } catch { alert("Browser storage is full."); } };
+export const saveCal = (email, list) => { try { localStorage.setItem(CK(email), JSON.stringify(list)); } catch { window.lbFull("Browser storage is full."); } };
 export const LOCATIONS = [["meet", "Google Meet"], ["zoom", "Zoom"], ["phone", "Phone call"], ["whatsapp", "WhatsApp call"], ["inperson", "In person"]];
 export const newEvent = (o = {}) => ({
   id: "ev" + uid(), name: "30-minute call", slug: "", org: "", desc: "A quick call to understand your goals and answer your questions.", duration: 30, kind: "One-on-One",
@@ -728,7 +730,7 @@ export const pixelsFor = (integ, project) => {
 /* ==================== My templates (saved from your own websites / landing pages) ==================== */
 const MT = (email) => "lb_mytpl_" + email;
 export const loadMyTpl = (email) => { try { return JSON.parse(localStorage.getItem(MT(email)) || "[]"); } catch { return []; } };
-export const saveMyTpl = (email, list) => { try { localStorage.setItem(MT(email), JSON.stringify(list)); } catch { alert("Browser storage is full — delete an old template first."); } };
+export const saveMyTpl = (email, list) => { try { localStorage.setItem(MT(email), JSON.stringify(list)); } catch { window.lbFull("Browser storage is full — delete an old template first."); } };
 /* turn a saved template into the same shape as the built-in ones */
 export const asTemplate = (m) => ({ key: "my_" + m.id, mine: true, id: m.id, type: m.type, cat: "My templates", name: m.name, note: m.note || (m.type === "website" ? `${m.pages.length} pages · saved by you` : "Saved by you"), accent: "#f5b301",
   make: () => m.pages.map((x) => pg(x.name, x.file, x.html)) });

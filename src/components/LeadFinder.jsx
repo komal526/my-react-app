@@ -11,7 +11,7 @@ const CITIES = ["Agra", "Ahmedabad", "Ajmer", "Amritsar", "Bengaluru", "Bhopal",
   "Mysuru", "Nagpur", "Nashik", "Navi Mumbai", "Noida", "Panchkula", "Patna", "Pune", "Raipur", "Rajkot", "Ranchi", "Shimla", "Solan", "Surat", "Thane", "Thiruvananthapuram", "Udaipur", "Vadodara", "Varanasi", "Visakhapatnam"];
 const SK = (e) => "lb_lf_" + e;
 const loadLF = (e) => { try { const v = JSON.parse(localStorage.getItem(SK(e)) || "{}"); return { groups: v.groups || [], history: v.history || [] }; } catch { return { groups: [], history: [] }; } };
-const saveLF = (e, v) => { try { localStorage.setItem(SK(e), JSON.stringify(v)); } catch { alert("Browser storage is full — delete an old group or search."); } };
+const saveLF = (e, v) => { try { localStorage.setItem(SK(e), JSON.stringify(v)); } catch { window.lbFull("Browser storage is full — delete an old group or search."); } };
 /* WhatsApp needs an Indian mobile number: 10 digits starting 6–9 */
 export const mobileOf = (p) => { const s0 = String(p || "").trim(), g = s0.match(/^0(\d+)[\s-]/); if (g && g[1].length < 5) return "";   /* "0731 401 2345" = landline (STD code), "094250 88167" = mobile */
   let d = s0.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); if (d.length === 11 && d.startsWith("0")) d = d.slice(1); return /^[6-9]\d{9}$/.test(d) ? d : ""; };

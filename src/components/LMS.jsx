@@ -5,7 +5,7 @@ import { uid } from "../lib.js";
 
 const KEY = (e) => "lb_lms_" + e;
 export const loadCourses = (e) => { try { return JSON.parse(localStorage.getItem(KEY(e)) || "[]"); } catch { return []; } };
-const saveCourses = (e, l) => { try { localStorage.setItem(KEY(e), JSON.stringify(l)); } catch { alert("Browser storage is full."); } };
+const saveCourses = (e, l) => { try { localStorage.setItem(KEY(e), JSON.stringify(l)); } catch { window.lbFull("Browser storage is full."); } };
 
 /* ---------- YouTube helpers ---------- */
 export const ytParse = (url) => {
@@ -192,7 +192,7 @@ function CoursesTab({ user, list, put, setEditing }) {
 /* ================================================================ Academy hub ================================================================ */
 const XK = (e) => "lb_lmsx_" + e;
 const loadX = (e) => { try { return { store: [], bundles: [], events: [], tiers: [], certs: {}, settings: {}, ...JSON.parse(localStorage.getItem(XK(e)) || "{}") }; } catch { return { store: [], bundles: [], events: [], tiers: [], certs: {}, settings: {} }; } };
-const saveX = (e, x) => { try { localStorage.setItem(XK(e), JSON.stringify(x)); } catch { alert("Browser storage is full."); } };
+const saveX = (e, x) => { try { localStorage.setItem(XK(e), JSON.stringify(x)); } catch { window.lbFull("Browser storage is full."); } };
 const inr = (n) => (+n ? "₹" + Number(n).toLocaleString("en-IN") : "Free");
 
 /* a simple list of cards with an edit window — used by Store, Bundles, Events and Access tiers */
