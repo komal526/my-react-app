@@ -5600,3 +5600,21 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .dash .adm-page .adm-stat .adm-st span{font-size:12.5px;line-height:1.25}
 @media (max-width:1350px){.dash .adm-page .adm-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media (max-width:640px){.dash .adm-page .adm-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.dash .adm-page .adm-hero .adm-head{flex-wrap:wrap}}
+/* v145: tighter — the 3 account tabs sit in the middle of the Accounts title row */
+.dash .adm-page .adm-th{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:14px 20px}
+.dash .adm-seg.in-card{padding:0;justify-content:center;flex-wrap:nowrap}
+.dash .adm-seg.in-card button{padding:8px 16px;font-size:13.5px}
+.dash .adm-page .adm-stats{margin:0 0 16px!important}
+.dash .adm-page .adm-stat{padding:12px 14px}
+.dash .adm-page .adm-stat .adm-si{width:46px;height:46px}.dash .adm-page .adm-stat .adm-si svg{width:24px;height:24px}
+.dash .adm-page .adm-stat b{font-size:25px}
+.dash .adm-page .adm-stat em{width:24px;height:24px;bottom:10px;right:12px}
+.dash .adm-page .adm-hero{margin-bottom:16px}
+.dash .adm-page .adm-bar{margin-bottom:8px}
+.dash .adm-page .adm-bar .adm-q{padding:10px 18px}.dash .adm-page .adm-bar select,.dash .adm-page .adm-bar>button{padding:9px 16px}
+.dash .adm-page .adm-hint{margin:0 0 10px;font-size:12px}
+@media (max-width:1100px){.dash .adm-page .adm-th{grid-template-columns:1fr auto}.dash .adm-seg.in-card{grid-column:1/-1;grid-row:2;justify-content:flex-start;flex-wrap:wrap}}
+.dash .adm-th .adm-seg span{background:none!important;padding:0!important;border-radius:0!important;font-size:inherit!important;color:inherit!important;font-weight:inherit}
+.dash .adm-th .adm-seg b{border:0!important;padding:1px 7px!important;font-size:12px!important;display:inline-block!important;min-width:22px;border-radius:99px;background:#f0f2f8;color:inherit;text-align:center}
+.dash .adm-th .adm-seg button.on b{background:var(--lb-y,#f5b301);color:#0d1324}
+.dash .adm-th .adm-seg button.s-clients.on b{background:#fff;color:#5b3fd6}

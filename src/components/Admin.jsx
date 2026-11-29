@@ -190,11 +190,12 @@ function Users({ me }) {
       {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
-      <div className="adm-table"><div className="adm-th"><b><Ti d={TI.box} s={22} />Accounts</b><span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div>
+      <div className="adm-table"><div className="adm-th"><b><Ti d={TI.box} s={22} />Accounts</b>
       {me.role === "admin" && <div className="adm-seg in-card" title={"🏠 people using your own " + mainName + " · 🏷 people using software you gave to a client (their brand & domain)"}>
         {[["all", "All accounts", d.users.length, ""], ["main", "Your " + mainName + " accounts", nMain, "🏠"], ["clients", "Client workspaces", Math.max(wsList.length, 0), "🏷"]].map(([k, l, n, ic]) => (
           <button key={k} className={(seg === k ? "on " : "") + "s-" + k} onClick={() => setSeg(k)}>{ic && <span>{ic}</span>}{l}<b>{n}</b></button>))}
       </div>}
+      <span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div>
 <table>
         <thead><tr><th>Account</th><th>Joined · last login</th><th>Last active</th><th title="used / allowed">Websites</th><th title="used / allowed">Own domains</th><th title="used / allowed">Subdomains</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
         <tbody>{list.map((u, i) => {
