@@ -184,6 +184,7 @@ const AB_CSS = `.lb-ab-btn{display:none;flex-direction:column;justify-content:ce
 /* v137: overlay over a background picture (under the text, over the picture) */
 [data-lb-ov]{position:relative;isolation:isolate}
 [data-lb-ov]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--lb-ov);z-index:-1;pointer-events:none}
+[data-lb-ovwrap][data-lb-ov]::before{z-index:1}
 /* v137: a width / max-width in % never pushes a button out of its box */
 a,button{box-sizing:border-box}`;
 export const WIDGET_CSS = `.lbw-nav{display:flex;gap:28px;align-items:center;list-style:none;margin:0;padding:0;flex-wrap:wrap}

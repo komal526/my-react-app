@@ -5,6 +5,7 @@ import { aiEdit } from "../lib.js";
 import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
+import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite, imgWrap, iconMode, setIconMode, iconStroke, setIconStroke, bubbleOf, IconBg } from "./bgkit.jsx";
 export { Icon };
 
 /* ==================== Customize panel (Content / Style / Advanced) ==================== */
@@ -79,6 +80,8 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
 
   const Num = ({ l, k, ph }) => <F l={l}><input value={get(k)} placeholder={ph || cs[k] || ""} onChange={(e) => set({ [k]: unit(e.target.value) })} /></F>;
   const Txt = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></F>;
+  /* v137: sizes — "90" means 90px, % / rem / auto work too; padding + border stay INSIDE the size (no spilling out of the parent) */
+  const Dim = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => { const v = e.target.value.trim(); set(v ? { [k]: unit(v), boxSizing: "border-box", ...(/width/i.test(k) && /%$/.test(v) && cs.display === "inline" ? { display: "inline-block" } : {}) } : { [k]: "" }); }} /></F>;
   const Sel = ({ l, k, o }) => <F l={l}><select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">Default</option>{o.map((x) => <option key={x}>{x}</option>)}</select></F>;
   const Col = ({ l, k }) => (
     <F l={l}><div className="col">
@@ -100,6 +103,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const video = ctx("data-lb-video"), map = ctx("data-lb-map"), embed = ctx("data-lb-embed"), html = ctx("data-lb-html"), form = el.closest("form");
   const calSlot = el.closest("[data-lb-calendar]"), formSlot = el.closest("[data-lb-formslot]"), booking = calSlot && calSlot.getAttribute("data-lb-calendar") ? null : ctx("data-lb-booking"), countdown = ctx("data-lb-countdown"), counter = el.hasAttribute("data-lb-count") ? el : null, slider = ctx("data-lb-slider"), tabs = ctx("data-lb-tabs");
   const popup = ctx("data-lb-popup"), gallery = ctx("data-lb-gallery"), wa = ctx("data-lb-wa"), prog = el.querySelector && (el.hasAttribute("data-lb-progress") ? el : null);
+  const isSvgEl = tag.toLowerCase() === "svg", ibox = iconBoxOf(el);
   const leaf = !/^(IMG|IFRAME|INPUT|TEXTAREA|SELECT|HR|BODY|SVG|VIDEO|AUDIO|CANVAS)$/.test(tag) && [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
 
   /* ---------- LINK ---------- */
@@ -195,6 +199,22 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
 
       {/* ===================== CONTENT ===================== */}
       {itab === "content" && <>
+        {/* v137: icons — change the icon, its colour and size · icon boxes: icon on top / left / right */}
+        {isSvgEl && <G t="Icon" open>
+          <IconPicker current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); changed(); a.commit(); }} />
+          <div className="g2">
+            <F l="Colour"><div className="col"><input type="color" value={iconColor(el) || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); changed(); }} /><button className="ib" title="Use global primary color" onClick={() => { colorIcon(el, "var(--lb-primary)"); changed(); }}><span className="dot" /></button></div></F>
+            <F l="Size (px)"><input type="number" min="10" max="200" value={Math.round(parseFloat(el.getAttribute("width")) || el.getBoundingClientRect().width || 24)} onChange={(e) => { const n = Math.max(10, Math.min(200, +e.target.value || 24)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; changed(); }} /></F>
+          </div>
+        <F l="Style"><Seg value={iconMode(el)} onChange={(v) => { setIconMode(el, v || "line"); changed(); a.commit(); }} opts={[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]]} /></F>
+          <F l={"Line thickness " + iconStroke(el)}><input type="range" min="0.5" max="3.5" step="0.1" value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value); changed(); }} /></F>
+          {bubbleOf(el) && <F l="Icon background"><IconBg box={bubbleOf(el)} onChange={changed} /></F>}
+        </G>}
+        {ibox && <G t="Icon box layout" open>
+          <F l="Where is the icon?"><Seg value={iconBoxDir(ibox)} onChange={(v) => { setIconBoxDir(ibox, v || "top"); changed(); a.commit(); }} opts={[["top", "⬆ On top"], ["left", "⬅ Left"], ["right", "➡ Right"]]} /></F>
+          {ibox.bubble.tagName.toLowerCase() !== "svg" && <F l="Icon background"><div className="col"><input type="color" value={hex(ibox.bubble.style.backgroundColor || w.getComputedStyle(ibox.bubble).backgroundColor) || "#efedff"} onChange={(e) => { ibox.bubble.style.background = e.target.value; changed(); }} /><button className="ib" title="No background" onClick={() => { ibox.bubble.style.background = "transparent"; changed(); }}><Icon n="x" s={12} /></button></div></F>}
+          <p className="hint">Click the icon itself to change it or its colour.</p>
+        </G>}
         {video && <G t="Video" open>
           <F l="Source"><Seg value={vcfg.type || ""} onChange={(v) => buildVideo({ type: v || "youtube" })} opts={[["youtube", "YouTube"], ["vimeo", "Vimeo"], ["file", "MP4 link"], ["upload", "Upload"]]} /></F>
           {(vcfg.type || "youtube") !== "upload" ? <F l={vcfg.type === "file" ? "Video file URL (.mp4 / .webm)" : vcfg.type === "vimeo" ? "Vimeo link" : "YouTube link (watch, shorts or youtu.be)"} hint={vcfg.src && !vcfg.type ? "" : undefined}>
@@ -297,6 +317,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           <F l="Autoplay every (seconds, 0 = off)"><input type="number" min="0" value={(+slider.getAttribute("data-lb-slider") || 0) / 1000} onChange={(e) => attrSet("data-lb-slider", String((+e.target.value || 0) * 1000), slider)} /></F>
           <div className="row"><button className="btn sm" onClick={() => { const t = slider.querySelector("[data-lb-track]"), last = t && t.lastElementChild; if (last) { const c = last.cloneNode(true); a.clean(c); t.appendChild(c); a.select(c); a.commit(); } }}>＋ Add slide</button>
             <button className="btn sm" onClick={() => { const t = slider.querySelector("[data-lb-track]"); const sl = t && [...t.children].find((c) => c.contains(el)); if (sl && t.children.length > 1) { sl.remove(); a.select(slider); a.commit(); } }}>Remove this slide</button></div>
+          <F l="Overlay on all slides — makes the text easy to read"><Overlay key={"sov" + slider.getAttribute("data-lb-id")} el={[...((slider.querySelector("[data-lb-track]") || {}).children || [])]} onChange={changed} /></F>
           <p className="hint">In the editor slides are shown one under another so you can edit each. In Preview they slide.</p>
         </G>}
         {tabs && <G t="Tabs" open><button className="btn sm" onClick={() => { const b = [...tabs.querySelectorAll("[data-lb-tab]")].pop(), p = [...tabs.querySelectorAll("[data-lb-pane]")].pop(); if (b && p) { const nb = b.cloneNode(true), np = p.cloneNode(true); a.clean(nb); a.clean(np); nb.textContent = "New tab"; b.after(nb); p.after(np); a.commit(); } }}>＋ Add tab</button><p className="hint">Each tab button matches the panel in the same position.</p></G>}
@@ -362,15 +383,32 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           {Sel({ l: "Style", k: "fontStyle", o: ["normal", "italic"] })}
         </G>
         <G t="Spacing" open>{Sides({ l: "Padding (inside)", p: "padding" })}{Sides({ l: "Margin (outside)", p: "margin" })}<p className="hint">Numbers are px. You can also type 2rem, 5%, auto.</p></G>
-        <G t="Size"><div className="g2">{Txt({ l: "Width", k: "width" })}{Txt({ l: "Max width", k: "maxWidth" })}{Txt({ l: "Height", k: "height" })}{Txt({ l: "Min height", k: "minHeight" })}</div></G>
-        <G t="Background">
-          {Col({ l: "Color", k: "backgroundColor" })}
-          <F l="Gradient"><div className="grads">{["linear-gradient(120deg,#3b2fd6,#7c6cff)", "linear-gradient(120deg,#0f766e,#22c1a1)", "linear-gradient(120deg,#b4235a,#f0628f)", "linear-gradient(120deg,#f59e0b,#ef4444)", "linear-gradient(180deg,#fbfaff,#ebe8ff)", "linear-gradient(120deg,#16142b,#3a3370)"].map((g) => <button key={g} style={{ background: g }} onClick={() => set({ backgroundImage: g })} />)}<button className="none" title="Remove" onClick={() => set({ backgroundImage: "" })}><Icon n="x" s={12} /></button></div></F>
-          <F l="Image URL"><input value={bgImg ? (bgImg[1].startsWith("data:") ? "(uploaded image)" : bgImg[1]) : ""} placeholder="https://…" onChange={(e) => set(e.target.value ? { backgroundImage: `url("${e.target.value}")`, backgroundSize: get("backgroundSize") || "cover", backgroundPosition: "center" } : { backgroundImage: "" })} /></F>
-          <label className="btn up sm"><Icon n="upload" s={13} /> Upload background<input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => set({ backgroundImage: `url("${d}")`, backgroundSize: "cover", backgroundPosition: "center" })); e.target.value = ""; }} /></label>
-          <div className="g2">{Sel({ l: "Image size", k: "backgroundSize", o: ["cover", "contain", "auto"] })}{Sel({ l: "Position", k: "backgroundPosition", o: ["center", "top", "bottom", "left", "right"] })}</div>
-          {Sel({ l: "Scroll effect", k: "backgroundAttachment", o: ["scroll", "fixed"] })}
+        <G t="Size"><div className="g2">{Dim({ l: "Width", k: "width" })}{Dim({ l: "Max width", k: "maxWidth" })}{Dim({ l: "Height", k: "height" })}{Dim({ l: "Min height", k: "minHeight" })}</div>
+          <p className="hint">Type 300 (px), 90%, 20rem or auto. % is a share of the box it sits in — padding and border are counted inside, so it never spills out.</p></G>
+        <G t="Background" open={!!bgImg || isGrad(get("backgroundImage"))}>
+          <p className="hint">Pick a colour, a gradient or a picture — the last one you pick is used.</p>
+          <F l="Colour"><div className="col">
+            <input type="color" value={hex(get("backgroundColor") || cs.backgroundColor) || "#ffffff"} onChange={(e) => set(solidBg(e.target.value))} />
+            <input value={get("backgroundColor")} placeholder={hex(cs.backgroundColor) || "none"} onChange={(e) => set(e.target.value ? solidBg(e.target.value) : { backgroundColor: "" })} />
+            <button className="ib" title="Use global primary color" onClick={() => set(solidBg("var(--lb-primary)"))}><span className="dot" /></button>
+            <button className="ib" title="Clear" onClick={() => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" })}><Icon n="x" s={12} /></button>
+          </div></F>
+          <F l="Gradient"><div className="grads">{GRADS.map((g) => <button key={g} className={get("backgroundImage") === g ? "on" : ""} style={{ background: g }} onClick={() => set(gradBg(g))} />)}<button className="none" title="Remove gradient" onClick={() => set({ backgroundImage: "" })}><Icon n="x" s={12} /></button></div>
+            <details className="gm-more" open={isGrad(get("backgroundImage")) && !GRADS.includes(get("backgroundImage"))}><summary>🎨 Make your own gradient</summary><GradMaker key={el.getAttribute("data-lb-id") + dev} value={get("backgroundImage")} onApply={(g) => set(gradBg(g))} /></details></F>
+          <F l="Picture"><div className="bgi-row"><input value={bgImg ? (bgImg[1].startsWith("data:") ? "(uploaded image)" : bgImg[1]) : ""} placeholder="https://… image link" onChange={(e) => set(e.target.value ? imgBg(e.target.value, get("backgroundSize")) : { backgroundImage: "" })} />
+            {bgImg && <button className="ib danger" title="Remove the picture" onClick={() => { set({ backgroundImage: "" }); ovWrite(el, null); changed(); }}><Icon n="x" s={12} /></button>}</div></F>
+          <label className="btn up sm"><Icon n="upload" s={13} /> {bgImg ? "Replace picture" : "Upload picture"}<input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => set(imgBg(d, get("backgroundSize")))); e.target.value = ""; }} /></label>
+          {bgImg && <>
+            <F l="Overlay — makes the text easy to read"><Overlay key={"ov" + el.getAttribute("data-lb-id")} el={el} onChange={changed} /></F>
+            {Sel({ l: "Picture size", k: "backgroundSize", o: ["cover", "contain", "auto", "120%", "150%"] })}
+            <F l="Picture position"><BgPos value={get("backgroundPosition") || cs.backgroundPosition} size={get("backgroundSize")} onChange={(v) => set({ backgroundPosition: v })} onSize={(v) => set({ backgroundSize: v })} /></F>
+            {Sel({ l: "Scroll effect", k: "backgroundAttachment", o: ["scroll", "fixed"] })}
+          </>}
         </G>
+        {tag === "IMG" && <G t="Overlay on the picture" open={!!imgWrap(el)}>
+          <Overlay key={"iov" + el.getAttribute("data-lb-id")} el={{ read: () => imgWrap(el), write: () => imgWrap(el, true) }} onChange={() => { changed(); a.commit(); }} />
+          <p className="hint">Puts a colour over the picture — choose the colour and how strong it is.</p>
+        </G>}
         <G t="Border & shadow">
           <div className="g2">{Num({ l: "Width", k: "borderWidth" })}{Sel({ l: "Style", k: "borderStyle", o: ["solid", "dashed", "dotted", "double", "none"] })}</div>
           {Col({ l: "Color", k: "borderColor" })}
@@ -454,7 +492,8 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
   const isImg = tag === "IMG", isBtn = (tag === "A" && /background/.test(el.getAttribute("style") || "")) || tag === "BUTTON";
   const leaf = [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
   const isText = !isImg && !video && leaf && (TEXTY.test(tag) || (tag === "DIV" && el.textContent.trim()));
-  const kind = video ? "video" : isImg ? "image" : isBtn ? "button" : isText ? "text" : "box";
+  const isIcon = tag.toLowerCase() === "svg", ibox = iconBoxOf(el), hasPic = /url\(/.test(st("backgroundImage") || cs.backgroundImage || "");
+  const kind = video ? "video" : isIcon ? "icon" : isImg ? "image" : isBtn ? "button" : isText ? "text" : "box";
 
   /* keep the bars glued to the element (also called when the page scrolls) */
   const place = () => {
@@ -523,7 +562,8 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
 
   const color = (k) => {
     const cur = hex(st(k) || cs[k]), dc = docColors(doc);
-    const apply = (v) => set({ [k]: v });
+    /* v137: a fill colour replaces any gradient / picture — the last thing you pick wins */
+    const apply = (v) => set(k === "backgroundColor" ? (v === "transparent" ? { backgroundColor: "transparent", backgroundImage: "none" } : solidBg(v)) : { [k]: v });
     return <div className="qb-pop">
       <b>{k === "color" ? "Text color" : k === "borderColor" ? "Border color" : "Fill color"}</b>
       <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#ffffff"} onChange={(e) => apply(e.target.value)} />+</label>
@@ -531,7 +571,9 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
         {k !== "color" && <button title="No color" className="qb-c none" onMouseDown={keep} onClick={() => apply(k === "backgroundColor" ? "transparent" : "")} />}</div>
       {dc.length > 0 && <><small>Document colors</small><div className="qb-sw">{dc.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div></>}
       <small>Default colors</small><div className="qb-sw">{PRESETS.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div>
-      {k === "backgroundColor" && <><small>Gradients</small><div className="qb-sw">{["linear-gradient(120deg,#3b2fd6,#7c6cff)", "linear-gradient(120deg,#0f766e,#22c1a1)", "linear-gradient(120deg,#b4235a,#f0628f)", "linear-gradient(120deg,#f59e0b,#ef4444)", "linear-gradient(180deg,#fbfaff,#ebe8ff)", "linear-gradient(120deg,#16142b,#3a3370)"].map((g) => <button key={g} className="qb-c" style={{ background: g }} onMouseDown={keep} onClick={() => set({ backgroundImage: g })} />)}<button title="Remove gradient" className="qb-c none" onMouseDown={keep} onClick={() => set({ backgroundImage: "" })} /></div></>}
+      {k === "backgroundColor" && <><small>Gradients</small><div className="qb-sw">{GRADS.map((g) => <button key={g} className={"qb-c" + (st("backgroundImage") === g ? " on" : "")} style={{ background: g }} onMouseDown={keep} onClick={() => set(gradBg(g))} />)}<button title="Remove gradient" className="qb-c none" onMouseDown={keep} onClick={() => set({ backgroundImage: "" })} /></div>
+        <small>Your own gradient</small><GradMaker compact keep={keep} key={el.getAttribute("data-lb-id")} value={st("backgroundImage")} onApply={(g) => set(gradBg(g))} />
+        {hasPic && <><small>Picture</small><div className="qb-chips"><button onMouseDown={keep} onClick={() => setPop("overlay")}>🌓 Overlay</button><button onMouseDown={keep} onClick={() => { set({ backgroundImage: "" }); ovWrite(el, null); a.changed(); }}>✕ Remove picture</button></div></>}</>}
     </div>;
   };
   const slider = (title, k, min, max, unit, chips) => {
@@ -543,6 +585,16 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
   };
 
   const pops = {
+    overlay: () => <div className="qb-pop"><b>Overlay on the picture</b><Overlay compact keep={keep} key={el.getAttribute("data-lb-id")} el={isImg ? { read: () => imgWrap(el), write: () => imgWrap(el, true) } : el} onChange={() => { a.changed(); a.commit(); }} /><small>Pick a colour and how strong it is — the text on top stays easy to read.</small></div>,
+    icon: () => <div className="qb-pop qb-icp"><b>Change icon</b><IconPicker keep={keep} current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); a.changed(); a.commit(); }} /></div>,
+    iconColor: () => { const cur = iconColor(el); return <div className="qb-pop"><b>Icon colour</b>
+      <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); a.changed(); }} />+</label>
+        <button title="Brand primary color" className="qb-c" style={{ background: "var(--ac)" }} onMouseDown={keep} onClick={() => { colorIcon(el, "var(--lb-primary)"); a.changed(); }}><em>P</em></button>
+        {PRESETS.map((c) => <button key={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => { colorIcon(el, c); a.changed(); }} />)}</div>
+      <small>Style</small><div className="qb-chips">{[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]].map(([m, l]) => <button key={m} className={iconMode(el) === m ? "on" : ""} onMouseDown={keep} onClick={() => { setIconMode(el, m); a.changed(); a.commit(); }}>{l}</button>)}</div>
+      <small>Line thickness</small><div className="qb-sl"><input type="range" min="0.5" max="3.5" step="0.1" value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value); a.changed(); }} /><input value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value || 1.8); a.changed(); }} /></div>
+      {bubbleOf(el) && <><small>Icon background</small><IconBg keep={keep} box={bubbleOf(el)} onChange={() => a.changed()} /></>}
+    </div>; },
     color: () => color("color"), backgroundColor: () => color("backgroundColor"), borderColor: () => color("borderColor"),
     font: () => <div className="qb-pop qb-list"><b>Font</b>{[...GFONTS, ...SYSFONTS.map(fontName)].map((f) => <button key={f} className={fontName(st("fontFamily")) === f ? "on" : ""} style={{ fontFamily: `"${f}", system-ui` }} onMouseDown={keep} onClick={() => { ensureFont(doc, f); set({ fontFamily: fontStack(f) }); }}>{f}</button>)}</div>,
     radius: () => slider("Corner rounding", "borderRadius", 0, 80, "px", [["Square", "0px"], ["Soft", "8px"], ["Round", "18px"], ["Pill / circle", "999px"]]),
@@ -599,7 +651,7 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
     </>,
     button: <>
       <B label={editing ? "Done" : "Edit"} ic="pen" on={editing} onClick={() => (editing ? doc.activeElement && doc.activeElement.blur() : a.editText(el))} />{sep}
-      <Dot k="backgroundColor" title="Button color" /><Dot k="color" title="Text color" />
+      <Dot k="backgroundColor" title="Button color" /><Dot k="color" title="Text color" />{hasPic && P("overlay", null, "Overlay")}
       {P("radius", null, "Corners")}{P("border", null, "Border")}{P("shadow", null, "Shadow")}
       {sep}<B ic="link" label="Link" onClick={() => onOpen("content", "link")} />{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
     </>,
@@ -607,8 +659,15 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
       <label className="qb-b" title="Replace image" onMouseDown={keep}><Icon n="upload" s={15} /><span>Replace</span><input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => { el.setAttribute("src", d); a.changed(); a.commit(); }); e.target.value = ""; }} /></label>{sep}
       <B label={(st("objectFit") || cs.objectFit) === "contain" ? "Fit" : "Fill"} title="Crop: fill the box or fit inside" onClick={() => set({ objectFit: (st("objectFit") || cs.objectFit) === "contain" ? "cover" : "contain" })} />
       <B label="Flip" title="Flip horizontally" on={flipped} onClick={() => set({ transform: flipped ? "" : "scaleX(-1)" })} />
-      {P("radius", null, "Corners")}{P("border", null, "Border")}{P("opacity", null, "Transparency")}{P("shadow", null, "Shadow")}
+{P("overlay", null, "Overlay")}      {P("radius", null, "Corners")}{P("border", null, "Border")}{P("opacity", null, "Transparency")}{P("shadow", null, "Shadow")}
       {sep}<B ic="link" title="Link" onClick={() => onOpen("content", "link")} />{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
+    </>,
+    icon: <>
+      <B ic="sparkle" label="Change icon" on={pop === "icon"} onClick={() => setPop(pop === "icon" ? "" : "icon")} />
+      <button className={"qb-dot" + (pop === "iconColor" ? " on" : "")} title="Icon colour" onMouseDown={keep} onClick={() => setPop(pop === "iconColor" ? "" : "iconColor")}><i style={{ background: iconColor(el) }} /></button>
+      <div className="qb-size" title="Icon size">{(() => { const z = Math.round(el.getBoundingClientRect().width) || 24, put = (n) => { n = Math.max(10, Math.min(160, n)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; a.changed(); }; return <><button onMouseDown={keep} onClick={() => put(z - 4)}>−</button><input value={z} onChange={(e) => put(+e.target.value || z)} /><button onMouseDown={keep} onClick={() => put(z + 4)}>+</button></>; })()}</div>
+      {ibox && <>{sep}<span className="qb-lbl">Icon</span>{[["top", "⬆", "Icon on top"], ["left", "⬅", "Icon on the left, text on the right"], ["right", "➡", "Icon on the right"]].map(([d, l, t]) => <B key={d} label={l} title={t} on={iconBoxDir(ibox) === d} onClick={() => { setIconBoxDir(ibox, d); a.changed(); a.commit(); }} />)}</>}
+      {sep}{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
     </>,
     video: <>
       <B ic="video" label="Replace video" onClick={() => onOpen("content")} />{sep}
@@ -617,6 +676,7 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
     box: <>
       <Dot k="backgroundColor" title="Background color" />
       <label className="qb-b" title="Background image" onMouseDown={keep}><Icon n="image" s={15} /><span>Background</span><input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => set({ backgroundImage: `url("${d}")`, backgroundSize: "cover", backgroundPosition: "center" })); e.target.value = ""; }} /></label>
+      {hasPic && P("overlay", null, "Overlay")}{ibox && ibox.card === el && <>{[["top", "⬆", "Icon on top"], ["left", "⬅", "Icon left, text right"], ["right", "➡", "Icon right"]].map(([d, l, t]) => <B key={d} label={l} title={t} on={iconBoxDir(ibox) === d} onClick={() => { setIconBoxDir(ibox, d); a.changed(); a.commit(); }} />)}{sep}</>}
       {P("radius", null, "Corners")}{P("border", null, "Border")}{P("shadow", null, "Shadow")}{P("opacity", null, "Transparency")}
       {sep}{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
     </>,

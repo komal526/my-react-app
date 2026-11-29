@@ -5520,3 +5520,13 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .app .icp-g button:hover{border-color:#6c4cf1;color:#6c4cf1}.app .icp-g button.on{background:#6c4cf1;color:#fff;border-color:#6c4cf1}
 .app .qb-icp{width:300px}
 .app .qb-lbl{font-size:11.5px;font-weight:700;opacity:.7;padding:0 2px}
+/* v138: icon background + style */
+.app .ibg{display:grid;gap:7px}
+.app .ibg-sw{display:flex;flex-wrap:wrap;gap:5px}
+.app .ibg-sw button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;padding:0}
+.app .ibg-sw button.none{background:linear-gradient(135deg,#fff 45%,#e11d48 47% 53%,#fff 55%)!important}
+.app .ibg-pick{position:relative;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden;cursor:pointer}
+.app .ibg-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.app .ibg-row{display:flex;align-items:center;gap:6px;font-size:12px}.app .ibg-row>span{min-width:40px;font-weight:600}
+.app .ibg-row button{border:1px solid var(--line,#e5e7ef);background:#fff;color:#141a26;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer}.app .ibg-row button.on{background:#141a26;color:#fff}
+.app .ibg-row input[type=range]{flex:1}

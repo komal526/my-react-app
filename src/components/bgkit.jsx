@@ -69,9 +69,11 @@ export const ovWrite = (el, ov) => {
   if (!ov) { el.removeAttribute("data-lb-ov"); el.style.removeProperty("--lb-ov"); return; }
   el.setAttribute("data-lb-ov", [ov.t, ov.c, ov.o].join("|")); el.style.setProperty("--lb-ov", ovCss(ov));
 };
+/* el = element, list of elements, or { read, write } for a picture (the overlay box is made the first time it is needed) */
 export function Overlay({ el, onChange, keep, compact = false }) {
-  const [ov, setOv] = useState(() => ovRead(Array.isArray(el) ? el[0] : el));
-  const put = (o) => { setOv(o); (Array.isArray(el) ? el : [el]).forEach((x) => ovWrite(x, o)); onChange(); };
+  const first = Array.isArray(el) ? el[0] : el && el.read ? el.read() : el;
+  const [ov, setOv] = useState(() => (first ? ovRead(first) : null));
+  const put = (o) => { setOv(o); (Array.isArray(el) ? el : el && el.write ? [el.write()] : [el]).forEach((x) => x && ovWrite(x, o)); onChange(); };
   const cur = ov || { t: "solid", c: "#000000", o: 0.45 };
   const PRE = [["None", null], ["Dark 30%", { t: "solid", c: "#000000", o: 0.3 }], ["Dark 50%", { t: "solid", c: "#000000", o: 0.5 }], ["Dark 70%", { t: "solid", c: "#000000", o: 0.7 }], ["Fade ↓", { t: "fade-b", c: "#000000", o: 0.8 }], ["Light", { t: "solid", c: "#ffffff", o: 0.55 }]];
   return (
@@ -190,3 +192,56 @@ export const setIconBoxDir = (box, dir) => {
   c.display = "grid"; c.columnGap = "18px"; c.alignItems = "start"; c.gridTemplateColumns = dir === "left" ? "auto minmax(0,1fr)" : "minmax(0,1fr) auto";
   b.gridRow = "1 / span 12"; b.gridColumn = dir === "left" ? "1" : "2"; b.marginBottom = "0";
 };
+
+/* ---------------- v138: overlay on a normal picture (<img>) ---------------- */
+/* a picture can't hold an overlay itself, so it gets a thin box around it the first time you add one */
+export const imgWrap = (img, create = false) => {
+  const p = img.parentElement; if (p && p.hasAttribute("data-lb-ovwrap")) return p; if (!create) return null;
+  const d = img.ownerDocument.createElement("div"), w = img.ownerDocument.defaultView, cs = w.getComputedStyle(img), st = img.style;
+  d.setAttribute("data-lb-ovwrap", ""); d.setAttribute("data-lb-name", "Picture + overlay");
+  d.style.position = "relative"; d.style.display = cs.display === "block" ? "block" : "inline-block"; d.style.lineHeight = "0"; d.style.overflow = "hidden"; d.style.maxWidth = "100%"; d.style.borderRadius = cs.borderRadius;
+  ["marginTop", "marginRight", "marginBottom", "marginLeft"].forEach((k) => { if (st[k]) { d.style[k] = st[k]; st[k] = "0"; } });
+  if (/%$/.test(st.width || "")) { d.style.width = st.width; st.width = "100%"; } else if (cs.display === "block") d.style.width = "fit-content";
+  img.before(d); d.appendChild(img); return d;
+};
+
+/* ---------------- v138: icon style — outline · filled · two-tone, line thickness ---------------- */
+const SHAPES = "path,circle,rect,ellipse,polygon,polyline,line";
+export const iconMode = (svg) => {
+  const f = svg.getAttribute("fill"), fo = svg.getAttribute("fill-opacity");
+  return f && f !== "none" ? (fo && +fo < 1 ? "duo" : "fill") : "line";
+};
+export const setIconMode = (svg, mode) => {
+  [...svg.querySelectorAll(SHAPES)].forEach((n) => { n.removeAttribute("fill"); n.removeAttribute("stroke"); n.removeAttribute("fill-opacity"); });
+  svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+  if (!svg.getAttribute("stroke-width")) svg.setAttribute("stroke-width", "1.8");
+  if (mode === "line") { svg.setAttribute("fill", "none"); svg.removeAttribute("fill-opacity"); }
+  else { svg.setAttribute("fill", "currentColor"); mode === "duo" ? svg.setAttribute("fill-opacity", "0.25") : svg.removeAttribute("fill-opacity"); }
+  if (!svg.style.color) svg.style.color = iconColor(svg);
+};
+export const iconStroke = (svg) => parseFloat(svg.getAttribute("stroke-width")) || 1.8;
+export const setIconStroke = (svg, v) => { svg.setAttribute("stroke-width", String(v)); [...svg.querySelectorAll(SHAPES)].forEach((n) => n.removeAttribute("stroke-width")); };
+/* the round / square shape behind an icon (if there is one) */
+export const bubbleOf = (svg) => {
+  const b = svg.parentElement; if (!b || b.tagName === "BODY") return null;
+  const r = b.getBoundingClientRect();
+  return b.children.length === 1 && r.width <= 180 && r.height <= 180 ? b : null;
+};
+/* icon background: solid colour or gradient, shape and size */
+export function IconBg({ box, onChange, keep }) {
+  const [, re] = useState(0);
+  const w = box.ownerDocument.defaultView, cs = w.getComputedStyle(box);
+  const up = (fn) => { fn(box.style); onChange(); re((x) => x + 1); };
+  const SOL = ["transparent", "#ffffff", "#efedff", "#e6f7ef", "#fff1e6", "#fde8ee", "#e8f1ff", "#16142b", "#4f46e5", "#e11d48", "#f97316", "#16a34a", "#0284c7", "#9333ea"];
+  const size = Math.round(box.getBoundingClientRect().width) || 52, rad = parseFloat(cs.borderRadius) || 0;
+  return (
+    <div className="ibg">
+      <div className="ibg-sw">{SOL.map((c) => <button key={c} type="button" title={c === "transparent" ? "No background" : c} className={c === "transparent" ? "none" : ""} style={{ background: c }} onMouseDown={keep} onClick={() => up((s) => { s.background = c; })} />)}
+        <label className="ibg-pick" title="Any colour"><input type="color" value={hexOf(cs.backgroundColor) || "#efedff"} onChange={(e) => up((s) => { s.background = e.target.value; })} />+</label></div>
+      <div className="ibg-sw">{GRADS.map((g) => <button key={g} type="button" style={{ background: g }} onMouseDown={keep} onClick={() => up((s) => { s.background = g; })} />)}</div>
+      <details className="gm-more"><summary>🎨 Your own gradient</summary><GradMaker compact keep={keep} value={box.style.backgroundImage || box.style.background} onApply={(g) => up((s) => { s.background = g; })} /></details>
+      <div className="ibg-row"><span>Shape</span>{[["Square", "0px"], ["Soft", "14px"], ["Circle", "50%"]].map(([l, v]) => <button key={l} type="button" className={(v === "50%" ? rad >= size / 2 - 1 : Math.abs(rad - parseFloat(v)) < 1) ? "on" : ""} onMouseDown={keep} onClick={() => up((s) => { s.borderRadius = v; })}>{l}</button>)}</div>
+      <div className="ibg-row"><span>Size</span><input type="range" min="28" max="160" value={size} onChange={(e) => up((s) => { s.width = e.target.value + "px"; s.height = e.target.value + "px"; s.display = s.display || "grid"; s.placeItems = s.placeItems || "center"; })} /><b>{size}px</b></div>
+    </div>
+  );
+}
