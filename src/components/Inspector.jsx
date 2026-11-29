@@ -5,7 +5,7 @@ import { aiEdit } from "../lib.js";
 import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
-import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite, imgWrap, iconMode, setIconMode, iconStroke, setIconStroke, bubbleOf, IconBg } from "./bgkit.jsx";
+import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite, imgWrap, iconMode, setIconMode, iconStroke, setIconStroke, bubbleOf, IconBg, BRANDV, isBrand, brandHex, brandTip, iconFillable } from "./bgkit.jsx";
 export { Icon };
 
 /* ==================== Customize panel (Content / Style / Advanced) ==================== */
@@ -83,14 +83,17 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   /* v137: sizes — "90" means 90px, % / rem / auto work too; padding + border stay INSIDE the size (no spilling out of the parent) */
   const Dim = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => { const v = e.target.value.trim(); set(v ? { [k]: unit(v), boxSizing: "border-box", ...(/width/i.test(k) && /%$/.test(v) && cs.display === "inline" ? { display: "inline-block" } : {}) } : { [k]: "" }); }} /></F>;
   const Sel = ({ l, k, o }) => <F l={l}><select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">Default</option>{o.map((x) => <option key={x}>{x}</option>)}</select></F>;
-  const Col = ({ l, k }) => (
-    <F l={l}><div className="col">
-      <input type="color" value={hex(get(k) || cs[k]) || "#ffffff"} onChange={(e) => set({ [k]: e.target.value })} />
-      <input value={get(k)} placeholder={hex(cs[k]) || "none"} onChange={(e) => set({ [k]: e.target.value })} />
-      <button className="ib" title="Use global primary color" onClick={() => set({ [k]: "var(--lb-primary)" })}><span className="dot" /></button>
-      <button className="ib" title="Clear" onClick={() => set({ [k]: "" })}><Icon n="x" s={12} /></button>
-    </div></F>
+  /* v139: every colour box works the same — the swatch shows the REAL colour, "Brand" = your brand colour, ✕ = back to the template's own colour */
+  const ColRow = ({ v, real, onSet, onClear, clearTip = "Reset — back to the template's own colour" }) => (
+    <div className="col">
+      <input type="color" title="Pick any colour" value={hex(real) || (isBrand(v) ? brandHex(doc) : "#ffffff")} onChange={(e) => onSet(e.target.value)} />
+      {isBrand(v) ? <button className="col-brand" title={brandTip(doc) + " Click to use it as a normal colour you can change."} onClick={() => onSet(brandHex(doc))}><i style={{ background: brandHex(doc) }} />Brand colour</button>
+        : <input value={v || ""} placeholder={hex(real) || "none"} onChange={(e) => onSet(e.target.value)} />}
+      <button className={"ib brand" + (isBrand(v) ? " on" : "")} title={"Use the " + brandTip(doc)} onClick={() => onSet(BRANDV)}><span className="dot" style={{ background: brandHex(doc) }} /></button>
+      <button className="ib" title={clearTip} onClick={onClear}><Icon n="x" s={12} /></button>
+    </div>
   );
+  const Col = ({ l, k }) => <F l={l}><ColRow v={get(k)} real={cs[k]} onSet={(v) => set({ [k]: v })} onClear={() => set({ [k]: "" })} /></F>;
   const Sides = ({ l, p }) => (
     <F l={l}><div className="sides">{["Top", "Right", "Bottom", "Left"].map((x) => (
       <label key={x}><input value={get(p + x)} placeholder={parseFloat(cs[p + x]) + ""} onChange={(e) => set({ [p + x]: unit(e.target.value) })} /><span>{x[0]}</span></label>))}
@@ -203,10 +206,10 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
         {isSvgEl && <G t="Icon" open>
           <IconPicker current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); changed(); a.commit(); }} />
           <div className="g2">
-            <F l="Colour"><div className="col"><input type="color" value={iconColor(el) || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); changed(); }} /><button className="ib" title="Use global primary color" onClick={() => { colorIcon(el, "var(--lb-primary)"); changed(); }}><span className="dot" /></button></div></F>
+            <F l="Colour"><ColRow v={isBrand(el.style.color) ? el.style.color : iconColor(el)} real={iconColor(el)} onSet={(v) => { colorIcon(el, v); changed(); }} onClear={() => { colorIcon(el, ""); changed(); }} clearTip="Reset — the icon takes the text colour around it" /></F>
             <F l="Size (px)"><input type="number" min="10" max="200" value={Math.round(parseFloat(el.getAttribute("width")) || el.getBoundingClientRect().width || 24)} onChange={(e) => { const n = Math.max(10, Math.min(200, +e.target.value || 24)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; changed(); }} /></F>
           </div>
-        <F l="Style"><Seg value={iconMode(el)} onChange={(v) => { setIconMode(el, v || "line"); changed(); a.commit(); }} opts={[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]]} /></F>
+        <F l="Style"><Seg value={iconMode(el)} onChange={(v) => { setIconMode(el, v || "line"); changed(); a.commit(); }} opts={[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]]} /></F>{!iconFillable(el) && iconMode(el) === "fill" && <p className="hint">This icon is made of lines only, so “Filled” makes it bold.</p>}
           <F l={"Line thickness " + iconStroke(el)}><input type="range" min="0.5" max="3.5" step="0.1" value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value); changed(); }} /></F>
           {bubbleOf(el) && <F l="Icon background"><IconBg box={bubbleOf(el)} onChange={changed} /></F>}
         </G>}
@@ -387,12 +390,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           <p className="hint">Type 300 (px), 90%, 20rem or auto. % is a share of the box it sits in — padding and border are counted inside, so it never spills out.</p></G>
         <G t="Background" open={!!bgImg || isGrad(get("backgroundImage"))}>
           <p className="hint">Pick a colour, a gradient or a picture — the last one you pick is used.</p>
-          <F l="Colour"><div className="col">
-            <input type="color" value={hex(get("backgroundColor") || cs.backgroundColor) || "#ffffff"} onChange={(e) => set(solidBg(e.target.value))} />
-            <input value={get("backgroundColor")} placeholder={hex(cs.backgroundColor) || "none"} onChange={(e) => set(e.target.value ? solidBg(e.target.value) : { backgroundColor: "" })} />
-            <button className="ib" title="Use global primary color" onClick={() => set(solidBg("var(--lb-primary)"))}><span className="dot" /></button>
-            <button className="ib" title="Clear" onClick={() => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" })}><Icon n="x" s={12} /></button>
-          </div></F>
+          <F l="Colour"><ColRow v={get("backgroundColor")} real={get("backgroundImage") && get("backgroundImage") !== "none" ? "" : cs.backgroundColor} onSet={(v) => set(v ? solidBg(v) : { backgroundColor: "" })} onClear={() => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" })} /></F>
           <F l="Gradient"><div className="grads">{GRADS.map((g) => <button key={g} className={get("backgroundImage") === g ? "on" : ""} style={{ background: g }} onClick={() => set(gradBg(g))} />)}<button className="none" title="Remove gradient" onClick={() => set({ backgroundImage: "" })}><Icon n="x" s={12} /></button></div>
             <details className="gm-more" open={isGrad(get("backgroundImage")) && !GRADS.includes(get("backgroundImage"))}><summary>🎨 Make your own gradient</summary><GradMaker key={el.getAttribute("data-lb-id") + dev} value={get("backgroundImage")} onApply={(g) => set(gradBg(g))} /></details></F>
           <F l="Picture"><div className="bgi-row"><input value={bgImg ? (bgImg[1].startsWith("data:") ? "(uploaded image)" : bgImg[1]) : ""} placeholder="https://… image link" onChange={(e) => set(e.target.value ? imgBg(e.target.value, get("backgroundSize")) : { backgroundImage: "" })} />
@@ -550,7 +548,7 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
     <button className={"qb-b" + (on ? " on" : "") + " " + cls} title={title || label} onMouseDown={keep} onClick={onClick}>{ic && <Icon n={ic} s={15} />}{label && <span>{label}</span>}</button>
   );
   const P = (name, ic, label, title) => <B ic={ic} label={label} title={title || label} on={pop === name} onClick={() => setPop(pop === name ? "" : name)} />;
-  const Dot = ({ k, title }) => { const c = hex(st(k) || cs[k]) || (k === "backgroundColor" ? "" : "#000000"); return <button className={"qb-dot" + (pop === k ? " on" : "")} title={title} onMouseDown={keep} onClick={() => setPop(pop === k ? "" : k)}><i style={{ background: c || "repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/8px 8px" }} /></button>; };
+  const Dot = ({ k, title }) => { const c = (k === "backgroundColor" && /gradient|url/.test(cs.backgroundImage || "") ? "" : hex(cs[k])) || (k === "backgroundColor" ? "" : "#000000"); return <button className={"qb-dot" + (pop === k ? " on" : "")} title={title} onMouseDown={keep} onClick={() => setPop(pop === k ? "" : k)}><i style={{ background: c || "repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/8px 8px" }} /></button>; };
   const sep = <span className="qb-sep" />;
 
   /* text actions */
@@ -561,14 +559,15 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
   const play = (v) => { if (!v || !el.animate) return; el.animate([{ opacity: 0, transform: FROM[v] }, { opacity: 1, transform: "none" }], { duration: 700, easing: "cubic-bezier(.2,.7,.2,1)" }); };
 
   const color = (k) => {
-    const cur = hex(st(k) || cs[k]), dc = docColors(doc);
+    const cur = hex(cs[k]) || hex(st(k)), dc = docColors(doc);
     /* v137: a fill colour replaces any gradient / picture — the last thing you pick wins */
     const apply = (v) => set(k === "backgroundColor" ? (v === "transparent" ? { backgroundColor: "transparent", backgroundImage: "none" } : solidBg(v)) : { [k]: v });
     return <div className="qb-pop">
       <b>{k === "color" ? "Text color" : k === "borderColor" ? "Border color" : "Fill color"}</b>
-      <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#ffffff"} onChange={(e) => apply(e.target.value)} />+</label>
-        <button title="Brand primary color" className="qb-c" style={{ background: "var(--ac)" }} onMouseDown={keep} onClick={() => apply("var(--lb-primary)")}><em>P</em></button>
-        {k !== "color" && <button title="No color" className="qb-c none" onMouseDown={keep} onClick={() => apply(k === "backgroundColor" ? "transparent" : "")} />}</div>
+      <div className="qb-sw"><label className="qb-pick" title="Pick any colour"><input type="color" value={cur || "#ffffff"} onChange={(e) => apply(e.target.value)} />+</label>
+        <button title={brandTip(doc)} className={"qb-c qb-brand" + (isBrand(st(k)) ? " on" : "")} style={{ background: brandHex(doc) }} onMouseDown={keep} onClick={() => apply(BRANDV)}><em>B</em></button>
+        {k !== "color" && <button title="No colour (see-through)" className="qb-c none" onMouseDown={keep} onClick={() => apply(k === "backgroundColor" ? "transparent" : "")} />}<button title="Reset — back to the template's own colour" className="qb-c qb-reset" onMouseDown={keep} onClick={() => set(k === "backgroundColor" ? { backgroundColor: "", backgroundImage: "" } : { [k]: "" })}>↺</button></div>
+      <p className="qb-leg"><b>+</b> any colour · <b>B</b> your brand colour{k !== "color" ? " · ⃠ none" : ""} · <b>↺</b> reset</p>
       {dc.length > 0 && <><small>Document colors</small><div className="qb-sw">{dc.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div></>}
       <small>Default colors</small><div className="qb-sw">{PRESETS.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div>
       {k === "backgroundColor" && <><small>Gradients</small><div className="qb-sw">{GRADS.map((g) => <button key={g} className={"qb-c" + (st("backgroundImage") === g ? " on" : "")} style={{ background: g }} onMouseDown={keep} onClick={() => set(gradBg(g))} />)}<button title="Remove gradient" className="qb-c none" onMouseDown={keep} onClick={() => set({ backgroundImage: "" })} /></div>
@@ -588,8 +587,8 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
     overlay: () => <div className="qb-pop"><b>Overlay on the picture</b><Overlay compact keep={keep} key={el.getAttribute("data-lb-id")} el={isImg ? { read: () => imgWrap(el), write: () => imgWrap(el, true) } : el} onChange={() => { a.changed(); a.commit(); }} /><small>Pick a colour and how strong it is — the text on top stays easy to read.</small></div>,
     icon: () => <div className="qb-pop qb-icp"><b>Change icon</b><IconPicker keep={keep} current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); a.changed(); a.commit(); }} /></div>,
     iconColor: () => { const cur = iconColor(el); return <div className="qb-pop"><b>Icon colour</b>
-      <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); a.changed(); }} />+</label>
-        <button title="Brand primary color" className="qb-c" style={{ background: "var(--ac)" }} onMouseDown={keep} onClick={() => { colorIcon(el, "var(--lb-primary)"); a.changed(); }}><em>P</em></button>
+      <div className="qb-sw"><label className="qb-pick" title="Pick any colour"><input type="color" value={cur || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); a.changed(); }} />+</label>
+        <button title={brandTip(doc)} className={"qb-c qb-brand" + (isBrand(el.style.color) ? " on" : "")} style={{ background: brandHex(doc) }} onMouseDown={keep} onClick={() => { colorIcon(el, BRANDV); a.changed(); }}><em>B</em></button>
         {PRESETS.map((c) => <button key={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => { colorIcon(el, c); a.changed(); }} />)}</div>
       <small>Style</small><div className="qb-chips">{[["line", "Outline"], ["fill", "Filled"], ["duo", "Two-tone"]].map(([m, l]) => <button key={m} className={iconMode(el) === m ? "on" : ""} onMouseDown={keep} onClick={() => { setIconMode(el, m); a.changed(); a.commit(); }}>{l}</button>)}</div>
       <small>Line thickness</small><div className="qb-sl"><input type="range" min="0.5" max="3.5" step="0.1" value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value); a.changed(); }} /><input value={iconStroke(el)} onChange={(e) => { setIconStroke(el, e.target.value || 1.8); a.changed(); }} /></div>

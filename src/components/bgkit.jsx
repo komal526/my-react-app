@@ -9,6 +9,14 @@ import { useState } from "react";
 const hexOf = (c) => { const m = (c || "").match(/\d+(\.\d+)?/g); if (/^#[0-9a-f]{6}$/i.test(c || "")) return c; return !m ? "" : "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); };
 const rgba = (hex, a) => { const h = (hexOf(hex) || "#000000").slice(1); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`; };
 
+/* ---------------- brand colour (Site → Global fonts & colors) ---------------- */
+/* always with a fallback, so it is never black when the brand colour isn't set yet */
+export const BRANDV = "var(--lb-primary,#4f46e5)";
+export const isBrand = (v) => /var\(--lb-primary/.test(v || "");
+export const brandSet = (doc) => { try { return !!doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue("--lb-primary").trim(); } catch { return false; } };
+export const brandHex = (doc) => { try { const v = doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue("--lb-primary").trim(); if (!v) return "#4f46e5"; if (/^#[0-9a-f]{3}$/i.test(v)) return "#" + v.slice(1).split("").map((x) => x + x).join(""); return hexOf(v) || "#4f46e5"; } catch { return "#4f46e5"; } };
+export const brandTip = (doc) => `Brand colour (${brandHex(doc)})${brandSet(doc) ? "" : " — default, set yours in Site → Global fonts & colors"}. Everything that uses it changes when you change the brand colour.`;
+
 /* ---------------- background model ---------------- */
 export const GRADS = [
   "linear-gradient(120deg,#3b2fd6,#7c6cff)", "linear-gradient(120deg,#0f766e,#22c1a1)", "linear-gradient(120deg,#b4235a,#f0628f)", "linear-gradient(120deg,#f59e0b,#ef4444)",
@@ -142,23 +150,27 @@ const NAMES = Object.keys(ICON_SET);
 /* put a new icon inside the same <svg> (keeps its size and colour) */
 export const swapIcon = (svg, name) => {
   const d = ICON_SET[name]; if (!d) return;
+  const mode = iconMode(svg), col = svg.style.color;   /* keep Outline / Filled / Two-tone and the colour */
   const doc = svg.ownerDocument, ns = "http://www.w3.org/2000/svg";
   [...svg.childNodes].forEach((n) => n.remove());
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
   if (!svg.getAttribute("stroke") || svg.getAttribute("stroke") === "none") svg.setAttribute("stroke", "currentColor");
   svg.setAttribute("stroke-width", svg.getAttribute("stroke-width") || "1.8"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
   const p = doc.createElementNS(ns, "path"); p.setAttribute("d", d); svg.appendChild(p); svg.setAttribute("data-lb-icon", name);
+  if (svg.getAttribute("data-lb-ifill") || mode !== "line") { if (svg.getAttribute("data-lb-ifill") === "bold") svg.setAttribute("stroke-width", "1.8"); setIconMode(svg, mode); }
+  if (col) svg.style.color = col;
 };
 /* colour = CSS colour of the svg; every stroke / fill that was a colour becomes currentColor */
 export const colorIcon = (svg, c) => {
-  [svg, ...svg.querySelectorAll("*")].forEach((n) => { ["stroke", "fill"].forEach((k) => { const v = n.getAttribute(k); if (v && v !== "none" && v !== "currentColor" && !/^url\(/.test(v)) n.setAttribute(k, "currentColor"); }); });
+  const knock = svg.getAttribute("data-lb-ifill") === "knock";
+  [svg, ...svg.querySelectorAll("*")].forEach((n) => { if (knock && n === svg) return; ["stroke", "fill"].forEach((k) => { const v = n.getAttribute(k); if (v && v !== "none" && v !== "currentColor" && !/^url\(/.test(v)) n.setAttribute(k, "currentColor"); }); });
   if (!svg.getAttribute("stroke") && !svg.getAttribute("fill")) svg.setAttribute("fill", "currentColor");
   svg.style.color = c;
 };
 export const iconColor = (svg) => {
   const w = svg.ownerDocument.defaultView, v = svg.getAttribute("stroke"), f = svg.getAttribute("fill");
-  if (svg.style.color) return hexOf(svg.style.color);
-  if (v && v !== "none" && v !== "currentColor") return hexOf(v);
+  if (svg.style.color) return hexOf(w.getComputedStyle(svg).color) || hexOf(svg.style.color);
+  if (svg.getAttribute("data-lb-ifill") !== "knock" && v && v !== "none" && v !== "currentColor") return hexOf(v);
   if (f && f !== "none" && f !== "currentColor") return hexOf(f);
   return hexOf(w.getComputedStyle(svg).color) || "#4f46e5";
 };
@@ -207,17 +219,36 @@ export const imgWrap = (img, create = false) => {
 
 /* ---------------- v138: icon style — outline · filled · two-tone, line thickness ---------------- */
 const SHAPES = "path,circle,rect,ellipse,polygon,polyline,line";
+/* Filled: closed shapes get a solid fill and a thin "cut-out" edge in the colour behind them (clean, like solid icon sets);
+   icons made of open lines (✓ ✕ + → …) have no filled form, so they become bold instead */
+const OPEN = new Set(["check", "x", "plus", "arrow", "chart", "trending", "code", "download", "wifi", "settings", "rupee", "dollar", "search", "scissors", "music", "coffee"]);
+export const iconFillable = (svg) => !OPEN.has(svg.getAttribute("data-lb-icon") || "");
+const behind = (svg) => {
+  const w = svg.ownerDocument.defaultView;
+  for (let p = svg.parentElement; p && p.nodeType === 1; p = p.parentElement) {
+    const cs = w.getComputedStyle(p);
+    if (cs.backgroundImage && cs.backgroundImage !== "none") return "#ffffff";
+    const c = cs.backgroundColor; if (c && c !== "transparent" && !/,\s*0\)$/.test(c)) return hexOf(c) || "#ffffff";
+  }
+  return "#ffffff";
+};
 export const iconMode = (svg) => {
-  const f = svg.getAttribute("fill"), fo = svg.getAttribute("fill-opacity");
+  const f = svg.getAttribute("fill"), fo = svg.getAttribute("fill-opacity"), m = svg.getAttribute("data-lb-ifill");
+  if (m === "bold") return "fill";
   return f && f !== "none" ? (fo && +fo < 1 ? "duo" : "fill") : "line";
 };
 export const setIconMode = (svg, mode) => {
+  const col = iconColor(svg);
   [...svg.querySelectorAll(SHAPES)].forEach((n) => { n.removeAttribute("fill"); n.removeAttribute("stroke"); n.removeAttribute("fill-opacity"); });
-  svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+  const was = svg.getAttribute("data-lb-ifill"); svg.removeAttribute("data-lb-ifill"); svg.removeAttribute("fill-opacity");
+  if (was === "bold" && mode !== "fill") svg.setAttribute("stroke-width", "1.8");
   if (!svg.getAttribute("stroke-width")) svg.setAttribute("stroke-width", "1.8");
-  if (mode === "line") { svg.setAttribute("fill", "none"); svg.removeAttribute("fill-opacity"); }
-  else { svg.setAttribute("fill", "currentColor"); mode === "duo" ? svg.setAttribute("fill-opacity", "0.25") : svg.removeAttribute("fill-opacity"); }
-  if (!svg.style.color) svg.style.color = iconColor(svg);
+  if (mode === "line") { svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); }
+  else if (mode === "duo") { svg.setAttribute("fill", "currentColor"); svg.setAttribute("fill-opacity", "0.22"); svg.setAttribute("stroke", "currentColor"); }
+  else if (!iconFillable(svg)) { svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2.8"); svg.setAttribute("data-lb-ifill", "bold"); }
+  else { svg.setAttribute("fill", "currentColor"); svg.setAttribute("stroke", behind(svg)); svg.setAttribute("stroke-width", "1.4"); svg.setAttribute("data-lb-ifill", "knock"); }
+  svg.style.color = svg.style.color || col;
 };
 export const iconStroke = (svg) => parseFloat(svg.getAttribute("stroke-width")) || 1.8;
 export const setIconStroke = (svg, v) => { svg.setAttribute("stroke-width", String(v)); [...svg.querySelectorAll(SHAPES)].forEach((n) => n.removeAttribute("stroke-width")); };
