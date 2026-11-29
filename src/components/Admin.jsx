@@ -152,7 +152,10 @@ function Users({ me }) {
   if (err) return <div className="panel adm-err"><b>Couldn't load accounts</b><p className="mut">{/Unknown action/i.test(err) ? "The server file is old — push the new files and run lb-deploy on the VPS." : err}</p></div>;
   if (!d) return <div className="lazy-load"><span className="pub-spin" /></div>;
   const mainName = (() => { const m = String(d.main || location.hostname).split(".")[0] || "Main"; return m[0].toUpperCase() + m.slice(1); })(), nMain = d.users.filter((u) => !u.tenant).length;
-  const t = d.totals, wsList = [...new Map(d.users.filter((u) => u.tenant).map((u) => [u.tenant, u.tenantName || u.tenant])).entries()];
+  const wsAll = d.workspaces || [], wsList = [...new Map([...wsAll.map((w) => [w.id, w.name]), ...d.users.filter((u) => u.tenant).map((u) => [u.tenant, u.tenantName || u.tenant])]).entries()];
+  const t = d.totals;
+  /* v143: client workspaces nobody has signed up to yet (still shown, so none go missing) */
+  const emptyWs = wsAll.filter((w) => !d.users.some((u) => u.tenant === w.id) && seg !== "main" && (!ws || ws === w.id) && !q.trim() && (!f || f === "all"));
   const csv = () => {
     const rows = [["Email", "Name", "Workspace", "Signed up", "Last login", "Last active", "Websites", "Domains", "Subdomains", "Status"], ...list.map((u) => [u.email, u.name, u.tenantName || "Main", day(u.created), day(u.last_login), day(u.last_seen), u.sites, u.domains, u.subs, u.disabled ? "Paused" : "Active"])];
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" })); a.download = "accounts.csv"; a.click();
@@ -177,7 +180,7 @@ function Users({ me }) {
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
       {me.role === "admin" && <div className="adm-seg">
-        {[["all", "All accounts", d.users.length, ""], ["main", "Your " + mainName + " accounts", nMain, "🏠"], ["clients", "Client workspaces", d.users.length - nMain, "🏷"]].map(([k, l, n, ic]) => (
+        {[["all", "All accounts", d.users.length, ""], ["main", "Your " + mainName + " accounts", nMain, "🏠"], ["clients", "Client workspaces", Math.max(wsList.length, 0), "🏷"]].map(([k, l, n, ic]) => (
           <button key={k} className={(seg === k ? "on " : "") + "s-" + k} onClick={() => setSeg(k)}>{ic && <span>{ic}</span>}{l}<b>{n}</b></button>))}
         <small>🏠 people using your own {mainName} · 🏷 people using software you gave to a client (their brand &amp; domain)</small>
       </div>}
@@ -201,7 +204,9 @@ function Users({ me }) {
             </div> : <span className="mut sm">—</span>}</td>
           </tr>];
         })}
-          {!list.length && <tr><td colSpan="8" className="mut adm-none">No accounts match.</td></tr>}
+          {emptyWs.map((w) => [<tr key={"eg" + w.id} className="adm-grp cl"><td colSpan="8"><span className="adm-gi">🏷</span><b>{w.name}</b> <em>client workspace · {w.app_domain}</em><i>0 accounts</i></td></tr>,
+            <tr key={"ew" + w.id} className="is-cl adm-empty"><td colSpan="8"><div className="adm-ew"><span className="av">∅</span><div><b>No accounts yet</b><small>{w.pending ? "Waiting for your approval (Give software to a client). " : w.active ? "" : "This workspace is paused. "}{w.owner_email ? <>The owner <b>{w.owner_email}</b> hasn't signed up yet — they sign up at </> : "People sign up at "}<a href={"https://" + w.app_domain} target="_blank" rel="noopener">{w.app_domain} ↗</a> (once its DNS is connected).</small></div></div></td></tr>])}
+          {!list.length && !emptyWs.length && <tr><td colSpan="8" className="mut adm-none">No accounts match.</td></tr>}
         </tbody></table></div>
 
     </>

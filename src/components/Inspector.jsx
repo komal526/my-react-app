@@ -109,6 +109,16 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const popup = ctx("data-lb-popup"), gallery = ctx("data-lb-gallery"), wa = ctx("data-lb-wa"), prog = el.querySelector && (el.hasAttribute("data-lb-progress") ? el : null);
   const isSvgEl = tag.toLowerCase() === "svg", ibox = iconBoxOf(el);
   const isBtnEl = tag === "BUTTON" || (tag === "A" && /background|padding/.test(el.getAttribute("style") || ""));
+  /* v143: remember how this element looks BEFORE you change it — "Default style" brings that back (saved only in the editor, removed when published) */
+  if (!el.hasAttribute("data-lb-orig") && tag !== "BODY") { const st0 = el.getAttribute("style") || ""; if (st0.length < 20000) el.setAttribute("data-lb-orig", st0 || " "); }
+  const resetStyle = () => {
+    const id = el.getAttribute("data-lb-id");
+    if (isBtnEl && tag === "A" && !/padding/.test(el.getAttribute("data-lb-orig") || "")) el.setAttribute("style", "display:inline-block;padding:14px 26px;border-radius:10px;font-weight:600;text-decoration:none;background:" + BRANDV + ";color:#fff");
+    else { const o0 = (el.getAttribute("data-lb-orig") || "").trim(); o0 ? el.setAttribute("style", o0) : el.removeAttribute("style"); }
+    if (!/--lb-ov/.test(el.getAttribute("style") || "")) el.removeAttribute("data-lb-ov");
+    if (id && a.resp) { const j = a.resp.data(); ["tablet", "mobile"].forEach((dv) => { const o1 = (j[dv] || {})[id]; if (o1) a.resp.set(el, dv, Object.fromEntries(Object.keys(o1).map((k) => [k, ""]))); }); }
+    changed(); a.commit();
+  };
   const leaf = !/^(IMG|IFRAME|INPUT|TEXTAREA|SELECT|HR|BODY|SVG|VIDEO|AUDIO|CANVAS)$/.test(tag) && [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
 
   /* ---------- LINK ---------- */
@@ -377,7 +387,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
 
       {/* ===================== STYLE ===================== */}
       {itab === "style" && <>
-        {isBtnEl && tag === "A" && <div className="btn-reset"><button className="col-def big" title="Make this button look exactly like a new button again (keeps the text and link)" onClick={() => { const keep = el.style.width && /%$/.test(el.style.width) ? "" : ""; el.setAttribute("style", "display:inline-block;padding:14px 26px;border-radius:10px;font-weight:600;text-decoration:none;background:" + BRANDV + ";color:#fff" + keep); ovWrite(el, null); changed(); a.commit(); }}>↺ Default button style</button><small>Back to the look of a new button — keeps the text and link.</small></div>}
+        {tag !== "BODY" && <div className="btn-reset"><button className="col-def big" title={isBtnEl ? "Back to the look this button had before your changes (a new button looks like your brand-colour button). Keeps the text and link." : "Back to how this element looked before your changes — on every screen size. Keeps the text, pictures and links."} onClick={resetStyle}>↺ Default style</button><small>Undo all your style changes on this {isBtnEl ? "button" : "element"} — the content stays.</small></div>}
         <G t="Typography" open>
           <F l="Font"><select value={fontName(get("fontFamily"))} onChange={(e) => { const v = e.target.value; v && ensureFont(doc, v); set({ fontFamily: v ? fontStack(v) : "" }); }}>
             <option value="">Default (from Site)</option><optgroup label="Google fonts">{GFONTS.map((f) => <option key={f}>{f}</option>)}</optgroup><optgroup label="System">{SYSFONTS.map((f) => <option key={f} value={fontName(f)}>{fontName(f)}</option>)}</optgroup></select></F>

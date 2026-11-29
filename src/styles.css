@@ -5560,3 +5560,7 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .app .ovk-typ{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 .app .ovk-cols{flex-wrap:nowrap}.app .ovk-cols button{flex:none}
 .app .ovk-pick{width:28px;height:28px;border-radius:50%}.app .ovk-pick i{width:16px;height:16px;border-radius:50%}
+/* v143: client workspaces with no accounts yet */
+.dash .adm-table tr.adm-empty td{padding:12px 16px;background:#fcfbff}
+.dash .adm-ew{display:flex;align-items:center;gap:12px}.dash .adm-ew .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#efeaff;color:#7c5cf5;font-weight:800;flex:none}
+.dash .adm-ew>div{display:flex;flex-direction:column;gap:2px}.dash .adm-ew small{color:#6b7190;font-size:12.5px}.dash .adm-ew a{color:#5b3fd6;font-weight:700}

@@ -483,6 +483,7 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   const cfg = readCfg(doc);
   doc.getElementById("lb-settings") && doc.getElementById("lb-settings").remove();
   doc.querySelectorAll("#lb-style,#lb-tools,#lb-ind").forEach((n) => n.remove());
+  doc.querySelectorAll("[data-lb-orig]").forEach((n) => n.removeAttribute("data-lb-orig"));
 
   head.insertAdjacentHTML("afterbegin", `<script>document.documentElement.classList.add('lb-run')</script>`);
   doc.documentElement.setAttribute("data-lb-burger", /^(off|tablet)$/.test(cfg.burger || "") ? cfg.burger : "mobile");

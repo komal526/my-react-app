@@ -1436,7 +1436,9 @@ if ($act === 'adm_users') {
   }
   usort($list, function ($a, $b) { return max($b['last_seen'], $b['last_login']) - max($a['last_seen'], $a['last_login']); });
   $tot = array('users' => count($list), 'active7' => $act7, 'sites' => array_sum(array_column($list, 'sites')), 'subs' => array_sum(array_column($list, 'subs')), 'domains' => array_sum(array_column($list, 'domains')), 'tenants' => $OWN_T === null ? count($tn) : 1);
-  out(array('ok' => true, 'users' => $list, 'totals' => $tot, 'warn' => $sbErr, 'serviceKey' => !empty($S['service_key']), 'role' => $ME['role'], 'main' => lb_main_domain($DATA)));
+  /* v143: every client workspace — also the ones with no accounts yet, so they show in the list too */
+  $wsl = array(); if ($OWN_T === null) foreach ($tn as $tid => $tt) $wsl[] = array('id' => $tid, 'name' => isset($tt['name']) ? $tt['name'] : $tid, 'app_domain' => isset($tt['app_domain']) ? $tt['app_domain'] : '', 'owner_email' => isset($tt['owner_email']) ? $tt['owner_email'] : '', 'active' => !isset($tt['active']) || $tt['active'] !== false, 'pending' => !empty($tt['pending']));
+  out(array('ok' => true, 'users' => $list, 'totals' => $tot, 'warn' => $sbErr, 'serviceKey' => !empty($S['service_key']), 'role' => $ME['role'], 'main' => lb_main_domain($DATA), 'workspaces' => $wsl));
 }
 if ($act === 'adm_user') {
   $id = isset($d['uid']) ? (string)$d['uid'] : ''; $f = $DATA . '/users.json'; $LK = lb_lock($f); $users = jread($f, array());
