@@ -19,7 +19,18 @@ const TI = {
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" /><circle cx="17" cy="9" r="2.6" /><path d="M16 14.6c2.8.2 4.8 2 5.3 5" /></>,
   doms: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3z" /></>,
   wl: <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />,
+  box: <><path d="M12 2.8l8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z" /><path d="M3.5 7.4L12 12l8.5-4.6M12 12v9.2" /></>,
   dns: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z" /></>,
+};
+/* v144: colourful filled icons for the number cards */
+const SV = (c) => <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">{c}</svg>;
+const SI = {
+  users: SV(<><circle cx="9" cy="8" r="4" fill="#6d4cf0" /><path d="M1.5 20.5c.5-4.3 3.6-7 7.5-7s7 2.7 7.5 7z" fill="#6d4cf0" /><circle cx="17.2" cy="8.6" r="3.2" fill="#a78bfa" /><path d="M15.6 13.7c3.6.1 6.3 2.6 6.9 6.8h-4.6c-.3-2.7-1.1-5-2.3-6.8z" fill="#a78bfa" /></>),
+  clock: SV(<><circle cx="12" cy="12" r="10" fill="#2f6bf0" /><circle cx="12" cy="12" r="7.6" fill="#eaf1ff" /><path d="M12 7.2V12l3.4 2" stroke="#2f6bf0" strokeWidth="2" strokeLinecap="round" fill="none" /></>),
+  globe: SV(<><circle cx="12" cy="12" r="10" fill="#16a34a" /><path d="M2 12h20M12 2c2.8 2.9 4.1 6.2 4.1 10S14.8 19.1 12 22c-2.8-2.9-4.1-6.2-4.1-10S9.2 4.9 12 2z" stroke="#dcfce7" strokeWidth="1.6" fill="none" /></>),
+  cubes: SV(<><path d="M12 2.5l4.3 2.4v4.8L12 12 7.7 9.7V4.9z" fill="#22c55e" /><path d="M7.3 10.6l4.3 2.4v4.8l-4.3 2.4L3 17.8V13z" fill="#16a34a" /><path d="M16.7 10.6L21 13v4.8l-4.3 2.4-4.3-2.4V13z" fill="#15803d" /></>),
+  bolt: SV(<path d="M13.5 1.8L4.5 13.6h6.2l-1.2 8.6 9.9-12.6h-6.4z" fill="#f97316" />),
+  tag: SV(<><path d="M3 4.5A1.5 1.5 0 014.5 3h7.1c.4 0 .8.2 1.1.4l8.2 8.3a1.5 1.5 0 010 2.1l-6.9 6.9a1.5 1.5 0 01-2.1 0L3.4 12.6A1.5 1.5 0 013 11.6z" fill="#8b5cf6" /><circle cx="8" cy="8" r="1.8" fill="#ede9fe" /></>),
 };
 /* v135: small action icons for the accounts table */
 const AI = {
@@ -165,8 +176,8 @@ function Users({ me }) {
       {!me.accounts && <div className="ver-warn"><b>⚠ Accounts aren't switched on on the server yet.</b><span>On the VPS run <code>bash /opt/launchbuilder/vps/lb-saas-setup.sh</code> once — until then only your own sites are separated.</span></div>}
       {d.warn && <div className="ver-warn"><b>⚠ {d.warn}</b></div>}
       <div className="adm-stats">
-        {[["Accounts", t.users, "👥", "all"], ["Active · 7 days", t.active7, "🕒", "active"], ["Websites", t.sites, "🌐", "all"], ["Custom domains", t.domains, "🧩", ""], ["Free subdomains", t.subs, "⚡", ""], ...(me.role === "admin" ? [["White-label clients", t.tenants, "🏷", ""]] : [])].map(([l, v, ic, flt], i) => (
-          <button key={l} className={"adm-stat c" + i} onClick={() => flt && setF(flt)} title={flt ? "Show these accounts" : l}><span className="adm-si">{ic}</span><span className="adm-st"><span>{l}</span><b>{v}</b></span><em>→</em></button>))}
+        {[["Accounts", t.users, SI.users, "all"], ["Active · 7 days", t.active7, SI.clock, "active"], ["Websites", t.sites, SI.globe, "all"], ["Custom domains", t.domains, SI.cubes, ""], ["Free subdomains", t.subs, SI.bolt, ""], ...(me.role === "admin" ? [["White-label clients", t.tenants, SI.tag, ""]] : [])].map(([l, v, ic, flt], i) => (
+          <button key={l} className={"adm-stat c" + i} onClick={() => flt && setF(flt)} title={flt ? "Show these accounts" : l}><span className="adm-si">{ic}</span><span className="adm-st"><span>{l}</span><b>{v}</b></span><em /></button>))}
       </div>
       <div className="adm-bar">
         <input className="adm-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email or name…" />
@@ -179,12 +190,12 @@ function Users({ me }) {
       {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
-      {me.role === "admin" && <div className="adm-seg">
+      <div className="adm-table"><div className="adm-th"><b><Ti d={TI.box} s={22} />Accounts</b><span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div>
+      {me.role === "admin" && <div className="adm-seg in-card" title={"🏠 people using your own " + mainName + " · 🏷 people using software you gave to a client (their brand & domain)"}>
         {[["all", "All accounts", d.users.length, ""], ["main", "Your " + mainName + " accounts", nMain, "🏠"], ["clients", "Client workspaces", Math.max(wsList.length, 0), "🏷"]].map(([k, l, n, ic]) => (
           <button key={k} className={(seg === k ? "on " : "") + "s-" + k} onClick={() => setSeg(k)}>{ic && <span>{ic}</span>}{l}<b>{n}</b></button>))}
-        <small>🏠 people using your own {mainName} · 🏷 people using software you gave to a client (their brand &amp; domain)</small>
       </div>}
-      <div className="adm-table"><div className="adm-th"><b>Accounts</b><span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div><table>
+<table>
         <thead><tr><th>Account</th><th>Joined · last login</th><th>Last active</th><th title="used / allowed">Websites</th><th title="used / allowed">Own domains</th><th title="used / allowed">Subdomains</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
         <tbody>{list.map((u, i) => {
           const g = u.tenant || "_main", head = me.role === "admin" && (i === 0 || (list[i - 1].tenant || "_main") !== g), cnt = head ? list.filter((x) => (x.tenant || "_main") === g).length : 0;

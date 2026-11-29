@@ -5564,3 +5564,39 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .dash .adm-table tr.adm-empty td{padding:12px 16px;background:#fcfbff}
 .dash .adm-ew{display:flex;align-items:center;gap:12px}.dash .adm-ew .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#efeaff;color:#7c5cf5;font-weight:800;flex:none}
 .dash .adm-ew>div{display:flex;flex-direction:column;gap:2px}.dash .adm-ew small{color:#6b7190;font-size:12.5px}.dash .adm-ew a{color:#5b3fd6;font-weight:700}
+/* v144: admin header — slimmer blue banner, real space below it, cards like the design */
+.dash .adm-page .adm-hero{padding:18px 26px 18px;margin-bottom:22px;border-radius:24px}
+.dash .adm-page .adm-hero .adm-head h2{font-size:24px}
+.dash .adm-page .adm-hero .adm-head p{font-size:13.5px}
+.dash .adm-page .adm-hero .adm-tabs{margin:14px 0 0;gap:10px}
+.dash .adm .adm-page .adm-hero .adm-tabs button,.dash .adm-page .adm-hero .adm-tabs button{padding:9px 18px}
+.dash .adm-page .adm-bot{width:118px;bottom:-18px;right:22px}.dash .adm-page .adm-bot .rb4{width:118px}
+.dash .adm-page .adm-stats{margin:0 0 22px!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;gap:16px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.dash .adm-page .adm-stat{position:relative;overflow:hidden;padding:18px 18px;border-radius:22px;gap:14px;border:1px solid rgba(255,255,255,.9)!important;box-shadow:0 14px 30px -22px rgba(13,19,60,.45),inset 0 1px 0 #fff}
+.dash .adm-page .adm-stat.c0{background:linear-gradient(135deg,#fffaf0,#fdeee8)}
+.dash .adm-page .adm-stat.c1{background:linear-gradient(135deg,#f4f8ff,#e6efff);border-color:#d6e3ff!important}
+.dash .adm-page .adm-stat.c2{background:linear-gradient(135deg,#f3fbf5,#e3f6ea)}
+.dash .adm-page .adm-stat.c3{background:linear-gradient(135deg,#f2fbf6,#e2f5ec)}
+.dash .adm-page .adm-stat.c4{background:linear-gradient(135deg,#fff7ef,#ffe9da)}
+.dash .adm-page .adm-stat.c5{background:linear-gradient(135deg,#f7f5ff,#ece8ff)}
+.dash .adm-page .adm-stat .adm-si{width:58px;height:58px;background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.55));box-shadow:0 10px 22px -12px rgba(13,19,60,.5),inset 0 -3px 8px rgba(13,19,60,.06)}
+.dash .adm-page .adm-stat .adm-st span{font-size:13px;color:#3a4060;font-weight:600}
+.dash .adm-page .adm-stat b{font-size:28px;font-weight:800;margin-top:2px}
+.dash .adm-page .adm-stat em{position:absolute;right:16px;bottom:14px;width:30px;height:30px;border-radius:50%;background:rgba(13,19,60,.04)!important;box-shadow:inset 0 1px 2px rgba(13,19,60,.06)}
+.dash .adm-page .adm-bar{margin-bottom:18px;gap:12px}
+.dash .adm-page .adm-bar .adm-q{box-shadow:0 6px 16px -12px rgba(13,19,60,.35)}
+.dash .adm-page .adm-bar .adm-go{background:linear-gradient(180deg,#ffd23f,var(--lb-y,#f5b301))!important;color:#0d1340!important;border:0!important}
+.dash .adm-page .adm-table{border-radius:24px}
+.dash .adm-page .adm-th{padding:20px 22px 10px}
+.dash .adm-page .adm-th b{display:inline-flex;align-items:center;gap:10px;font-size:22px}
+.dash .adm-page .adm-th b svg{color:#5b6378}
+.dash .adm-seg.in-card{padding:4px 22px 16px;margin:0}
+.dash .adm-seg.in-card button{padding:10px 18px;font-size:14px}
+.dash .adm-page .adm-hero .adm-head{display:flex!important;flex-direction:row!important;align-items:center;gap:14px}
+.dash .adm-page .adm-hero .adm-badge{padding:7px 12px;font-size:13px;flex:none}
+.dash .adm-page .adm-stats{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:14px}
+.dash .adm-page .adm-stat{padding:16px 14px;gap:12px}
+.dash .adm-page .adm-stat .adm-si{width:52px;height:52px}
+.dash .adm-page .adm-stat .adm-st span{font-size:12.5px;line-height:1.25}
+@media (max-width:1350px){.dash .adm-page .adm-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:640px){.dash .adm-page .adm-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.dash .adm-page .adm-hero .adm-head{flex-wrap:wrap}}
