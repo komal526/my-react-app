@@ -5645,3 +5645,6 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .igf2 .igf-e.on .fg{stroke-dasharray:7 7;animation:igFlow 1.1s linear infinite}
 @keyframes igFlow{to{stroke-dashoffset:-14}}
 @media (prefers-reduced-motion:reduce){.igf2-ring,.igf2-orbit,.igf2-bulb,.igf2-hub,.igf2 .igf-e.on .fg{animation:none}}
+/* v148: flow canvas edge to edge */
+.igf2.igf-full{border-radius:0;border-left:0;border-right:0;border-bottom:0;box-shadow:none}
+.igf2.igf-full .igf-stage{border-radius:0}

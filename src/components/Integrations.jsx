@@ -363,7 +363,10 @@ function FlowCanvas({ apps, sel, onOpen, view, setView }) {
   const wrap = useRef(null), drag = useRef(null), [ww, setWw] = useState(1100), [dragging, setDragging] = useState(""), [vh, setVh] = useState(() => window.innerHeight);
   useEffect(() => { const f = () => setVh(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const top0 = wrap.current ? wrap.current.getBoundingClientRect().top + window.scrollY : 120;
-  const FLOW_H = Math.round(Math.max(500, Math.min(720, vh - top0 - 18))), ky = FLOW_H / BASE_H;
+  /* v148: edge to edge — stretch over the page's side and bottom padding, down to the bottom of the screen */
+  const [pads, setPads] = useState([0, 0, 0]);
+  useEffect(() => { const f = () => { const sec = wrap.current && wrap.current.parentElement; if (!sec) return; const cs = getComputedStyle(sec); setPads([parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0, parseFloat(cs.paddingBottom) || 0]); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const FLOW_H = Math.round(Math.max(500, vh - top0)), ky = Math.min(FLOW_H, 760) / BASE_H;
   const cw = Math.max(MIN_W, ww), scale = Math.min(1, ww / MIN_W), PAD = 30;
   const [rel, setRel] = useState(() => { try { return { ...FLOW_DEF, ...(JSON.parse(localStorage.getItem("lb_ig_pos3") || "{}")) }; } catch { return { ...FLOW_DEF }; } });
   useEffect(() => { const f = () => setWw(wrap.current ? wrap.current.clientWidth : 1100); f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro && wrap.current) ro.observe(wrap.current); window.addEventListener("resize", f); return () => { window.removeEventListener("resize", f); if (ro) ro.disconnect(); }; }, []);
@@ -393,7 +396,7 @@ function FlowCanvas({ apps, sel, onOpen, view, setView }) {
     return { d, x1, y1, x2, y2, mx: mt ** 3 * x1 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t ** 3 * x2, my: mt ** 3 * y1 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t ** 3 * y2 };
   };
   return (
-    <div className="igf-wrap igf2" ref={wrap}>
+    <div className="igf-wrap igf2 igf-full" ref={wrap} style={{ marginLeft: -pads[0], marginRight: -pads[1], marginBottom: -pads[2], width: "auto" }}>
       <div className="igf-stage" style={{ height: FLOW_H * scale }}>
         <div className={"igf" + (dragging ? " dragging" : "")} style={{ width: cw, height: FLOW_H, transform: `scale(${scale})` }} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <div className="igf2-legend"><span className="on"><i />Connected</span><span><i />Not Connected</span></div>
