@@ -355,29 +355,29 @@ export default function Integrations({ integ, onChange, initial = "" }) {
 
 /* ==================== v129 — Integrations flow: round "New Lead" hub in the middle, tools around it, drag anywhere ==================== */
 /* v147: smaller boxes, and the canvas height follows the screen so everything fits without scrolling */
-const BASE_H = 640, NODE_W = 236, NH = 90, HUB = 172, MIN_W = 940;
+const BASE_H = 640, NODE_W = 212, NH = 80, HUB = 156, MIN_W = 900;
 const FLOW_EDGE = { sheets: "New Row", email: "Auto-reply", wa: "WhatsApp", pay: "Payment", places: "Find Leads", ai: "Build Pages", call: "Calls enabled" };
-const FLOW_DEF = { hub: [0.5, 186], pay: [0.04, 78], places: [0, 288], ai: [0.07, 494], sheets: [0.98, 66], email: [1, 280], call: [1, 456], wa: [0.6, 520] };
+const FLOW_DEF = { hub: [0.5, 200], pay: [0.03, 80], places: [0, 290], ai: [0.06, 500], sheets: [1, 70], email: [1, 285], call: [0.97, 480], wa: [0.62, 520] };
 const FLOW_COL = { pay: "#2563eb", places: "#0ea5e9", ai: "#06b6d4", sheets: "#16a34a", email: "#f97316", call: "#a855f7", wa: "#10b981" };
 function FlowCanvas({ apps, sel, onOpen, view, setView }) {
   const wrap = useRef(null), drag = useRef(null), [ww, setWw] = useState(1100), [dragging, setDragging] = useState(""), [vh, setVh] = useState(() => window.innerHeight);
-  useEffect(() => { const f = () => setVh(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  useEffect(() => { const f = () => { if (!drag.current) setVh(window.innerHeight); }; window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const top0 = wrap.current ? wrap.current.getBoundingClientRect().top + window.scrollY : 120;
   /* v148: edge to edge — stretch over the page's side and bottom padding, down to the bottom of the screen */
   const [pads, setPads] = useState([0, 0, 0]);
   useEffect(() => { const f = () => { const sec = wrap.current && wrap.current.parentElement; if (!sec) return; const cs = getComputedStyle(sec); setPads([parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0, parseFloat(cs.paddingBottom) || 0]); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  const FLOW_H = Math.round(Math.max(500, vh - top0)), ky = Math.min(FLOW_H, 760) / BASE_H;
-  const cw = Math.max(MIN_W, ww), scale = Math.min(1, ww / MIN_W), PAD = 30;
+  const FLOW_H = Math.floor(Math.max(500, vh - top0 - 2)), ky = Math.min(FLOW_H, 760) / BASE_H;
+  const cw = Math.max(MIN_W, ww), scale = Math.min(1, ww / MIN_W), PAD = 16;
   const [rel, setRel] = useState(() => { try { return { ...FLOW_DEF, ...(JSON.parse(localStorage.getItem("lb_ig_pos3") || "{}")) }; } catch { return { ...FLOW_DEF }; } });
-  useEffect(() => { const f = () => setWw(wrap.current ? wrap.current.clientWidth : 1100); f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro && wrap.current) ro.observe(wrap.current); window.addEventListener("resize", f); return () => { window.removeEventListener("resize", f); if (ro) ro.disconnect(); }; }, []);
+  useEffect(() => { const f = () => { if (drag.current) return; setWw(wrap.current ? wrap.current.clientWidth : 1100); }; f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro && wrap.current) ro.observe(wrap.current); window.addEventListener("resize", f); return () => { window.removeEventListener("resize", f); if (ro) ro.disconnect(); }; }, []);
   const wOf = (id) => (id === "hub" ? HUB : NODE_W), hOf = (id) => (id === "hub" ? HUB : NH);
-  const px = (id) => { const r = rel[id] || FLOW_DEF[id] || [0.5, 0]; return [PAD + r[0] * (cw - 2 * PAD - wOf(id)), Math.min(FLOW_H - hOf(id) - 10, Math.max(64, r[1] * ky + (id === "hub" ? (196 - HUB) / 2 * ky : 0)))]; };
+  const px = (id) => { const r = rel[id] || FLOW_DEF[id] || [0.5, 0]; return [PAD + r[0] * (cw - 2 * PAD - wOf(id)), Math.min(FLOW_H - hOf(id) - 6, Math.max(6, r[1] * ky + (id === "hub" ? (196 - HUB) / 2 * ky : 0)))]; };
   const down = (id) => (e) => { if (e.button !== undefined && e.button !== 0) return; const [x, y] = px(id); drag.current = { id, sx: e.clientX, sy: e.clientY, ox: x, oy: y, moved: false }; e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId); };
   const move = (e) => {
     const d = drag.current; if (!d) return;
     const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale; if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
     d.moved = true; setDragging(d.id);
-    const free = cw - 2 * PAD - wOf(d.id), x = Math.max(PAD, Math.min(cw - PAD - wOf(d.id), d.ox + dx)), y = Math.max(70, Math.min(FLOW_H - hOf(d.id) - 10, d.oy + dy));
+    const free = cw - 2 * PAD - wOf(d.id), x = Math.max(PAD, Math.min(cw - PAD - wOf(d.id), d.ox + dx)), y = Math.max(6, Math.min(FLOW_H - hOf(d.id) - 6, d.oy + dy));
     setRel((r) => ({ ...r, [d.id]: [free > 0 ? (x - PAD) / free : 0.5, y / ky - (d.id === "hub" ? (196 - HUB) / 2 : 0)] }));
   };
   const up = () => { const d = drag.current; drag.current = null; setDragging(""); if (!d) return; if (d.moved) setRel((r) => { try { localStorage.setItem("lb_ig_pos3", JSON.stringify(r)); } catch { /* ignore */ } return r; }); else if (d.id !== "hub") onOpen(d.id); };

@@ -5648,3 +5648,13 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 /* v148: flow canvas edge to edge */
 .igf2.igf-full{border-radius:0;border-left:0;border-right:0;border-bottom:0;box-shadow:none}
 .igf2.igf-full .igf-stage{border-radius:0}
+/* v149: canvas never moves while you drag; smaller boxes */
+.igf2.igf-full{overflow:hidden}
+.igf2 .igf2-n.drag,.igf2 .igf2-n:hover{transform:none}
+.igf2 .igf2-n{padding:8px 10px 8px 12px;gap:10px;border-radius:16px}
+.igf2 .igf2-n .igd-ic{width:42px;height:42px;border-radius:12px;font-size:19px}
+.igf2 .igf2-n .igf-t b{font-size:14px}
+.igf2 .igf2-n .igf-t small{font-size:12px;margin:1px 0 3px;gap:6px}
+.igf2 .igf2-n .igf-t em{font-size:9.5px;padding:2px 8px}
+.igf2 .igf-lab{font-size:11.5px;padding:3px 10px}
+.igf2-hub b{font-size:17px}.igf2-hub small{font-size:10.5px}.igf2-bulb{font-size:32px;margin-bottom:4px}
