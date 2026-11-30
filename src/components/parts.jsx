@@ -2,7 +2,7 @@
 // Shared pieces: Modal, Thumb, Sidebar, NewModal, PublishModal, Preview
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from "react";
 import { appPath } from "../route.js";
-import { serverAiReady, LIMIT, projLimit, limitText, slugify, TEMPLATES, loadProjects, readToken, addLead, previewUrl, addEvent, findForm, payLead, loadInteg, aiWebsite, AI_PROVIDERS, pg, ago, serverCall, publishReady, blobToBase64, serverOn, phpCall, filesForServer, defaultServerUrl, lovableUrl, boltText, autoServer, findEvent, serverUrlFrom, SERVER_HELP, subUrl, pixelsFor, asTemplate, formFetch } from "../lib.js";
+import { offloadImages, serverAiReady, LIMIT, projLimit, limitText, slugify, TEMPLATES, loadProjects, readToken, addLead, previewUrl, addEvent, findForm, payLead, loadInteg, aiWebsite, AI_PROVIDERS, pg, ago, serverCall, publishReady, blobToBase64, serverOn, phpCall, filesForServer, defaultServerUrl, lovableUrl, boltText, autoServer, findEvent, serverUrlFrom, SERVER_HELP, subUrl, pixelsFor, asTemplate, formFetch } from "../lib.js";
 import { finalize, formPageHtml, buildSite, makeZip, bookingPageHtml } from "./tools.js";
 import { cloudOn, lastStatus } from "../cloud.js";
 import { Icon } from "./icons.jsx";
@@ -195,12 +195,14 @@ export function NewModal({ onCreate, onImport, onClose, ai, onSetupAI, kind = "l
 }
 
 
+/* v153: pictures inside the page are uploaded on their own first (small requests), so publishing never hits "413 too large" */
+async function lightPages(pages) { return Promise.all(pages.map(async (pg) => (pg.html && pg.html.indexOf("data:image") >= 0 ? { ...pg, html: (await offloadImages(pg.html))[0] } : pg))); }
 /* one click "Update": put the latest edits on the live site (same steps as Publish → Update live site) */
 export async function republishLive(page, integ) {
   if (!page.host || !page.host.slug || !integ || !integ.server) throw new Error("NOT_LIVE");
   const own = page.domain && page.domainStatus === "connected" ? "https://" + page.domain : "";
   const base = ((integ.server.base) || location.origin).replace(/\/$/, ""), sl = page.host.slug;
-  const files = await buildSite(page.pages, own || `${base}/sites/${sl}`, { leadUrl: (integ.server.url || defaultServerUrl()), site: sl, pixels: pixelsFor(integ, page) });
+  const files = await buildSite(await lightPages(page.pages), own || `${base}/sites/${sl}`, { leadUrl: (integ.server.url || defaultServerUrl()), site: sl, pixels: pixelsFor(integ, page) });
   const payload = filesForServer(files);
   if (payload.reduce((n, f) => n + f.b64.length, 0) > 60e6) throw new Error("Your site is bigger than 45 MB. Use smaller videos or YouTube links.");
   const r = await phpCall(integ.server, { action: "publish", slug: sl, files: payload });
@@ -246,7 +248,8 @@ export function PublishModal({ page, onDone, onClose, integ, onSetup, onDomains,
     const sl = slugify(slug); if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(sl)) throw new Error("Link name: use 2+ lowercase letters, numbers or dashes.");
     const other = usedBy(sl); if (other) throw new Error(`The link name “${sl}” is already used by your project “${other.name}”. Choose another link name, otherwise it would replace that website.`);
     setBusy("Building your pages…");
-    const files = await buildSite(page.pages, own || `${base}/sites/${sl}`, { leadUrl: (integ.server.url || defaultServerUrl()), site: sl, pixels: pixelsFor(integ, page) });
+    setBusy("Preparing pictures…");
+    const files = await buildSite(await lightPages(page.pages), own || `${base}/sites/${sl}`, { leadUrl: (integ.server.url || defaultServerUrl()), site: sl, pixels: pixelsFor(integ, page) });
     const payload = filesForServer(files), size = payload.reduce((n, f) => n + f.b64.length, 0);
     if (size > 60e6) throw new Error("Your site is bigger than 45 MB. Use smaller videos or YouTube links.");
     setBusy("Uploading to your hosting…");

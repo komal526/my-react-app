@@ -88,9 +88,28 @@ export const saveProjects = (email, list) => { try { localStorage.setItem(key(em
 const DATA_IMG = /data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]{2000,}/g;
 export const hasBigImg = (text) => { DATA_IMG.lastIndex = 0; const r = DATA_IMG.test(String(text || "")); DATA_IMG.lastIndex = 0; return r; };
 const _imgUp = new Map();
+/* v153: big photos are made smaller (max 2000 px, good quality) before upload — fast pages, and never "too large" for the server */
+export function shrinkDataUrl(u, max = 2000, limit = 700000) {
+  if (u.length <= limit || /^data:image\/gif/.test(u) || typeof document === "undefined") return Promise.resolve(u);
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { try {
+      const c = document.createElement("canvas"); let out = "", side = max;
+      for (let t = 0; t < 6; t++, side = Math.round(side * 0.75)) {
+        const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight));
+        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/webp", 0.86); if (!/^data:image\/webp/.test(out)) out = c.toDataURL("image/jpeg", 0.86);
+        for (let q = 0.74; out.length > 900000 && q > 0.5; q -= 0.12) out = c.toDataURL(/webp/.test(out) ? "image/webp" : "image/jpeg", q);
+        if (out.length <= 900000) break;
+      }
+      res(out.length < u.length ? out : u);
+    } catch { res(u); } };
+    im.onerror = () => res(u); im.src = u;
+  });
+}
 export async function imgPut(dataUrl) {
   if (_imgUp.has(dataUrl)) return _imgUp.get(dataUrl);
-  const r = await phpCall(acctSrv(), { action: "img_put", data: dataUrl }); if (r.url) _imgUp.set(dataUrl, r.url); return r.url;
+  const r = await phpCall(acctSrv(), { action: "img_put", data: await shrinkDataUrl(dataUrl) }); if (r.url) _imgUp.set(dataUrl, r.url); return r.url;
 }
 /* v122: read a reference website for the AI (server fetches it — browsers can't read other sites) */
 export const refFetch = (url) => phpCall(acctSrv(), { action: "ref_fetch", url });
