@@ -322,7 +322,10 @@ export default function Dashboard({ user, onLogout }) {
   };
 
   /* ---- forms: save + keep every page that uses a form up to date ---- */
-  const onSaveForms = (list) => {
+  const onSaveForms = (list0) => {
+    /* v151: a form that is saved in this browser but this screen didn't know about yet is never dropped */
+    const known = new Set(forms.map((f) => f.id)), extra = loadForms(E).filter((f) => f && f.id && !known.has(f.id) && !list0.some((x) => x.id === f.id));
+    const list = extra.length ? [...list0, ...extra] : list0;
     const changed = list.filter((f) => { const o = forms.find((x) => x.id === f.id); return o && o.updated !== f.updated; });
     setForms(list); saveForms(E, list);
     if (!changed.length) return;

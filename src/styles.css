@@ -5683,3 +5683,15 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .ac-box .ad-acts button{padding:11px 20px;border-radius:999px;border:1px solid #e1e5ef;background:#fff;font-weight:700;cursor:pointer}
 .ac-box .ad-acts .ad-btn{background:#0d1340;color:#fff;border-color:#0d1340;padding:11px 24px}
 .ac-box .ad-warn{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:#fff7e6;color:#8a5a00;font-size:13px}
+/* v151: recover forms */
+.dash .fm-topb{display:flex;gap:10px;align-items:center}
+.dash .fm-recb{padding:11px 16px;border-radius:12px;border:1px solid #e1e5ef;background:#fff;font-weight:700;color:#3a4060;cursor:pointer}
+.dash .fm-recb:hover{border-color:#6c4cf1;color:#5b3fd6}
+.fm-rec{width:min(640px,100%);max-height:86vh;overflow:auto;padding:22px 24px}
+.fm-rec h4{margin:16px 0 8px;font-size:14px}
+.fm-rec .rec-list{display:grid;gap:8px}
+.fm-rec .rec-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e6e9f2;border-radius:12px}
+.fm-rec .rec-row>div{flex:1;display:flex;flex-direction:column;min-width:0}.fm-rec .rec-row small{color:#6b7190;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-rec .rec-row button{padding:8px 14px;border-radius:10px;border:0;background:#0d1340;color:#fff;font-weight:700;cursor:pointer}
+.fm-rec .rec-all{justify-self:start;padding:10px 18px;border-radius:10px}
+.fm-rec .ad-warn{padding:9px 12px;border-radius:10px;background:#fff7e6;color:#8a5a00;font-size:13px}

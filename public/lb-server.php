@@ -1144,7 +1144,8 @@ if ($act === 'form_pub') {
   $html = isset($d['html']) ? (string)$d['html'] : ''; if ($html === '' || strlen($html) > 600000) fail('Form page is empty or too big');
   lb_remember_forms($ME, $DATA, array($fid));
   $lab = array(); if (isset($d['labels']) && is_array($d['labels'])) foreach (array_slice($d['labels'], 0, 80, true) as $lk => $lv) $lab[clean_str($lk, 60)] = clean_str($lv, 120);
-  jwrite(form_file($DATA, $fid), array('labels' => $lab, 'html' => $html, 'name' => clean_str(isset($d['name']) ? $d['name'] : 'Form', 120), 'uid' => $ME['uid'], 't' => time()));
+  $def = isset($d['def']) && is_string($d['def']) && strlen($d['def']) < 400000 ? json_decode($d['def'], true) : null;
+  jwrite(form_file($DATA, $fid), array('def' => is_array($def) ? $def : null, 'labels' => $lab, 'html' => $html, 'name' => clean_str(isset($d['name']) ? $d['name'] : 'Form', 120), 'uid' => $ME['uid'], 't' => time()));
   out(array('ok' => true));
 }
 /* v118 — second copy of each account's builder data on this server, so every device shows the same (even if Supabase has a problem) */
@@ -1198,12 +1199,43 @@ if ($act === 'ref_fetch') {
   $title = preg_match('#<title[^>]*>(.*?)</title>#is', $html, $t) ? trim(html_entity_decode(strip_tags($t[1]))) : '';
   out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, 45000), 'css' => mb_substr(preg_replace('#\s{2,}#', ' ', $css), 0, 30000)));
 }
+/* v151: safety copies — before a list gets SHORTER (something removed), or at most every 3 hours, the old copy is kept (last 40 per item) */
+function kv_count($v) { $j = json_decode($v, true); return is_array($j) && array_keys($j) === range(0, count($j) - 1) ? count($j) : -1; }
+function kv_backup($dir, $k, $new) {
+  if (!preg_match('/^lb_(pages|drafts|forms|leads|cal|mytpl|lms|pipes|integrations)_$/', $k)) return;
+  $f = $dir . '/' . $k . '.txt'; if (!is_file($f)) return; $old = (string)@file_get_contents($f); if ($old === '' || $old === $new) return;
+  $hd = $dir . '/hist'; if (!is_dir($hd)) @mkdir($hd, 0700, true);
+  $prev = glob($hd . '/' . $k . '-*.txt') ?: array(); sort($prev); $last = $prev ? (int)substr(basename(end($prev), '.txt'), strlen($k) + 1) : 0;
+  $no = kv_count($old); $nn = kv_count($new);
+  if (!(($no > 0 && $nn >= 0 && $nn < $no) || time() - $last > 10800)) return;
+  @file_put_contents($hd . '/' . $k . '-' . time() . '.txt', $old);
+  $prev = glob($hd . '/' . $k . '-*.txt') ?: array(); sort($prev); while (count($prev) > 40) @unlink(array_shift($prev));
+}
+if ($act === 'kv_hist') {
+  $k = isset($d['hkey']) ? (string)$d['hkey'] : ''; if (!kv_ok($k)) fail('Bad key'); $hd = kv_dir($DATA, $ME['uid']) . '/hist'; $out = array();
+  $files = glob($hd . '/' . $k . '-*.txt') ?: array(); rsort($files);
+  foreach (array_slice($files, 0, 40) as $f) { $t = (int)substr(basename($f, '.txt'), strlen($k) + 1); $v = (string)@file_get_contents($f);
+    if (!empty($d['t'])) { if ((int)$d['t'] === $t) out(array('ok' => true, 'value' => $v)); continue; }
+    $j = json_decode($v, true); $names = array(); if (is_array($j)) foreach (array_slice($j, 0, 30) as $it) if (is_array($it)) $names[] = isset($it['name']) ? (string)$it['name'] : (isset($it['id']) ? (string)$it['id'] : '');
+    $out[] = array('t' => $t, 'n' => is_array($j) ? count($j) : 0, 'names' => $names); }
+  if (!empty($d['t'])) fail('That copy is gone.');
+  out(array('ok' => true, 'copies' => $out));
+}
+/* v151: this account's forms that have a live link on the server (to bring a lost form back) */
+if ($act === 'form_mine') {
+  $fo = jread($DATA . '/formowners.json', array()); $out = array();
+  foreach (glob($DATA . '/forms/*.json') ?: array() as $f) { $fid = basename($f, '.json'); $j = jread($f, array());
+    if ((isset($j['uid']) ? $j['uid'] : (isset($fo[$fid]) ? $fo[$fid] : '')) !== $ME['uid']) continue;
+    $out[] = array('id' => $fid, 'name' => isset($j['name']) ? $j['name'] : 'Form', 't' => isset($j['t']) ? $j['t'] : 0, 'html' => isset($j['html']) ? $j['html'] : '', 'def' => isset($j['def']) ? $j['def'] : null); }
+  out(array('ok' => true, 'forms' => $out));
+}
 if ($act === 'kv_put') {
   $dir = kv_dir($DATA, $ME['uid']); $res = array(); $now = round(microtime(true) * 1000);
   foreach (array_slice(isset($d['items']) && is_array($d['items']) ? $d['items'] : array(), 0, 30) as $it) {
     $k = isset($it['key']) ? $it['key'] : ''; if (!kv_ok($k)) continue;
     if (!array_key_exists('value', $it) || $it['value'] === null) { @unlink($dir . '/' . $k . '.txt'); $res[$k] = 0; continue; }
     $v = (string)$it['value']; if (strlen($v) > 40000000) continue;
+    kv_backup($dir, $k, $v);
     $tmp = $dir . '/' . $k . '.tmp' . bin2hex(random_bytes(3)); if (@file_put_contents($tmp, $v) === false) continue; @rename($tmp, $dir . '/' . $k . '.txt'); @touch($dir . '/' . $k . '.txt');
     $res[$k] = $now;
   }

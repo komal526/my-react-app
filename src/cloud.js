@@ -174,6 +174,28 @@ const SYNCED = (k) => "lb_synced_" + k + email;
 const parse = (v) => { try { return JSON.parse(v); } catch { return undefined; } };
 const isEmpty = (x) => x == null || (Array.isArray(x) && !x.length) || (typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length);
 const stamp = (x) => +((x && (x.updated || x.edited || x.ts || x.created)) || 0);
+/* v151: lists of things with an id (projects, drafts, forms, calendars, templates, courses) — never lose one by accident.
+   What THIS device deleted on purpose is remembered ("tombstones"), so a deleted item doesn't come back either. */
+const UNION = ["lb_pages_", "lb_drafts_", "lb_forms_", "lb_cal_", "lb_mytpl_", "lb_lms_"];
+const TK = (p) => "lb_tomb_" + p + email;
+const noBase = new Set();   /* lists written on this device while it had no copy yet — joined with the saved copy before upload */
+const tombs = (p) => { try { return JSON.parse(localStorage.getItem(TK(p)) || "{}") || {}; } catch { return {}; } };
+const idOf = (it) => it && (it.id || it.lid);
+function noteTombs(p, oldV, newV) {
+  if (!UNION.includes(p)) return;
+  const o = parse(oldV), n = parse(newV); if (!Array.isArray(o) || !Array.isArray(n)) return;
+  const now = new Set(n.map(idOf).filter(Boolean)), gone = o.map(idOf).filter((id) => id && !now.has(id)), t = tombs(p); let ch = false;
+  gone.forEach((id) => { t[id] = Date.now(); ch = true; }); now.forEach((id) => { if (t[id]) { delete t[id]; ch = true; } });
+  if (!ch) return; const keep = Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 1000);
+  try { _set.call(localStorage, TK(p), JSON.stringify(Object.fromEntries(keep))); } catch { /* full */ }
+}
+/* my copy wins, but anything only the other copy has (and I didn't delete) is kept too */
+function unionVals(p, cv, lv) {
+  if (!UNION.includes(p)) return lv;
+  const c = parse(cv), l = parse(lv); if (!Array.isArray(c) || !Array.isArray(l) || c.some((x) => !idOf(x)) || l.some((x) => !idOf(x))) return lv;
+  const have = new Set(l.map(idOf)), t = tombs(p), add = c.filter((x) => !have.has(idOf(x)) && !(t[idOf(x)] && t[idOf(x)] >= stamp(x)));
+  return add.length ? JSON.stringify([...l, ...add]) : lv;
+}
 /* combine cloud + this browser: keep every project/form/lead/etc. (newest version of each) */
 function mergeVals(cv, lv) {
   const c = parse(cv), l = parse(lv);
@@ -194,6 +216,7 @@ function patch() {
   Storage.prototype.setItem = function (k, v) {
     if (this !== window.localStorage) return _set.call(this, k, v);
     /* full → free space, try again; still full → it is at least sent to the cloud, so nothing is lost */
+    { const ck0 = cloudKey(k); if (ck0) { const ov = this.getItem(k); if (ov == null && UNION.includes(ck0)) noBase.add(ck0); noteTombs(ck0, ov, String(v)); } }
     try { _set.call(this, k, v); } catch (e) { freeSpace(false); try { _set.call(this, k, v); } catch { freeSpace(true); try { _set.call(this, k, v); } catch (e3) { queue(k, String(v)); throw e3; } } }
     queue(k, String(v));
   };
@@ -212,7 +235,11 @@ function queue(k, v) {
 export async function flush() {
   clearTimeout(timer); if (!pending.size || !uid) return;
   const items = [...pending.entries()]; pending.clear();
-  const t = await token(); if (!t) { status("offline", reason("jwt expired")); items.forEach(([k, v]) => pending.set(k, v)); return; }
+  const t = await token();
+  /* v151: a list made on a device that didn't have the saved copy yet must not replace it — keep both */
+  if (t) for (const it of items) { if (!noBase.has(it[0]) || it[1] == null) continue; noBase.delete(it[0]);
+    try { const r = ((await srv({ action: "kv_get", keys: [it[0]] }, t, 30000)).rows || [])[0]; if (r && r.value) { const nx = unionVals(it[0], r.value, it[1]); if (nx !== it[1]) { it[1] = nx; try { _set.call(localStorage, it[0] + email, nx); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [it[0]] })); } } } catch { /* server not reachable */ } }
+  if (!t) { status("offline", reason("jwt expired")); items.forEach(([k, v]) => pending.set(k, v)); return; }
   const up = items.filter(([, v]) => v !== null).map(([key, value]) => ({ user_id: uid, key, value, updated_at: new Date().toISOString() }));
   const del = items.filter(([, v]) => v === null).map(([k]) => k);
   let okS = false, okV = false, err = "";
@@ -251,7 +278,7 @@ export async function startCloud(user) {
     const lv = localStorage.getItem(p + email), cv = cloud.has(p) ? cloud.get(p) : null, last = localStorage.getItem(SYNCED(p));
     let next;
     if (cv == null) next = lv;                                   // only this browser has it → upload
-    else if (lv != null && getLW(p) && getLW(p) + 2000 >= (ctime.get(p) || 0)) next = lv;   // changed here after the newest cloud copy → keep mine
+    else if (lv != null && getLW(p) && getLW(p) + 2000 >= (ctime.get(p) || 0)) next = unionVals(p, cv, lv);   // changed here after the newest cloud copy → keep mine (+ anything only the cloud has)
     else if (lv == null || (last && last === hash(lv))) next = cv; // this browser has no unsaved changes → take the cloud copy
     else next = mergeVals(cv, lv);                               // both changed → keep everything
     if (next == null) return;
@@ -270,7 +297,8 @@ export async function pullCloud() {
   try {
     const t = await token(); if (!t) return [];
     const got = new Map();   /* key → { value, time } — the newest copy from either place */
-    const take = (key, value, time) => { if (time && time <= getLW(key) + 2000) return; const o = got.get(key); if (value != null && (!o || time > o.time)) got.set(key, { value, time }); };   // older than my own last change → ignore
+    const older = new Map();   /* copies older than my last change: not used as-is, but nothing they have is lost (v151) */
+    const take = (key, value, time) => { if (time && time <= getLW(key) + 2000) { if (value != null && UNION.includes(key)) older.set(key, value); return; } const o = got.get(key); if (value != null && (!o || time > o.time)) got.set(key, { value, time }); };   // older than my own last change → ignore
     try {
       const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,updated_at", { headers: H(t) }, 8000);
       if (r.ok) {
@@ -286,6 +314,13 @@ export async function pullCloud() {
       if (keys.length) for (const x of (await srv({ action: "kv_get", keys }, t, 30000)).rows || []) { sstamps[x.key] = x.t; take(x.key, x.value, x.t); }
     } catch { /* server not reachable */ }
     const changed = [];
+    for (const [key, v] of older) {
+      if (got.has(key) || pending.has(key)) continue;
+      const lv = localStorage.getItem(key + email); if (lv == null) continue;
+      const next = unionVals(key, v, lv); if (next === lv) continue;
+      try { _set.call(localStorage, key + email, next); } catch { continue; }
+      pending.set(key, next); setLW(key); changed.push(key);
+    }
     for (const [key, x] of got) {
       if (pending.has(key)) continue;               // you're editing it right now — keep yours
       const lv = localStorage.getItem(key + email), last = localStorage.getItem(SYNCED(key));
