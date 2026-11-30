@@ -5618,3 +5618,30 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .dash .adm-th .adm-seg b{border:0!important;padding:1px 7px!important;font-size:12px!important;display:inline-block!important;min-width:22px;border-radius:99px;background:#f0f2f8;color:inherit;text-align:center}
 .dash .adm-th .adm-seg button.on b{background:var(--lb-y,#f5b301);color:#0d1324}
 .dash .adm-th .adm-seg button.s-clients.on b{background:#fff;color:#5b3fd6}
+/* v147: Integrations flow — no big heading, full width, fits one screen, living "New Lead" hub */
+.dash .ig-top.ig-top-hide>div:first-child{display:none}
+.dash .ig-top.ig-top-hide{margin:0;min-height:0;padding:0}
+.dash .ig-top.ig-top-hide:not(:has(.fb-note)){display:none}
+.igf2{width:100%;border-radius:22px}
+.igf2 .igf2-n{padding:10px 12px 10px 14px;gap:12px;border-radius:18px}
+.igf2 .igf2-n .igd-ic{width:48px;height:48px;border-radius:14px;font-size:22px}
+.igf2 .igf2-n .igf-t b{font-size:15.5px}
+.igf2 .igf2-n .igf-t small{font-size:13px;margin:2px 0 4px}
+.igf2 .igf2-n .igf-t em{font-size:10px;padding:3px 9px}
+.igf2 .igf-lab{font-size:12px;padding:4px 11px}
+.igf2-legend span,.igf2-view button{padding:7px 14px;font-size:13px}
+.igf2-hub b{font-size:19px}.igf2-hub small{font-size:11.5px}
+.igf2-bulb{font-size:38px;animation:igBulb 2.6s ease-in-out infinite;position:relative;z-index:1}
+.igf2-hub>b,.igf2-hub>small{position:relative;z-index:1}
+.igf2-hub{overflow:visible;animation:igHub 4s ease-in-out infinite}
+@keyframes igHub{0%,100%{box-shadow:0 0 0 8px rgba(129,140,248,.18),0 0 34px rgba(99,102,241,.45),0 24px 40px -18px rgba(15,18,56,.8)}50%{box-shadow:0 0 0 12px rgba(129,140,248,.12),0 0 60px rgba(99,102,241,.75),0 24px 40px -18px rgba(15,18,56,.8)}}
+@keyframes igBulb{0%,100%{transform:translateY(0) scale(1);filter:drop-shadow(0 0 10px rgba(255,200,40,.6))}50%{transform:translateY(-3px) scale(1.06);filter:drop-shadow(0 0 22px rgba(255,210,60,1))}}
+.igf2-ring{position:absolute;inset:-3px;border-radius:50%;border:2px solid rgba(129,140,248,.55);pointer-events:none;animation:igRing 3.6s cubic-bezier(.2,.6,.3,1) infinite;opacity:0}
+.igf2-ring.r2{animation-delay:1.2s}.igf2-ring.r3{animation-delay:2.4s}
+@keyframes igRing{0%{transform:scale(1);opacity:.75}100%{transform:scale(1.55);opacity:0}}
+.igf2-orbit{position:absolute;inset:-14px;border-radius:50%;border:1.5px dashed rgba(129,140,248,.45);pointer-events:none;animation:igSpin 14s linear infinite}
+.igf2-orbit em{position:absolute;top:-5px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#facc15;box-shadow:0 0 12px #facc15}
+@keyframes igSpin{to{transform:rotate(360deg)}}
+.igf2 .igf-e.on .fg{stroke-dasharray:7 7;animation:igFlow 1.1s linear infinite}
+@keyframes igFlow{to{stroke-dashoffset:-14}}
+@media (prefers-reduced-motion:reduce){.igf2-ring,.igf2-orbit,.igf2-bulb,.igf2-hub,.igf2 .igf-e.on .fg{animation:none}}

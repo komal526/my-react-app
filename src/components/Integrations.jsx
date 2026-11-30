@@ -159,7 +159,7 @@ export default function Integrations({ integ, onChange, initial = "" }) {
 
   return (
     <>
-      <div className="top ig-top"><div><h1>Integrations</h1><p className="mut">Connect the tools you already use — every new lead flows to them automatically.</p></div>
+      <div className={"top ig-top" + (view === "flow" && !narrow ? " ig-top-hide" : "")}><div><h1>Integrations</h1><p className="mut">Connect the tools you already use — every new lead flows to them automatically.</p></div>
         <div className="ig-topr">{note && <span className="fb-note">{note}</span>}{!narrow && view !== "flow" && <div className="igf-view">{[["flow", "Flow"], ["cards", "Cards"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}</div></div>
       {(() => {
         const aiOn = AI_PROVIDERS.some((p) => (ai.keys || {})[p.id]), hostOn = !!(serverUrl(integ) && pub.key && pub.ok);
@@ -354,24 +354,28 @@ export default function Integrations({ integ, onChange, initial = "" }) {
 
 
 /* ==================== v129 — Integrations flow: round "New Lead" hub in the middle, tools around it, drag anywhere ==================== */
-const FLOW_H = 640, NODE_W = 262, NH = 104, HUB = 196, MIN_W = 980;
+/* v147: smaller boxes, and the canvas height follows the screen so everything fits without scrolling */
+const BASE_H = 640, NODE_W = 236, NH = 90, HUB = 172, MIN_W = 940;
 const FLOW_EDGE = { sheets: "New Row", email: "Auto-reply", wa: "WhatsApp", pay: "Payment", places: "Find Leads", ai: "Build Pages", call: "Calls enabled" };
 const FLOW_DEF = { hub: [0.5, 186], pay: [0.04, 78], places: [0, 288], ai: [0.07, 494], sheets: [0.98, 66], email: [1, 280], call: [1, 456], wa: [0.6, 520] };
 const FLOW_COL = { pay: "#2563eb", places: "#0ea5e9", ai: "#06b6d4", sheets: "#16a34a", email: "#f97316", call: "#a855f7", wa: "#10b981" };
 function FlowCanvas({ apps, sel, onOpen, view, setView }) {
-  const wrap = useRef(null), drag = useRef(null), [ww, setWw] = useState(1100), [dragging, setDragging] = useState("");
+  const wrap = useRef(null), drag = useRef(null), [ww, setWw] = useState(1100), [dragging, setDragging] = useState(""), [vh, setVh] = useState(() => window.innerHeight);
+  useEffect(() => { const f = () => setVh(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const top0 = wrap.current ? wrap.current.getBoundingClientRect().top + window.scrollY : 120;
+  const FLOW_H = Math.round(Math.max(500, Math.min(720, vh - top0 - 18))), ky = FLOW_H / BASE_H;
   const cw = Math.max(MIN_W, ww), scale = Math.min(1, ww / MIN_W), PAD = 30;
   const [rel, setRel] = useState(() => { try { return { ...FLOW_DEF, ...(JSON.parse(localStorage.getItem("lb_ig_pos3") || "{}")) }; } catch { return { ...FLOW_DEF }; } });
   useEffect(() => { const f = () => setWw(wrap.current ? wrap.current.clientWidth : 1100); f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro && wrap.current) ro.observe(wrap.current); window.addEventListener("resize", f); return () => { window.removeEventListener("resize", f); if (ro) ro.disconnect(); }; }, []);
   const wOf = (id) => (id === "hub" ? HUB : NODE_W), hOf = (id) => (id === "hub" ? HUB : NH);
-  const px = (id) => { const r = rel[id] || FLOW_DEF[id] || [0.5, 0]; return [PAD + r[0] * (cw - 2 * PAD - wOf(id)), r[1]]; };
+  const px = (id) => { const r = rel[id] || FLOW_DEF[id] || [0.5, 0]; return [PAD + r[0] * (cw - 2 * PAD - wOf(id)), Math.min(FLOW_H - hOf(id) - 10, Math.max(64, r[1] * ky + (id === "hub" ? (196 - HUB) / 2 * ky : 0)))]; };
   const down = (id) => (e) => { if (e.button !== undefined && e.button !== 0) return; const [x, y] = px(id); drag.current = { id, sx: e.clientX, sy: e.clientY, ox: x, oy: y, moved: false }; e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId); };
   const move = (e) => {
     const d = drag.current; if (!d) return;
     const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale; if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
     d.moved = true; setDragging(d.id);
     const free = cw - 2 * PAD - wOf(d.id), x = Math.max(PAD, Math.min(cw - PAD - wOf(d.id), d.ox + dx)), y = Math.max(70, Math.min(FLOW_H - hOf(d.id) - 10, d.oy + dy));
-    setRel((r) => ({ ...r, [d.id]: [free > 0 ? (x - PAD) / free : 0.5, y] }));
+    setRel((r) => ({ ...r, [d.id]: [free > 0 ? (x - PAD) / free : 0.5, y / ky - (d.id === "hub" ? (196 - HUB) / 2 : 0)] }));
   };
   const up = () => { const d = drag.current; drag.current = null; setDragging(""); if (!d) return; if (d.moved) setRel((r) => { try { localStorage.setItem("lb_ig_pos3", JSON.stringify(r)); } catch { /* ignore */ } return r; }); else if (d.id !== "hub") onOpen(d.id); };
   const reset = () => { setRel({ ...FLOW_DEF }); try { localStorage.removeItem("lb_ig_pos3"); } catch { /* ignore */ } };
@@ -403,6 +407,7 @@ function FlowCanvas({ apps, sel, onOpen, view, setView }) {
           </svg>
           {apps.map((a) => { const e = edge(a); return <span key={a.id + "l"} className={"igf-lab" + (a.on ? " on" : "")} style={{ left: e.mx, top: e.my }}>{FLOW_EDGE[a.id] || ""}</span>; })}
           <div className="igf2-hub" style={{ left: hub[0], top: hub[1], width: HUB, height: HUB }} onPointerDown={down("hub")} title="Every form and page sends its new leads here">
+            <i className="igf2-ring r1" /><i className="igf2-ring r2" /><i className="igf2-ring r3" /><i className="igf2-orbit"><em /></i>
             <span className="igf2-bulb">💡</span><b>New Lead</b><small>Form • Every Form<br />&amp; Page</small>
           </div>
           {apps.map((a) => { const [x, y] = px(a.id); return (
