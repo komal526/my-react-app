@@ -56,7 +56,7 @@ export default function Partner() {
   return shell(
     <div className="pi-wrap">
       <div className="pi-head">
-        <h1>{info.for ? <>Hi {info.for} — </> : null}set up <em>your own</em> website builder</h1>
+        <h1>{info.request ? <>Request <em>your own</em> website builder</> : <>{info.for ? <>Hi {info.for} — </> : null}set up <em>your own</em> website builder</>}</h1>
         <p>Your brand, your domain, your colours. Your customers will never see ours.</p>
         <ol className="pi-steps"><li className="on"><b>1</b>Your brand</li><li className={done ? "on" : ""}><b>2</b>Connect domain</li><li><b>3</b>Live</li></ol>
       </div>
@@ -93,8 +93,8 @@ export default function Partner() {
               </div>
             </div>
             {err && <p className="pi-err">{err}</p>}
-            <button className="pi-go" disabled={busy}>{busy ? "Creating your builder…" : "Create my builder →"}</button>
-            <p className="pi-note">🔒 This private link works once. After your builder is created it can't be used again.</p>
+            <button className="pi-go" disabled={busy}>{busy ? "Sending…" : info.request ? "Send my request →" : "Create my builder →"}</button>
+            <p className="pi-note">{info.request ? "📨 We check every request — you'll be able to log in as soon as it's approved." : "🔒 This private link works once. After your builder is created it can't be used again."}</p>
           </form>}
         </div>
 
@@ -126,7 +126,7 @@ function Done({ d, brand, email }) {
   return (
     <div className="pi-done">
       <span className="pi-ok">✓</span>
-      <h2>{brand} is created!</h2>
+      <h2>{d.pending ? "Request sent for " + brand + "!" : brand + " is created!"}</h2>
       {d.pending && <p className="pi-wait">We'll switch it on after a quick check — you can add the records now.</p>}
       <p>Now connect your domain: open the DNS settings of <b>{root}</b> (where you bought it — GoDaddy, Hostinger, Namecheap…) and add these 2 records:</p>
       <Rec k="a" name={sub} hint={"opens your builder at " + d.app_domain} />

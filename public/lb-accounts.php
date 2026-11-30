@@ -143,7 +143,9 @@ function lb_register($u, $DATA, $hostTenant) {
   $role = $admin ? 'admin' : ($tn !== '' && isset($tenants[$tn]['owner_email']) && strtolower($tenants[$tn]['owner_email']) === $u['email'] ? 'owner' : 'user');
   return array('uid' => $id, 'email' => $u['email'], 'name' => isset($r['name']) ? $r['name'] : '', 'role' => $role, 'tenant' => $tn,
     'disabled' => !empty($r['disabled']), 'sub_limit' => isset($r['sub_limit']) ? $r['sub_limit'] : null,
-    'site_limit' => isset($r['site_limit']) ? $r['site_limit'] : null, 'dom_limit' => isset($r['dom_limit']) ? $r['dom_limit'] : null);
+    'site_limit' => isset($r['site_limit']) ? $r['site_limit'] : null, 'dom_limit' => isset($r['dom_limit']) ? $r['dom_limit'] : null,
+    /* v150: which parts of the builder this account may use (null = everything) — set by the admin / workspace owner */
+    'access' => $role === 'user' && isset($r['access']) && is_array($r['access']) ? array_values($r['access']) : null);
 }
 
 /* ---------- ownership: website (slug) → account, domain → account ---------- */

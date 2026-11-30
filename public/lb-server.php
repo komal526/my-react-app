@@ -355,7 +355,7 @@ if ($act === 'signup') {
 /* ================= v134: public "become a partner" link (crecapo.tech/partner) =================
    Anyone with the link can start their own white-label workspace (their brand + their domain) — no login needed.
    The admin can switch the link off, or make new workspaces wait for approval (lb-data/partner.json). */
-function partner_cfg($DATA) { return array_merge(array('on' => true, 'approve' => false, 'max_users' => '', 'site_limit' => '', 'dom_limit' => '', 'sub_limit' => 5), jread($DATA . '/partner.json', array())); }
+function partner_cfg($DATA) { return array_merge(array('on' => true, 'public' => false, 'approve' => false, 'max_users' => '', 'site_limit' => '', 'dom_limit' => '', 'sub_limit' => 5), jread($DATA . '/partner.json', array())); }
 function sb_admin_headers($S) { $sk = $S['service_key']; $h = array('apikey: ' . $sk, 'Content-Type: application/json'); if (strpos($sk, 'sb_') !== 0) $h[] = 'Authorization: Bearer ' . $sk; return $h; }
 /* v135: every link is a one-time invite (crecapo.tech/partner/?i=CODE) — it works for ONE workspace, then it's used up */
 function invite_state($inv) {
@@ -368,14 +368,17 @@ function invite_code($d) { $c = isset($d['code']) ? (string)$d['code'] : ''; ret
 if ($act === 'partner_info') {
   $S = lb_saas(); $code = invite_code($d); $all = jread($DATA . '/invites.json', array()); $inv = $code !== '' && isset($all[$code]) ? $all[$code] : null;
   $st = lb_tenant_for_host($DATA, lb_host()) !== '' ? 'missing' : invite_state($inv);
+  /* v150: the open "request" link (no code) — only when the admin switched it on; every request waits for approval */
+  $req = false; if ($code === '' && $st === 'missing' && lb_tenant_for_host($DATA, lb_host()) === '') { $P0 = partner_cfg($DATA); if (!empty($P0['public'])) { $st = 'ok'; $req = true; } }
   if ($st === 'ok' && empty($S['service_key'])) $st = 'setup';
-  out(array('ok' => true, 'state' => $st, 'email' => $st === 'ok' && !empty($inv['email']) ? $inv['email'] : '', 'for' => $st === 'ok' && !empty($inv['note']) ? $inv['note'] : '', 'main' => lb_main_domain($DATA), 'ip' => vps_info()['ip']));
+  out(array('ok' => true, 'state' => $st, 'request' => $req, 'email' => $st === 'ok' && !empty($inv['email']) ? $inv['email'] : '', 'for' => $st === 'ok' && !empty($inv['note']) ? $inv['note'] : '', 'main' => lb_main_domain($DATA), 'ip' => vps_info()['ip']));
 }
 if ($act === 'partner_signup') {
   $P = partner_cfg($DATA); $S = lb_saas(); $icode = invite_code($d);
   if (lb_tenant_for_host($DATA, lb_host()) !== '') fail('This link can only be used on the main address.');
   if (empty($S['service_key'])) fail('Sign-ups are not ready yet on this server. Please contact us.');
   $IVF = $DATA . '/invites.json'; $ILK = lb_lock($IVF); $invs = jread($IVF, array()); $inv = $icode !== '' && isset($invs[$icode]) ? $invs[$icode] : null; $ist = invite_state($inv);
+  $REQ = $icode === '' && !empty($P['public']); if ($REQ) { $ist = 'ok'; $P['approve'] = true; $inv = array(); }   /* open request: always waits for the admin */
   if ($ist !== 'ok') { lb_unlock($ILK); fail($ist === 'used' ? 'This invite link has already been used. Ask for a new link.' : ($ist === 'expired' ? 'This invite link has expired. Ask for a new link.' : 'This invite link is not valid. Please use the exact link you were sent.')); }
   if (!empty($d['website'])) { lb_unlock($ILK); fail('Please try again.'); }                          /* honeypot: real people never fill this hidden box */
   if (isset($d['t0']) && (float)$d['t0'] > 0 && time() * 1000 - (float)$d['t0'] < 3000) { lb_unlock($ILK); fail('Please check the form and try again.'); }
@@ -412,7 +415,7 @@ if ($act === 'partner_signup') {
     'support_email' => filter_var(isset($d['support_email']) ? $d['support_email'] : '', FILTER_VALIDATE_EMAIL) ? strtolower($d['support_email']) : $em,
     'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => $col2, 'logo' => $logo, 'invite' => $icode,
     'max_users' => $P['max_users'], 'site_limit' => $P['site_limit'], 'dom_limit' => $P['dom_limit'], 'sub_limit' => $P['sub_limit'],
-    'active' => empty($P['approve']), 'pending' => !empty($P['approve']), 'by' => 'public link', 'created' => $now, 'updated' => $now);
+    'active' => empty($P['approve']), 'pending' => !empty($P['approve']), 'by' => ($REQ ? 'request link' : 'public link'), 'created' => $now, 'updated' => $now);
   /* the owner's login — created ready to use (no confirmation email) */
   $c = curl_init(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users');
   curl_setopt_array($c, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => sb_admin_headers($S), CURLOPT_POSTFIELDS => json_encode(array('email' => $em, 'password' => $pw, 'email_confirm' => true, 'user_metadata' => array('name' => $nm)))));
@@ -423,7 +426,7 @@ if ($act === 'partner_signup') {
   $users[$j['id']] = array('email' => $em, 'name' => $nm, 'tenant' => $id, 'created' => $now, 'first_seen' => 0, 'seen' => 0, 'disabled' => false, 'by' => 'public link');
   lb_w($DATA . '/users.json', $users); lb_unlock($LK);
   $rl[$ipk][] = $now; jwrite($rf, $rl);
-  $invs[$icode]['used'] = $now; $invs[$icode]['tenant'] = $id; $invs[$icode]['brand'] = $brand; $invs[$icode]['used_email'] = $em; jwrite($IVF, $invs); lb_unlock($ILK);
+  if (!$REQ) { $invs[$icode]['used'] = $now; $invs[$icode]['tenant'] = $id; $invs[$icode]['brand'] = $brand; $invs[$icode]['used_email'] = $em; jwrite($IVF, $invs); } lb_unlock($ILK);
   out(array('ok' => true, 'id' => $id, 'app_domain' => $app, 'sites_domain' => $sites, 'ip' => vps_info()['ip'], 'pending' => !empty($P['approve'])));
 }
 /* the new partner checks their own DNS (only for a workspace that exists) */
@@ -548,6 +551,13 @@ if ($ME['tenant'] !== '' && $ME['role'] !== 'admin') { $t0 = lb_tenants($DATA); 
 /* private files (AI key, voice notes) per account; the owner keeps the files made with the old key */
 $KID = $LEGACY ? substr(hash('sha256', $key), 0, 16) : substr(hash('sha256', 'uid:' . $ME['uid']), 0, 16);
 $IS_ADMIN = $ME['role'] === 'admin';
+/* v150: feature access — an account limited by its admin can't do what it wasn't given */
+function lb_access_keys() { return array('projects', 'templates', 'leads', 'finder', 'followups', 'forms', 'calendar', 'lms', 'domains', 'integrations', 'analytics', 'pixels', 'settings', 'publish', 'customdomain'); }
+if (isset($ME['access']) && is_array($ME['access'])) {
+  $NEED = array('publish' => 'publish', 'subclaim' => 'publish', 'deploy' => 'publish', 'lf_search' => 'finder', 'lf_setup' => 'finder');
+  if (isset($NEED[$act]) && !in_array($NEED[$act], $ME['access'], true)) fail('NO_ACCESS: Your account can\'t do this — ask your admin to give you access.');
+  if ($act === 'domain' && empty($d['remove']) && !in_array('customdomain', $ME['access'], true)) fail('NO_ACCESS: Connecting your own domain isn\'t switched on for your account — ask your admin.');
+}
 
 /* v114: WhatsApp key — only for a logged-in account (these ran before the login check, so the key was saved under no account) */
 if ($IS_ADMIN && !file_exists(wa_file($DATA, $ME['uid'])) && file_exists(wa_file($DATA, ''))) { $w0 = jread(wa_file($DATA, ''), array()); if (!empty($w0['enc'])) { jwrite(wa_file($DATA, $ME['uid']), $w0); jwrite(wa_file($DATA, 'admin'), $w0); @chmod(wa_file($DATA, $ME['uid']), 0600); } @unlink(wa_file($DATA, '')); }
@@ -1085,7 +1095,7 @@ if ($act === 'me') {
   $ts = lb_tenants($DATA);
   out(array('ok' => true, 'uid' => $ME['uid'], 'email' => $ME['email'], 'name' => $ME['name'], 'role' => $ME['role'], 'accounts' => (bool)lb_saas(), 'legacy' => !$TU,
     'tenant' => $ME['tenant'] !== '' && isset($ts[$ME['tenant']]) ? lb_tenant_public($ME['tenant'], $ts[$ME['tenant']]) : null,
-    'subBase' => lb_sub_base($ME, $DATA), 'subLimit' => lb_sub_limit($ME, $DATA), 'subsUsed' => count(lb_my_subs($ME, $DATA)), 'siteLimit' => lb_limit($ME, $DATA, 'site_limit'), 'sitesUsed' => lb_count_owned($ME, $DATA, 'site'), 'domLimit' => lb_limit($ME, $DATA, 'dom_limit'), 'domsUsed' => lb_count_owned($ME, $DATA, 'custom'), 'canCreate' => !empty(lb_saas()['service_key']), 'ip' => vps_info()['ip']));
+    'subBase' => lb_sub_base($ME, $DATA), 'subLimit' => lb_sub_limit($ME, $DATA), 'subsUsed' => count(lb_my_subs($ME, $DATA)), 'siteLimit' => lb_limit($ME, $DATA, 'site_limit'), 'sitesUsed' => lb_count_owned($ME, $DATA, 'site'), 'domLimit' => lb_limit($ME, $DATA, 'dom_limit'), 'domsUsed' => lb_count_owned($ME, $DATA, 'custom'), 'canCreate' => !empty(lb_saas()['service_key']), 'ip' => vps_info()['ip'], 'access' => isset($ME['access']) ? $ME['access'] : null));
 }
 
 /* ---------- free subdomains: name.crecapo.tech (or name.<white-label domain>) — 5 per account ---------- */
@@ -1428,7 +1438,7 @@ if ($act === 'adm_users') {
     if ($OWN_T !== null && $t !== $OWN_T) continue;
     $k = isset($c[$id]) ? $c[$id] : array('sites' => 0, 'subs' => 0, 'domains' => 0);
     $ls = isset($u['last_seen']) ? (int)$u['last_seen'] : 0; if ($ls > $now - 7 * 86400) $act7++;
-    $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
+    $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'access' => isset($u['access']) && is_array($u['access']) ? $u['access'] : null, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
       'created' => isset($u['created']) ? (int)$u['created'] : 0, 'last_login' => isset($u['last_login']) ? (int)$u['last_login'] : 0, 'last_seen' => $ls, 'seen' => isset($u['seen']) ? (int)$u['seen'] : 0,
       'ip' => $OWN_T === null && isset($u['ip']) ? $u['ip'] : '', 'dev' => isset($u['dev']) ? $u['dev'] : '', 'disabled' => !empty($u['disabled']), 'never' => !empty($u['never']) || !empty($u['pre']), 'confirmed' => isset($u['confirmed']) ? $u['confirmed'] : null,
       'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : ''),
@@ -1453,6 +1463,7 @@ if ($act === 'adm_user') {
   if ($OWN_T !== null && (isset($users[$id]['tenant']) ? $users[$id]['tenant'] : '') !== $OWN_T) { lb_unlock($LK); fail('Not your workspace.'); }
   if (lb_is_admin_email(isset($users[$id]['email']) ? $users[$id]['email'] : '')) { lb_unlock($LK); fail('Admin accounts can\'t be changed here.'); }
   if (isset($d['disabled'])) $users[$id]['disabled'] = (bool)$d['disabled'];
+  if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); }
   foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (array_key_exists($lk, $d)) { $v = $d[$lk]; if ($v === null || $v === '') unset($users[$id][$lk]); else $users[$id][$lk] = max(0, min(1000, (int)$v)); }
   if (isset($d['tenant']) && $OWN_T === null) { $tn = lb_tenants($DATA); $tv = (string)$d['tenant']; if ($tv !== '' && !isset($tn[$tv])) { lb_unlock($LK); fail('Unknown workspace'); } $users[$id]['tenant'] = $tv; if (!empty($users[$id]['pre'])) $users[$id]['tenant_fixed'] = true; }
   lb_w($f, $users); lb_unlock($LK);
@@ -1520,7 +1531,7 @@ if ($act === 'adm_partner') {
   if ($OWN_T !== null) fail('Admins only.');
   $P = partner_cfg($DATA);
   if (!empty($d['save']) && isset($d['set']) && is_array($d['set'])) {
-    foreach (array('on', 'approve') as $k) if (isset($d['set'][$k])) $P[$k] = (bool)$d['set'][$k];
+    foreach (array('on', 'approve', 'public') as $k) if (isset($d['set'][$k])) $P[$k] = (bool)$d['set'][$k];
     foreach (array('max_users', 'site_limit', 'dom_limit', 'sub_limit') as $k) if (array_key_exists($k, $d['set'])) { $v = $d['set'][$k]; $P[$k] = $v === '' || $v === null ? '' : max(0, min(100000, (int)$v)); }
     jwrite($DATA . '/partner.json', $P);
   }

@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Robot from "./Robot.jsx";
 import { admin, ago, rootDomain } from "../lib.js";
 import { appUrl } from "../route.js";
+import { ACCESS_GROUPS } from "./parts.jsx";
 
 const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const since = (t) => (t ? ago(t * 1000) : "never");
@@ -37,6 +38,7 @@ const AI = {
   pause: <><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" /></>,
   play: <path d="M8 5.5v13a1 1 0 001.5.86l10.4-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z" />,
   eye: <><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  key: <><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></>,
   trash: <><path d="M4 7h16" /><path d="M9.5 7V5.2c0-.66.54-1.2 1.2-1.2h2.6c.66 0 1.2.54 1.2 1.2V7" /><path d="M6.3 7l.9 11.6A2 2 0 009.2 20.5h5.6a2 2 0 002-1.9L17.7 7" /><path d="M10.2 11v5.6M13.8 11v5.6" /></>,
 };
 const Ti = ({ d, s = 18 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -103,6 +105,39 @@ function AllDomains({ me }) {
   );
 }
 
+/* v150: choose which parts of the builder one account can use */
+const CAPS = [["publish", "Make pages live", "Publish websites, landing pages and forms on a free subdomain"], ["customdomain", "Connect own domain", "Put pages on their own domain (like mybrand.com)"]];
+function AccessModal({ u, onClose, onDone }) {
+  const G = ACCESS_GROUPS(), ALL = [...G.flatMap(([, , , it]) => it.map(([k]) => k)), ...CAPS.map(([k]) => k)];
+  const [all, setAll] = useState(!Array.isArray(u.access)), [on, setOn] = useState(() => new Set(Array.isArray(u.access) ? u.access : ALL)), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+  const flip = (k) => { const n = new Set(on); n.has(k) ? n.delete(k) : n.add(k); setOn(n); setAll(false); };
+  const flipG = (items) => { const ks = items.map(([k]) => k), every = ks.every((k) => on.has(k)), n = new Set(on); ks.forEach((k) => (every ? n.delete(k) : n.add(k))); setOn(n); setAll(false); };
+  const save = async () => { setBusy(true); setMsg(""); try { await admin("user", { uid: u.uid, access: all ? null : [...on] }); onDone(); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const name = u.name || u.email.split("@")[0];
+  return (
+    <div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}><div className="adm-mbox ac-box">
+      <button className="adm-mx" onClick={onClose} title="Close">✕</button>
+      <h3>What can {name} use?</h3>
+      <p className="mut sm">{u.email} · they only see the parts you switch on — everything else is hidden from their menu.</p>
+      <label className={"ac-all" + (all ? " on" : "")}><input type="checkbox" checked={all} onChange={(e) => { setAll(e.target.checked); if (e.target.checked) setOn(new Set(ALL)); }} /><span><b>Everything</b><small>Full access to the whole builder (default)</small></span></label>
+      <div className={"ac-grid" + (all ? " dim" : "")}>
+        {G.map(([g, , label, items]) => { const every = items.every(([k]) => on.has(k)), some = items.some(([k]) => on.has(k)); return (
+          <div key={g} className={"ac-g" + (some ? " some" : "")}>
+            <label className="ac-gh"><input type="checkbox" checked={every} ref={(r) => { if (r) r.indeterminate = some && !every; }} onChange={() => flipG(items)} /><b>{label}</b></label>
+            {items.map(([k, , nm]) => <label key={k} className="ac-i"><input type="checkbox" checked={on.has(k)} onChange={() => flip(k)} />{nm}</label>)}
+          </div>); })}
+        <div className={"ac-g caps" + (CAPS.some(([k]) => on.has(k)) ? " some" : "")}>
+          <div className="ac-gh"><b>Going live</b></div>
+          {CAPS.map(([k, nm, tip]) => <label key={k} className="ac-i" title={tip}><input type="checkbox" checked={on.has(k)} onChange={() => flip(k)} />{nm}<small>{tip}</small></label>)}
+        </div>
+      </div>
+      {!all && on.size === 0 && <p className="ad-warn">Nothing is switched on — this account will only see a “no access yet” message.</p>}
+      {msg && <p className="ad-warn">{msg}</p>}
+      <div className="ad-acts"><button onClick={onClose} disabled={busy}>Cancel</button><button className="ad-btn" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save access"}</button></div>
+    </div></div>
+  );
+}
+
 /* v133: delete an account — a pop-up to confirm, with a choice for its websites */
 function DelAccount({ u, hasKey, onClose, onDone }) {
   const [wipe, setWipe] = useState(false), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [done, setDone] = useState(null);
@@ -137,7 +172,7 @@ function DelAccount({ u, hasKey, onClose, onDone }) {
 
 /* ---------------- accounts ---------------- */
 function Users({ me }) {
-  const [d, setD] = useState(null), [del, setDel] = useState(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState("all"), [ws, setWs] = useState(""), [busy, setBusy] = useState(""), [nw, setNew] = useState(false);
+  const [d, setD] = useState(null), [del, setDel] = useState(null), [acc, setAcc] = useState(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState("all"), [ws, setWs] = useState(""), [busy, setBusy] = useState(""), [nw, setNew] = useState(false);
   const load = () => admin("users").then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
   const [ok, setOk] = useState("");
@@ -187,6 +222,7 @@ function Users({ me }) {
       </div>
       {nw && createPortal(<div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && setNew(false)}><div className="adm-mbox"><button className="adm-mx" onClick={() => setNew(false)} title="Close">✕</button>
         <NewAccount me={me} tenants={wsList} onDone={() => { setNew(false); load(); }} /></div></div>, document.querySelector(".dash") || document.body)}
+      {acc && createPortal(<AccessModal u={acc} onClose={() => setAcc(null)} onDone={() => { setAcc(null); load(); }} />, document.querySelector(".dash") || document.body)}
       {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
@@ -203,7 +239,7 @@ function Users({ me }) {
           return [head && <tr key={"g" + g} className={"adm-grp " + (u.tenant ? "cl" : "mn")}><td colSpan="8"><span className="adm-gi">{u.tenant ? "🏷" : "🏠"}</span>{u.tenant ? <><b>{u.tenantName || u.tenant}</b> <em>client workspace · their own brand &amp; domain</em></> : <><b>{mainName}</b> <em>your own accounts</em></>}<i>{cnt} account{cnt === 1 ? "" : "s"}</i></td></tr>,
           <tr key={u.uid} className={(u.disabled ? "off " : "") + (u.tenant ? "is-cl" : "is-mn")}>
             <td><div className="adm-who"><span className="av">{(u.name || u.email || "?")[0].toUpperCase()}</span><div><b>{u.name || u.email.split("@")[0]}</b><small>{u.email}</small>
-              <div className="adm-tags">{u.admin && <em className="t-adm">Admin</em>}{u.wsOwner && <em className="t-own">Client owner</em>}{u.tenant && !u.wsOwner && me.role === "admin" && <em className="t-cl">🏷 {u.tenantName || u.tenant}</em>}{u.never && !u.last_login && <em>Never opened</em>}{u.confirmed === false && <em>Email not confirmed</em>}</div></div></div></td>
+              <div className="adm-tags">{u.admin && <em className="t-adm">Admin</em>}{u.wsOwner && <em className="t-own">Client owner</em>}{Array.isArray(u.access) && <em className="t-lim" title={u.access.join(", ")}>🔑 Limited access</em>}{u.tenant && !u.wsOwner && me.role === "admin" && <em className="t-cl">🏷 {u.tenantName || u.tenant}</em>}{u.never && !u.last_login && <em>Never opened</em>}{u.confirmed === false && <em>Email not confirmed</em>}</div></div></div></td>
             <td className="adm-dt"><b>{day(u.created)}</b><small>login {since(u.last_login)}</small></td>
             <td>{since(u.last_seen)}{u.dev && <small className="mut"> · {u.dev}</small>}{u.ip && <small className="mut adm-ip">{u.ip}</small>}</td>
             {[["sites", "site_limit", "∞", "Live websites"], ["domains", "dom_limit", "∞", "Own domains"], ["subs", "sub_limit", "5", "Free subdomains"]].map(([n, lk, ph, t]) => (
@@ -211,6 +247,7 @@ function Users({ me }) {
             <td>{u.disabled ? <span className="adm-pill off">● Paused</span> : <span className="adm-pill">● Active</span>}</td>
             <td className="adm-acts">{!(u.admin || u.email === me.email) ? <div>
               <button className={"adm-ib " + (u.disabled ? "go" : "pz")} disabled={busy === u.uid} title={u.disabled ? "Switch this account back on" : "Pause this account"} onClick={() => { if (u.disabled || window.confirm(`Pause ${u.email}? They can't publish or change anything until you switch them back on. Their live websites keep working.`)) set(u, { disabled: !u.disabled }); }}><Ti d={u.disabled ? AI.play : AI.pause} s={15} /></button>
+              <button className={"adm-ib ky" + (Array.isArray(u.access) ? " lim" : "")} disabled={busy === u.uid} title={Array.isArray(u.access) ? "Limited access — " + u.access.length + " parts switched on. Click to change." : "Choose which parts of the builder this account can use"} onClick={() => setAcc(u)}><Ti d={AI.key} s={15} /></button>
               <button className="adm-ib as" disabled={busy === u.uid} title={"Login as " + u.email + " (opens a new tab)"} onClick={() => loginAs(u)}><Ti d={AI.eye} s={16} /><span>Login</span></button>
               <button className="adm-ib del" disabled={busy === u.uid} title="Delete this account" onClick={() => setDel(u)}><Ti d={AI.trash} s={16} /></button>
             </div> : <span className="mut sm">—</span>}</td>
@@ -296,7 +333,12 @@ function PartnerLink() {
             </> : <button className="pl-x" onClick={() => del(x.code)} title="Remove from the list"><Ti d={AI.trash} s={15} /></button>}
           </div>);
       })}{d.invites.length > 5 && <button className="pl-more" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${d.invites.length}`}</button>}</div>}
-      {p && <label className="pl-chk"><input type="checkbox" checked={!!p.partner.approve} onChange={(e) => saveP({ approve: e.target.checked })} /> New builders wait for my approval before they go live</label>}
+      {p && <label className="pl-chk"><input type="checkbox" checked={!!p.partner.approve} onChange={(e) => saveP({ approve: e.target.checked })} /> Builders made with an invite link wait for my approval before they go live</label>}
+      {p && <div className={"pl-req" + (p.partner.public ? " on" : "")}>
+        <label className="pl-chk"><input type="checkbox" checked={!!p.partner.public} onChange={(e) => saveP({ public: e.target.checked })} /> <b>Open request link</b> — anyone can ask for a builder, <u>nothing goes live until you approve it</u></label>
+        {p.partner.public && <div className="pl-url"><code>{location.origin + "/partner/"}</code><button onClick={() => { try { navigator.clipboard.writeText(location.origin + "/partner/"); } catch { /* old browser */ } setCp("req"); setTimeout(() => setCp(""), 1400); }}>{cp === "req" ? "✓ Copied" : "Copy"}</button></div>}
+        <small className="mut">Good for your website or ads. Requests show below as “Waiting for your approval” — click ✓ Approve or Delete. Max 5 requests a day from one internet connection.</small>
+      </div>}
     </div>
   );
 }
@@ -333,7 +375,7 @@ function WhiteLabel({ me }) {
               <span className="wl-logo" style={{ background: t.color || "#f5b301" }}>{t.logo ? <img src={t.logo} alt="" /> : (t.product || t.name || "?")[0].toUpperCase()}</span>
               <div><b>{t.name}</b><small><a href={"https://" + t.app_domain} target="_blank" rel="noopener">{t.app_domain} ↗</a> · {t.users}{t.max_users ? " / " + t.max_users : ""} accounts</small></div>
               <div className="grow" />
-              {t.by === "public link" && <span className="wl-src" title={"Signed up through your public link" + (t.owner_name ? " · " + t.owner_name : "")}>🔗 Link</span>}<span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.pending ? "Waiting for your approval" : t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
+              {(t.by === "public link" || t.by === "request link") && <span className="wl-src" title={(t.by === "request link" ? "Asked through your open request link" : "Made with a private invite link") + (t.owner_name ? " · " + t.owner_name : "")}>{t.by === "request link" ? "📨 Request" : "🔗 Invite"}</span>}<span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.pending ? "Waiting for your approval" : t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
               <button onClick={() => setEdit({ ...EMPTY, ...t })}>Edit</button>
               <button disabled={busy === t.id} onClick={() => toggle(t)}>{t.pending ? "✓ Approve" : t.active === false ? "▶ Switch on" : "⏸ Pause"}</button>
               {!t.users && <button className="red" onClick={() => del(t)}>Delete</button>}

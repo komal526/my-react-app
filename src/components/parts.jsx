@@ -99,6 +99,7 @@ const NAV = [["pages", "grid", "Dashboard"], ["templates", "card", "Templates"],
 /* grouped menu · collapses to an icon-only rail */
 const SHORT = { build: "Build", collect: "Collect", grow: "Grow", reports: "Reports" };
 const MINI = { followups: "Follow-ups", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
+export const ACCESS_GROUPS = () => GROUPS;
 const GROUPS = [
   ["build", "layers", "Build & Manage", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
   ["collect", "form", "Create & Collect", [["leads", "users", "Leads"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
@@ -106,11 +107,12 @@ const GROUPS = [
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
   ["reports", "gear", "Reports & Settings", [["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]]],
 ];
-export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "" }) {
+export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "", access = null }) {
   /* the collapsed menu stays short: the main pages only */
   const HIDE_MINI = ["followups", "analytics", "pixels", "lms"];
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
-  const groups = GROUPS;   /* Admin panel: only on the Domains page (and at /admin) — not in the menu */
+  /* v150: an account limited by its admin only sees the parts it was given */
+  const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(k))]).filter(([, , , items]) => items.length);
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem("lb_nav_shut") || "[]"); } catch { return []; } }), [fly, setFly] = useState("");
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); localStorage.setItem("lb_nav_shut", JSON.stringify(n)); };
   const go = (k) => { onView(k); onClose(); };
@@ -133,7 +135,7 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
         {groups.flatMap(([, , , items]) => items).filter(([k]) => !HIDE_MINI.includes(k)).map(([k, ic, nm]) => (
           <div key={k} className={"sb3-m" + (isOn(k) ? " on" : "")} onClick={() => go(k)} title={nm}><Icon n={ic} s={24} /><small>{MINI[k] || nm}</small>{badges[k] ? <i className="sb3-dotb" /> : null}</div>))}
       </div> : <div className="sb3-scroll">
-        <Item k="pages" ic="grid" nm="Dashboard" />
+        {(!Array.isArray(access) || access.includes("projects")) && <Item k="pages" ic="grid" nm="Dashboard" />}
         {groups.map(([g, gic, label, items]) => {
           const closed = false; // groups always stay open
           return <div key={g} className={"sb3-grp" + (closed ? " shut" : "")}>
