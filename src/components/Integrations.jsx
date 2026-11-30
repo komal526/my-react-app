@@ -1,704 +1,418 @@
-// LaunchBuilder v42 — Inspector.jsx
-// Customize panel, Canva-style quick toolbar and icons
-import { useState, useLayoutEffect, useRef } from "react";
-import { aiEdit } from "../lib.js";
-import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
+// LaunchBuilder v102 — Integrations.jsx
+import { BRAND } from "../brand.js";
+import { useEffect, useRef, useState } from "react";
+import SheetsCard from "./SheetsCard.jsx";
+import { EmailEasy, PlacesConnect, LeadApi } from "./EasyConnect.jsx";
+import { WA_PROVIDERS, AI_PROVIDERS, callAI, detectAI, listModels, serverCall, serverUrl, phpCall, defaultServerUrl, lovableUrl, boltText, mailReady } from "../lib.js";
 
-import { Icon, ICON_PATHS } from "./icons.jsx";
-import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite } from "./bgkit.jsx";
-export { Icon };
-
-/* ==================== Customize panel (Content / Style / Advanced) ==================== */
-/* ================= small UI pieces ================= */
-const F = ({ l, children, hint, row }) => <div className={"f" + (row ? " frow" : "")}>{l && <label>{l}</label>}{children}{hint && <p className="hint">{hint}</p>}</div>;
-const G = ({ t, children, open = false }) => <details className="grp" open={open}><summary>{t}<Icon n="chevd" s={13} /></summary><div className="grp-b">{children}</div></details>;
-const Seg = ({ value, opts, onChange }) => (
-  <div className="sg">{opts.map(([v, l, tip]) => <button key={v} title={tip || v} className={value === v ? "on" : ""} onClick={() => onChange(value === v ? "" : v)}>{l}</button>)}</div>
+/* ================= Integrations: WhatsApp automation, payments, AI providers ================= */
+const WA_HELP = {
+  webhook: "Create a webhook trigger in Pabbly Connect, Make, Zapier or n8n, paste its URL here, then add a “Send WhatsApp message” step (AiSensy, WATI, Interakt, Gupshup or the official WhatsApp Cloud API).",
+  aisensy: "AiSensy → API Campaigns. Connect it through Pabbly/Make: webhook trigger → AiSensy “Send API campaign”. Paste the trigger's webhook URL here.",
+  wati: "WATI → Integrations → Webhooks / Zapier. Use a webhook trigger that calls WATI “Send template message”. Paste the trigger URL here.",
+  interakt: "Interakt → Developer settings. Use Pabbly/Make: webhook trigger → Interakt “Send template message”. Paste the trigger URL here.",
+  gupshup: "Gupshup → WhatsApp API. Route through Pabbly/Make/n8n (webhook trigger → Gupshup send message). Paste the trigger URL here.",
+  myappz: "If your CRM/automation tool gives you an incoming webhook URL (e.g. Lead Automation → Webhook), paste it here. It receives each lead with the phone number and message.",
+};
+const GAS = `// LaunchBuilder server v3 (free): sends form emails from YOUR Gmail + publishes sites to Netlify.
+// Publishing setup: Project Settings (⚙) → Script properties → add NETLIFY_TOKEN and PUBLISH_KEY.
+var P = PropertiesService.getScriptProperties();
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function api(method, path, payload, type) {
+  var o = { method: method, muteHttpExceptions: true, headers: { Authorization: "Bearer " + P.getProperty("NETLIFY_TOKEN") } };
+  if (payload !== undefined) { o.payload = payload; o.contentType = type || "application/json"; }
+  var r = UrlFetchApp.fetch("https://api.netlify.com/api/v1" + path, o), j = {};
+  try { j = JSON.parse(r.getContentText() || "{}"); } catch (e) { j = { message: r.getContentText() }; }
+  return { code: r.getResponseCode(), body: j };
+}
+function doPost(e) {
+  var d = JSON.parse(e.postData.contents || "{}");
+  if (d.event === "email.send" && d.to) {
+    MailApp.sendEmail({ to: d.to, subject: d.subject || "Thank you", htmlBody: d.html || "", name: d.from || "LaunchBuilder", replyTo: d.replyTo || "" });
+    return out({ ok: true });
+  }
+  if (!P.getProperty("PUBLISH_KEY") || d.key !== P.getProperty("PUBLISH_KEY")) return out({ ok: false, error: "Publish key doesn't match the PUBLISH_KEY in Script properties." });
+  if (!P.getProperty("NETLIFY_TOKEN")) return out({ ok: false, error: "Add NETLIFY_TOKEN in Script properties." });
+  if (d.event === "ping") { var me = api("get", "/user"); return out({ ok: me.code < 300, user: me.body.email || "", error: me.code < 300 ? "" : "Netlify token rejected: " + (me.body.message || me.code) }); }
+  if (d.event === "publish") {
+    var zip = Utilities.base64Decode(d.zip), r = api("post", d.siteId ? "/sites/" + d.siteId + "/deploys" : "/sites", zip, "application/zip");
+    if (r.code >= 300) return out({ ok: false, error: "Netlify: " + (r.body.message || r.code) });
+    var id = d.siteId || r.body.id, site = api("get", "/sites/" + id).body;
+    return out({ ok: true, siteId: id, name: site.name, url: site.ssl_url || site.url, admin: site.admin_url });
+  }
+  if (d.event === "sites") {
+    var l = api("get", "/sites?filter=all&per_page=100");
+    if (l.code >= 300) return out({ ok: false, error: "Netlify: " + (l.body.message || l.code) });
+    return out({ ok: true, sites: (l.body || []).map(function (x) { return { id: x.id, name: x.name, url: x.ssl_url || x.url, domain: x.custom_domain || "", updated: x.updated_at }; }) });
+  }
+  if (d.event === "domain") {
+    var s = api("patch", "/sites/" + d.siteId, JSON.stringify({ custom_domain: d.domain || null }));
+    return out({ ok: s.code < 300, error: s.code < 300 ? "" : "Netlify: " + (s.body.message || s.code) });
+  }
+  if (d.event === "nameservers") {
+    var z = api("post", "/dns_zones", JSON.stringify({ name: d.domain, site_id: d.siteId }));
+    if (z.code >= 300) { var all = api("get", "/dns_zones").body || []; for (var i = 0; i < all.length; i++) if (all[i].name === d.domain) z = { code: 200, body: all[i] }; }
+    return out({ ok: z.code < 300, servers: z.body.dns_servers || [], error: z.code < 300 ? "" : "Netlify: " + (z.body.message || z.code) });
+  }
+  return out({ ok: false, error: "Unknown request" });
+}
+function test() { MailApp.sendEmail(Session.getActiveUser().getEmail(), "LaunchBuilder test", "It works!"); }`;
+const SAMPLE = { event: "whatsapp.send", to: "919876543210", message: "Hi Priya, thanks for registering!", name: "Priya", lead: { form: "Workshop registration", data: { name: "Priya", phone: "9876543210", email: "priya@example.com" }, payment: { status: "paid", amount: 21 } } };
+/* each integration's settings open in a side panel */
+const Card = ({ id, sel, onClose, ic, t, sub, on, children }) => sel !== id ? null : (
+  <div className="igd-ov" onClick={onClose}><div className="igd" onClick={(e) => e.stopPropagation()}>
+    <div className="igd-h"><span className={"igd-ic ic-" + id}>{ic}</span><div className="grow"><b>{t}</b><div className="mut sm">{sub}</div></div>
+      {on !== undefined && <span className={"badge " + (on ? "published" : "draft")}>{on ? "● Connected" : "Not connected"}</span>}<button className="igd-x" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="igd-b ig">{children}</div>
+  </div></div>
 );
-const Toggle = ({ on, onChange, label }) => <label className="tg"><input type="checkbox" checked={!!on} onChange={(e) => onChange(e.target.checked)} /><i />{label}</label>;
-const hex = (c) => { const m = (c || "").match(/\d+(\.\d+)?/g); return !m || (m[3] !== undefined && +m[3] === 0) ? "" : "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); };
-const unit = (v) => (/^-?\d*\.?\d+$/.test(String(v).trim()) ? v + "px" : v);
-const ytId = (u) => (u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/) || [])[1];
-const vimeoId = (u) => (u.match(/vimeo\.com\/(?:video\/)?(\d+)/) || [])[1];
 
-function HtmlBox({ el, A }) {
-  const [v, setV] = useState(() => A.current.outer(el));
-  return <><textarea className="code" rows={12} value={v} onChange={(e) => setV(e.target.value)} spellCheck={false} /><button className="btn pri sm" onClick={() => A.current.applyOuter(el, v)}>Apply code</button></>;
-}
-function CodeArea({ value, onApply, rows = 8, placeholder }) {
-  const [v, setV] = useState(value);
-  return <><textarea className="code" rows={rows} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} spellCheck={false} /><button className="btn pri sm" onClick={() => onApply(v)}>Apply</button></>;
-}
-
-/* ================= Easy code: Content · HTML · CSS · JavaScript for the selected element ================= */
-const slugId = (t) => (t || "").toLowerCase().replace(/<[^>]+>/g, " ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28);
-const jsBlock = (js, id) => { const m = (js || "").match(new RegExp(`/\\* lb-el:${id} \\*/[\\s\\S]*?\\n([\\s\\S]*?)\\n\\}\\);\\n/\\* /lb-el:${id} \\*/`)); return m ? m[1] : ""; };
-function EasyCode({ el, A, dev, changed }) {
-  const a = A.current, doc = el.ownerDocument, isBody = el.tagName === "BODY";
-  const [t, setT] = useState(() => { try { return localStorage.getItem("lb_code_tab") || "content"; } catch { return "content"; } });
-  const pick = (k) => { setT(k); try { localStorage.setItem("lb_code_tab", k); } catch { /* ignore */ } };
-  const [, force] = useState(0);
-  const leaf = [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
-  const userCls = [...el.classList].filter((c) => !/^lb-/.test(c));
-  const sel = isBody ? "body" : el.id ? "#" + el.id : userCls[0] ? "." + userCls[0] : "";
-  const makeId = () => { const d = doc; let b = slugId(el.textContent) || el.tagName.toLowerCase(), id = b, i = 2; while (d.getElementById(id)) id = b + "-" + i++; el.id = id; changed(); a.commit(); force((x) => x + 1); return id; };
-  const copy = (v) => { try { navigator.clipboard.writeText(v); } catch { /* ignore */ } };
-  const cfg = readCfg(doc), id = el.id;
-  const saveJs = (code) => {
-    const eid = id || makeId(); const c = readCfg(doc); let js = (c.js || "").replace(new RegExp(`\\n?/\\* lb-el:${eid} \\*/[\\s\\S]*?/\\* /lb-el:${eid} \\*/\\n?`), "\n").trim();
-    if (code.trim()) js = (js ? js + "\n\n" : "") + `/* lb-el:${eid} */ document.querySelectorAll("#${eid}").forEach(function (el) {\n${code.trim()}\n});\n/* /lb-el:${eid} */`;
-    let s = doc.getElementById("lb-settings"); if (!s) { s = doc.createElement("script"); s.id = "lb-settings"; s.type = "application/json"; doc.head.appendChild(s); }
-    s.textContent = JSON.stringify({ ...c, js }).replace(/</g, "\\u003c"); changed(); a.commit(); force((x) => x + 1);
+export default function Integrations({ integ, onChange, initial = "" }) {
+  const [note, setNote] = useState(""), [show, setShow] = useState({}), [test, setTest] = useState({}), [sel, setSel] = useState(initial), [sites, setSites] = useState(null);
+  const srv = integ.server || {}, [srvMsg, setSrvMsg] = useState(""), [srvBusy, setSrvBusy] = useState(false), [srvKey, setSrvKey] = useState(""), [srvSites, setSrvSites] = useState(null), [hand, setHand] = useState("");
+  const close = () => setSel("");
+  const set = (k, o) => onChange({ ...integ, [k]: { ...integ[k], ...o } });
+  const flash = (t) => { setNote(t); setTimeout(() => setNote(""), 3000); };
+  const wa = integ.wa, pay = integ.pay, ai = integ.ai, em = integ.email || {};
+  const emOk = mailReady(em);
+  /* the Lead Finder tile shows the real state from the server */
+  const [view, setView0] = useState(() => { try { return localStorage.getItem("lb_ig_view") || "flow"; } catch { return "flow"; } });
+  const setView = (v) => { setView0(v); try { localStorage.setItem("lb_ig_view", v); } catch { /* ignore */ } };
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 900);
+  useEffect(() => { const f = () => setNarrow(window.innerWidth < 900); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const [gsN, setGsN] = useState(0);
+  /* v124 — AI agent call */
+  const [cl, setCl] = useState({ provider: "vapi", agent: "", from: "", url: "", task: "", cc: "91", auto: true, has: false, tail: "", log: [] }), [clKey, setClKey] = useState(""), [clMsg, setClMsg] = useState(null), [clBusy, setClBusy] = useState(false), [clTo, setClTo] = useState("");
+  const clLoad = () => phpCall(srv, { action: "call_get" }).then((r) => r && r.ok && setCl((c) => ({ ...c, ...r, provider: r.provider || c.provider, auto: r.provider ? !!r.auto : c.auto, agent: r.provider ? r.agent : c.agent, from: r.provider ? r.from : c.from, url: r.provider ? r.url : c.url, saved: !!r.provider }))).catch(() => {});
+  useEffect(() => { clLoad(); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clSave = async (auto = cl.auto) => { setClBusy(true); setClMsg(null); try { await phpCall(srv, { action: "call_save", provider: cl.provider, agent: cl.agent, from: cl.from, url: cl.url, task: cl.task, cc: cl.cc, auto, ckey: clKey.trim() }); setClKey(""); setClMsg(["ok", "✓ Saved — " + (auto ? "every new lead gets a call within seconds." : "calls are paused.")]); clLoad(); } catch (e) { setClMsg(["bad", e.message]); } setClBusy(false); };
+  const clTest = async () => { setClBusy(true); setClMsg(null); try { const r = await phpCall(srv, { action: "call_test", to: clTo }); setClMsg(["ok", "✓ " + r.msg + " — your phone should ring now."]); clLoad(); } catch (e) { setClMsg(["bad", e.message]); } setClBusy(false); };
+  const clOff = async () => { if (!window.confirm("Disconnect the AI agent call? No more leads will be called.")) return; await phpCall(srv, { action: "call_off" }).catch(() => {}); setCl((c) => ({ ...c, has: false, saved: false, tail: "" })); clLoad(); };
+  useEffect(() => { phpCall(srv, { action: "gs_status" }).then((r) => setGsN(+r.sheets || 0)).catch(() => {}); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { phpCall(srv, { action: "lf_status" }).then((r) => { const ok = !!r.ready, own = !!r.own; if (ok !== !!(integ.places && integ.places.ok) || own !== !!(integ.places && integ.places.own)) onChange({ ...integ, places: { ok, own } }); }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [emWay, setEmWay] = useState(null), emP = emWay || (em.provider === "gmail" && !em.webhook ? "smtp" : em.provider || "smtp");
+  const pub = integ.publish || {}, [pubTest, setPubTest] = useState("");
+  const genKey = () => set("publish", { key: "lb_" + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("") });
+  const testPub = async () => { setPubTest("Testing…"); try { const r = await serverCall(integ, { event: "ping" }); setPubTest("✓ Connected to Netlify" + (r.user ? " as " + r.user : "")); set("publish", { ok: true, user: r.user || "" }); } catch (e) { setPubTest("✕ " + e.message); } };
+  const testMail = async () => {
+    if (!em.ownerEmail) return flash("Add your email address first");
+    try {
+      if (em.provider !== "emailjs") { await fetch(em.webhook, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ event: "email.send", to: em.ownerEmail, subject: BRAND.product + " test email", html: "It works! 🎉 Your form emails will arrive like this.", from: em.fromName || BRAND.product, test: true }) }); return flash(em.provider === "gmail" ? "Test sent — check your Gmail inbox in a few seconds" : "Test sent to your webhook"); }
+      const r = await fetch("https://api.emailjs.com/api/v1.0/email/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service_id: em.serviceId, template_id: em.templateId, user_id: em.publicKey, template_params: { to_email: em.ownerEmail, subject: BRAND.product + " test email", message: "It works! 🎉<br>Your form emails will look like this.", from_name: em.fromName || BRAND.product, reply_to: em.ownerEmail } }) });
+      const t = await r.text(); flash(r.ok ? "✓ Test email sent — check your inbox (and spam)" : "✕ EmailJS: " + t.slice(0, 120));
+    } catch { flash("✕ Couldn't reach EmailJS — check your internet"); }
   };
-  const tabs = [["content", "Content"], ...(isBody ? [] : [["html", "HTML"]]), ["css", "CSS"], ...(isBody ? [] : [["js", "JavaScript"]])];
-  return (
-    <div className="ec">
-      <div className="ec-sel">{sel ? <><span>Selector</span><code onClick={() => copy(sel)} title="Click to copy">{sel}</code>{userCls.slice(sel.startsWith(".") ? 1 : 0).map((c) => <code key={c} onClick={() => copy("." + c)} title="Click to copy">.{c}</code>)}</>
-        : <><span>No ID yet</span><button className="btn sm" onClick={makeId}>＋ Give it an ID</button></>}</div>
-      <div className="ec-tabs">{tabs.map(([k, l]) => <button key={k} className={t === k ? "on" : ""} onClick={() => pick(k)}>{l}</button>)}</div>
-      {t === "content" && (leaf && !isBody
-        ? <><CodeArea key={"c" + el.getAttribute("data-lb-id")} rows={5} value={el.innerHTML.trim()} placeholder="Type the text here…" onApply={(v) => { el.innerHTML = v; changed(); a.commit(); }} /><p className="hint">This is the text on the page. You can also double-click it on the page and type.</p></>
-        : <div className="ec-txt"><p className="hint">{isBody ? "The whole page" : `This box holds ${el.children.length} item${el.children.length === 1 ? "" : "s"}`} — its text:</p><div className="ec-pre">{(el.innerText || "").trim().slice(0, 900) || "(no text)"}</div><p className="hint">Click a text on the page to change just that text.</p></div>)}
-      {t === "html" && <><HtmlBox key={"h" + el.getAttribute("data-lb-id")} el={el} A={A} /><p className="hint">The full code of this element. Change anything, then press Apply code.</p></>}
-      {t === "css" && <><CodeArea key={"s" + dev + el.getAttribute("data-lb-id")} rows={8} value={a.css.get(el)} placeholder={`selector {\n  color: #1e40af;\n  border-radius: 16px;\n}\nselector:hover {\n  transform: translateY(-4px);\n}`} onApply={(v) => { a.css.set(el, v); changed(); a.commit(); }} />
-        <p className="hint">Write <b>selector</b> for this element{sel && sel !== "body" ? <> (it means <b>{sel}</b>)</> : ""}. Works with :hover and @media too.{dev !== "desktop" ? " You're in " + dev + " view — this CSS is for every device; use @media for one device." : ""}</p></>}
-      {t === "js" && <><CodeArea key={"j" + (id || "") + (cfg.js || "").length} rows={8} value={id ? jsBlock(cfg.js, id) : ""} placeholder={'// "el" is this element\nel.addEventListener("click", function () {\n  alert("Hello!");\n});'} onApply={saveJs} />
-        <p className="hint">Use <b>el</b> for this element{id ? <> (<b>#{id}</b>)</> : " (an ID is added for you)"}. Runs in Preview and on the live site, not inside the editor.</p></>}
-    </div>
-  );
-}
-
-/* ================= Inspector ================= */
-export default function Inspector({ el, A, pages = [], dev, itab, setItab, openLink }) {
-  const doc = el.ownerDocument, w = doc.defaultView, cs = w.getComputedStyle(el), s = el.style, tag = el.tagName, isBody = tag === "BODY";
-  const a = A.current, R = dev !== "desktop";
-  const changed = () => a.changed();
-  /* style get/set: desktop → inline style, tablet/mobile → responsive CSS rule */
-  const get = (k) => (R ? a.resp.get(el, dev, k) : s[k]) || "";
-  const set = (o) => { if (R) a.resp.set(el, dev, o); else Object.entries(o).forEach(([k, v]) => { s[k] = v; }); changed(); };
-  const attrSet = (k, v, node = el) => { v === "" || v === null || v === false ? node.removeAttribute(k) : node.setAttribute(k, v === true ? "" : v); changed(); };
-
-  const Num = ({ l, k, ph }) => <F l={l}><input value={get(k)} placeholder={ph || cs[k] || ""} onChange={(e) => set({ [k]: unit(e.target.value) })} /></F>;
-  const Txt = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></F>;
-  /* v137: sizes — "90" means 90px, % / rem / auto work too; padding + border stay INSIDE the size (no spilling out of the parent) */
-  const Dim = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => { const v = e.target.value.trim(); set(v ? { [k]: unit(v), boxSizing: "border-box", ...(/width/i.test(k) && /%$/.test(v) && cs.display === "inline" ? { display: "inline-block" } : {}) } : { [k]: "" }); }} /></F>;
-  const Sel = ({ l, k, o }) => <F l={l}><select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">Default</option>{o.map((x) => <option key={x}>{x}</option>)}</select></F>;
-  const Col = ({ l, k }) => (
-    <F l={l}><div className="col">
-      <input type="color" value={hex(get(k) || cs[k]) || "#ffffff"} onChange={(e) => set({ [k]: e.target.value })} />
-      <input value={get(k)} placeholder={hex(cs[k]) || "none"} onChange={(e) => set({ [k]: e.target.value })} />
-      <button className="ib" title="Use global primary color" onClick={() => set({ [k]: "var(--lb-primary)" })}><span className="dot" /></button>
-      <button className="ib" title="Clear" onClick={() => set({ [k]: "" })}><Icon n="x" s={12} /></button>
-    </div></F>
-  );
-  const Sides = ({ l, p }) => (
-    <F l={l}><div className="sides">{["Top", "Right", "Bottom", "Left"].map((x) => (
-      <label key={x}><input value={get(p + x)} placeholder={parseFloat(cs[p + x]) + ""} onChange={(e) => set({ [p + x]: unit(e.target.value) })} /><span>{x[0]}</span></label>))}
-      <button className="ib" title="Same value on all sides" onClick={() => { const v = get(p + "Top") || cs[p + "Top"]; set({ [p + "Top"]: v, [p + "Right"]: v, [p + "Bottom"]: v, [p + "Left"]: v }); }}><Icon n="link" s={12} /></button>
-    </div></F>
-  );
-
-  /* ---------- context: what kind of widget is this element part of? ---------- */
-  const ctx = (attr) => el.closest(`[${attr}]`);
-  const video = ctx("data-lb-video"), map = ctx("data-lb-map"), embed = ctx("data-lb-embed"), html = ctx("data-lb-html"), form = el.closest("form");
-  const calSlot = el.closest("[data-lb-calendar]"), formSlot = el.closest("[data-lb-formslot]"), booking = calSlot && calSlot.getAttribute("data-lb-calendar") ? null : ctx("data-lb-booking"), countdown = ctx("data-lb-countdown"), counter = el.hasAttribute("data-lb-count") ? el : null, slider = ctx("data-lb-slider"), tabs = ctx("data-lb-tabs");
-  const popup = ctx("data-lb-popup"), gallery = ctx("data-lb-gallery"), wa = ctx("data-lb-wa"), prog = el.querySelector && (el.hasAttribute("data-lb-progress") ? el : null);
-  const isSvgEl = tag.toLowerCase() === "svg", ibox = iconBoxOf(el);
-  const leaf = !/^(IMG|IFRAME|INPUT|TEXTAREA|SELECT|HR|BODY|SVG|VIDEO|AUDIO|CANVAS)$/.test(tag) && [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
-
-  /* ---------- LINK ---------- */
-  const isA = tag === "A";
-  const url = (isA ? el.getAttribute("href") : el.getAttribute("data-href")) || "", tgt = (isA ? el.getAttribute("target") : el.getAttribute("data-target")) || "";
-  const pop = el.getAttribute("data-lb-open") || "";
-  const setLink = (u, t = tgt) => {
-    el.removeAttribute("data-lb-open");
-    if (isA) { u ? el.setAttribute("href", u) : el.removeAttribute("href"); t ? el.setAttribute("target", t) : el.removeAttribute("target"); t ? el.setAttribute("rel", "noopener") : el.removeAttribute("rel"); }
-    else if (u) { el.setAttribute("data-href", u); t ? el.setAttribute("data-target", t) : el.removeAttribute("data-target"); el.setAttribute("onclick", "var d=this.dataset;d.target==='_blank'?window.open(d.href,'_blank'):location.href=d.href"); el.style.cursor = "pointer"; }
-    else { ["data-href", "data-target", "onclick"].forEach((x) => el.removeAttribute(x)); el.style.cursor = ""; }
-    changed();
+  const keyOk = /^rzp_(test|live)_[A-Za-z0-9]{8,}$/.test(pay.razorpayKey), upiOk = /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(pay.upiId);
+  /* v108: webhooks that need a secret key (401 Unauthorized) are sent by the server, with the key added there */
+  const [waKey, setWaKey] = useState(""), [waHdr, setWaHdr] = useState("hmac"), [waSrv, setWaSrv] = useState(null), [waBusy, setWaBusy] = useState(false), [waMsg, setWaMsg] = useState(null), [waOpen, setWaOpen] = useState(false);
+  useEffect(() => { phpCall(srv, { action: "wa_get" }).then((r) => { setWaSrv(r.wa); if (r.wa) { setWaHdr(r.wa.hdr); setWaOpen(true); } }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const waSave = async () => {
+    setWaBusy(true); setWaMsg(["wait", "Saving and sending a test…"]);
+    try {
+      const r = await phpCall(srv, { action: "wa_save", url: wa.webhook, hdr: waHdr, wkey: waKey.trim() }); setWaSrv(r.wa); setWaKey("");
+      set("wa", { srvKey: true });
+      await phpCall(srv, { action: "wa_test", payload: SAMPLE });
+      setWaMsg(["ok", "✓ Saved — the test reached your webhook. Publish/Update your pages once so forms use it."]);
+    } catch (e) { setWaMsg(["bad", e.message]); }
+    setWaBusy(false);
   };
-  const setPopupLink = (id) => { setLink(isA ? "#" : "", ""); id ? el.setAttribute("data-lb-open", id) : el.removeAttribute("data-lb-open"); changed(); };
-  const fileOf = (u) => u.split("#")[0];
-  const kind = pop ? "popup" : !url ? "" : url.startsWith("#") ? "section" : url.startsWith("mailto:") ? "email" : url.startsWith("tel:") ? "phone" : /wa\.me|whatsapp/.test(url) ? "whatsapp" : pages.some((p) => p.file === fileOf(url)) ? "page" : "url";
-  const [lkind, setLkind] = useState(kind);
-  const sections = a.sections();
-  const popups = [...doc.querySelectorAll("[data-lb-popup][id]")].map((p) => p.id);
-  const otherIds = kind === "page" ? a.idsOf(fileOf(url)) : [];
-
-  /* ---------- VIDEO ---------- */
-  const vcfg = video ? JSON.parse(video.getAttribute("data-lb-vcfg") || "{}") : {};
-  const buildVideo = (c) => {
-    const o = { ratio: "56.25", ...vcfg, ...c };
-    video.setAttribute("data-lb-vcfg", JSON.stringify(o)); video.style.paddingTop = o.ratio + "%";
-    let inner = "";
-    if (o.type === "youtube" && ytId(o.src || "")) {
-      const id = ytId(o.src), q = new URLSearchParams({ rel: "0", modestbranding: "1" });
-      if (o.autoplay) { q.set("autoplay", "1"); q.set("mute", "1"); } else if (o.muted) q.set("mute", "1");
-      if (o.loop) { q.set("loop", "1"); q.set("playlist", id); } if (o.controls === false) q.set("controls", "0"); if (o.start) q.set("start", String(parseInt(o.start) || 0));
-      inner = `<iframe src="https://www.youtube.com/embed/${id}?${q}" title="Video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`;
-    } else if (o.type === "vimeo" && vimeoId(o.src || "")) {
-      const q = new URLSearchParams({ dnt: "1" }); if (o.autoplay) { q.set("autoplay", "1"); q.set("muted", "1"); } if (o.loop) q.set("loop", "1"); if (o.controls === false) q.set("controls", "0");
-      inner = `<iframe src="https://player.vimeo.com/video/${vimeoId(o.src)}?${q}" title="Video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`;
-    } else if ((o.type === "file" && o.src) || (o.type === "upload" && o.asset)) {
-      const at = [o.controls !== false && "controls", o.autoplay && "autoplay", (o.muted || o.autoplay) && "muted", o.loop && "loop", "playsinline"].filter(Boolean).join(" ");
-      inner = `<video ${o.type === "upload" ? `data-lb-asset="${o.asset}"` : `src="${o.src.replace(/"/g, "&quot;")}"`} ${at}${o.poster ? ` poster="${o.poster}"` : ""} preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:${o.fit || "cover"};background:#000"></video>`;
-    } else inner = `<div data-lb-vph style="position:absolute;inset:0;display:grid;place-items:center;color:#cfcaff;font:600 15px system-ui,sans-serif;text-align:center;padding:20px">▶<br>Add a YouTube / Vimeo link or upload a video</div>`;
-    video.innerHTML = inner; hydrate(doc); a.select(video); changed();
+  const waRemove = async () => { try { await phpCall(srv, { action: "wa_save", remove: 1 }); } catch { /* ignore */ } setWaSrv(null); set("wa", { srvKey: false }); setWaMsg(["ok", "Secret key removed."]); };
+  const sendTest = async () => {
+    if (!wa.webhook) return flash("Paste a webhook URL first");
+    if (waSrv && waSrv.url === wa.webhook) { try { await phpCall(srv, { action: "wa_test", payload: SAMPLE }); flash("✓ Test reached your webhook"); } catch (e) { flash("✕ " + e.message); } return; }
+    try { await fetch(wa.webhook, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...SAMPLE, test: true }) }); flash("Test sent — check your automation's history"); }
+    catch { flash("Couldn't send — check the URL"); }
   };
-  const [vBusy, setVBusy] = useState(false);
-  const uploadVideo = async (f) => {
-    if (!f) return; if (!/^video\//.test(f.type)) return alert("Please choose a video file (mp4, webm, mov).");
-    setVBusy(true); try { const id = await putAsset(f); buildVideo({ type: "upload", asset: id, fileName: f.name, src: "" }); } catch { alert("Couldn't store this video in the browser. Try a smaller file or use a YouTube link."); } setVBusy(false);
+  const srvConnect = async (existingKey) => {
+    setSrvBusy(true); setSrvMsg("");
+    const url = srv.url || defaultServerUrl();
+    const key = existingKey || "lbk_" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    try {
+      const r = existingKey ? await phpCall({ url, key }, { action: "ping" }) : await phpCall({ url, key }, { action: "setup" });
+      set("server", { url, key, ok: true, ip: r.ip || "", base: r.base || "" }); setSrvMsg("✓ Connected — Publish now goes to your own hosting");
+    } catch (e) { setSrvMsg("✕ " + e.message); }
+    setSrvBusy(false);
   };
-
-  /* ---------- FORM ---------- */
-  const fields = form ? [...form.querySelectorAll("input,textarea,select")].filter((x) => !/^(submit|button|hidden|reset)$/.test(x.type)) : [];
-  const labelText = (x) => { const l = x.closest("label"); if (!l) return x.placeholder || x.name || ""; return [...l.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").replace(/\*/g, "").trim(); };
-  const setLabel = (x, v) => { const l = x.closest("label"); if (!l) { x.placeholder = v; return changed(); } const tn = [...l.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); const txt = v + (x.required && x.type !== "checkbox" ? " *" : ""); tn ? (tn.textContent = txt) : l.insertBefore(doc.createTextNode(txt), l.firstChild); changed(); };
-  const setReq = (x, on) => { x.required = on; on ? x.setAttribute("required", "") : x.removeAttribute("required"); setLabel(x, labelText(x)); };
-  const subBtn = form && form.querySelector("[type=submit],button:not([type])");
-  const addField = (t) => {
-    const n = ({ text: "Text", email: "Email", tel: "Phone", number: "Number", date: "Date", textarea: "Message", select: "Choose one", checkbox: "I agree" })[t];
-    const tpl = doc.createElement("template"); tpl.innerHTML = fieldHtml(n, n.toLowerCase().replace(/\W+/g, "_"), t, t !== "checkbox");
-    const node = tpl.content.firstElementChild, anchor = subBtn && [...form.children].find((c) => c === subBtn || c.contains(subBtn));
-    anchor ? anchor.before(node) : form.appendChild(node); changed();
+  const srvList = async () => { setSrvSites("loading"); try { const r = await phpCall(srv, { action: "sites" }); setSrvSites(r.sites || []); } catch (e) { setSrvSites({ error: e.message }); } };
+  const loadSites = async () => { setSites("loading"); try { const r = await serverCall(integ, { event: "sites" }); setSites(r.sites || []); } catch (e) { setSites({ error: e.message }); } };
+  /* connect with ONLY the key: check it, pick the best model automatically (the Model box stays optional).
+     A key pasted into the wrong card (e.g. a Gemini key in OpenAI) is moved to the right one. */
+  const [checked, setChecked] = useState({});
+  const connectKey = async (id, key) => {
+    setChecked((c) => ({ ...c, [id]: key })); setTest((t) => ({ ...t, [id]: "Checking the key…" }));
+    let prov = id, model = "";
+    try { model = await listModels(id, key); }
+    catch (e) {
+      try { const r = await detectAI(key); prov = r.provider; model = r.model; }
+      catch { set("ai", { keys: { ...(ai.keys || {}), [id]: key } }); setTest((t) => ({ ...t, [id]: "✕ " + String(e.message || "Key not accepted").slice(0, 120) })); return; }
+    }
+    const keys = { ...(ai.keys || {}), [prov]: key }; if (prov !== id && keys[id] === key) delete keys[id];
+    set("ai", { provider: prov, keys, autoModels: { ...(ai.autoModels || {}), [prov]: model } });
+    const nm = (AI_PROVIDERS.find((x) => x.id === prov) || {}).name;
+    setTest((t) => ({ ...t, [id]: prov !== id ? "" : t[id], [prov]: (prov !== id ? "✓ This is a " + nm + " key — moved here, using " : "✓ Connected — using ") + "" + model }));
   };
-  const fieldBox = (x) => x.closest("label") && form.contains(x.closest("label")) ? x.closest("label") : x;
-  const moveField = (x, d) => { const b = fieldBox(x), sib = d < 0 ? b.previousElementSibling : b.nextElementSibling; if (sib && !sib.contains(subBtn)) { d < 0 ? sib.before(b) : sib.after(b); changed(); } };
-
-  /* ---------- custom attributes ---------- */
-  const SKIPA = /^(style|class|id|draggable|contenteditable|data-lb-.*|onclick|href|src|data-href|data-target|target|rel)$/;
-  const attrs = [...el.attributes].filter((x) => !SKIPA.test(x.name)).map((x) => `${x.name}=${x.value}`).join("\n");
-  const applyAttrs = (txt) => {
-    [...el.attributes].filter((x) => !SKIPA.test(x.name)).forEach((x) => el.removeAttribute(x.name));
-    txt.split("\n").map((l) => l.trim()).filter(Boolean).forEach((l) => { const i = l.indexOf("="), k = (i < 0 ? l : l.slice(0, i)).trim(), v = i < 0 ? "" : l.slice(i + 1).trim(); if (/^[a-zA-Z_:][\w:.-]*$/.test(k) && !/^on/i.test(k)) el.setAttribute(k, v); });
-    changed();
+  const testAI = async (id) => {
+    setTest({ ...test, [id]: "Testing…" });
+    try { const r = await callAI({ ...ai, provider: id }, "Reply with exactly: OK", "Say OK", 20); setTest((t) => ({ ...t, [id]: /ok/i.test(r) ? "✓ Works" : "✓ Connected" })); }
+    catch (e) { setTest((t) => ({ ...t, [id]: "✕ " + e.message.slice(0, 120) })); }
   };
-  const userCls = [...el.classList].filter((c) => !/^lb-(sel|hover|hide-|h-)/.test(c)).join(" ");
-  const keepCls = () => [...el.classList].filter((c) => /^lb-(sel|hover|hide-|h-)/.test(c));
-  const hoverFx = ([...el.classList].find((c) => /^lb-h-/.test(c)) || "").replace("lb-h-", "");
-  const setHover = (v) => { [...el.classList].filter((c) => /^lb-h-/.test(c)).forEach((c) => el.classList.remove(c)); v && el.classList.add("lb-h-" + v); changed(); };
-
-  const bgImg = (get("backgroundImage") || "").match(/url\(["']?([^"')]+)["']?\)/);
-  const tabsBar = [["content", "Content", "pen"], ["style", "Style", "sparkle"], ["adv", "Advanced", "gear"]];
 
   return (
-    <div className="insp">
-      <div className="ih">
-        <div className="ih-t"><b>{isBody ? "Whole page" : nameOf(el)}</b><code>{"<" + tag.toLowerCase() + ">"}{el.id ? " #" + el.id : ""}</code></div>
-        <div className="ih-a">
-          {!isBody && <><button className="ib" title="Move up" onClick={() => a.move(-1)}><Icon n="up" s={14} /></button><button className="ib" title="Move down" onClick={() => a.move(1)}><Icon n="down" s={14} /></button><button className="ib" title="Duplicate (Ctrl+D)" onClick={a.dup}><Icon n="copy" s={14} /></button></>}
-          <button className="ib" title="Select parent (Esc)" onClick={a.parent}><Icon n="parent" s={14} /></button>
-          <button className="ib" title="Copy style" onClick={() => a.copyStyle(el)}><Icon n="wand" s={14} /></button>
-          <button className="ib" title="Paste style" disabled={!a.hasStyle()} onClick={() => a.pasteStyle(el)}><Icon n="sparkle" s={14} /></button>
-          {!isBody && <button className="ib danger" title="Delete (Del)" onClick={a.del}><Icon n="trash" s={14} /></button>}
+    <>
+      <div className="top ig-top"><div><h1>Integrations</h1><p className="mut">Connect the tools you already use — every new lead flows to them automatically.</p></div>
+        <div className="ig-topr">{note && <span className="fb-note">{note}</span>}{!narrow && view !== "flow" && <div className="igf-view">{[["flow", "Flow"], ["cards", "Cards"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}</div></div>
+      {(() => {
+        const aiOn = AI_PROVIDERS.some((p) => (ai.keys || {})[p.id]), hostOn = !!(serverUrl(integ) && pub.key && pub.ok);
+        const APPS = [
+          /* Netlify removed from the list — websites publish to your own server */
+          { id: "sheets", cat: "Automation", ic: "▦", name: "Google Sheets", desc: "Paste your sheet link, match your form fields — every submission becomes a new row.", on: !!(integ.sheets && (integ.sheets.url || integ.sheets.link) && integ.sheets.ok) || gsN > 0, extra: gsN ? gsN + (gsN > 1 ? " sheets" : " sheet") : "" },
+          { id: "email", cat: "Automation", ic: "✉", name: "Email automation", desc: "Auto-reply to every lead and get new-lead alerts — connect your email with just email + password.", on: emOk },
+          { id: "places", cat: "Lead Finder", ic: "🔍", name: "Google Places (Lead Finder)", desc: "Connect your own Google key to find local businesses with phone numbers and websites.", on: !!(integ.places && integ.places.ok), extra: integ.places && integ.places.own ? "Your key" : "" },
+          { id: "wa", cat: "Automation", ic: "💬", name: "WhatsApp automation", desc: "Send leads to your WhatsApp CRM instantly — or let it fetch them with the Lead API.", on: !!wa.webhook },
+          { id: "pay", cat: "Payments", ic: "₹", name: "Razorpay & UPI", desc: "Collect payments before registration — cards, UPI, GPay, PhonePe, Paytm.", on: keyOk || upiOk, extra: pay.razorpayKey && pay.razorpayKey.includes("_test_") ? "Test mode" : "" },
+          { id: "call", cat: "AI agent", ic: "📞", name: "AI agent call", desc: "An AI voice agent phones every new lead within seconds — Vapi, Retell, Bland or your own calling tool.", on: !!(cl.saved && cl.auto), extra: cl.saved ? ({ vapi: "Vapi", retell: "Retell", bland: "Bland", webhook: "Webhook" })[cl.provider] : "" },
+          { id: "ai", cat: "AI", ic: "✦", name: "AI builders", desc: "Claude, ChatGPT, Gemini, DeepSeek — plus Lovable and Bolt.new.", on: aiOn, extra: aiOn ? (AI_PROVIDERS.find((p) => p.id === ai.provider) || {}).name : "" },
+        ];
+        const n = APPS.filter((a) => a.on).length, total = APPS.filter((a) => !a.free).length;
+        return <>
+          {void n}{void total}
+          {view === "flow" && !narrow ? <FlowCanvas apps={APPS} sel={sel} onOpen={setSel} view={view} setView={setView} /> : <div className="ig-tiles">{APPS.map((a) => (
+            <button key={a.id} className={"ig-tile" + (a.on ? " on" : "")} onClick={() => setSel(a.id)}>
+              <div className="ig-top"><span className={"igd-ic ic-" + a.id}>{a.ic}</span><span className="ig-cat2">{a.cat}</span></div>
+              <div className="ig-tt"><b>{a.name}</b><span className={"ig-st" + (a.on ? " on" : "")}>{a.free ? "No setup needed" : a.on ? "● Connected" + (a.extra ? " · " + a.extra : "") : "Not connected"}</span></div>
+              <p>{a.desc}</p><em>{a.free ? "Open →" : a.on ? "Manage →" : "Connect →"}</em>
+            </button>))}</div>}
+        </>;
+      })()}
+
+      <Card id="call" sel={sel} onClose={close} ic="📞" t="AI agent call" sub="An AI voice agent calls every new lead within seconds — it greets them by name, answers questions and books the next step." on={!!(cl.saved && cl.auto)}>
+        <div className="cl-prov">{[["vapi", "Vapi"], ["retell", "Retell AI"], ["bland", "Bland AI"], ["webhook", "Other tool (webhook)"]].map(([k, l]) => <button key={k} className={cl.provider === k ? "on" : ""} onClick={() => setCl({ ...cl, provider: k })}>{l}</button>)}</div>
+        <p className="mut sm">{({ vapi: "Vapi dashboard → API Keys (private key) · Assistants → copy the Assistant ID · Phone Numbers → copy the Phone Number ID.", retell: "Retell dashboard → API Keys · Agents → copy the Agent ID · Phone Numbers → the number you bought (e.g. +14155550123).", bland: "Bland dashboard → API key · Pathways → copy the Pathway ID (or leave it empty and write what the agent should say). Your Bland number is optional.", webhook: "Any AI calling tool (Synthflow, Air, n8n, Make…) — crecapo sends every new lead to this URL with the phone number and name; your tool places the call." })[cl.provider]}</p>
+        <div className="ig-g">
+          {cl.provider !== "webhook" && <label>API key<input type="password" value={clKey} onChange={(e) => setClKey(e.target.value)} placeholder={cl.has ? "•••• " + cl.tail + " saved — type only to change" : "paste your API key"} autoComplete="off" /></label>}
+          {cl.provider === "webhook" && <label>Webhook URL<input value={cl.url} onChange={(e) => setCl({ ...cl, url: e.target.value.trim() })} placeholder="https://…" /></label>}
+          {cl.provider === "webhook" && <label>Secret <small>(optional — sent as Bearer)</small><input type="password" value={clKey} onChange={(e) => setClKey(e.target.value)} placeholder={cl.has ? "•••• saved" : "optional"} autoComplete="off" /></label>}
+          {cl.provider !== "webhook" && <label>{({ vapi: "Assistant ID", retell: "Agent ID (optional)", bland: "Pathway ID (optional)" })[cl.provider]}<input value={cl.agent} onChange={(e) => setCl({ ...cl, agent: e.target.value.trim() })} placeholder={cl.provider === "vapi" ? "e.g. 5b0a…-…" : "optional"} /></label>}
+          {cl.provider !== "webhook" && <label>{({ vapi: "Phone Number ID", retell: "Your Retell number (from)", bland: "Your Bland number (optional)" })[cl.provider]}<input value={cl.from} onChange={(e) => setCl({ ...cl, from: e.target.value.trim() })} placeholder={cl.provider === "vapi" ? "e.g. 9c3f…-…" : "+1 415 555 0123"} /></label>}
+          <label>Default country code<input value={cl.cc} onChange={(e) => setCl({ ...cl, cc: e.target.value.replace(/\D/g, "") })} placeholder="91" /></label>
+        </div>
+        {cl.provider === "bland" && !cl.agent && <label className="ig-l">What should the agent say? <span className="mut sm">(used when there's no Pathway ID)</span><textarea rows={3} value={cl.task} onChange={(e) => setCl({ ...cl, task: e.target.value })} placeholder="You are Priya from TGAI Academy. Thank {{name}} for registering for the webinar, confirm the date and ask if they have questions." /></label>}
+        <label className="cl-auto"><input type="checkbox" checked={!!cl.auto} onChange={(e) => setCl({ ...cl, auto: e.target.checked })} /><i />Call every new lead automatically <span className="mut sm">(forms with payment: after they pay)</span></label>
+        <div className="row"><button className="pri" disabled={clBusy} onClick={() => clSave()}>{clBusy ? "Saving…" : "Save"}</button>{cl.saved && <button className="xs red" onClick={clOff}>Disconnect</button>}</div>
+        {cl.saved && <div className="cl-test"><input value={clTo} onChange={(e) => setClTo(e.target.value)} placeholder="Your phone for a test call, e.g. 98765 43210" /><button disabled={clBusy || !clTo.trim()} onClick={clTest}>📞 Test call</button></div>}
+        {clMsg && <div className={"gs-msg " + clMsg[0]}>{clMsg[1]}</div>}
+        {cl.log && cl.log.length > 0 && <div className="cl-log"><b>Recent calls</b>{cl.log.slice(0, 8).map((x, i) => <div key={i} className={x.ok ? "ok" : "bad"}><span>{x.ok ? "✓" : "✕"}</span><em>{x.name || "Lead"} {x.to}</em><small>{x.msg} · {new Date(x.t * 1000).toLocaleString()}</small></div>)}</div>}
+        <p className="mut sm">🔒 Your API key is saved encrypted on your server — it never goes into your website. The agent receives the lead's answers as variables (name, email, form… — e.g. {"{{name}}"} in your Vapi/Retell prompt).</p>
+      </Card>
+
+      <Card id="places" sel={sel} onClose={close} ic="🔍" t="Google Places — Lead Finder" sub="Search businesses on Google by city and type. Your key is used only for your account." on={!!(integ.places && integ.places.ok)}>
+        <PlacesConnect srv={srv} onDone={(r) => { if (r && r.ok !== undefined && (!!r.ready !== !!(integ.places && integ.places.ok) || !!r.own !== !!(integ.places && integ.places.own))) onChange({ ...integ, places: { ok: !!r.ready, own: !!r.own } }); }} />
+      </Card>
+
+      <Card id="wa" sel={sel} onClose={close} ic="💬" t="WhatsApp automation" sub="Connect your WhatsApp CRM — crecapo sends each new lead to it instantly, or your CRM fetches leads with the Lead API." on={!!wa.webhook}>
+        <div className="wa-sec-h"><span>1</span><div><b>WhatsApp automation <em>Push · recommended</em></b><small>crecapo sends every new lead to your CRM's webhook within seconds — your CRM then sends the WhatsApp.</small></div></div>
+        <div className="ig-g">
+          <label>Your WhatsApp tool<select value={wa.provider} onChange={(e) => set("wa", { provider: e.target.value })}>{WA_PROVIDERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <label>Default country code<input value={wa.country} onChange={(e) => set("wa", { country: e.target.value.replace(/\D/g, "") })} placeholder="91" /></label>
+        </div>
+        <p className="mut sm">{WA_HELP[wa.provider]}</p>
+        <label className="ig-l">Webhook URL<input value={wa.webhook} onChange={(e) => set("wa", { webhook: e.target.value.trim() })} placeholder="https://connect.pabbly.com/workflow/sendwebhookdata/…" /></label>
+        <label className="ig-l">Default message <span className="mut sm">— use {"{{name}}"}, {"{{email}}"}, {"{{phone}}"} or any field key</span><textarea rows={3} value={wa.template} onChange={(e) => set("wa", { template: e.target.value })} /></label>
+        <div className="row"><button onClick={sendTest}>Send test</button><span className="mut sm">Then turn it on per form: Forms → your form → Settings → WhatsApp automation.</span></div>
+        <div className="wa-key">
+          <button type="button" className="wa-key-h" onClick={() => setWaOpen(!waOpen)}><b>🔑 My webhook needs a secret key</b><span className="mut sm">{waSrv ? "On · ••••" + waSrv.tail : "Use this if Send test shows 401 / Unauthorized"}</span><i>{waOpen ? "▴" : "▾"}</i></button>
+          {waOpen && <div className="wa-key-b">
+            <p className="mut sm">Copy the <b>secret / API key</b> shown with the webhook in your WhatsApp tool. It's saved encrypted on your server and added to every request there — it never goes into your website.</p>
+            <div className="ig-g">
+              <label>Send the key as<select value={waHdr} onChange={(e) => setWaHdr(e.target.value)}><option value="hmac">Signed request (HMAC-SHA256) — apiautomation.live</option><option value="bearer">Authorization: Bearer …</option><option value="x-api-key">x-api-key</option><option value="x-webhook-secret">x-webhook-secret</option><option value="x-webhook-token">x-webhook-token</option><option value="x-auth-token">x-auth-token</option></select></label>
+              <label>Secret key<input type="password" value={waKey} onChange={(e) => setWaKey(e.target.value)} placeholder={waSrv ? "•••• saved — type only to change" : "paste the key"} autoComplete="off" /></label>
+            </div>
+            <div className="row"><button className="pri" disabled={waBusy || !wa.webhook || (!waKey.trim() && !waSrv)} onClick={waSave}>{waBusy ? "Saving…" : "Save key & test"}</button>{waSrv && <button className="xs red" onClick={waRemove}>Remove key</button>}</div>
+            {waMsg && <div className={"gs-msg " + waMsg[0]}>{waMsg[1]}</div>}
+          </div>}
+        </div>
+        <details className="ig-d"><summary>What your webhook receives</summary><pre>{JSON.stringify(SAMPLE, null, 2)}</pre><p className="mut sm">Phone numbers with 10 digits get the country code added. If a form collects payment, the message is sent after payment.</p></details>
+        <p className="mut sm">🔒 Never paste a WhatsApp API key here — it would be visible inside your published website. The webhook keeps your keys safe inside your automation tool.</p>
+              <div className="wa-sec">
+          <div className="wa-sec-h"><span>2</span><div><b>Lead API <em>Advanced</em></b><small>Let your CRM <b>fetch</b> leads from crecapo (also old leads). Only needed if your CRM developer builds this — for instant messages, section 1 above is enough.</small></div></div>
+          <details className="wa-adv"><summary>Show Lead API</summary><LeadApi /></details>
+        </div>
+</Card>
+
+      <Card id="pay" sel={sel} onClose={close} ic="₹" t="Razorpay & UPI payments" sub="Take payments before registration — Razorpay (cards, UPI, netbanking, wallets) or direct UPI (GPay, PhonePe, Paytm)." on={keyOk || upiOk}>
+        <div className="ig-g">
+          <label>Razorpay Key ID<input value={pay.razorpayKey} onChange={(e) => set("pay", { razorpayKey: e.target.value.trim() })} placeholder="rzp_live_xxxxxxxxxxxx" />
+            {pay.razorpayKey && <span className={"sm " + (keyOk ? "green" : "red")}>{keyOk ? (pay.razorpayKey.includes("_test_") ? "✓ Test key — no real money is charged" : "✓ Live key") : "Should look like rzp_live_… or rzp_test_…"}</span>}</label>
+          <label>Business / payee name<input value={pay.payee} onChange={(e) => set("pay", { payee: e.target.value })} placeholder="TGAI Academy" /></label>
+          <label>UPI ID (for GPay / PhonePe / Paytm)<input value={pay.upiId} onChange={(e) => set("pay", { upiId: e.target.value.trim() })} placeholder="yourname@okhdfcbank" />
+            {pay.upiId && <span className={"sm " + (upiOk ? "green" : "red")}>{upiOk ? "✓ Looks right" : "Should look like name@bank"}</span>}</label>
+        </div>
+        <p className="mut sm">Get the Key ID in Razorpay Dashboard → Account &amp; Settings → API Keys. Only the <b>Key ID</b> goes here — <b>never the Key Secret</b>. In Razorpay → Settings → Payment capture, turn on <b>automatic capture</b>.</p>
+        <p className="mut sm">Then on any form: Forms → your form → <b>Payment</b> tab → set the amount (e.g. ₹21). The button becomes “Register for ₹21”.</p>
+        <details className="ig-d"><summary>How payment confirmation works</summary><p className="mut sm"><b>Razorpay:</b> the lead is marked <b>Paid</b> with the payment ID as soon as checkout succeeds. For full security (verifying the payment signature) you'd later add a small server — until then, cross-check payments in your Razorpay dashboard.<br /><b>UPI / payment link:</b> the visitor taps “I have paid” and can enter the UTR; the lead is marked <b>Payment claimed</b> so you can confirm it in your bank app.</p></details>
+      </Card>
+
+      <Card id="sheets" sel={sel} onClose={close} ic="▦" t="Google Sheets" sub="Paste your Google Sheet link, match your form fields to columns, then Connect & test. Every new form submission is saved as a new row." on={!!(integ.sheets && (integ.sheets.url || integ.sheets.link) && integ.sheets.ok)}>
+        <SheetsCard value={integ.sheets || {}} userEmail={(() => { try { return JSON.parse(localStorage.getItem("lb_session") || "{}").email || ""; } catch { return ""; } })()} onSave={(o) => onChange({ ...integ, sheets: o })} mailOn={!!(em.provider === "smtp" && em.smtpOk)} />
+      </Card>
+      <Card id="email" sel={sel} onClose={close} ic="✉" t="Email automation" sub="Send an automatic email to everyone who fills a form, and get notified of new leads." on={emOk}>
+        <div className="chips" style={{ margin: "0 0 12px" }}>
+          <button className={emP === "smtp" ? "on" : ""} onClick={() => setEmWay("smtp")}>Email + password (easiest)</button>
+          <button className={emP === "gmail" ? "on" : ""} onClick={() => { setEmWay("gmail"); set("email", { provider: "gmail" }); }}>Gmail script</button>
+          <button className={emP === "emailjs" ? "on" : ""} onClick={() => { setEmWay("emailjs"); set("email", { provider: "emailjs" }); }}>EmailJS</button>
+          <button className={emP === "webhook" ? "on" : ""} onClick={() => { setEmWay("webhook"); set("email", { provider: "webhook" }); }}>Webhook (Pabbly, Make, Zapier)</button></div>
+        {emP === "smtp" && <EmailEasy em={em} userEmail={(() => { try { return JSON.parse(localStorage.getItem("lb_session") || "{}").email || ""; } catch { return ""; } })()} onSave={(o) => { setEmWay(null); onChange({ ...integ, email: { ...em, ...o } }); }} />}
+        {emP === "gmail" && <>
+          <ol className="ig-steps">
+            <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → New project</a> (signed in with the Gmail you want to send from).</li>
+            <li>Delete everything in the editor and paste this code: <button className="xs" onClick={() => { navigator.clipboard.writeText(GAS).then(() => flash("Script copied"), () => window.prompt("Copy:", GAS)); }}>Copy script</button></li>
+          </ol>
+          <pre className="ig-code">{GAS}</pre>
+          <ol className="ig-steps" start={3}>
+            <li>Click <b>Save</b> (💾), then <b>Run</b> ▶ with the <code>test</code> function selected → <b>Review permissions</b> → choose your account → <b>Advanced → Go to project → Allow</b>. You'll get a test email.</li>
+            <li>Click <b>Deploy → New deployment</b> → type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → <b>Deploy</b>.</li>
+            <li>Copy the <b>Web app URL</b> (ends with <code>/exec</code>) and paste it here:</li>
+          </ol>
+          <label className="ig-l">Web app URL<input value={em.webhook} onChange={(e) => set("email", { webhook: e.target.value.trim() })} placeholder="https://script.google.com/macros/s/…/exec" /></label>
+          {em.webhook && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/.test(em.webhook) && <p className="red sm">This should look like https://script.google.com/macros/s/…/exec</p>}
+          <p className="mut sm">Emails come from your own Gmail address. Free Gmail accounts can send about 100 emails per day (Google Workspace: 1,500).</p>
+        </>}
+        {emP === "webhook" && <label className="ig-l">Webhook URL<input value={em.webhook} onChange={(e) => set("email", { webhook: e.target.value.trim() })} placeholder="https://hooks.zapier.com/…" /></label>}
+        {emP === "emailjs" && <>
+          <div className="ig-g">
+            <label>Service ID<input value={em.serviceId} onChange={(e) => set("email", { serviceId: e.target.value.trim() })} placeholder="service_xxxxxxx" /></label>
+            <label>Template ID<input value={em.templateId} onChange={(e) => set("email", { templateId: e.target.value.trim() })} placeholder="template_xxxxxxx" /></label>
+            <label>Public key<input value={em.publicKey} onChange={(e) => set("email", { publicKey: e.target.value.trim() })} placeholder="AbCdEfGhIjKlMnOp" /></label>
+          </div>
+          <details className="ig-d" open={!emOk}><summary>Set up EmailJS in 5 minutes (free: 200 emails/month)</summary><ol className="ig-steps">
+            <li>Sign up at <a href="https://www.emailjs.com" target="_blank" rel="noopener">emailjs.com</a>.</li>
+            <li><b>Email Services → Add New Service → Gmail</b> (or Outlook) → connect your email → copy the <b>Service ID</b>.</li>
+            <li><b>Email Templates → Create New Template</b>, then set: <b>Subject</b> = <code>{"{{subject}}"}</code>, <b>Content</b> = <code>{"{{{message}}}"}</code> (three brackets), <b>To Email</b> = <code>{"{{to_email}}"}</code>, <b>From Name</b> = <code>{"{{from_name}}"}</code>, <b>Reply To</b> = <code>{"{{reply_to}}"}</code>. Save → copy the <b>Template ID</b>.</li>
+            <li><b>Account → General</b> → copy the <b>Public Key</b>.</li>
+            <li>Paste all three above, add your email below, click <b>Send test email</b>.</li></ol>
+            <p className="mut sm">You write the actual email text per form (Forms → your form → Settings → Email automation). This one template just carries it. In EmailJS → Account → Security you can allow only your domain.</p></details>
+        </>}
+        {emP !== "smtp" && <><div className="ig-g">
+          <label>Your email (for new-lead alerts & replies)<input value={em.ownerEmail} onChange={(e) => set("email", { ownerEmail: e.target.value.trim() })} placeholder="you@yourbrand.com" /></label>
+          <label>Sender name<input value={em.fromName} onChange={(e) => set("email", { fromName: e.target.value })} placeholder="BYB Academy" /></label>
+        </div>
+        <div className="row"><button onClick={testMail}>Send test email</button><span className="mut sm">Then turn it on per form: Forms → your form → Settings → Email automation.</span></div></>}
+      </Card>
+
+      <Card id="host" sel={sel} onClose={close} ic="▲" t="Netlify — hosting & domains" sub="Publish to a live link, use your existing Netlify sites, and connect custom domains." on={!!(serverUrl(integ) && pub.key && pub.ok)}>
+        <ol className="ig-steps">
+          <li>Create a free account at <a href="https://app.netlify.com/signup" target="_blank" rel="noopener">netlify.com</a>, then open <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noopener">User settings → Applications → Personal access tokens</a> → <b>New access token</b> → copy it.</li>
+          <li>Make sure your Google script is the <b>latest version</b> (Email automation → Your Gmail → <b>Copy script</b>, paste it over the old code, Save).</li>
+          <li>Click <b>Generate key</b> below and copy it. <button className="xs" onClick={genKey}>Generate key</button></li>
+          <li>In the script editor: <b>Project Settings (⚙) → Script properties → Add</b>: <code>NETLIFY_TOKEN</code> = your Netlify token, and <code>PUBLISH_KEY</code> = the key from step 3. Save.</li>
+          <li><b>Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy</b> (the URL stays the same).</li>
+          <li>Click <b>Test connection</b>.</li>
+        </ol>
+        <div className="ig-g">
+          <label>Script Web app URL<input value={pub.url} placeholder={serverUrl({ ...integ, publish: {} }) || "https://script.google.com/macros/s/…/exec"} onChange={(e) => set("publish", { url: e.target.value.trim() })} />
+            <span className="mut sm">{!pub.url && serverUrl(integ) ? "Using the same URL as your Gmail setup ✓" : ""}</span></label>
+          <label>Publish key<div className="row"><input value={pub.key} placeholder="lb_…" onChange={(e) => set("publish", { key: e.target.value.trim() })} />{pub.key && <button className="xs" onClick={() => navigator.clipboard.writeText(pub.key)}>Copy</button>}</div></label>
+        </div>
+        <div className="row"><button onClick={testPub} disabled={!serverUrl(integ) || !pub.key}>Test connection</button>{pubTest && <span className={"sm " + (pubTest.startsWith("✓") ? "green" : pubTest.startsWith("✕") ? "red" : "mut")}>{pubTest}</span>}</div>
+        <p className="mut sm">🔒 Your Netlify token stays inside your own Google script — it's never stored in the builder or on your website. The publish key stops anyone else from using your script to publish.</p>
+        <div className="ig-sites"><div className="row between"><b>Your Netlify sites</b><button className="xs" disabled={!pub.ok} onClick={loadSites}>{sites === "loading" ? "Loading…" : "Load sites"}</button></div>
+          {!pub.ok && <p className="mut sm">Test the connection first, then load your sites. You can publish any project to one of them from the Publish window.</p>}
+          {sites && sites.error && <p className="red sm">{sites.error}{/Unknown request/.test(sites.error) ? " — paste the latest script (v3) and deploy a new version." : ""}</p>}
+          {Array.isArray(sites) && (sites.length ? sites.map((x) => <div key={x.id} className="ig-site"><span className="igd-ic ic-host" style={{ width: 30, height: 30, fontSize: 13 }}>▲</span><div className="grow"><b>{x.name}</b><a href={x.url} target="_blank" rel="noopener" className="mut sm">{(x.domain || x.url || "").replace(/^https?:\/\//, "")} ↗</a></div></div>) : <p className="mut sm">No sites yet — click Publish on any project to create one.</p>)}
+        </div>
+      </Card>
+
+      <Card id="ai" sel={sel} onClose={close} ic="✦" t="AI providers" sub="Use your own API key to create websites and sections from a prompt." on={AI_PROVIDERS.some((p) => (ai.keys || {})[p.id])}>
+        <div className="ig-ai">{AI_PROVIDERS.map((p) => {
+          const k = (ai.keys || {})[p.id] || "", m = (ai.models || {})[p.id] || "";
+          return <div key={p.id} className={"ig-p" + (ai.provider === p.id ? " on" : "")}>
+            <div className="row between"><label className="ig-radio"><input type="radio" checked={ai.provider === p.id} onChange={() => set("ai", { provider: p.id })} /><b>{p.name}</b></label>{ai.provider === p.id && <span className="badge published">Default</span>}</div>
+            <label>API key <a href={p.keyUrl} target="_blank" rel="noopener" className="sm">Get a key ↗</a>
+              <div className="row"><input type={show[p.id] ? "text" : "password"} value={k} placeholder={p.hint} onChange={(e) => set("ai", { keys: { ...ai.keys, [p.id]: e.target.value.trim() } })}
+                onPaste={(e) => { const v = e.clipboardData.getData("text").trim(); if (v) { e.preventDefault(); connectKey(p.id, v); } }} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== checked[p.id]) connectKey(p.id, v); }} />
+                <button className="xs" onClick={() => setShow({ ...show, [p.id]: !show[p.id] })}>{show[p.id] ? "Hide" : "Show"}</button></div></label>
+            <label><span>Model <span className="ig-opt">optional</span></span><input value={m} placeholder={(ai.autoModels || {})[p.id] ? "Automatic: " + ai.autoModels[p.id] : "Automatic — best model"} onChange={(e) => set("ai", { models: { ...ai.models, [p.id]: e.target.value.trim() } })} /></label>
+            <div className="row"><button disabled={!k} onClick={() => testAI(p.id)}>Test</button>{test[p.id] && <span className={"sm " + (test[p.id].startsWith("✓") ? "green" : test[p.id].startsWith("✕") ? "red" : "mut")}>{test[p.id]}</span>}</div>
+          </div>;
+        })}</div>
+        <div className="ig-ext">
+          <div className="ig-ext-h"><b>Lovable &amp; Bolt.new</b><span className="mut sm">No API key needed — opens their site with your idea, then import the result here.</span></div>
+          <textarea rows={3} value={hand} onChange={(e) => setHand(e.target.value)} placeholder="Describe your page — e.g. Landing page for a ₹21 AI ads workshop, dark modern style, countdown, trainer bio, FAQ and registration form" />
+          <div className="ig-ai">
+            <div className="ig-p ig-lov"><div className="row between"><b>♥ Lovable</b><span className="badge draft">Free credits</span></div><p className="mut sm">Opens Lovable with your prompt already filled in — just press send.</p>
+              <a className={"btn pri" + (hand.trim() ? "" : " dis")} href={hand.trim() ? lovableUrl(hand) : undefined} target="_blank" rel="noopener">Build in Lovable ↗</a></div>
+            <div className="ig-p ig-bolt"><div className="row between"><b>⚡ Bolt.new</b><span className="badge draft">Free tier</span></div><p className="mut sm">Copies your prompt and opens Bolt — paste it (Ctrl+V) and press send.</p>
+              <button className="pri" disabled={!hand.trim()} onClick={() => { navigator.clipboard.writeText(boltText(hand)).then(() => flash("Prompt copied — paste it in Bolt"), () => {}); window.open("https://bolt.new", "_blank"); }}>Copy &amp; open Bolt ↗</button></div>
+          </div>
+          <p className="mut sm">When you like the result: download its code → in {BRAND.product} <b>My pages → Import HTML</b> → pick the <code>index.html</code>. Your prompt already asks them for a single static page so it imports cleanly.</p>
+        </div>
+        <p className="mut sm">Use it: <b>+ Create new → Create with AI</b> for a full page or website, or in the editor <b>Add → AI section</b>. Keys stay in this browser and are sent only to that AI company. Each generation uses your API credits. If a provider shows a network/CORS error, it doesn't allow browser calls — use another one.</p>
+      </Card>
+    </>
+  );
+}
+
+
+/* ==================== v129 — Integrations flow: round "New Lead" hub in the middle, tools around it, drag anywhere ==================== */
+const FLOW_H = 640, NODE_W = 262, NH = 104, HUB = 196, MIN_W = 980;
+const FLOW_EDGE = { sheets: "New Row", email: "Auto-reply", wa: "WhatsApp", pay: "Payment", places: "Find Leads", ai: "Build Pages", call: "Calls enabled" };
+const FLOW_DEF = { hub: [0.5, 186], pay: [0.04, 78], places: [0, 288], ai: [0.07, 494], sheets: [0.98, 66], email: [1, 280], call: [1, 456], wa: [0.6, 520] };
+const FLOW_COL = { pay: "#2563eb", places: "#0ea5e9", ai: "#06b6d4", sheets: "#16a34a", email: "#f97316", call: "#a855f7", wa: "#10b981" };
+function FlowCanvas({ apps, sel, onOpen, view, setView }) {
+  const wrap = useRef(null), drag = useRef(null), [ww, setWw] = useState(1100), [dragging, setDragging] = useState("");
+  const cw = Math.max(MIN_W, ww), scale = Math.min(1, ww / MIN_W), PAD = 30;
+  const [rel, setRel] = useState(() => { try { return { ...FLOW_DEF, ...(JSON.parse(localStorage.getItem("lb_ig_pos3") || "{}")) }; } catch { return { ...FLOW_DEF }; } });
+  useEffect(() => { const f = () => setWw(wrap.current ? wrap.current.clientWidth : 1100); f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro && wrap.current) ro.observe(wrap.current); window.addEventListener("resize", f); return () => { window.removeEventListener("resize", f); if (ro) ro.disconnect(); }; }, []);
+  const wOf = (id) => (id === "hub" ? HUB : NODE_W), hOf = (id) => (id === "hub" ? HUB : NH);
+  const px = (id) => { const r = rel[id] || FLOW_DEF[id] || [0.5, 0]; return [PAD + r[0] * (cw - 2 * PAD - wOf(id)), r[1]]; };
+  const down = (id) => (e) => { if (e.button !== undefined && e.button !== 0) return; const [x, y] = px(id); drag.current = { id, sx: e.clientX, sy: e.clientY, ox: x, oy: y, moved: false }; e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId); };
+  const move = (e) => {
+    const d = drag.current; if (!d) return;
+    const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale; if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+    d.moved = true; setDragging(d.id);
+    const free = cw - 2 * PAD - wOf(d.id), x = Math.max(PAD, Math.min(cw - PAD - wOf(d.id), d.ox + dx)), y = Math.max(70, Math.min(FLOW_H - hOf(d.id) - 10, d.oy + dy));
+    setRel((r) => ({ ...r, [d.id]: [free > 0 ? (x - PAD) / free : 0.5, y] }));
+  };
+  const up = () => { const d = drag.current; drag.current = null; setDragging(""); if (!d) return; if (d.moved) setRel((r) => { try { localStorage.setItem("lb_ig_pos3", JSON.stringify(r)); } catch { /* ignore */ } return r; }); else if (d.id !== "hub") onOpen(d.id); };
+  const reset = () => { setRel({ ...FLOW_DEF }); try { localStorage.removeItem("lb_ig_pos3"); } catch { /* ignore */ } };
+  const hub = px("hub"), R = HUB / 2, hcx = hub[0] + R, hcy = hub[1] + R;
+  const edge = (a) => {
+    const n = px(a.id), ncx = n[0] + NODE_W / 2, ncy = n[1] + NH / 2;
+    let x2, y2, tx, ty;   /* end point on the box + direction the line arrives from */
+    if (Math.abs(ncx - hcx) < NODE_W / 2 + R * 0.4) { const below = ncy > hcy; x2 = n[0] + 2; y2 = ncy; tx = -1; ty = 0; if (!below) { x2 = ncx; y2 = n[1] + NH; tx = 0; ty = 1; } else { x2 = n[0]; y2 = ncy; } }
+    else if (ncx > hcx) { x2 = n[0]; y2 = ncy; tx = -1; ty = 0; } else { x2 = n[0] + NODE_W; y2 = ncy; tx = 1; ty = 0; }
+    const ang = Math.atan2(y2 - hcy, x2 - hcx), x1 = hcx + Math.cos(ang) * (R + 2), y1 = hcy + Math.sin(ang) * (R + 2);
+    const len = Math.hypot(x2 - x1, y2 - y1), c = Math.max(40, len * 0.45);
+    const d = `M${x1},${y1} C${x1 + Math.cos(ang) * c},${y1 + Math.sin(ang) * c} ${x2 + tx * c},${y2 + ty * c} ${x2},${y2}`;
+    /* label at the middle of the curve */
+    const t = 0.5, mt = 1 - t, c1x = x1 + Math.cos(ang) * c, c1y = y1 + Math.sin(ang) * c, c2x = x2 + tx * c, c2y = y2 + ty * c;
+    return { d, x1, y1, x2, y2, mx: mt ** 3 * x1 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t ** 3 * x2, my: mt ** 3 * y1 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t ** 3 * y2 };
+  };
+  return (
+    <div className="igf-wrap igf2" ref={wrap}>
+      <div className="igf-stage" style={{ height: FLOW_H * scale }}>
+        <div className={"igf" + (dragging ? " dragging" : "")} style={{ width: cw, height: FLOW_H, transform: `scale(${scale})` }} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <div className="igf2-legend"><span className="on"><i />Connected</span><span><i />Not Connected</span></div>
+          <div className="igf2-right">
+            <button className="igf2-reset" onClick={reset} title="Put the boxes back in their places">↺</button>
+            <div className="igf2-view">{[["flow", "Flow", "M4 6h4v4H4zM16 4h4v4h-4zM16 16h4v4h-4zM8 8l8-2M8 9l8 8"], ["cards", "Cards", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"]].map(([k, l, ic]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"><path d={ic} /></svg>{l}</button>)}</div>
+          </div>
+          <svg className="igf-lines" width={cw} height={FLOW_H}>
+            {apps.map((a) => { const e = edge(a); return <g key={a.id} className={"igf-e" + (a.on ? " on" : "") + (sel === a.id ? " sel" : "")}>
+              <path d={e.d} className="bg" /><path d={e.d} className="fg" /><circle cx={e.x1} cy={e.y1} r="5" /><circle cx={e.x2} cy={e.y2} r="5" /></g>; })}
+          </svg>
+          {apps.map((a) => { const e = edge(a); return <span key={a.id + "l"} className={"igf-lab" + (a.on ? " on" : "")} style={{ left: e.mx, top: e.my }}>{FLOW_EDGE[a.id] || ""}</span>; })}
+          <div className="igf2-hub" style={{ left: hub[0], top: hub[1], width: HUB, height: HUB }} onPointerDown={down("hub")} title="Every form and page sends its new leads here">
+            <span className="igf2-bulb">💡</span><b>New Lead</b><small>Form • Every Form<br />&amp; Page</small>
+          </div>
+          {apps.map((a) => { const [x, y] = px(a.id); return (
+            <div key={a.id} className={"igf-n igf2-n" + (a.on ? " on" : "") + (sel === a.id ? " sel" : "") + (dragging === a.id ? " drag" : "")} style={{ left: x, top: y, width: NODE_W, height: NH, "--c": FLOW_COL[a.id] || "#7c4dff" }}
+              onPointerDown={down(a.id)} role="button" tabIndex={0} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") onOpen(a.id); }} title={a.desc}>
+              <span className={"igd-ic ic-" + a.id}>{a.ic}</span>
+              <div className="igf-t"><b>{a.name}</b><small className={a.on ? "on" : ""}><i />{a.on ? "Connected" : "Not connected"}</small><em>{a.cat}</em></div>
+            </div>); })}
         </div>
       </div>
-      <div className="itabs">{tabsBar.map(([k, l, ic]) => <button key={k} className={itab === k ? "on" : ""} onClick={() => setItab(k)}><Icon n={ic} s={13} />{l}</button>)}</div>
-      {R && itab !== "content" && <div className="devnote"><Icon n={dev} s={13} />Styles you change now apply to <b>{dev}</b> and smaller only.</div>}
-
-      {/* ===================== CONTENT ===================== */}
-      {itab === "content" && <>
-        {/* v137: icons — change the icon, its colour and size · icon boxes: icon on top / left / right */}
-        {isSvgEl && <G t="Icon" open>
-          <IconPicker current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); changed(); a.commit(); }} />
-          <div className="g2">
-            <F l="Colour"><div className="col"><input type="color" value={iconColor(el) || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); changed(); }} /><button className="ib" title="Use global primary color" onClick={() => { colorIcon(el, "var(--lb-primary)"); changed(); }}><span className="dot" /></button></div></F>
-            <F l="Size (px)"><input type="number" min="10" max="200" value={Math.round(parseFloat(el.getAttribute("width")) || el.getBoundingClientRect().width || 24)} onChange={(e) => { const n = Math.max(10, Math.min(200, +e.target.value || 24)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; changed(); }} /></F>
-          </div>
-        </G>}
-        {ibox && <G t="Icon box layout" open>
-          <F l="Where is the icon?"><Seg value={iconBoxDir(ibox)} onChange={(v) => { setIconBoxDir(ibox, v || "top"); changed(); a.commit(); }} opts={[["top", "⬆ On top"], ["left", "⬅ Left"], ["right", "➡ Right"]]} /></F>
-          {ibox.bubble.tagName.toLowerCase() !== "svg" && <F l="Icon background"><div className="col"><input type="color" value={hex(ibox.bubble.style.backgroundColor || w.getComputedStyle(ibox.bubble).backgroundColor) || "#efedff"} onChange={(e) => { ibox.bubble.style.background = e.target.value; changed(); }} /><button className="ib" title="No background" onClick={() => { ibox.bubble.style.background = "transparent"; changed(); }}><Icon n="x" s={12} /></button></div></F>}
-          <p className="hint">Click the icon itself to change it or its colour.</p>
-        </G>}
-        {video && <G t="Video" open>
-          <F l="Source"><Seg value={vcfg.type || ""} onChange={(v) => buildVideo({ type: v || "youtube" })} opts={[["youtube", "YouTube"], ["vimeo", "Vimeo"], ["file", "MP4 link"], ["upload", "Upload"]]} /></F>
-          {(vcfg.type || "youtube") !== "upload" ? <F l={vcfg.type === "file" ? "Video file URL (.mp4 / .webm)" : vcfg.type === "vimeo" ? "Vimeo link" : "YouTube link (watch, shorts or youtu.be)"} hint={vcfg.src && !vcfg.type ? "" : undefined}>
-            <input defaultValue={vcfg.src || ""} placeholder="https://www.youtube.com/watch?v=…" onBlur={(e) => { const v = e.target.value.trim(); buildVideo({ src: v, type: vcfg.type && vcfg.type !== "upload" ? vcfg.type : vimeoId(v) ? "vimeo" : ytId(v) ? "youtube" : v ? "file" : "youtube" }); }} onKeyDown={(e) => e.key === "Enter" && e.target.blur()} />
-          </F> : <F l="Video from your computer" hint="Stored in this browser and included in Export (assets folder).">
-            <label className="btn up">{vBusy ? "Saving…" : vcfg.fileName ? "Replace video" : "Choose video file"}<input hidden type="file" accept="video/*" onChange={(e) => { uploadVideo(e.target.files[0]); e.target.value = ""; }} /></label>
-            {vcfg.fileName && <p className="hint">Current: {vcfg.fileName}</p>}
-          </F>}
-          <div className="tgs">
-            <Toggle on={vcfg.autoplay} label="Autoplay (muted)" onChange={(v) => buildVideo({ autoplay: v })} />
-            <Toggle on={vcfg.loop} label="Loop" onChange={(v) => buildVideo({ loop: v })} />
-            <Toggle on={vcfg.muted} label="Muted" onChange={(v) => buildVideo({ muted: v })} />
-            <Toggle on={vcfg.controls !== false} label="Show controls" onChange={(v) => buildVideo({ controls: v })} />
-          </div>
-          <div className="g2">
-            <F l="Shape"><select value={vcfg.ratio || "56.25"} onChange={(e) => buildVideo({ ratio: e.target.value })}><option value="56.25">16:9 wide</option><option value="177.78">9:16 reel / shorts</option><option value="75">4:3</option><option value="100">1:1 square</option><option value="42.86">21:9 cinema</option></select></F>
-            {vcfg.type === "youtube" ? <F l="Start at (sec)"><input defaultValue={vcfg.start || ""} onBlur={(e) => buildVideo({ start: e.target.value })} /></F>
-              : <F l="Fit"><select value={vcfg.fit || "cover"} onChange={(e) => buildVideo({ fit: e.target.value })}><option value="cover">Fill</option><option value="contain">Fit inside</option></select></F>}
-          </div>
-          {(vcfg.type === "file" || vcfg.type === "upload") && <F l="Poster image URL (shown before play)"><input defaultValue={vcfg.poster || ""} onBlur={(e) => buildVideo({ poster: e.target.value.trim() })} /></F>}
-        </G>}
-
-        {map && <G t="Map" open>
-          <F l="Address or place"><input defaultValue={map.getAttribute("data-lb-map")} onBlur={(e) => { const v = e.target.value.trim(); if (!v) return; map.setAttribute("data-lb-map", v); const f = map.querySelector("iframe"), z = map.getAttribute("data-lb-zoom") || 14; f && f.setAttribute("src", `https://maps.google.com/maps?q=${encodeURIComponent(v)}&z=${z}&output=embed`); changed(); }} /></F>
-          <div className="g2"><F l="Zoom"><input type="number" min="3" max="20" defaultValue={map.getAttribute("data-lb-zoom") || 14} onChange={(e) => { map.setAttribute("data-lb-zoom", e.target.value); const f = map.querySelector("iframe"); f && f.setAttribute("src", `https://maps.google.com/maps?q=${encodeURIComponent(map.getAttribute("data-lb-map"))}&z=${e.target.value}&output=embed`); changed(); }} /></F>
-            <F l="Height"><input defaultValue={map.style.height} onChange={(e) => { map.style.height = unit(e.target.value); changed(); }} /></F></div>
-        </G>}
-
-        {embed && <G t="Embed (CRM form, calendar, any page)" open>
-          <F l="Link to embed" hint="Paste the public link of your CRM form, Calendly, Typeform, Google Form…"><input defaultValue={(embed.querySelector("iframe") || {}).src || ""} placeholder="https://…" onBlur={(e) => { const v = e.target.value.trim(); if (!v) return; embed.innerHTML = `<iframe src="${v.replace(/"/g, "&quot;")}" loading="lazy" style="width:100%;height:${embed.getAttribute("data-lb-h") || 640}px;border:0;display:block" allow="clipboard-write"></iframe>`; changed(); }} /></F>
-          <F l="Height (px)"><input defaultValue={embed.getAttribute("data-lb-h") || 640} onChange={(e) => { embed.setAttribute("data-lb-h", e.target.value); const f = embed.querySelector("iframe"); f && (f.style.height = unit(e.target.value)); changed(); }} /></F>
-          <F l="…or paste full embed code" hint="Scripts in embed code run in Preview and on the exported site, not inside the editor."><CodeArea value={embed.querySelector("[data-lb-eph]") ? "" : embed.innerHTML} rows={5} placeholder="<iframe …></iframe> or <script …>" onApply={(v) => { embed.innerHTML = v; changed(); a.commit(); }} /></F>
-        </G>}
-
-        {html && <G t="HTML code" open><CodeArea value={html.innerHTML} rows={10} onApply={(v) => { html.innerHTML = v; a.commit(); changed(); }} /></G>}
-
-        {form && <G t="Form & leads" open>
-          {form.hasAttribute("data-lb-form-id") && <p className="hint" style={{ marginBottom: 8 }}>🔗 This form is linked to <b>Dashboard → Forms</b>. Edit it there to update it on every page (changes made here are replaced on the next update).</p>}
-          <Toggle on={form.hasAttribute("data-lb-form")} label="Save submissions to Leads" onChange={(v) => attrSet("data-lb-form", v ? form.getAttribute("data-lb-form") || "Form" : "", form)} />
-          {form.hasAttribute("data-lb-form") && <>
-            <F l="Form name (shown in Leads)"><input value={form.getAttribute("data-lb-form")} onChange={(e) => attrSet("data-lb-form", e.target.value || "Form", form)} /></F>
-            <F l="After submit"><select value={form.getAttribute("data-lb-redirect") ? "redirect" : "message"} onChange={(e) => attrSet("data-lb-redirect", e.target.value === "redirect" ? (pages[1] || pages[0] || {}).file || "thank-you.html" : "", form)}><option value="message">Show a thank-you message</option><option value="redirect">Go to a page / URL</option></select></F>
-            {form.getAttribute("data-lb-redirect") ? <F l="Redirect to">
-              <select value={pages.some((p) => p.file === form.getAttribute("data-lb-redirect")) ? form.getAttribute("data-lb-redirect") : ""} onChange={(e) => e.target.value && attrSet("data-lb-redirect", e.target.value, form)}><option value="">Custom URL…</option>{pages.map((p) => <option key={p.id} value={p.file}>{p.name}</option>)}</select>
-              <input value={form.getAttribute("data-lb-redirect")} onChange={(e) => attrSet("data-lb-redirect", e.target.value, form)} style={{ marginTop: 6 }} />
-            </F> : <F l="Thank-you message"><input value={form.getAttribute("data-lb-success") || ""} placeholder="Thank you! We will be in touch soon." onChange={(e) => attrSet("data-lb-success", e.target.value, form)} /></F>}
-            <F l="Also send to webhook / CRM URL" hint="Optional. Each submission is POSTed as JSON (Google Sheets script, Zapier, Make, Pabbly, your CRM)."><input value={form.getAttribute("data-lb-webhook") || ""} placeholder="https://hooks.your-crm.com/…" onChange={(e) => attrSet("data-lb-webhook", e.target.value.trim(), form)} /></F>
-          </>}
-          <div className="fl-h">Fields</div>
-          {fields.map((x, i) => (
-            <div key={i} className={"fl" + (x === el ? " on" : "")}>
-              <div className="fl-r"><input className="fl-l" value={labelText(x)} onChange={(e) => setLabel(x, e.target.value)} />
-                <button className="ib" title="Up" onClick={() => moveField(x, -1)}><Icon n="up" s={12} /></button><button className="ib" title="Down" onClick={() => moveField(x, 1)}><Icon n="down" s={12} /></button>
-                <button className="ib danger" title="Remove" onClick={() => { fieldBox(x).remove(); changed(); a.commit(); }}><Icon n="x" s={12} /></button></div>
-              <div className="fl-r sm">
-                <select value={x.tagName === "TEXTAREA" ? "textarea" : x.tagName === "SELECT" ? "select" : x.type} onChange={(e) => { const t = e.target.value; if (x.tagName === "INPUT" && !/textarea|select/.test(t)) { x.type = t; x.setAttribute("type", t); changed(); } }} disabled={x.tagName !== "INPUT"}>
-                  {["text", "email", "tel", "number", "date", "checkbox", "textarea", "select"].map((t) => <option key={t} value={t}>{t}</option>)}</select>
-                <input value={x.name} placeholder="name" title="Field key saved in Leads" onChange={(e) => attrSet("name", e.target.value.replace(/\s+/g, "_"), x)} />
-                <Toggle on={x.required} label="Req." onChange={(v) => setReq(x, v)} />
-              </div>
-              {x.tagName === "SELECT" && <input className="sm" defaultValue={[...x.options].filter((o) => o.value).map((o) => o.text).join(", ")} placeholder="Options, comma separated" onBlur={(e) => { x.innerHTML = '<option value="">Choose…</option>' + e.target.value.split(",").map((o) => o.trim()).filter(Boolean).map((o) => `<option>${o.replace(/</g, "&lt;")}</option>`).join(""); changed(); }} />}
-            </div>))}
-          <F l="Add field"><select value="" onChange={(e) => e.target.value && addField(e.target.value)}><option value="">＋ Choose field type…</option>{["text", "email", "tel", "number", "date", "textarea", "select", "checkbox"].map((t) => <option key={t} value={t}>{t}</option>)}</select></F>
-          {subBtn && <F l="Button text"><input value={subBtn.textContent} onChange={(e) => { subBtn.textContent = e.target.value; changed(); }} /></F>}
-        </G>}
-
-        {calSlot && <G t="Calendar" open>
-          {!(a.events || []).length ? <p className="hint" style={{ marginTop: 0 }}>You haven't created a calendar yet. Go to <b>Dashboard → Calendar → Create event</b>, then come back and pick it here.</p> : <>
-            <F l="Which calendar?"><select value={calSlot.getAttribute("data-lb-calendar") || ""} onChange={(e) => { const ev = a.events.find((x) => x.id === e.target.value); if (!ev) return; calSlot.setAttribute("data-lb-calendar", ev.id); calSlot.removeAttribute("style"); calSlot.setAttribute("data-lb-name", "Calendar: " + ev.name); calSlot.innerHTML = a.bookingWidget(ev, a.integ); a.select(calSlot); a.commit(); }}>
-              <option value="">Choose a calendar…</option>{a.events.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.duration} min{x.pay && x.pay.enabled ? ` · ₹${x.pay.amount}` : ""}</option>)}</select></F>
-            <p className="hint">Change availability, questions or payment in <b>Dashboard → Calendar</b> — every page using it updates automatically. Bookings appear in <b>Calendar → Meetings</b>.</p></>}
-        </G>}
-        {formSlot && <G t="Form" open>
-          {!(a.forms || []).length ? <p className="hint" style={{ marginTop: 0 }}>No saved forms yet. Create one in <b>Dashboard → Forms</b> (with templates), then pick it here.</p> : <>
-            <F l="Which form?"><select value={formSlot.getAttribute("data-lb-formslot") || ""} onChange={(e) => { const f = a.forms.find((x) => x.id === e.target.value); if (!f) return; formSlot.setAttribute("data-lb-formslot", f.id); formSlot.removeAttribute("style"); formSlot.setAttribute("data-lb-name", "Form: " + f.name); formSlot.innerHTML = a.formHtml(f, a.integ); a.select(formSlot); a.commit(); }}>
-              <option value="">Choose a form…</option>{a.forms.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.fields.length} fields</option>)}</select></F>
-            <p className="hint">Edit fields, design, payment and automations in <b>Dashboard → Forms</b> — pages update automatically.</p></>}
-        </G>}
-        {booking && (() => {
-          let c = {}; try { c = JSON.parse(booking.getAttribute("data-lb-booking") || "{}"); } catch { c = {}; }
-          const up = (o) => { const n = { ...c, ...o }; booking.setAttribute("data-lb-booking", JSON.stringify(n)); changed(); };
-          const days = c.days || [1, 2, 3, 4, 5];
-          return <G t="Booking calendar" open>
-            <p className="hint" style={{ marginTop: 0 }}>Visitors pick a date and time, then fill the form. Every booking lands in <b>Leads</b> with the date &amp; time.</p>
-            <div className="g2"><F l="Meeting length (min)"><input type="number" min="5" step="5" value={c.duration || 30} onChange={(e) => up({ duration: +e.target.value || 30 })} /></F>
-              <F l="Gap between slots (min)"><input type="number" min="5" step="5" value={c.step || 30} onChange={(e) => up({ step: +e.target.value || 30 })} /></F></div>
-            <F l="Working days"><div className="bk-days">{["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <button key={i} className={days.includes(i) ? "on" : ""} onClick={() => up({ days: days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort() })}>{d}</button>)}</div></F>
-            <div className="g2"><F l="Day starts"><input type="time" value={c.start || "10:00"} onChange={(e) => up({ start: e.target.value })} /></F><F l="Day ends"><input type="time" value={c.end || "17:00"} onChange={(e) => up({ end: e.target.value })} /></F></div>
-            <div className="g2"><F l="Bookable days ahead"><input type="number" min="1" max="365" value={c.ahead || 30} onChange={(e) => up({ ahead: +e.target.value || 30 })} /></F><F l="Time zone label"><input value={c.tz || ""} placeholder="Asia/Kolkata" onChange={(e) => up({ tz: e.target.value })} /></F></div>
-            <p className="hint">Edit the title, description and form fields by clicking them on the page. The calendar becomes interactive in Preview and on the live site.</p>
-          </G>;
-        })()}
-        {countdown && <G t="Countdown" open><F l="Ends at"><input type="datetime-local" value={countdown.getAttribute("data-lb-countdown")} onChange={(e) => attrSet("data-lb-countdown", e.target.value, countdown)} /></F></G>}
-        {counter && <G t="Counter" open><div className="g2">
-          <F l="Number"><input value={counter.getAttribute("data-lb-count")} onChange={(e) => { attrSet("data-lb-count", e.target.value, counter); counter.textContent = (counter.getAttribute("data-lb-prefix") || "") + Number(e.target.value || 0).toLocaleString("en-IN") + (counter.getAttribute("data-lb-suffix") || ""); }} /></F>
-          <F l="Suffix"><input value={counter.getAttribute("data-lb-suffix") || ""} onChange={(e) => { attrSet("data-lb-suffix", e.target.value, counter); counter.textContent = (counter.getAttribute("data-lb-prefix") || "") + Number(counter.getAttribute("data-lb-count") || 0).toLocaleString("en-IN") + e.target.value; }} /></F>
-          <F l="Prefix"><input value={counter.getAttribute("data-lb-prefix") || ""} onChange={(e) => { attrSet("data-lb-prefix", e.target.value, counter); counter.textContent = e.target.value + Number(counter.getAttribute("data-lb-count") || 0).toLocaleString("en-IN") + (counter.getAttribute("data-lb-suffix") || ""); }} /></F></div></G>}
-        {prog && <G t="Progress" open><F l={`Value ${prog.getAttribute("data-lb-progress")}%`}><input type="range" min="0" max="100" value={prog.getAttribute("data-lb-progress")} onChange={(e) => { prog.setAttribute("data-lb-progress", e.target.value); prog.style.width = e.target.value + "%"; changed(); }} /></F></G>}
-        {slider && <G t="Slider" open>
-          <F l="Autoplay every (seconds, 0 = off)"><input type="number" min="0" value={(+slider.getAttribute("data-lb-slider") || 0) / 1000} onChange={(e) => attrSet("data-lb-slider", String((+e.target.value || 0) * 1000), slider)} /></F>
-          <div className="row"><button className="btn sm" onClick={() => { const t = slider.querySelector("[data-lb-track]"), last = t && t.lastElementChild; if (last) { const c = last.cloneNode(true); a.clean(c); t.appendChild(c); a.select(c); a.commit(); } }}>＋ Add slide</button>
-            <button className="btn sm" onClick={() => { const t = slider.querySelector("[data-lb-track]"); const sl = t && [...t.children].find((c) => c.contains(el)); if (sl && t.children.length > 1) { sl.remove(); a.select(slider); a.commit(); } }}>Remove this slide</button></div>
-          <F l="Overlay on all slides — makes the text easy to read"><Overlay key={"sov" + slider.getAttribute("data-lb-id")} el={[...((slider.querySelector("[data-lb-track]") || {}).children || [])]} onChange={changed} /></F>
-          <p className="hint">In the editor slides are shown one under another so you can edit each. In Preview they slide.</p>
-        </G>}
-        {tabs && <G t="Tabs" open><button className="btn sm" onClick={() => { const b = [...tabs.querySelectorAll("[data-lb-tab]")].pop(), p = [...tabs.querySelectorAll("[data-lb-pane]")].pop(); if (b && p) { const nb = b.cloneNode(true), np = p.cloneNode(true); a.clean(nb); a.clean(np); nb.textContent = "New tab"; b.after(nb); p.after(np); a.commit(); } }}>＋ Add tab</button><p className="hint">Each tab button matches the panel in the same position.</p></G>}
-        {popup && <G t="Popup" open>
-          <F l="Popup ID (buttons open it with Link → Open popup)"><input value={popup.id} onChange={(e) => attrSet("id", e.target.value.replace(/[^\w-]/g, "-"), popup)} /></F>
-          <F l="Open automatically after (seconds)" hint="Leave empty to open only from a button."><input value={popup.getAttribute("data-lb-delay") || ""} onChange={(e) => attrSet("data-lb-delay", e.target.value, popup)} /></F>
-          <div className="tgs"><Toggle on={popup.hasAttribute("data-lb-exit")} label="Open on exit intent" onChange={(v) => attrSet("data-lb-exit", v, popup)} /><Toggle on={popup.hasAttribute("data-lb-once")} label="Only once per visit" onChange={(v) => attrSet("data-lb-once", v, popup)} /></div>
-        </G>}
-        {gallery && <G t="Gallery" open>
-          <F l="Columns"><input type="number" min="1" max="6" value={(gallery.style.gridTemplateColumns.match(/repeat\((\d+)/) || [])[1] || 3} onChange={(e) => { gallery.style.gridTemplateColumns = `repeat(${e.target.value},minmax(0,1fr))`; changed(); }} /></F>
-          <label className="btn up sm">＋ Add images from computer<input hidden multiple type="file" accept="image/*" onChange={(e) => { const tplImg = gallery.querySelector("img"); [...e.target.files].forEach((f) => readImage(f, (d) => { const n = tplImg ? tplImg.cloneNode() : doc.createElement("img"); a.clean(n); n.src = d; gallery.appendChild(n); a.commit(); })); e.target.value = ""; }} /></label>
-        </G>}
-        {wa && <G t="WhatsApp" open>
-          {(() => { const u = new URL(wa.getAttribute("href") || "https://wa.me/"), num = u.pathname.replace(/\D/g, ""), msg = u.searchParams.get("text") || ""; const upd = (n, m) => { wa.setAttribute("href", `https://wa.me/${n.replace(/\D/g, "")}${m ? "?text=" + encodeURIComponent(m) : ""}`); changed(); };
-            return <><F l="Number with country code"><input value={num} placeholder="919876543210" onChange={(e) => upd(e.target.value, msg)} /></F><F l="Pre-filled message"><input value={msg} onChange={(e) => upd(num, e.target.value)} /></F></>; })()}
-        </G>}
-
-        {!isBody && !video && !map && !embed && !html && <G t="Content" open>
-          {leaf && <F l="Text (HTML allowed)" hint="Tip: double-click text on the page to type directly."><textarea rows={4} value={el.innerHTML} onChange={(e) => { el.innerHTML = e.target.value; changed(); }} /></F>}
-          {tag === "IMG" && <>
-            <div className="imgp"><img src={el.getAttribute("src")} alt="" /></div>
-            <F l="Image URL"><input value={el.getAttribute("src") && el.getAttribute("src").startsWith("data:") ? "(uploaded image)" : el.getAttribute("src") || ""} onChange={(e) => attrSet("src", e.target.value)} /></F>
-            <label className="btn up sm"><Icon n="upload" s={13} /> Upload from computer<input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => attrSet("src", d)); e.target.value = ""; }} /></label>
-            <F l="Alt text (for SEO & screen readers)"><input value={el.getAttribute("alt") || ""} onChange={(e) => attrSet("alt", e.target.value)} /></F>
-            <div className="g2">{Sel({ l: "Fit", k: "objectFit", o: ["cover", "contain", "fill", "none"] })}<F l="Loading"><select value={el.getAttribute("loading") || ""} onChange={(e) => attrSet("loading", e.target.value)}><option value="">Normal</option><option value="lazy">Lazy (faster page)</option></select></F></div>
-          </>}
-          {/^(INPUT|TEXTAREA)$/.test(tag) && <><F l="Placeholder"><input value={el.getAttribute("placeholder") || ""} onChange={(e) => attrSet("placeholder", e.target.value)} /></F></>}
-          {!leaf && !/^(IMG|IFRAME|INPUT|TEXTAREA|SELECT|HR)$/.test(tag) && <p className="hint">This is a container. Drag elements into it, or open the Style tab to change its look.</p>}
-        </G>}
-
-        {!isBody && <G t="Link / navigation" open={!!url || !!pop || isA || openLink}>
-          <F l="When clicked"><select value={lkind} onChange={(e) => { setLkind(e.target.value); if (!e.target.value) { setLink(""); el.removeAttribute("data-lb-open"); changed(); } }}>
-            <option value="">Nothing (not a link)</option>{pages.length > 1 && <option value="page">Go to a page of this site</option>}<option value="section">Scroll to a section on this page</option>
-            <option value="url">Open a web address</option><option value="email">Send an email</option><option value="phone">Call a phone number</option><option value="whatsapp">Open WhatsApp chat</option>{popups.length > 0 && <option value="popup">Open a popup</option>}</select></F>
-          {lkind === "page" && <>
-            <F l="Page"><select value={pages.some((p) => p.file === fileOf(url)) ? fileOf(url) : ""} onChange={(e) => setLink(e.target.value)}><option value="">Choose a page…</option>{pages.map((p) => <option key={p.id} value={p.file}>{p.name} — {p.file}</option>)}</select></F>
-            {kind === "page" && <F l="…and jump to a section (optional)"><select value={url.split("#")[1] || ""} onChange={(e) => setLink(fileOf(url) + (e.target.value ? "#" + e.target.value : ""))}><option value="">Top of page</option>{otherIds.map((x) => <option key={x.id} value={x.id}>{x.label} (#{x.id})</option>)}</select></F>}
-          </>}
-          {lkind === "section" && <F l="Section" hint={sections.length ? "Sections without an ID get one automatically." : "No sections found. Add a Section first."}>
-            <select value={url.startsWith("#") ? url.slice(1) : ""} onChange={(e) => { const v = e.target.value; if (!v) return; const sx = v.startsWith("idx:") ? sections[+v.slice(4)] : sections.find((x) => x.el.id === v); if (sx) setLink("#" + a.ensureAnchor(sx.el)); }}>
-              <option value="">Choose a section…</option>{sections.map((x, i) => <option key={i} value={x.el.id || "idx:" + i}>{x.label}{x.el.id ? "  (#" + x.el.id + ")" : ""}</option>)}</select>
-            {url.startsWith("#") && <p className="hint">Links to <b>{url}</b></p>}</F>}
-          {lkind === "url" && <F l="Web address"><input value={url} placeholder="https://…" onChange={(e) => setLink(e.target.value)} /></F>}
-          {lkind === "email" && <F l="Email address"><input value={url.replace("mailto:", "")} placeholder="you@example.com" onChange={(e) => setLink(e.target.value ? "mailto:" + e.target.value : "")} /></F>}
-          {lkind === "phone" && <F l="Phone number"><input value={url.replace("tel:", "")} placeholder="+91 98765 43210" onChange={(e) => setLink(e.target.value ? "tel:" + e.target.value.replace(/[^\d+]/g, "") : "")} /></F>}
-          {lkind === "whatsapp" && <F l="WhatsApp number (with country code)"><input value={(url.match(/wa\.me\/(\d+)/) || [])[1] || ""} placeholder="919876543210" onChange={(e) => setLink(e.target.value ? "https://wa.me/" + e.target.value.replace(/\D/g, "") : "", "_blank")} /></F>}
-          {lkind === "popup" && <F l="Popup"><select value={pop} onChange={(e) => setPopupLink(e.target.value)}><option value="">Choose…</option>{popups.map((p) => <option key={p}>{p}</option>)}</select></F>}
-          {lkind && lkind !== "popup" && lkind !== "section" && <Toggle on={tgt === "_blank"} label="Open in a new tab" onChange={(v) => setLink(url, v ? "_blank" : "")} />}
-        </G>}
-        {isBody && <p className="hint pad">Whole page selected. Use the Style tab for the page background, or the <b>Site</b> tab for SEO, fonts, colors and code.</p>}
-      </>}
-
-      {/* ===================== STYLE ===================== */}
-      {itab === "style" && <>
-        <G t="Typography" open>
-          <F l="Font"><select value={fontName(get("fontFamily"))} onChange={(e) => { const v = e.target.value; v && ensureFont(doc, v); set({ fontFamily: v ? fontStack(v) : "" }); }}>
-            <option value="">Default (from Site)</option><optgroup label="Google fonts">{GFONTS.map((f) => <option key={f}>{f}</option>)}</optgroup><optgroup label="System">{SYSFONTS.map((f) => <option key={f} value={fontName(f)}>{fontName(f)}</option>)}</optgroup></select></F>
-          <div className="g2">{Num({ l: "Size", k: "fontSize" })}{Sel({ l: "Weight", k: "fontWeight", o: ["300", "400", "500", "600", "700", "800", "900"] })}</div>
-          {Col({ l: "Text color", k: "color" })}
-          <F l="Align"><Seg value={get("textAlign")} onChange={(v) => set({ textAlign: v })} opts={[["left", "Left"], ["center", "Center"], ["right", "Right"], ["justify", "Justify"]]} /></F>
-          <div className="g2">{Num({ l: "Line height", k: "lineHeight" })}{Num({ l: "Letter spacing", k: "letterSpacing" })}</div>
-          <div className="g2">{Sel({ l: "Case", k: "textTransform", o: ["none", "uppercase", "lowercase", "capitalize"] })}{Sel({ l: "Decoration", k: "textDecoration", o: ["none", "underline", "line-through"] })}</div>
-          {Sel({ l: "Style", k: "fontStyle", o: ["normal", "italic"] })}
-        </G>
-        <G t="Spacing" open>{Sides({ l: "Padding (inside)", p: "padding" })}{Sides({ l: "Margin (outside)", p: "margin" })}<p className="hint">Numbers are px. You can also type 2rem, 5%, auto.</p></G>
-        <G t="Size"><div className="g2">{Dim({ l: "Width", k: "width" })}{Dim({ l: "Max width", k: "maxWidth" })}{Dim({ l: "Height", k: "height" })}{Dim({ l: "Min height", k: "minHeight" })}</div>
-          <p className="hint">Type 300 (px), 90%, 20rem or auto. % is a share of the box it sits in — padding and border are counted inside, so it never spills out.</p></G>
-        <G t="Background" open={!!bgImg || isGrad(get("backgroundImage"))}>
-          <p className="hint">Pick a colour, a gradient or a picture — the last one you pick is used.</p>
-          <F l="Colour"><div className="col">
-            <input type="color" value={hex(get("backgroundColor") || cs.backgroundColor) || "#ffffff"} onChange={(e) => set(solidBg(e.target.value))} />
-            <input value={get("backgroundColor")} placeholder={hex(cs.backgroundColor) || "none"} onChange={(e) => set(e.target.value ? solidBg(e.target.value) : { backgroundColor: "" })} />
-            <button className="ib" title="Use global primary color" onClick={() => set(solidBg("var(--lb-primary)"))}><span className="dot" /></button>
-            <button className="ib" title="Clear" onClick={() => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" })}><Icon n="x" s={12} /></button>
-          </div></F>
-          <F l="Gradient"><div className="grads">{GRADS.map((g) => <button key={g} className={get("backgroundImage") === g ? "on" : ""} style={{ background: g }} onClick={() => set(gradBg(g))} />)}<button className="none" title="Remove gradient" onClick={() => set({ backgroundImage: "" })}><Icon n="x" s={12} /></button></div>
-            <details className="gm-more" open={isGrad(get("backgroundImage")) && !GRADS.includes(get("backgroundImage"))}><summary>🎨 Make your own gradient</summary><GradMaker key={el.getAttribute("data-lb-id") + dev} value={get("backgroundImage")} onApply={(g) => set(gradBg(g))} /></details></F>
-          <F l="Picture"><div className="bgi-row"><input value={bgImg ? (bgImg[1].startsWith("data:") ? "(uploaded image)" : bgImg[1]) : ""} placeholder="https://… image link" onChange={(e) => set(e.target.value ? imgBg(e.target.value, get("backgroundSize")) : { backgroundImage: "" })} />
-            {bgImg && <button className="ib danger" title="Remove the picture" onClick={() => { set({ backgroundImage: "" }); ovWrite(el, null); changed(); }}><Icon n="x" s={12} /></button>}</div></F>
-          <label className="btn up sm"><Icon n="upload" s={13} /> {bgImg ? "Replace picture" : "Upload picture"}<input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => set(imgBg(d, get("backgroundSize")))); e.target.value = ""; }} /></label>
-          {bgImg && <>
-            <F l="Overlay — makes the text easy to read"><Overlay key={"ov" + el.getAttribute("data-lb-id")} el={el} onChange={changed} /></F>
-            {Sel({ l: "Picture size", k: "backgroundSize", o: ["cover", "contain", "auto", "120%", "150%"] })}
-            <F l="Picture position"><BgPos value={get("backgroundPosition") || cs.backgroundPosition} size={get("backgroundSize")} onChange={(v) => set({ backgroundPosition: v })} onSize={(v) => set({ backgroundSize: v })} /></F>
-            {Sel({ l: "Scroll effect", k: "backgroundAttachment", o: ["scroll", "fixed"] })}
-          </>}
-        </G>
-        <G t="Border & shadow">
-          <div className="g2">{Num({ l: "Width", k: "borderWidth" })}{Sel({ l: "Style", k: "borderStyle", o: ["solid", "dashed", "dotted", "double", "none"] })}</div>
-          {Col({ l: "Color", k: "borderColor" })}
-          {Num({ l: "Corner radius", k: "borderRadius" })}
-          <F l="Shadow"><select value={Object.keys(SH).find((k) => SH[k] === get("boxShadow")) || (get("boxShadow") ? "Custom" : "None")} onChange={(e) => e.target.value !== "Custom" && set({ boxShadow: SH[e.target.value] })}>{Object.keys(SH).map((k) => <option key={k}>{k}</option>)}<option disabled>Custom</option></select></F>
-          <F l={`Opacity ${Math.round((parseFloat(get("opacity") || cs.opacity) || 1) * 100)}%`}><input type="range" min="0" max="1" step="0.05" value={get("opacity") || cs.opacity} onChange={(e) => set({ opacity: e.target.value })} /></F>
-        </G>
-        <G t="Layout">
-          <F l="Display"><Seg value={get("display")} onChange={(v) => set({ display: v })} opts={[["block", "Block"], ["flex", "Flex"], ["grid", "Grid"], ["inline-block", "Inline"], ["none", "Hide"]]} /></F>
-          {/flex/.test(get("display") || cs.display) && <>
-            <F l="Direction"><Seg value={get("flexDirection")} onChange={(v) => set({ flexDirection: v })} opts={[["row", "Row →"], ["column", "Column ↓"], ["row-reverse", "← Row"], ["column-reverse", "↑ Col"]]} /></F>
-            <div className="g2">{Sel({ l: "Justify", k: "justifyContent", o: ["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"] })}{Sel({ l: "Align", k: "alignItems", o: ["stretch", "flex-start", "center", "flex-end", "baseline"] })}</div>
-            <div className="g2">{Sel({ l: "Wrap", k: "flexWrap", o: ["nowrap", "wrap"] })}{Num({ l: "Gap", k: "gap" })}</div>
-          </>}
-          {/grid/.test(get("display") || cs.display) && <div className="g2">{Txt({ l: "Columns", k: "gridTemplateColumns" })}{Num({ l: "Gap", k: "gap" })}</div>}
-          {el.parentElement && /flex/.test(w.getComputedStyle(el.parentElement).display) && <div className="g2">{Txt({ l: "Flex (grow shrink basis)", k: "flex" })}{Sel({ l: "Align self", k: "alignSelf", o: ["auto", "flex-start", "center", "flex-end", "stretch"] })}</div>}
-          <div className="g2">{Sel({ l: "Position", k: "position", o: ["static", "relative", "absolute", "fixed", "sticky"] })}{Txt({ l: "Z-index", k: "zIndex" })}</div>
-          {/absolute|fixed|sticky|relative/.test(get("position")) && <div className="g2">{Txt({ l: "Top", k: "top" })}{Txt({ l: "Right", k: "right" })}{Txt({ l: "Bottom", k: "bottom" })}{Txt({ l: "Left", k: "left" })}</div>}
-          {Sel({ l: "Overflow", k: "overflow", o: ["visible", "hidden", "auto"] })}
-        </G>
-      </>}
-
-      {/* ===================== ADVANCED ===================== */}
-      {itab === "adv" && <>
-        <G t="Easy code — content, HTML, CSS, JavaScript" open><EasyCode el={el} A={A} dev={dev} changed={changed} /></G>
-        <G t="Identity">
-          {!isBody && <F l="Layer name (shown in Layers)"><input value={el.getAttribute("data-lb-name") || ""} placeholder={nameOf(el)} onChange={(e) => attrSet("data-lb-name", e.target.value)} /></F>}
-          <F l="Element ID" hint={el.id ? <>Link to it with <b>#{el.id}</b> (same page) or <b>page.html#{el.id}</b>.</> : "Give a unique ID so menus/buttons can scroll here."}>
-            <input value={el.getAttribute("id") || ""} placeholder="e.g. pricing" onChange={(e) => attrSet("id", e.target.value.replace(/\s+/g, "-").replace(/[^\w-]/g, ""))} /></F>
-          <F l="CSS classes" hint="Space separated. Style them in Site → Custom CSS."><input value={userCls} placeholder="my-class another" onChange={(e) => { const k = keepCls(); el.className = (e.target.value + " " + k.join(" ")).trim(); changed(); }} /></F>
-          <F l="Custom attributes" hint="One per line: name=value (e.g. aria-label=Menu, data-id=7)"><CodeArea value={attrs} rows={3} onApply={applyAttrs} /></F>
-        </G>
-        {!isBody && <G t="Motion effects">
-          <div className="g2"><F l="Entrance animation"><select value={el.getAttribute("data-lb-anim") || ""} onChange={(e) => attrSet("data-lb-anim", e.target.value)}><option value="">None</option><option value="fade-up">Fade up</option><option value="fade-down">Fade down</option><option value="fade-left">Slide from left</option><option value="fade-right">Slide from right</option><option value="zoom">Zoom in</option><option value="flip">Flip</option></select></F>
-            <F l="Delay (ms)"><input value={el.getAttribute("data-lb-delay") || ""} placeholder="0" onChange={(e) => attrSet("data-lb-delay", e.target.value.replace(/\D/g, ""))} /></F></div>
-          <F l="Hover effect"><select value={hoverFx} onChange={(e) => setHover(e.target.value)}><option value="">None</option><option value="lift">Lift</option><option value="grow">Grow</option><option value="glow">Glow</option><option value="dim">Dim</option><option value="tilt">Tilt</option></select></F>
-          <p className="hint">Animations play in Preview and on the live site.</p>
-        </G>}
-        {!isBody && <G t="Responsive visibility" open>
-          <div className="tgs">{[["d", "desktop", "Hide on desktop"], ["t", "tablet", "Hide on tablet"], ["m", "mobile", "Hide on mobile"]].map(([k, ic, l]) => <Toggle key={k} on={el.classList.contains("lb-hide-" + k)} label={<><Icon n={ic} s={12} /> {l}</>} onChange={(v) => { el.classList.toggle("lb-hide-" + k, v); changed(); }} />)}</div>
-          <p className="hint">Hidden elements look faded in the editor.</p>
-        </G>}
-      </>}
     </div>
   );
-}
-
-/* ==================== Canva-style floating toolbar ==================== */
-/* ================= Canva-style floating toolbar =================
-   A contextual bar above the selected element (changes for text / image / button / video / box)
-   and a small action bar below it (lock, duplicate, delete, more). */
-
-const PRESETS = ["#000000", "#ffffff", "#16142b", "#5f5b7d", "#e11d48", "#f97316", "#f59e0b", "#16a34a", "#0d9488", "#0284c7", "#4f46e5", "#9333ea", "#db2777", "#f3f4f6"];
-const ANIMS = [["", "None"], ["fade-up", "Rise"], ["fade-down", "Drop"], ["fade-left", "Slide right"], ["fade-right", "Slide left"], ["zoom", "Pop"], ["flip", "Flip"]];
-const FROM = { "fade-up": "translateY(34px)", "fade-down": "translateY(-34px)", "fade-left": "translateX(-44px)", "fade-right": "translateX(44px)", zoom: "scale(.9)", flip: "perspective(800px) rotateX(18deg)" };
-const TEXTY = /^(H1|H2|H3|H4|H5|H6|P|SPAN|LI|A|B|STRONG|EM|I|LABEL|BLOCKQUOTE|SUMMARY|BUTTON|SMALL|FIGCAPTION|TD|TH|DT|DD)$/;
-
-/* colors already used on the page = "Document colors" */
-const docColors = (doc) => {
-  const seen = new Map(), w = doc.defaultView;
-  [...doc.body.querySelectorAll("*")].slice(0, 400).forEach((n) => {
-    const s = w.getComputedStyle(n);
-    [s.color, s.backgroundColor].forEach((c) => { const h = hex(c); if (h) seen.set(h, (seen.get(h) || 0) + 1); });
-  });
-  return [...seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map((x) => x[0]);
-};
-
-export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
-  const top = useRef(), bot = useRef(), rz = useRef(), rzs = useRef(), [pop, setPop] = useState(""), [more, setMore] = useState(false);
-  /* the tool strip can be folded away to a small button (remembered) */
-  const [fold, setFold0] = useState(() => { try { return localStorage.getItem("lb_qb_fold") === "1"; } catch { return false; } });
-  const setFold = (v) => { setFold0(v); setPop(""); try { localStorage.setItem("lb_qb_fold", v ? "1" : "0"); } catch { /* ignore */ } requestAnimationFrame(() => requestAnimationFrame(place)); };
-  const [aiQ, setAiQ] = useState(""), [aiBusy, setAiBusy] = useState(false), [aiErr, setAiErr] = useState("");
-  const a = A.current, doc = el.ownerDocument, w = doc.defaultView, cs = w.getComputedStyle(el), tag = el.tagName;
-  const st = (k) => a.getStyle(el, k) || "";
-  const set = (o) => a.setStyle(el, o);
-  const locked = el.hasAttribute("data-lb-lock");
-
-  /* what is it? */
-  const video = el.closest("[data-lb-video]");
-  const isImg = tag === "IMG", isBtn = (tag === "A" && /background/.test(el.getAttribute("style") || "")) || tag === "BUTTON";
-  const leaf = [...el.childNodes].every((c) => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && INL.has(c.tagName)));
-  const isText = !isImg && !video && leaf && (TEXTY.test(tag) || (tag === "DIV" && el.textContent.trim()));
-  const isIcon = tag.toLowerCase() === "svg", ibox = iconBoxOf(el), hasPic = /url\(/.test(st("backgroundImage") || cs.backgroundImage || "");
-  const kind = video ? "video" : isIcon ? "icon" : isImg ? "image" : isBtn ? "button" : isText ? "text" : "box";
-
-  /* keep the bars glued to the element (also called when the page scrolls) */
-  const place = () => {
-    const t = top.current, b = bot.current; if (!t || !ifr || !wrapEl || !el.isConnected) return;
-    const fr = ifr.getBoundingClientRect(), wr = wrapEl.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const x = fr.left - wr.left + r.left * sc, y = fr.top - wr.top + r.top * sc, wd = r.width * sc, h = r.height * sc, W = wrapEl.clientWidth, H = wrapEl.clientHeight;
-    const off = y + h < 0 || y > H;
-    t.style.display = b.style.display = off ? "none" : "";
-    if (off) return;
-    const cx = x + wd / 2, tw = t.offsetWidth, bw = b.offsetWidth;
-    if (rz.current) { rz.current.style.left = Math.min(W - 12, x + wd - 8) + "px"; rz.current.style.top = Math.min(H - 12, y + h - 8) + "px"; }
-    if (rzs.current) { rzs.current.style.left = Math.min(W - 8, x + wd - 4) + "px"; rzs.current.style.top = (y + h / 2 - 11) + "px"; }
-    t.style.left = Math.max(8, Math.min(W - tw - 8, cx - tw / 2)) + "px";
-    t.style.top = (y - t.offsetHeight - 12 >= 6 ? y - t.offsetHeight - 12 : Math.max(6, Math.min(H - 110, y + 10))) + "px";
-    b.style.left = Math.max(8, Math.min(W - bw - 8, cx - bw / 2)) + "px";
-    b.style.top = Math.max(60, Math.min(H - b.offsetHeight - 8, y + h + 12)) + "px";
-    /* pop-ups: open upward when there's no room below, and never leave the canvas */
-    const pw = t.querySelector(".qb-popwrap");
-    if (pw) {
-      pw.classList.remove("up"); pw.style.left = "0px";
-      const pr = pw.getBoundingClientRect(), roomUp = t.getBoundingClientRect().top - wr.top - 12;
-      if (pr.bottom > wr.bottom - 8 && roomUp > wr.bottom - t.getBoundingClientRect().bottom) pw.classList.add("up");
-      const p2 = pw.getBoundingClientRect();
-      pw.style.maxHeight = Math.max(160, pw.classList.contains("up") ? roomUp : wr.bottom - p2.top - 10) + "px";
-      if (p2.right > wr.right - 8) pw.style.left = Math.round(wr.right - 8 - p2.right) + "px";
-    }
-    const mm = b.querySelector(".qb-more");
-    if (mm) { mm.classList.remove("up"); if (mm.getBoundingClientRect().bottom > wr.bottom - 8) mm.classList.add("up"); }
-  };
-  useLayoutEffect(() => { posRef.current = place; place(); return () => { posRef.current = null; }; });
-
-  const keep = (e) => e.preventDefault(); // don't steal focus from text being edited
-  /* Canva-style resize: drag the round handle at the corner */
-  const sect = a.sectionish(el), RZ = useRef(null);
-  const rzDown = (e, side = false) => {
-    e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
-    const r = el.getBoundingClientRect(); RZ.current = { x: e.clientX, y: e.clientY, w: r.width, h: r.height, o: null, side, fs: parseFloat(cs.fontSize) || 16, t: e.currentTarget };
-  };
-  const rzMove = (e) => {
-    const R0 = RZ.current; if (!R0) return;
-    const nw = Math.max(24, Math.round(R0.w + (e.clientX - R0.x) / sc)), nh = Math.max(16, Math.round(R0.h + (e.clientY - R0.y) / sc));
-    /* text: corner = bigger / smaller text (like Canva), side bar = only the width. Sizes stay responsive (smaller on phones). */
-    const fsz = Math.max(8, Math.round(R0.fs * nw / R0.w)), rf = (n) => `clamp(${Math.max(8, Math.round(n * 0.62))}px, ${(n / 12.8 * 1.3).toFixed(2)}vw, ${n}px)`;
-    const o = sect ? { minHeight: nh + "px" } : R0.side ? { width: nw + "px", maxWidth: "100%" } : isImg ? { width: nw + "px", height: "auto", maxWidth: "100%" } : isText ? { fontSize: a.dev() === "desktop" ? rf(fsz) : fsz + "px", width: Math.round(nw) + "px", maxWidth: "100%" } : { width: nw + "px", maxWidth: "100%", minHeight: nh + "px" };
-    Object.entries(o).forEach(([k, v]) => el.style.setProperty(k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()), v, "important"));
-    R0.o = o; R0.label = sect ? `height ${nh}` : R0.side || isImg ? `width ${nw}` : isText ? `text ${fsz}px` : `${nw} × ${nh}`; R0.t.setAttribute("data-size", R0.label); place();
-  };
-  const rzUp = () => {
-    const R0 = RZ.current; RZ.current = null; if (!R0 || !R0.o) return; R0.t.removeAttribute("data-size");
-    Object.keys(R0.o).forEach((k) => el.style.removeProperty(k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())));
-    a.setStyle(el, R0.o); a.commit(); requestAnimationFrame(place);
-  };
-  const B = ({ ic, label, on, onClick, title, cls = "" }) => (
-    <button className={"qb-b" + (on ? " on" : "") + " " + cls} title={title || label} onMouseDown={keep} onClick={onClick}>{ic && <Icon n={ic} s={15} />}{label && <span>{label}</span>}</button>
-  );
-  const P = (name, ic, label, title) => <B ic={ic} label={label} title={title || label} on={pop === name} onClick={() => setPop(pop === name ? "" : name)} />;
-  const Dot = ({ k, title }) => { const c = hex(st(k) || cs[k]) || (k === "backgroundColor" ? "" : "#000000"); return <button className={"qb-dot" + (pop === k ? " on" : "")} title={title} onMouseDown={keep} onClick={() => setPop(pop === k ? "" : k)}><i style={{ background: c || "repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/8px 8px" }} /></button>; };
-  const sep = <span className="qb-sep" />;
-
-  /* text actions */
-  const exec = (cmd, style) => { if (editing) { doc.execCommand(cmd); a.changed(); } else set(style()); };
-  const fsize = parseFloat(st("fontSize") || cs.fontSize) || 16;
-  const align = st("textAlign") || cs.textAlign, nextAlign = { left: "center", start: "center", center: "right", right: "justify", justify: "left" }[align] || "center";
-  const flipped = /scaleX\(-1\)/.test(st("transform"));
-  const play = (v) => { if (!v || !el.animate) return; el.animate([{ opacity: 0, transform: FROM[v] }, { opacity: 1, transform: "none" }], { duration: 700, easing: "cubic-bezier(.2,.7,.2,1)" }); };
-
-  const color = (k) => {
-    const cur = hex(st(k) || cs[k]), dc = docColors(doc);
-    /* v137: a fill colour replaces any gradient / picture — the last thing you pick wins */
-    const apply = (v) => set(k === "backgroundColor" ? (v === "transparent" ? { backgroundColor: "transparent", backgroundImage: "none" } : solidBg(v)) : { [k]: v });
-    return <div className="qb-pop">
-      <b>{k === "color" ? "Text color" : k === "borderColor" ? "Border color" : "Fill color"}</b>
-      <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#ffffff"} onChange={(e) => apply(e.target.value)} />+</label>
-        <button title="Brand primary color" className="qb-c" style={{ background: "var(--ac)" }} onMouseDown={keep} onClick={() => apply("var(--lb-primary)")}><em>P</em></button>
-        {k !== "color" && <button title="No color" className="qb-c none" onMouseDown={keep} onClick={() => apply(k === "backgroundColor" ? "transparent" : "")} />}</div>
-      {dc.length > 0 && <><small>Document colors</small><div className="qb-sw">{dc.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div></>}
-      <small>Default colors</small><div className="qb-sw">{PRESETS.map((c) => <button key={c} title={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => apply(c)} />)}</div>
-      {k === "backgroundColor" && <><small>Gradients</small><div className="qb-sw">{GRADS.map((g) => <button key={g} className={"qb-c" + (st("backgroundImage") === g ? " on" : "")} style={{ background: g }} onMouseDown={keep} onClick={() => set(gradBg(g))} />)}<button title="Remove gradient" className="qb-c none" onMouseDown={keep} onClick={() => set({ backgroundImage: "" })} /></div>
-        <small>Your own gradient</small><GradMaker compact keep={keep} key={el.getAttribute("data-lb-id")} value={st("backgroundImage")} onApply={(g) => set(gradBg(g))} />
-        {hasPic && <><small>Picture</small><div className="qb-chips"><button onMouseDown={keep} onClick={() => setPop("overlay")}>🌓 Overlay</button><button onMouseDown={keep} onClick={() => { set({ backgroundImage: "" }); ovWrite(el, null); a.changed(); }}>✕ Remove picture</button></div></>}</>}
-    </div>;
-  };
-  const slider = (title, k, min, max, unit, chips) => {
-    const v = parseFloat(st(k) || cs[k]) || 0;
-    return <div className="qb-pop"><b>{title}</b>
-      <div className="qb-sl"><input type="range" min={min} max={max} step={unit ? 1 : 0.05} value={v} onChange={(e) => set({ [k]: e.target.value + unit })} /><input value={unit ? Math.round(v) : Math.round(v * 100)} onChange={(e) => set({ [k]: unit ? e.target.value + unit : String(+e.target.value / 100) })} /></div>
-      {chips && <div className="qb-chips">{chips.map(([l, val]) => <button key={l} onMouseDown={keep} onClick={() => set({ [k]: val })}>{l}</button>)}</div>}
-    </div>;
-  };
-
-  const pops = {
-    overlay: () => <div className="qb-pop"><b>Overlay on the picture</b><Overlay compact keep={keep} key={el.getAttribute("data-lb-id")} el={el} onChange={() => a.changed()} /><small>Darkens (or tints) the picture so the text is easy to read.</small></div>,
-    icon: () => <div className="qb-pop qb-icp"><b>Change icon</b><IconPicker keep={keep} current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); a.changed(); a.commit(); }} /></div>,
-    iconColor: () => { const cur = iconColor(el); return <div className="qb-pop"><b>Icon colour</b>
-      <div className="qb-sw"><label className="qb-pick" title="Custom color"><input type="color" value={cur || "#4f46e5"} onChange={(e) => { colorIcon(el, e.target.value); a.changed(); }} />+</label>
-        <button title="Brand primary color" className="qb-c" style={{ background: "var(--ac)" }} onMouseDown={keep} onClick={() => { colorIcon(el, "var(--lb-primary)"); a.changed(); }}><em>P</em></button>
-        {PRESETS.map((c) => <button key={c} className={"qb-c" + (c === cur ? " on" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => { colorIcon(el, c); a.changed(); }} />)}</div>
-      {ibox && ibox.bubble !== el && <><small>Icon background</small><div className="qb-sw">{["transparent", "#efedff", "#e6f7ef", "#fff1e6", "#fde8ee", "#e8f1ff", "#16142b", ...PRESETS.slice(0, 6)].map((c) => <button key={c} className={"qb-c" + (c === "transparent" ? " none" : "")} style={{ background: c }} onMouseDown={keep} onClick={() => { ibox.bubble.style.background = c; a.changed(); }} />)}</div></>}
-    </div>; },
-    color: () => color("color"), backgroundColor: () => color("backgroundColor"), borderColor: () => color("borderColor"),
-    font: () => <div className="qb-pop qb-list"><b>Font</b>{[...GFONTS, ...SYSFONTS.map(fontName)].map((f) => <button key={f} className={fontName(st("fontFamily")) === f ? "on" : ""} style={{ fontFamily: `"${f}", system-ui` }} onMouseDown={keep} onClick={() => { ensureFont(doc, f); set({ fontFamily: fontStack(f) }); }}>{f}</button>)}</div>,
-    radius: () => slider("Corner rounding", "borderRadius", 0, 80, "px", [["Square", "0px"], ["Soft", "8px"], ["Round", "18px"], ["Pill / circle", "999px"]]),
-    opacity: () => slider("Transparency", "opacity", 0, 1, "", [["100%", "1"], ["75%", "0.75"], ["50%", "0.5"], ["25%", "0.25"]]),
-    border: () => <div className="qb-pop"><b>Border</b>
-      <div className="qb-chips">{[["None", "none"], ["Solid", "solid"], ["Dashed", "dashed"], ["Dotted", "dotted"]].map(([l, v]) => <button key={v} className={(st("borderStyle") || cs.borderStyle) === v ? "on" : ""} onMouseDown={keep} onClick={() => set(v === "none" ? { borderStyle: "none", borderWidth: "" } : { borderStyle: v, borderWidth: st("borderWidth") || (parseFloat(cs.borderWidth) ? cs.borderWidth : "2px"), borderColor: st("borderColor") || "#16142b" })}>{l}</button>)}</div>
-      <small>Weight</small><div className="qb-sl"><input type="range" min="0" max="12" value={parseFloat(st("borderWidth") || cs.borderWidth) || 0} onChange={(e) => set({ borderWidth: e.target.value + "px", borderStyle: st("borderStyle") && st("borderStyle") !== "none" ? st("borderStyle") : "solid" })} /><input value={parseFloat(st("borderWidth") || cs.borderWidth) || 0} onChange={(e) => set({ borderWidth: e.target.value + "px" })} /></div>
-      <small>Color</small><div className="qb-sw"><label className="qb-pick"><input type="color" value={hex(st("borderColor") || cs.borderColor) || "#000000"} onChange={(e) => set({ borderColor: e.target.value })} />+</label>{PRESETS.slice(0, 11).map((c) => <button key={c} className="qb-c" style={{ background: c }} onMouseDown={keep} onClick={() => set({ borderColor: c })} />)}</div>
-    </div>,
-    shadow: () => <div className="qb-pop qb-list"><b>Shadow</b>{Object.keys(SH).map((k) => <button key={k} className={(st("boxShadow") || "") === SH[k] ? "on" : ""} onMouseDown={keep} onClick={() => set({ boxShadow: SH[k] })}><i className="qb-shp" style={{ boxShadow: SH[k] }} />{k}</button>)}</div>,
-    ai: () => {
-      const ai = a.integ && a.integ.ai, ready = ai && ai.keys && ai.keys[ai.provider];
-      const IDEAS = ["Make it look more premium and modern", "Rewrite the text to be more persuasive", "Make it dark with white text", "Add 3 customer testimonials", "Translate the text to Hindi", "Make it better on mobile"];
-      const run = async () => {
-        if (aiQ.trim().length < 4) return setAiErr("Tell the AI what to change.");
-        setAiErr(""); setAiBusy(true);
-        try { const h = await aiEdit(ai, a.outer(el), aiQ.trim()); a.replaceEl(el, h); }
-        catch (e) { setAiErr(e.message); setAiBusy(false); }
-      };
-      return <div className="qb-pop qb-ai"><b>✨ Change this {nameOf(el).toLowerCase()} with AI</b>
-        {!ready ? <small>Connect Claude, ChatGPT, Gemini or DeepSeek in Dashboard → Integrations first.</small> : <>
-          <textarea rows={3} value={aiQ} disabled={aiBusy} placeholder="e.g. Make the background dark blue, bigger heading, add a WhatsApp button" onChange={(e) => setAiQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); }} />
-          <div className="qb-chips">{IDEAS.map((x) => <button key={x} disabled={aiBusy} onMouseDown={keep} onClick={() => setAiQ(x)}>{x}</button>)}</div>
-          {aiErr && <small className="qb-err">{aiErr}</small>}
-          <button className="qb-go" disabled={aiBusy} onMouseDown={keep} onClick={run}>{aiBusy ? "✨ Working… (10–40 s)" : "✨ Apply change"}</button>
-          <small>Only this element changes. Don't like it? Press Undo (Ctrl+Z).</small></>}
-      </div>;
-    },
-    anim: () => <div className="qb-pop"><b>Animate on scroll</b><div className="qb-anims">{ANIMS.map(([v, l]) => <button key={v} className={(el.getAttribute("data-lb-anim") || "") === v ? "on" : ""} onMouseDown={keep} onMouseEnter={() => play(v)} onClick={() => { v ? el.setAttribute("data-lb-anim", v) : el.removeAttribute("data-lb-anim"); play(v); a.changed(); }}><i className={"qb-ap " + (v || "none")} />{l}</button>)}</div><small>Hover to preview. Plays when visitors scroll to it.</small></div>,
-    pos: () => <div className="qb-pop qb-grid"><b>Position</b>
-      <button onMouseDown={keep} onClick={() => a.move(-1)}><Icon n="up" s={14} />Move up</button><button onMouseDown={keep} onClick={() => a.move(1)}><Icon n="down" s={14} />Move down</button>
-      <button onMouseDown={keep} onClick={() => set({ display: isImg ? "block" : st("display"), marginLeft: "0px", marginRight: "auto" })}>⇤ Align left</button>
-      <button onMouseDown={keep} onClick={() => set({ display: isImg ? "block" : st("display"), marginLeft: "auto", marginRight: "auto" })}>↔ Center</button>
-      <button onMouseDown={keep} onClick={() => set({ display: isImg ? "block" : st("display"), marginLeft: "auto", marginRight: "0px" })}>⇥ Align right</button>
-      <button onMouseDown={keep} onClick={() => set({ width: "100%", maxWidth: "100%" })}>⟷ Full width</button>
-      <button onMouseDown={keep} onClick={() => set({ position: st("position") || "relative", zIndex: String((parseInt(cs.zIndex) || 0) + 1) })}>▲ Bring forward</button>
-      <button onMouseDown={keep} onClick={() => set({ position: st("position") || "relative", zIndex: String((parseInt(cs.zIndex) || 1) - 1) })}>▼ Send backward</button>
-    </div>,
-  };
-
-  /* the contextual buttons */
-  const bars = {
-    text: <>
-      <B label={editing ? "Done" : "Edit"} ic="pen" on={editing} onClick={() => (editing ? doc.activeElement && doc.activeElement.blur() : a.editText(el))} />{sep}
-      <button className={"qb-font" + (pop === "font" ? " on" : "")} onMouseDown={keep} onClick={() => setPop(pop === "font" ? "" : "font")} style={{ fontFamily: cs.fontFamily }}>{fontName(st("fontFamily") || cs.fontFamily).slice(0, 14)}<Icon n="chevd" s={12} /></button>
-      <div className="qb-size"><button onMouseDown={keep} onClick={() => set({ fontSize: Math.max(8, fsize - 2) + "px" })}>−</button><input value={Math.round(fsize)} onChange={(e) => set({ fontSize: e.target.value + "px" })} /><button onMouseDown={keep} onClick={() => set({ fontSize: fsize + 2 + "px" })}>+</button></div>
-      <Dot k="color" title="Text color" />
-      <B label="B" cls="bold" title="Bold" on={+(st("fontWeight") || cs.fontWeight) >= 600} onClick={() => exec("bold", () => ({ fontWeight: +(st("fontWeight") || cs.fontWeight) >= 600 ? "400" : "700" }))} />
-      <B label="I" cls="ital" title="Italic" on={(st("fontStyle") || cs.fontStyle) === "italic"} onClick={() => exec("italic", () => ({ fontStyle: (st("fontStyle") || cs.fontStyle) === "italic" ? "normal" : "italic" }))} />
-      <B label="U" cls="und" title="Underline" on={/underline/.test(st("textDecoration") || cs.textDecorationLine)} onClick={() => exec("underline", () => ({ textDecoration: /underline/.test(st("textDecoration") || cs.textDecorationLine) ? "none" : "underline" }))} />
-      <B label={{ left: "⇤", start: "⇤", center: "↔", right: "⇥", justify: "≡" }[align] || "⇤"} title={`Align (${align}) — click for ${nextAlign}`} onClick={() => set({ textAlign: nextAlign })} />
-      <B label="aA" title="Uppercase" on={(st("textTransform") || cs.textTransform) === "uppercase"} onClick={() => set({ textTransform: (st("textTransform") || cs.textTransform) === "uppercase" ? "none" : "uppercase" })} />
-      {sep}{P("anim", "sparkle", "Animate")}<B ic="link" title="Link" onClick={() => onOpen("content", "link")} />{P("pos", null, "Position")}
-    </>,
-    button: <>
-      <B label={editing ? "Done" : "Edit"} ic="pen" on={editing} onClick={() => (editing ? doc.activeElement && doc.activeElement.blur() : a.editText(el))} />{sep}
-      <Dot k="backgroundColor" title="Button color" /><Dot k="color" title="Text color" />{hasPic && P("overlay", null, "Overlay")}
-      {P("radius", null, "Corners")}{P("border", null, "Border")}{P("shadow", null, "Shadow")}
-      {sep}<B ic="link" label="Link" onClick={() => onOpen("content", "link")} />{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
-    </>,
-    image: <>
-      <label className="qb-b" title="Replace image" onMouseDown={keep}><Icon n="upload" s={15} /><span>Replace</span><input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => { el.setAttribute("src", d); a.changed(); a.commit(); }); e.target.value = ""; }} /></label>{sep}
-      <B label={(st("objectFit") || cs.objectFit) === "contain" ? "Fit" : "Fill"} title="Crop: fill the box or fit inside" onClick={() => set({ objectFit: (st("objectFit") || cs.objectFit) === "contain" ? "cover" : "contain" })} />
-      <B label="Flip" title="Flip horizontally" on={flipped} onClick={() => set({ transform: flipped ? "" : "scaleX(-1)" })} />
-      {P("radius", null, "Corners")}{P("border", null, "Border")}{P("opacity", null, "Transparency")}{P("shadow", null, "Shadow")}
-      {sep}<B ic="link" title="Link" onClick={() => onOpen("content", "link")} />{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
-    </>,
-    icon: <>
-      <B ic="sparkle" label="Change icon" on={pop === "icon"} onClick={() => setPop(pop === "icon" ? "" : "icon")} />
-      <button className={"qb-dot" + (pop === "iconColor" ? " on" : "")} title="Icon colour" onMouseDown={keep} onClick={() => setPop(pop === "iconColor" ? "" : "iconColor")}><i style={{ background: iconColor(el) }} /></button>
-      <div className="qb-size" title="Icon size">{(() => { const z = Math.round(el.getBoundingClientRect().width) || 24, put = (n) => { n = Math.max(10, Math.min(160, n)); el.setAttribute("width", n); el.setAttribute("height", n); el.style.width = n + "px"; el.style.height = n + "px"; a.changed(); }; return <><button onMouseDown={keep} onClick={() => put(z - 4)}>−</button><input value={z} onChange={(e) => put(+e.target.value || z)} /><button onMouseDown={keep} onClick={() => put(z + 4)}>+</button></>; })()}</div>
-      {ibox && <>{sep}<span className="qb-lbl">Icon</span>{[["top", "⬆", "Icon on top"], ["left", "⬅", "Icon on the left, text on the right"], ["right", "➡", "Icon on the right"]].map(([d, l, t]) => <B key={d} label={l} title={t} on={iconBoxDir(ibox) === d} onClick={() => { setIconBoxDir(ibox, d); a.changed(); a.commit(); }} />)}</>}
-      {sep}{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
-    </>,
-    video: <>
-      <B ic="video" label="Replace video" onClick={() => onOpen("content")} />{sep}
-      {P("radius", null, "Corners")}{P("shadow", null, "Shadow")}{sep}{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
-    </>,
-    box: <>
-      <Dot k="backgroundColor" title="Background color" />
-      <label className="qb-b" title="Background image" onMouseDown={keep}><Icon n="image" s={15} /><span>Background</span><input hidden type="file" accept="image/*" onChange={(e) => { readImage(e.target.files[0], (d) => set({ backgroundImage: `url("${d}")`, backgroundSize: "cover", backgroundPosition: "center" })); e.target.value = ""; }} /></label>
-      {hasPic && P("overlay", null, "Overlay")}{ibox && ibox.card === el && <>{[["top", "⬆", "Icon on top"], ["left", "⬅", "Icon left, text right"], ["right", "➡", "Icon right"]].map(([d, l, t]) => <B key={d} label={l} title={t} on={iconBoxDir(ibox) === d} onClick={() => { setIconBoxDir(ibox, d); a.changed(); a.commit(); }} />)}{sep}</>}
-      {P("radius", null, "Corners")}{P("border", null, "Border")}{P("shadow", null, "Shadow")}{P("opacity", null, "Transparency")}
-      {sep}{P("anim", "sparkle", "Animate")}{P("pos", null, "Position")}
-    </>,
-  };
-
-  return <>
-    <div ref={top} className={"qb" + (locked ? " locked" : "") + (fold ? " folded" : "")} onMouseDown={(e) => e.stopPropagation()}>
-      {fold ? <button className="qb-b qb-unfold" onClick={() => setFold(false)} title="Show the editing tools"><Icon n="pen" s={14} /><span>Edit tools</span><b>›</b></button> : <>
-      {locked ? <><Icon n="lock" s={14} /><span className="qb-lk">Locked — unlock to edit</span><B ic="lock" label="Unlock" onClick={() => a.toggleLock(el)} /></> : bars[kind]}
-      <span className="qb-sep" /><B label="✨ AI" title="Change this with AI" on={pop === "ai"} cls="qb-aib" onClick={() => setPop(pop === "ai" ? "" : "ai")} />
-      <B ic="sparkle" label="Style" title="All style options" onClick={() => onOpen("style")} />
-      <button className="qb-b qb-fold" onClick={() => setFold(true)} title="Fold this bar away">‹</button>
-      {pop && !locked && pops[pop] && <div className="qb-popwrap">{pops[pop]()}</div>}</>}
-    </div>
-    {!locked && el.tagName !== "BODY" && <span ref={rz} className={"qb-rz" + (sect ? " v" : "")} title={sect ? "Drag to change the height" : "Drag to resize"} onPointerDown={(e) => rzDown(e)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
-    {!locked && !sect && (isText || isBtn) && el.tagName !== "BODY" && <span ref={rzs} className="qb-rz side" title="Drag to change the width (the text wraps)" onPointerDown={(e) => rzDown(e, true)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
-    <div ref={bot} className="qb-mini" onMouseDown={(e) => e.stopPropagation()}>
-      <span className="qb-name" title={sect ? "Drag a section to move it up or down" : "Press and drag the element to move it anywhere"}>{!sect && !locked && <em className="qb-grip">✥</em>}{nameOf(el)}</span>
-      {a.isMoved(el) && <B label="⟲" title="Put it back where it was" onClick={() => a.resetPos(el)} />}
-      <B ic="lock" title={locked ? "Unlock" : "Lock (prevents moving and deleting)"} on={locked} onClick={() => a.toggleLock(el)} />
-      <B ic="copy" title="Duplicate (Ctrl+D)" onClick={a.dup} />
-      <B ic="trash" title="Delete (Del)" cls="del" onClick={a.del} />
-      <B label="•••" title="More" on={more} onClick={() => setMore(!more)} />
-      {more && <div className="qb-more">
-        <button onMouseDown={keep} onClick={() => { setMore(false); a.parent(); }}><Icon n="parent" s={14} />Select parent</button>
-        <button onMouseDown={keep} onClick={() => { setMore(false); a.copyStyle(el); }}><Icon n="wand" s={14} />Copy style</button>
-        <button onMouseDown={keep} disabled={!a.hasStyle()} onClick={() => { setMore(false); a.pasteStyle(el); }}><Icon n="sparkle" s={14} />Paste style</button>
-        <button onMouseDown={keep} onClick={() => { setMore(false); el.classList.toggle("lb-hide-all"); a.changed(); }}><Icon n="eyeoff" s={14} />{el.classList.contains("lb-hide-all") ? "Show on site" : "Hide on site"}</button>
-        <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("adv"); }}><Icon n="code" s={14} />ID, CSS &amp; code</button>
-        <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("layers"); }}><Icon n="layers" s={14} />Show in Layers</button>
-      </div>}
-    </div>
-  </>;
 }
