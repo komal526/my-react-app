@@ -1,13 +1,14 @@
 // LaunchBuilder v66 — Dashboard.jsx
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { Sidebar, NewModal, PublishModal, republishLive } from "./parts.jsx";
+import { ShareModal, SharedWithMe } from "./ShareDesigns.jsx";
 import MyPages from "./MyPages.jsx";
 import Leads from "./Leads.jsx";
 import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
+import { shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
 import { resolveEvents } from "./insights.js";
 const Editor = lazy(() => import("./Editor.jsx"));
@@ -184,6 +185,9 @@ export default function Dashboard({ user, onLogout }) {
   const closeStudio = () => { if (studio && studio.tab) { history.replaceState(null, "", location.pathname + location.search); if (window.opener) { window.close(); } } setStudio(null); };
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
+  /* v158: designs an admin shared with me (and the admin's Share with users window) */
+  const [shared, setShared] = useState([]), [shBusy, setShBusy] = useState(""), [shareOpen, setShareOpen] = useState(false);
+  useEffect(() => { const f = () => shareList().then(setShared).catch(() => {}); f(); const t = setInterval(() => { if (!document.hidden) f(); }, 120000); return () => clearInterval(t); }, []);
   const acc = me && Array.isArray(me.access) ? me.access : null;
   const canView = (v) => !acc || v === "admin" || v === "editor" || acc.includes(VIEW_KEY[v] || v);
   useEffect(() => { if (acc && !canView(view)) { const first = ["projects", "leads", "forms", "finder", "followups", "calendar", "templates", "lms", "domains", "integrations", "analytics", "pixels", "settings"].find((k) => acc.includes(k)); setView(first === "projects" || !first ? "pages" : first); } }, [acc && acc.join(","), view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,6 +313,19 @@ export default function Dashboard({ user, onLogout }) {
   const keepDraft = (id) => { setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, kept: true } : p))); setToast("📝 Kept in Drafts — save it to your projects any time"); };
   const saveDraft = (id) => { if (projects.filter((p) => !p.unsaved).length >= projLimit()) return alert(`Your plan allows ${limitText()} projects. Delete one to save this one.`), false; setProjects((ps) => ps.map(({ recovered, ...p }) => (p.id === id ? { ...p, unsaved: false, orig: undefined, kept: undefined, updated: Date.now() } : { ...p, ...(recovered ? { recovered } : {}) }))); setToast("✓ Saved to your projects"); return true; };
   const discardDraft = (id) => setProjects((ps) => ps.filter((p) => p.id !== id));
+  /* "Use design": a fresh, independent project in MY account (the admin's original is never touched) */
+  const useShared = async (sh) => {
+    setShBusy(sh.id);
+    try {
+      const r = await shareUse(sh.id);
+      const pages = (r.pages || []).map((x) => pg(x.name, x.file, x.html)); if (!pages.length) throw new Error("This design has no pages.");
+      const full = projects.filter((p) => !p.unsaved).length >= projLimit();
+      create(r.name, pages, r.type === "website" ? "website" : "landing", undefined, full ? { open: true, ask: false, kept: true } : { save: true, open: true, ask: false });
+      await shareDone(sh.id).catch(() => {}); setShared((l) => l.filter((x) => x.id !== sh.id));
+      setToast(full ? `Your plan is full — “${r.name}” is kept in Drafts` : `✓ “${r.name}” is now your own project — edit it freely`);
+    } catch (e) { alert(e.message); }
+    setShBusy("");
+  };
   /* leaving the editor: an untouched new project just disappears; a changed one asks Save / Don't save */
 
   const leaveEditor = (p0) => { const p = projRef.current.find((x) => x.id === p0.id) || p0; if (!p.unsaved || p.kept) return setOpenId(null); if (pagesHash(p.pages) === p.orig) { discardDraft(p.id); return setOpenId(null); } setModal({ type: "unsaved", id: p.id }); };
@@ -449,7 +466,7 @@ export default function Dashboard({ user, onLogout }) {
         <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
-        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
+        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? () => setShareOpen(true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
@@ -477,6 +494,7 @@ export default function Dashboard({ user, onLogout }) {
       {aiEdit && <Suspense fallback={<div className="ais-boot"><span className="pub-spin" /></div>}><AiEditor integ={integ} item={aiEdit} onClose={aiClose} onDone={aiDone}
         badge={aiEdit.kind === "project" ? "Edit with AI" : "Template · edit with AI"}
         acts={aiEdit.kind === "project" ? [["save", "💾", "Save changes", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["copy", "📄", "Save as a new copy", "aip-draft"]] : undefined} /></Suspense>}
+      {shareOpen && <ShareModal projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
       {toast && <div className="dash-toast">{toast}</div>}
       {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} /></Suspense>}
     </div>

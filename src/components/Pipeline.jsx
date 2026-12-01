@@ -186,7 +186,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
       )}
 
       {vnLead && <VoiceModal lead={leads.find((x) => x.id === vnLead.id) || vnLead} onClose={() => setVnLead(null)} onSave={(voice) => patchLead(vnLead.id, { voice })} />}
-      {fuLead && <FuModal lead={fuLead} onClose={() => setFuLead(null)} onSave={(fu) => { patchLead(fuLead.id, { fu }); setFuLead(null); }} />}
+      {fuLead && <FuModal lead={fuLead} onClose={() => setFuLead(null)} onSave={(fu) => { patchLead(fuLead.id, { fu }); setFuLead(null); }} onVoice={(voice) => patchLead(fuLead.id, { voice })} />}
       {md && md.k === "pipe" && <Modal title={md.edit ? "Edit pipeline" : "Create pipeline"} ok={md.edit ? "Save" : "Create"} okOff={!(md.name || "").trim()} onClose={() => setMd(null)} onOk={savePipe}>
         <label className="pl-l">Pipeline name<input autoFocus value={md.name} onChange={(e) => setMd({ ...md, name: e.target.value })} placeholder="e.g. Inbound Sales" onKeyDown={(e) => e.key === "Enter" && savePipe()} /></label>
         <span className="pl-l">Leads from these forms</span>

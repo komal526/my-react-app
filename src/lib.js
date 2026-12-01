@@ -595,6 +595,10 @@ export const domainState = (p, subs = subsCache()) => {
   return "needs";
 };
 export const admin = (action, o = {}) => phpCall(acctSrv(), { action: "adm_" + action, ...o });
+/* v158: designs the admin shared with me */
+export const shareList = () => phpCall(acctSrv(), { action: "share_list" }).then((r) => r.shares || []);
+export const shareUse = (id) => phpCall(acctSrv(), { action: "share_use", id });
+export const shareDone = (id) => phpCall(acctSrv(), { action: "share_done", id });
 /* Google Sheets + email alerts: the server sends each new lead to your Apps Script web app */
 export const hooksSave = (o) => { let forms = []; try { const E = JSON.parse(localStorage.getItem("lb_session") || "{}").email; forms = [...loadForms(E).map((f) => f.id), ...loadCal(E).map((e) => e.id)]; } catch { /* ignore */ } return phpCall(acctSrv(), { action: "hooks", ...o, forms }); };
 export const hooksGet = () => phpCall(acctSrv(), { action: "hooks", get: 1 });

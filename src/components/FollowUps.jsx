@@ -9,7 +9,7 @@ export const phoneOf = (l) => pickK(l.data, /phone|tel|mobile|whats/i);
 const waLink = (p, msg) => { let d = String(p || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d.length >= 11 ? "https://wa.me/" + d + (msg ? "?text=" + encodeURIComponent(msg) : "") : ""; };
 
 /* set / change a follow-up — used here and on pipeline cards */
-export function FuModal({ lead, onSave, onClose }) {
+export function FuModal({ lead, onSave, onClose, onVoice }) {
   const [at, setAt] = useState(lead.fu && lead.fu.at ? lead.fu.at : FU_QUICK[2][1]()), [note, setNote] = useState((lead.fu && lead.fu.note) || "");
   return (
     <div className="pl-ov" onClick={onClose}><div className="pl-md fu-md" onClick={(e) => e.stopPropagation()}>
@@ -19,6 +19,7 @@ export function FuModal({ lead, onSave, onClose }) {
         <div className="fu-quick">{FU_QUICK.map(([l, fn]) => <button key={l} className={Math.abs(fn() - at) < 6e4 ? "on" : ""} onClick={() => setAt(fn())}>{l}</button>)}</div>
         <label className="pl-l">Date &amp; time<input type="datetime-local" value={toLocalInput(at)} onChange={(e) => e.target.value && setAt(new Date(e.target.value).getTime())} /></label>
         <label className="pl-l">What to talk about<textarea rows={3} value={note} placeholder="e.g. Send fee details, confirm Sunday batch" onChange={(e) => setNote(e.target.value)} /></label>
+        {onVoice && <div className="fu-vn"><span className="pl-l">Voice notes <small className="mut">— saved right away</small></span><VoicePanel lead={lead} onSave={onVoice} compact /></div>}
         <p className="mut sm">Shows in <b>Follow-ups</b> and on the lead's card. Due follow-ups get a badge in the menu.</p>
       </div>
       <div className="pl-mf">{lead.fu && <button className="red" onClick={() => onSave(null)}>Remove</button>}<div className="grow" /><button onClick={onClose}>Cancel</button><button className="pri" onClick={() => onSave({ at, note: note.trim(), set: Date.now() })}>Save follow-up</button></div>
@@ -28,9 +29,10 @@ export function FuModal({ lead, onSave, onClose }) {
 
 /* voice notes: record with the mic, play back, delete — saved on your server so every device hears them */
 const MAX_SEC = 180;
-export function VoiceModal({ lead, onSave, onClose }) {
+/* v158: the recorder + list on its own, so it also lives inside the Follow-up window */
+export function VoicePanel({ lead, onSave, compact = false }) {
   const [rec, setRec] = useState(null), [sec, setSec] = useState(0), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [urls, setUrls] = useState({});
-  const list = lead.voice || [], chunks = useRef([]), timer = useRef(0), stream = useRef(null);
+  const [list, setList] = useState(lead.voice || []), chunks = useRef([]), timer = useRef(0), stream = useRef(null);
   const stop = () => { if (rec && rec.state !== "inactive") rec.stop(); };
   useEffect(() => () => { clearInterval(timer.current); if (stream.current) stream.current.getTracks().forEach((t) => t.stop()); }, []);
   useEffect(() => { if (sec >= MAX_SEC) stop(); }, [sec]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,19 +49,17 @@ export function VoiceModal({ lead, onSave, onClose }) {
         const blob = new Blob(chunks.current, { type: r.mimeType || "audio/webm" }), dur = Math.max(1, Math.round((Date.now() - r._t0) / 1000));
         if (blob.size < 500) return setErr("Nothing was recorded — check your microphone.");
         setBusy("Saving…");
-        try { const v = await voiceSave(blob); onSave([{ ...v, ts: Date.now(), dur }, ...list]); } catch (e) { setErr(e.message); } finally { setBusy(""); }
+        try { const v = await voiceSave(blob); setList((l) => { const nl = [{ ...v, ts: Date.now(), dur }, ...l]; onSave(nl); return nl; }); } catch (e) { setErr(e.message); } finally { setBusy(""); }
       };
       r._t0 = Date.now(); r.start(1000); setRec(r); setSec(0);
       timer.current = setInterval(() => setSec((x) => x + 1), 1000);
     } catch { setErr("Microphone permission was blocked. Allow it from the 🔒 icon in the address bar, then try again."); }
   };
   const play = async (v) => { if (urls[v.id]) return; try { const u = await voiceUrl(v); setUrls((m) => ({ ...m, [v.id]: u })); } catch (e) { setErr(e.message); } };
-  const del = (v) => { if (!window.confirm("Delete this recording?")) return; voiceDelete(v); onSave(list.filter((x) => x.id !== v.id)); };
+  const del = (v) => { if (!window.confirm("Delete this recording?")) return; voiceDelete(v); const nl = list.filter((x) => x.id !== v.id); setList(nl); onSave(nl); };
   const mmss = (n) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
   return (
-    <div className="pl-ov" onClick={() => { stop(); onClose(); }}><div className="pl-md vn-md" onClick={(e) => e.stopPropagation()}>
-      <div className="pl-mh"><b>Voice notes · {nameOf(lead)}</b><button className="pl-x" onClick={() => { stop(); onClose(); }} aria-label="Close">✕</button></div>
-      <div className="pl-mb">
+    <div className={"vn-panel" + (compact ? " compact" : "")}>
         <div className={"vn-rec" + (rec ? " on" : "")}>
           <button className="vn-big" onClick={rec ? stop : start} disabled={!!busy} aria-label={rec ? "Stop recording" : "Start recording"}>{rec ? <i className="vn-sq" /> : <Icon n="mic" s={26} />}</button>
           <div><b>{rec ? "Recording… " + mmss(sec) : busy || "Tap to record a note"}</b><small>{rec ? "Tap again to stop and save · max 3 min" : "After a call, say what was discussed and what's next."}</small></div>
@@ -71,7 +71,14 @@ export function VoiceModal({ lead, onSave, onClose }) {
             {urls[v.id] ? <audio src={urls[v.id]} controls autoPlay /> : <button onClick={() => play(v)}>▶ Play</button>}
             <button className="red" title="Delete" onClick={() => del(v)}><Icon n="trash" s={14} /></button></div>))
           : <p className="mut sm">No recordings yet.</p>}</div>
-      </div>
+    </div>
+  );
+}
+export function VoiceModal({ lead, onSave, onClose }) {
+  return (
+    <div className="pl-ov" onClick={onClose}><div className="pl-md vn-md" onClick={(e) => e.stopPropagation()}>
+      <div className="pl-mh"><b>Voice notes · {nameOf(lead)}</b><button className="pl-x" onClick={onClose} aria-label="Close">✕</button></div>
+      <div className="pl-mb"><VoicePanel lead={lead} onSave={onSave} /></div>
     </div></div>
   );
 }
@@ -144,7 +151,7 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
       </div>
       {noDate > 0 && tab !== "all" && <div className="pl-hint">{noDate} lead{noDate > 1 ? "s are" : " is"} in the <b>Follow-up</b> stage without a date. Open the pipeline and click the clock on the card to set one.</div>}
       <div className="fu-list">{list.length ? list : <div className="empty"><b>{tab === "all" ? "No follow-ups yet" : tab === "due" ? "Nothing due right now 🎉" : tab === "upcoming" ? "No upcoming follow-ups" : "No finished follow-ups yet"}</b><p className="mut">Set a follow-up from any lead card in the pipeline (clock button), or move a lead into the Follow-up stage.</p></div>}</div>
-      {md && <FuModal lead={md} onClose={() => setMd(null)} onSave={save} />}
+      {md && <FuModal lead={leads.find((x) => x.id === md.id) || md} onClose={() => setMd(null)} onSave={save} onVoice={(voice) => update(md.id, (x) => ({ ...x, voice }))} />}
       {vn && <VoiceModal lead={leads.find((x) => x.id === vn.id) || vn} onClose={() => setVn(null)} onSave={(voice) => update(vn.id, (x) => ({ ...x, voice }))} />}
     </div>
   );

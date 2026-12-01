@@ -53,8 +53,10 @@ const trimBody = (h) => {
     return "<!doctype html>" + d.documentElement.outerHTML;
   } catch { return h; }
 };
+/* v158: a fingerprint of the whole page (two pages made from the same template differ only in the middle) */
+const fp = (h) => { let a = 5381, b = 52711; const st = Math.max(1, Math.floor(h.length / 40000)); for (let i = 0; i < h.length; i += st) { const c = h.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31 + c) | 0; } return h.length + ":" + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 export const thumbHtml = (h) => {
-  h = String(h || ""); const k = h.length + ":" + h.slice(0, 80) + h.slice(-80);
+  h = String(h || ""); const k = fp(h);
   if (TH_CACHE.has(k)) return TH_CACHE.get(k);
   const out = trimBody(h).replace(/@import\s+url\([^)]*fonts\.googleapis[^)]*\);?/gi, "").replace(/<\/head>/i, THUMB_CSS + "</head>");
   if (TH_CACHE.size > 200) TH_CACHE.delete(TH_CACHE.keys().next().value);
@@ -83,7 +85,7 @@ const tqNext = () => { while (TQ.busy < 6 && TQ.wait.length) { TQ.wait.sort((a, 
 const tqDone = () => { TQ.busy = Math.max(0, TQ.busy - 1); tqNext(); };
 export function Thumb({ html, img, mobile }) {
   /* v129: a preview already drawn once in this visit shows instantly (no waiting in the queue) */
-  const hk = String(html || "").length + ":" + String(html || "").slice(0, 60);
+  const hk = useMemo(() => fp(String(html || "")), [html]);
   const ref = useRef(null), [on, setOn] = useState(() => TH_SEEN.has(hk)), done = useRef(TH_SEEN.has(hk));
   useEffect(() => {
     const el = ref.current; if (!el || on) return;

@@ -1531,6 +1531,33 @@ if ($act === 'hooktest') {
 /* ================= admin panel =================
    admin  = email listed in /etc/launchbuilder/saas.json → sees everything
    owner  = the owner email of a white-label workspace   → sees only that workspace's accounts */
+/* v158: designs shared with ME by an admin — only my own shares, never anyone else's */
+if ($act === 'share_list') {
+  $all = jread($DATA . '/shares.json', array()); $list = array(); $sd = $DATA . '/shares';
+  foreach ($all as $r) {
+    if ($r['to'] !== $ME['uid'] || !empty($r['used'])) continue;
+    $snap = jread($sd . '/' . $r['snap'] . '.json', null); if (!$snap) continue;
+    $first = isset($snap['pages'][0]['html']) ? $snap['pages'][0]['html'] : '';
+    $list[] = array('id' => $r['id'], 'name' => $r['name'], 'type' => $r['type'], 'pages' => $r['pages'], 'from' => $r['fromName'], 't' => $r['t'], 'preview' => strlen($first) < 600000 ? $first : '');
+  }
+  usort($list, function ($a, $b) { return $b['t'] - $a['t']; });
+  out(array('ok' => true, 'shares' => $list));
+}
+if ($act === 'share_use') {
+  $id = isset($d['id']) ? (string)$d['id'] : ''; $mine = null; $uid = $ME['uid'];
+  $all = jread($DATA . '/shares.json', array()); if (isset($all[$id]) && $all[$id]['to'] === $uid) $mine = $all[$id];
+  if (!$mine || !empty($mine['used'])) fail('This design is no longer shared with you.');
+  $snap = jread($DATA . '/shares/' . $mine['snap'] . '.json', null); if (!$snap) fail('This design is no longer available — ask your admin to share it again.');
+  out(array('ok' => true, 'name' => $snap['name'], 'type' => $snap['type'], 'pages' => $snap['pages']));
+}
+/* the copy now exists in my account → the share counts as used (the admin can no longer take it back) */
+if ($act === 'share_done') {
+  $id = isset($d['id']) ? (string)$d['id'] : ''; $uid = $ME['uid'];
+  jmutate($DATA . '/shares.json', array(), function (&$all) use ($id, $uid) { if (isset($all[$id]) && $all[$id]['to'] === $uid && empty($all[$id]['used'])) $all[$id]['used'] = time(); });
+  $a2 = jread($DATA . '/shares.json', array()); $live = array(); foreach ($a2 as $r) if (empty($r['used'])) $live[$r['snap']] = 1;
+  foreach (glob($DATA . '/shares/*.json') ?: array() as $f) { if (!isset($live[basename($f, '.json')]) && filemtime($f) < time() - 60) @unlink($f); }
+  out(array('ok' => true));
+}
 if (strpos($act, 'adm_') === 0) {
   if ($ME['role'] !== 'admin' && $ME['role'] !== 'owner') fail('Admins only.');
   $OWN_T = $ME['role'] === 'owner' ? $ME['tenant'] : null;   /* null = all workspaces */
@@ -1617,6 +1644,72 @@ if ($act === 'adm_user') {
   out(array('ok' => true));
 }
 /* v133: delete an account for good — its login, its saved data, and (by choice) its websites + domains */
+/* v158: DESIGN SHARING — the admin gives finished designs to customer accounts. Each share is a frozen copy (snapshot) of the pages only:
+   no leads, forms data, integrations, keys, domains or tracking. "Use design" makes an independent project in the customer's own account;
+   the admin's original is never touched. Unused shares can be taken back. */
+function sh_file($DATA) { return $DATA . '/shares.json'; }
+function sh_dir($DATA) { $d = $DATA . '/shares'; if (!is_dir($d)) @mkdir($d, 0770, true); return $d; }
+function sh_pages($pages) {
+  $out = array();
+  foreach ((array)$pages as $p) {
+    if (!is_array($p) || !isset($p['html']) || trim((string)$p['html']) === '') continue;
+    $f = preg_replace('/[^\w.-]/', '-', (string)(isset($p['file']) ? $p['file'] : 'index.html')); if (!preg_match('/\.html?$/i', $f)) $f .= '.html';
+    $out[] = array('name' => mb_substr(trim((string)(isset($p['name']) ? $p['name'] : 'Page')) ?: 'Page', 0, 80), 'file' => $f, 'html' => (string)$p['html']);
+    if (count($out) >= 25) break;
+  }
+  return $out;
+}
+function sh_gc($DATA, $all) {   /* a snapshot nobody can still use is deleted */
+  $live = array(); foreach ($all as $r) if (empty($r['used'])) $live[$r['snap']] = 1;
+  foreach (glob(sh_dir($DATA) . '/*.json') ?: array() as $f) { $sid = basename($f, '.json'); if (!isset($live[$sid]) && filemtime($f) < time() - 60) @unlink($f); }
+}
+if ($act === 'adm_share_give') {
+  $users = jread($DATA . '/users.json', array()); $to = array();
+  foreach ((array)(isset($d['users']) ? $d['users'] : array()) as $u) {
+    $u = (string)$u; if (!isset($users[$u]) || $u === $ME['uid']) continue;
+    if ($OWN_T !== null && (isset($users[$u]['tenant']) ? $users[$u]['tenant'] : '') !== $OWN_T) continue;   /* a workspace owner only reaches their own clients */
+    $to[$u] = isset($users[$u]['email']) ? $users[$u]['email'] : '';
+  }
+  if (!$to) fail('Choose at least one customer account.');
+  $projs = array(); $total = 0;
+  foreach ((array)(isset($d['projects']) ? $d['projects'] : array()) as $p) {
+    $pages = sh_pages(isset($p['pages']) ? $p['pages'] : array()); if (!$pages) continue;
+    foreach ($pages as $pg) $total += strlen($pg['html']);
+    $projs[] = array('name' => mb_substr(trim((string)(isset($p['name']) ? $p['name'] : '')) ?: 'Design', 0, 120), 'type' => (isset($p['type']) && $p['type'] === 'website') ? 'website' : 'landing', 'pages' => $pages, 'src' => mb_substr((string)(isset($p['id']) ? $p['id'] : ''), 0, 60));
+  }
+  if (!$projs) fail('Choose at least one design.');
+  if (count($projs) > 20) fail('Share up to 20 designs at a time.');
+  if ($total > 20000000) fail('These designs are too big to share at once (over 20 MB) — share fewer at a time.');
+  $sd = sh_dir($DATA); $now = time(); $snaps = array();
+  foreach ($projs as $p) { $sid = bin2hex(random_bytes(8)); jwrite($sd . '/' . $sid . '.json', $p); $snaps[] = array($sid, $p); }
+  $made = 0; $ME2 = $ME; $T2 = $OWN_T;
+  jmutate(sh_file($DATA), array(), function (&$all) use ($to, $snaps, $ME2, $T2, $now, &$made) {
+    foreach ($snaps as $sn) foreach ($to as $u => $em) {
+      $id = bin2hex(random_bytes(6));
+      $all[$id] = array('id' => $id, 'snap' => $sn[0], 'to' => $u, 'toEmail' => $em, 'from' => $ME2['uid'], 'fromName' => $ME2['name'] ?: $ME2['email'], 'tenant' => $T2, 'name' => $sn[1]['name'], 'type' => $sn[1]['type'], 'pages' => count($sn[1]['pages']), 'src' => $sn[1]['src'], 't' => $now, 'used' => 0);
+      $made++;
+    }
+  });
+  out(array('ok' => true, 'made' => $made));
+}
+if ($act === 'adm_share_list') {
+  $all = jread(sh_file($DATA), array()); $list = array();
+  foreach ($all as $r) { if ($OWN_T !== null && (isset($r['tenant']) ? $r['tenant'] : null) !== $OWN_T) continue; $list[] = $r; }
+  usort($list, function ($a, $b) { return $b['t'] - $a['t']; });
+  out(array('ok' => true, 'shares' => array_slice($list, 0, 500)));
+}
+if ($act === 'adm_share_revoke') {
+  $id = isset($d['id']) ? (string)$d['id'] : ''; $err = ''; $T2 = $OWN_T;
+  $all = jmutate(sh_file($DATA), array(), function (&$all) use ($id, $T2, &$err) {
+    if (!isset($all[$id])) { $err = 'That share is already gone.'; return; }
+    if ($T2 !== null && (isset($all[$id]['tenant']) ? $all[$id]['tenant'] : null) !== $T2) { $err = 'Not yours.'; return; }
+    if (!empty($all[$id]['used'])) { $err = 'The customer already used this design — it is their own project now, so it can\'t be taken back.'; return; }
+    unset($all[$id]);
+  });
+  if ($err) fail($err);
+  sh_gc($DATA, jread(sh_file($DATA), array()));
+  out(array('ok' => true));
+}
 if ($act === 'adm_user_del') {
   $id = isset($d['uid']) ? (string)$d['uid'] : ''; $wipe = !empty($d['sites']);
   if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
