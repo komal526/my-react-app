@@ -60,6 +60,24 @@ export const thumbHtml = (h) => {
   if (TH_CACHE.size > 200) TH_CACHE.delete(TH_CACHE.keys().next().value);
   TH_CACHE.set(k, out); return out;
 };
+/* v156: content that the page's own script would reveal (scripts are off in previews) stays invisible → after drawing,
+   anything on the first screens that is still see-through / hidden but has text or a picture is shown */
+const unhide = (f) => {
+  try {
+    const d = f.contentDocument, w = f.contentWindow; if (!d || !d.body) return;
+    const els = d.body.querySelectorAll("*"), lim = Math.min(els.length, 2500), H = (w.innerHeight || 800) * 2.2;
+    for (let i = 0; i < lim; i++) {
+      const el = els[i], cs = w.getComputedStyle(el);
+      if (cs.position === "fixed" || cs.display === "none") continue;
+      if (!(+cs.opacity < 0.05 || cs.visibility === "hidden")) continue;
+      const r = el.getBoundingClientRect(); if (r.top > H || r.width < 2 || r.height < 2) continue;
+      const filled = cs.backgroundImage !== "none" || !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor);
+      if (!(el.textContent || "").trim() && !filled && !el.querySelector("img,svg,picture,canvas") && !/^(IMG|SVG|PICTURE)$/i.test(el.tagName)) continue;
+      if (/modal|popup|toast|tooltip|dropdown|menu|overlay|cursor/i.test((typeof el.className === "string" ? el.className : "") + " " + el.id)) continue;
+      el.style.setProperty("opacity", "1", "important"); el.style.setProperty("visibility", "visible", "important"); el.style.setProperty("transform", "none", "important"); el.style.setProperty("clip-path", "none", "important");
+    }
+  } catch { /* another origin → leave it */ }
+};
 const TQ = { busy: 0, wait: [] }, TH_SEEN = new Set();
 const tqNext = () => { while (TQ.busy < 6 && TQ.wait.length) { TQ.wait.sort((a, b) => a.y() - b.y()); const j = TQ.wait.shift(); TQ.busy++; j.go(); } };
 const tqDone = () => { TQ.busy = Math.max(0, TQ.busy - 1); tqNext(); };
@@ -87,10 +105,10 @@ export function Thumb({ html, img, mobile }) {
   useLayoutEffect(() => { if (!mobile || !ref.current) return; const el = ref.current, set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile]);
   if (mobile) {
     /* scripts stay off; same-origin only to measure the page height, so the hover scroll stops exactly at the end of the page */
-    const fit = (e) => { loaded(); try { const f = e.currentTarget, b = f.contentDocument.body, h = Math.max(0, ...[...b.children].map((x) => x.getBoundingClientRect().bottom)), k = f.parentNode.clientWidth / 390, box = f.parentNode.clientHeight / k; f.style.setProperty("--sc", -Math.max(0, Math.min(h, 2600) - box) + "px"); f.style.setProperty("--sd", Math.max(2, Math.min(9, (h - box) / 400)) + "s"); } catch { /* ignore */ } };
+    const fit = (e) => { unhide(e.currentTarget); loaded(); try { const f = e.currentTarget, b = f.contentDocument.body, h = Math.max(0, ...[...b.children].map((x) => x.getBoundingClientRect().bottom)), k = f.parentNode.clientWidth / 390, box = f.parentNode.clientHeight / k; f.style.setProperty("--sc", -Math.max(0, Math.min(h, 2600) - box) + "px"); f.style.setProperty("--sd", Math.max(2, Math.min(9, (h - box) / 400)) + "s"); } catch { /* ignore */ } };
     return <div className="thumb m" ref={ref}><div className="thumb-ph" />{on && <iframe ref={fr} title="mobile preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={fit} />}</div>;
   }
-  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe ref={fr} title="preview" srcDoc={src} sandbox="" tabIndex={-1} loading="eager" onLoad={loaded} />}</div>;
+  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe ref={fr} title="preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={(e) => { unhide(e.currentTarget); loaded(); }} />}</div>;
 }
 
 
