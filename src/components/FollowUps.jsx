@@ -15,16 +15,6 @@ export function WaButton() {
 }
 export function FuModal({ lead, onSave, onClose, onVoice }) {
   const [at, setAt] = useState(lead.fu && lead.fu.at ? lead.fu.at : FU_QUICK[2][1]()), [note, setNote] = useState((lead.fu && lead.fu.note) || "");
-  /* v159: speak instead of typing (Chrome / Edge / Android) — English & Hindi both work */
-  const [talk, setTalk] = useState(false), recog = useRef(null);
-  useEffect(() => () => { try { recog.current && recog.current.stop(); } catch { /* */ } }, []);
-  const dictate = () => {
-    if (talk) { try { recog.current.stop(); } catch { /* */ } return; }
-    const r = new SR(); r.lang = navigator.language && /^hi/.test(navigator.language) ? "hi-IN" : "en-IN"; r.interimResults = false; r.continuous = true;
-    r.onresult = (e) => { const t = [...e.results].slice(e.resultIndex).map((x) => x[0].transcript).join(" ").trim(); if (t) setNote((n) => (n ? n.replace(/\s*$/, " ") : "") + t); };
-    r.onend = () => setTalk(false); r.onerror = () => setTalk(false);
-    recog.current = r; try { r.start(); setTalk(true); } catch { setTalk(false); }
-  };
   return (
     <div className="pl-ov" onClick={onClose}><div className="pl-md fu-md" onClick={(e) => e.stopPropagation()}>
       <div className="pl-mh"><b>Follow-up · {nameOf(lead)}</b><button className="pl-x" onClick={onClose} aria-label="Close">✕</button></div>
@@ -33,9 +23,7 @@ export function FuModal({ lead, onSave, onClose, onVoice }) {
         <div className="fu-quick">{FU_QUICK.map(([l, fn]) => <button key={l} className={Math.abs(fn() - at) < 6e4 ? "on" : ""} onClick={() => setAt(fn())}>{l}</button>)}</div>
         <label className="pl-l">Date &amp; time<input type="datetime-local" value={toLocalInput(at)} onChange={(e) => e.target.value && setAt(new Date(e.target.value).getTime())} /></label>
         <label className="pl-l">What to talk about
-          <div className={"fu-note" + (talk ? " rec" : "")}><textarea rows={3} value={note} placeholder={talk ? "Listening… speak now" : "e.g. Send fee details, confirm Sunday batch"} onChange={(e) => setNote(e.target.value)} />
-            {SR && <button type="button" className={"fu-dict" + (talk ? " on" : "")} onClick={(e) => { e.preventDefault(); dictate(); }} title={talk ? "Stop" : "Speak — it types for you"} aria-label="Speak to type"><Icon n="mic" s={16} /></button>}</div>
-          {talk && <small className="fu-listen">● Listening… tap the mic again to stop</small>}</label>
+          <textarea rows={3} value={note} placeholder="e.g. Send fee details, confirm Sunday batch" onChange={(e) => setNote(e.target.value)} /></label>
         {onVoice && <div className="fu-vn"><span className="pl-l">Voice notes <small className="mut">— saved right away</small></span><VoicePanel lead={lead} onSave={onVoice} compact /></div>}
         <p className="mut sm">Shows in <b>Follow-ups</b> and on the lead's card. Due follow-ups get a badge in the menu.</p>
       </div>
@@ -46,7 +34,6 @@ export function FuModal({ lead, onSave, onClose, onVoice }) {
 
 /* voice notes: record with the mic, play back, delete — saved on your server so every device hears them */
 const MAX_SEC = 180;
-const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 /* v158: the recorder + list on its own, so it also lives inside the Follow-up window */
 export function VoicePanel({ lead, onSave, compact = false }) {
   const [rec, setRec] = useState(null), [sec, setSec] = useState(0), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [urls, setUrls] = useState({});

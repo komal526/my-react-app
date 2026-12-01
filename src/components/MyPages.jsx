@@ -396,8 +396,10 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
       {(mode === "dash" || mode === "all") && sharedBlock}
       <div className="db-lh"><h2>{mode === "website" ? "Your websites" : mode === "landing" ? "Your landing pages" : mode === "all" ? "Your projects" : "Recent projects"} <span>({mode === "dash" && !query ? shown.length + " of " + typed.length : typed.length})</span></h2>
         {mode === "dash" && typed.length > 3 && <button className="link db-all" onClick={() => onViewAll && onViewAll()}>View all {typed.length} →</button>}
+        <div className="grow" />
         {onShare && mode !== "dash" && <button className="sh-open" onClick={onShare} title="Give your designs to customer accounts — they get their own editable copy">🎁 Share with users</button>}
-        <div className="chips" style={{ margin: 0 }}>{["All", "Published", "Not live"].map((f) => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f}</button>)}</div></div>
+        <div className="chips" style={{ margin: 0 }}>{["All", "Published", "Not live"].map((f) => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f}</button>)}</div>
+        {mode === "all" && <button className="pri pj-new" onClick={() => onNew("landing")}>＋ New project</button>}</div>
       {!shown.length ? (
         <div className="empty"><b>{typed.length ? "Nothing matches" : mode === "website" ? "No websites yet" : mode === "landing" ? "No landing pages yet" : "Nothing here yet"}</b><p className="mut">Create one from a template, with AI, or import an existing HTML file.</p>
           <button className="pri" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ Create new</button> <button onClick={onImport}>Import HTML</button></div>
@@ -420,9 +422,9 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
                 {onPreview && <button onClick={act(onPreview, p)}><Icon n="eye" s={14} /> Preview</button>}
                 {onDomain && p.status === "published" && <button className="dom" onClick={act(onDomain, p)} title="Connect a domain or free subdomain">🌐 Domain</button>}
                 <button className="pri" onClick={act(onPublish, p)}>🚀 {p.status === "published" ? "Update" : "Publish"}</button>
+                <button className="pj-mob2" title="See it on a phone" aria-label="Mobile view" onClick={(e) => { e.stopPropagation(); setMob(p); }}><svg width="20" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg></button>
               </div>}
             </div>
-            <button className="pj-mob2" title="See it on a phone" aria-label="Mobile view" onClick={(e) => { e.stopPropagation(); setMob(p); }}><svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg><span className="pj-mob-tip">Phone view</span></button>
             {!p.unsaved && <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.right, y: r.bottom, top: r.top }); setMenu(menu === p.id ? null : p.id); }}>⋯</button>}
             {menu === p.id && createPortal(
               /* v159: the menu floats above everything (it used to be cut off inside the card) */
@@ -446,9 +448,9 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
   if (mode !== "dash") return (
     <div onClick={() => setMenu(null)}>
       <div className="top"><div><h1>{mode === "website" ? "Websites" : mode === "landing" ? "Landing Pages" : "All projects"}</h1><p className="mut">{mode === "website" ? "Multi-page sites with a shared menu." : mode === "landing" ? "Single pages built to convert — offers, events, sign-ups." : "Every website and landing page you've built."}</p></div>
-        <button className="pri big" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ New {mode === "website" ? "website" : mode === "landing" ? "landing page" : "project"}</button></div>
+        {mode !== "all" && <button className="pri big" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ New {mode === "website" ? "website" : mode === "landing" ? "landing page" : "project"}</button>}
       {mode === "all" && <div className="pj-kinds">{[["all", "All projects", projects.length, "layers"], ["website", "Websites", nWeb, "globe"], ["landing", "Landing pages", nLand, "pages"], ["domain", "With domain", nDom, "link"], ...(drafts.length ? [["drafts", "Drafts", drafts.length, "pen"]] : [])].map(([k, l, n, ic]) => (
-        <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><Icon n={ic} s={16} /><b>{l}</b><em>{n}</em></button>))}</div>}
+        <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><Icon n={ic} s={16} /><b>{l}</b><em>{n}</em></button>))}</div>}</div>
       {shown.length > limit && <div ref={more} className="pc-more">Loading more projects…</div>}
       {list}
     </div>

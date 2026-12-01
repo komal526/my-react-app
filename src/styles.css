@@ -1459,7 +1459,7 @@ html,body{zoom:1!important;transform:none!important;margin:0!important;padding:0
 @keyframes lbShine{from{transform:translateX(-120%)}to{transform:translateX(220%)}}
 @keyframes lbFloat{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-6px) rotate(-5deg)}}
 @keyframes lbDraw{from{stroke-dashoffset:900}to{stroke-dashoffset:0}}
-.dash>section>*{animation:lbIn .45s cubic-bezier(.2,.7,.2,1) both}
+.dash>section>*{animation:lbIn .45s cubic-bezier(.2,.7,.2,1) backwards}
 .dash>section>*:nth-child(2){animation-delay:.04s}.dash>section>*:nth-child(3){animation-delay:.08s}.dash>section>*:nth-child(4){animation-delay:.12s}.dash>section>*:nth-child(5){animation-delay:.16s}
 .db-stats>*,.db-row3>*,.db-row2>*,.grid>*,.tg-grid>*,.fm-tpls>*,.ce-gal>*,.ce-list>*,.ig-tiles>*,.db-qa>*{animation:lbPop .5s cubic-bezier(.2,.7,.2,1) both}
 .db-stats>*:nth-child(2),.grid>*:nth-child(2),.tg-grid>*:nth-child(2),.fm-tpls>*:nth-child(2),.ce-gal>*:nth-child(2),.ig-tiles>*:nth-child(2),.db-qa>*:nth-child(2),.db-row3>*:nth-child(2),.db-row2>*:nth-child(2){animation-delay:.05s}
@@ -6184,3 +6184,55 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
   .lx-side{position:fixed;inset:70px 0 0 auto;width:min(340px,90vw);max-height:none;transform:translateX(100%);transition:transform .25s;z-index:6;box-shadow:-20px 0 40px -20px rgba(0,0,0,.4)}.lx-side.open{transform:none}}
 .dash .lx-crow .lms-st{position:static;flex:none}
 .lx-join small{text-transform:none;letter-spacing:0;font-weight:500}
+/* ===================== v163: tighter Templates / Projects / cards / leads ===================== */
+/* templates: no big title — tabs + search in one row, categories in one sliding row */
+.dash .tg-filters{gap:10px!important;margin-bottom:14px!important}
+.dash .tg-row1{display:flex;align-items:stretch;gap:10px}
+.dash .tg-row1 .tg-type-tabs{flex:1 1 0;min-width:0;width:auto!important;gap:8px!important}
+.dash .tg-row1 .tg-type-tabs button{padding:8px 12px!important;gap:10px;border-radius:14px!important}
+.dash .tg-row1 .tt-ic{width:36px!important;height:36px!important;border-radius:10px!important}
+.dash .tg-row1 .tg-type-tabs b{font-size:14px}.dash .tg-row1 .tg-type-tabs small{font-size:11.5px}
+.dash .tg-s3{flex:0 0 230px;height:auto!important;min-height:44px;margin:0!important}
+.dash .tg-cats{flex-wrap:nowrap!important;overflow-x:auto;gap:8px!important;margin-top:0!important;padding:4px 2px 6px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
+.dash .tg-cats::-webkit-scrollbar{display:none}
+.dash .tg-cats button{flex:none;height:36px!important;padding:0 14px 0 5px!important;font-size:13.5px!important;white-space:nowrap;gap:6px!important}
+.dash .tg-cats .cc-ic{width:26px!important;height:26px!important}
+.dash .tg-cats button:hover{transform:translateY(-1px)}
+@media (max-width:1100px){.dash .tg-row1{flex-wrap:wrap}.dash .tg-s3{flex:1 1 100%}}
+/* projects: kinds sit beside the heading; share + new project sit with the filters */
+.dash .top:has(.pj-kinds){align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap}
+.dash .top .pj-kinds{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:0}
+.dash .top .pj-kinds button{padding:0 12px!important;height:40px;gap:8px;border-radius:999px!important}
+.dash .top .pj-kinds b{flex:none;font-size:13.5px}
+.dash .top .pj-kinds em{padding:1px 8px;font-size:11.5px}
+.dash .db-lh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.dash .db-lh .grow{flex:1}
+.dash .db-lh .sh-open{height:42px!important;padding:0 18px!important;border-radius:12px!important;border:0!important;background:linear-gradient(135deg,#f5b301,#ffcf3f)!important;color:#121852!important;font-weight:800!important;box-shadow:0 10px 22px -12px rgba(245,179,1,.95)!important;animation:shGlow 2.6s ease-in-out infinite;transition:transform .15s}
+.dash .db-lh .sh-open:hover{transform:translateY(-2px)}
+@keyframes shGlow{50%{box-shadow:0 10px 26px -8px rgba(245,179,1,1),0 0 0 4px rgba(245,179,1,.22)}}
+.dash .db-lh .pj-new{height:42px!important;padding:0 18px!important;border-radius:12px!important;font-weight:800!important}
+/* card buttons + phone icon in one row */
+.dash .db-cardbtns{flex-wrap:nowrap!important;gap:6px!important}
+.dash .db-cardbtns button{flex:1 1 0!important;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:7px 4px!important}
+.dash .db-cardbtns .pj-mob2,.dash .pj-phones .db-cardbtns .pj-mob2{position:static!important;flex:0 0 38px!important;width:38px!important;height:auto!important;min-height:34px;padding:0!important;display:grid!important;place-items:center;border-radius:10px!important;background:#f5b301!important;border:0!important;opacity:1!important;animation:none!important;box-shadow:0 6px 14px -8px rgba(245,179,1,.95)!important;transform:none}
+.dash .db-cardbtns .pj-mob2 svg{width:20px;height:22px;color:#121852!important}
+.dash .db-cardbtns .pj-mob2:hover{background:#121852!important;transform:translateY(-1px)!important;box-shadow:0 0 0 2px #f5b301!important}
+.dash .db-cardbtns .pj-mob2:hover svg{color:#f5b301!important}
+.dash .pj-phones .db-cardbtns{display:flex!important}
+@media (max-width:640px){.dash .db-cardbtns{flex-wrap:wrap!important}.dash .db-cardbtns button{flex:1 1 calc(50% - 6px)!important}}
+/* leads: slimmer stat cards */
+.dash .ld-stats{gap:14px!important;margin-bottom:16px!important}
+.dash .ld-st{padding:12px 18px!important;gap:14px!important;border-radius:16px!important}
+.dash .ld-st>i{width:46px!important;height:46px!important}
+.dash .ld-st b{font-size:26px!important}
+.dash .ld-st span{font-size:12px!important}
+.dash .ld-st::before{top:10px!important;bottom:10px!important}
+.dash .ld-st .ld-deco{height:44px!important;width:auto!important}
+/* follow-ups: WhatsApp button rounded on every side */
+.dash .wa-btn .wa-main{border-radius:12px!important}
+.dash .tg-row1{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.dash .tg-row1 .tg-type-tabs button,.dash .tg-row1 .tg-type-tabs button>span{min-width:0;overflow:hidden}
+.dash .tg-row1 .tg-type-tabs b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.dash .tg-cats{max-width:100%;min-width:0}
+.dash .db-lh h2{white-space:nowrap}
+.dash .fu-md textarea{font:inherit;font-size:14px;padding:10px 12px;border-radius:12px;border:1.5px solid #e1e4ef;width:100%;box-sizing:border-box;resize:vertical}.dash .fu-md textarea:focus{outline:none;border-color:#f5b301;box-shadow:0 0 0 3px rgba(245,179,1,.2)}
