@@ -1223,6 +1223,57 @@ function ref_prune($css, $used, $depth = 0) {
   }
   return $out;
 }
+/* v157: BROWSER CAPTURE — a real Chromium (lb-capture worker, see lb-capture/install.sh) studies a website before it is copied.
+   PHP only creates jobs and reads results; the worker does the slow browser work in the background. Each account has its own folder. */
+function cap_root($DATA) { return $DATA . '/cap'; }
+function cap_udir($DATA, $uid) { return cap_root($DATA) . '/' . substr(hash('sha256', 'cap:' . $uid), 0, 24); }
+function cap_on($DATA) { $f = cap_root($DATA) . '/worker.alive'; return is_file($f) && (round(microtime(true) * 1000) - (float)@file_get_contents($f)) < 30000; }
+function cap_job($DATA, $uid, $d) { $j = isset($d['job']) ? (string)$d['job'] : ''; if (!preg_match('/^[a-f0-9]{16}$/', $j)) fail('Bad job'); $dir = cap_udir($DATA, $uid) . '/' . $j; if (!is_dir($dir)) fail('That capture has expired — start again.'); return $dir; }
+function cap_queue($DATA, $job) { $q = cap_root($DATA) . '/queue'; if (!is_dir($q)) @mkdir($q, 0770, true); $f = $q . '/' . sprintf('%013d', round(microtime(true) * 1000)) . '-' . bin2hex(random_bytes(3)) . '.json'; file_put_contents($f . '.tmp', json_encode($job)); rename($f . '.tmp', $f); }
+if ($act === 'cap_on') out(array('ok' => true, 'on' => cap_on($DATA)));
+if ($act === 'cap_start') {
+  if (!cap_on($DATA)) fail('CAPTURE_OFF: Browser capture is not installed on this server yet (admin: sudo bash ' . __DIR__ . '/lb-capture/install.sh).');
+  $u = trim(isset($d['url']) ? (string)$d['url'] : ''); if (!preg_match('#^https?://#i', $u)) $u = 'https://' . $u;
+  if (strlen($u) > 2000 || (getenv('LB_CAP_ALLOW_LOCAL') !== '1' && !ref_public_url($u))) fail('That address can\'t be opened — only public websites (no local or private addresses).');
+  $ud = cap_udir($DATA, $ME['uid']); if (!is_dir($ud)) @mkdir($ud, 0770, true);
+  /* fair use: one capture at a time, 40 a day per account */
+  $mine = glob($ud . '/*', GLOB_ONLYDIR) ?: array(); $day = 0; $busy = 0;
+  foreach ($mine as $jd) { if (filemtime($jd) > time() - 86400) $day++; $st = jread($jd . '/status.json', array()); if (filemtime($jd) > time() - 180 && empty($st['done'])) $busy++; }
+  if ($busy) fail('A capture is already running — wait for it to finish.');
+  if ($day >= 40) fail('You reached today\'s limit of 40 website captures. Try again tomorrow.');
+  $id = bin2hex(random_bytes(8)); $dir = $ud . '/' . $id; @mkdir($dir, 0770, true);
+  jwrite($dir . '/job.json', array('url' => $u, 't' => time(), 'uid' => $ME['uid']));
+  jwrite($dir . '/status.json', array('stage' => 0, 'label' => 'Waiting for the browser', 't' => round(microtime(true) * 1000)));
+  cap_queue($DATA, array('type' => 'capture', 'url' => $u, 'dir' => $dir));
+  out(array('ok' => true, 'job' => $id));
+}
+if ($act === 'cap_status') {
+  $dir = cap_job($DATA, $ME['uid'], $d); $st = jread($dir . '/status.json', array('stage' => 0));
+  $q = glob(cap_root($DATA) . '/queue/*.json') ?: array(); $st['waiting'] = count($q);
+  if (empty($st['done']) && isset($st['t']) && round(microtime(true) * 1000) - $st['t'] > 150000) $st = array('stage' => -1, 'done' => true, 'error' => 'The browser stopped answering — try again.');
+  out(array('ok' => true) + $st);
+}
+if ($act === 'cap_result') {
+  $dir = cap_job($DATA, $ME['uid'], $d);
+  if (isset($d['what']) && $d['what'] === 'compare') { $c = jread($dir . '/compare.json', null); if (!$c) fail('No comparison yet.'); out(array('ok' => true, 'compare' => $c)); }
+  $r = jread($dir . '/result.json', null); if (!$r) { $st = jread($dir . '/status.json', array()); fail(!empty($st['error']) ? $st['error'] : 'The capture is not finished yet.'); }
+  $r['designMd'] = (string)@file_get_contents($dir . '/design.md');
+  if (!empty($d['full'])) { $r['html'] = (string)@file_get_contents($dir . '/rendered.html'); $r['css'] = (string)@file_get_contents($dir . '/styles.css'); }
+  out($r + array('ok' => true));
+}
+if ($act === 'cap_shot') {
+  $dir = cap_job($DATA, $ME['uid'], $d); $n = isset($d['name']) ? (string)$d['name'] : '';
+  if (!preg_match('/^(copy-)?(desktop|desktop-top|tablet|mobile)\.jpg$/', $n) || !is_file($dir . '/' . $n)) fail('No such screenshot.');
+  out(array('ok' => true, 'data' => 'data:image/jpeg;base64,' . base64_encode((string)file_get_contents($dir . '/' . $n))));
+}
+if ($act === 'cap_compare') {
+  if (!cap_on($DATA)) fail('CAPTURE_OFF: Browser capture is not running.');
+  $dir = cap_job($DATA, $ME['uid'], $d); $h = isset($d['html']) ? (string)$d['html'] : ''; if ($h === '' || strlen($h) > 6000000) fail('Nothing to compare.');
+  file_put_contents($dir . '/copy.html', $h); @unlink($dir . '/compare.json');
+  jwrite($dir . '/status.json', array('stage' => 6, 'label' => 'Comparing screenshots', 'cmp' => true, 't' => round(microtime(true) * 1000)));
+  cap_queue($DATA, array('type' => 'compare', 'dir' => $dir, 'file' => 'copy.html', 'out' => 'compare.json'));
+  out(array('ok' => true));
+}
 if ($act === 'ref_fetch') {
   $u = trim(isset($d['url']) ? (string)$d['url'] : ''); if (!preg_match('#^https?://#i', $u)) $u = 'https://' . $u;
   $html = ''; $code = 0;

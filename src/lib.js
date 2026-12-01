@@ -113,6 +113,26 @@ export async function imgPut(dataUrl) {
 }
 /* v122: read a reference website for the AI (server fetches it — browsers can't read other sites) */
 export const refFetch = (url, clone = false, raw = false) => phpCall(acctSrv(), { action: "ref_fetch", url, ...(clone ? { clone: 1 } : {}), ...(raw ? { raw: 1 } : {}) });
+/* v157: browser capture (a real Chromium on your server studies the site first) */
+export const capStart = (url) => phpCall(acctSrv(), { action: "cap_start", url });
+export const capResult = (job, full = false) => phpCall(acctSrv(), { action: "cap_result", job, ...(full ? { full: 1 } : {}) });
+export const capCompareResult = (job) => phpCall(acctSrv(), { action: "cap_result", job, what: "compare" }).then((r) => r.compare);
+export const capShot = (job, name) => phpCall(acctSrv(), { action: "cap_shot", job, name }).then((r) => r.data);
+export const capCompare = (job, html) => phpCall(acctSrv(), { action: "cap_compare", job, html });
+export async function capWait(job, onStage = () => {}, maxMs = 200000) {
+  const t0 = Date.now();
+  for (;;) {
+    const st = await phpCall(acctSrv(), { action: "cap_status", job });
+    onStage(st); if (st.done) { if (st.error) throw new Error(st.error); return st; }
+    if (Date.now() - t0 > maxMs) throw new Error("The capture took too long — try again.");
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+}
+/* fix a copy by looking at both screenshots (original vs copy) — one pass, whole page back */
+export const aiRefineClone = (ai, html, files, report) => callAI(ai || {},
+  `You are Crecapo's visual QA engineer. You get a web page (HTML) that should be an exact copy of a reference website, plus screenshots: first the ORIGINAL website, then the CURRENT COPY at the same width. Compare them carefully section by section — layout, sizes, spacing, fonts, colours, images, backgrounds, alignment, missing or extra sections — and fix the HTML/CSS so the copy matches the original as closely as possible. Keep everything that already matches, keep forms (data-lb-form, input names), image addresses and data-lb-* attributes. All CSS stays in one <style> in <head>, no <script>. Output ONLY the complete corrected HTML document (<!DOCTYPE html>…</html>).`,
+  `MEASURED DIFFERENCES (lower = more different):\n${report}\n\nCURRENT COPY HTML:\n${html.slice(0, 120000)}`, 24000, files)
+  .then((raw) => { const h = strip(raw), k = h.search(/<!doctype|<html/i); if (k < 0) throw new Error("The AI didn't return a full page."); return h.slice(k); });
 /* v155: EXACT COPY — the website's own HTML + the CSS it uses, made safe and editable for the builder (no AI retyping, so nothing gets lost).
    Scripts are removed; scroll animations made by common libraries (AOS, WOW, Elementor…) become Crecapo's own (data-lb-anim), forms send leads to Crecapo. */
 const ANIM_MAP = { "fade-up": "fade-up", "fade-down": "fade-down", "fade-left": "fade-left", "fade-right": "fade-right", "fade-in": "fade-up", fade: "fade-up", "zoom-in": "zoom", "zoom-out": "zoom", "zoom-in-up": "zoom", "flip-up": "flip", "flip-left": "flip", "slide-up": "fade-up", "slide-left": "fade-left", "slide-right": "fade-right" };
