@@ -7,9 +7,9 @@ import { Thumb } from "./parts.jsx";
 
 const when = (t) => new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-export function ShareModal({ projects, onClose, onToast }) {
+export function ShareModal({ projects, onClose, onToast, pre = "" }) {
   const [tab, setTab] = useState("give"), [users, setUsers] = useState(null), [shares, setShares] = useState(null), [err, setErr] = useState("");
-  const [pick, setPick] = useState({}), [to, setTo] = useState({}), [q, setQ] = useState(""), [busy, setBusy] = useState("");
+  const [pick, setPick] = useState(pre ? { [pre]: true } : {}), [to, setTo] = useState({}), [q, setQ] = useState(""), [busy, setBusy] = useState("");
   const load = () => {
     admin("users").then((r) => setUsers((r.users || r.list || []).filter((u) => u.uid && u.email))).catch((e) => setErr(e.message));
     admin("share_list").then((r) => setShares(r.shares || [])).catch((e) => setErr(e.message));

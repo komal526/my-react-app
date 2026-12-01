@@ -271,6 +271,23 @@ function lb_forward_lead($lead, $DATA) {
   $h['last'] = array('t' => time(), 'code' => $code, 'err' => $err); jwrite($hf, $h);
 }
 
+/* v159: approximate location of a visitor (country, state, city) from their IP — via GeoJS (free, no key). Only the place is kept, never the IP. */
+function lb_geo($DATA, $ip) {
+  if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+    $xf = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]) : '';
+    if ($xf === '' || !filter_var($xf, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return null; $ip = $xf;
+  }
+  $cf = $DATA . '/geo-cache.json'; $k = substr(hash('sha256', 'geo:' . $ip), 0, 20); $c = jread($cf, array());
+  if (isset($c[$k]) && $c[$k]['t'] > time() - 30 * 86400) return $c[$k]['g'];
+  $ch = curl_init('https://get.geojs.io/v1/ip/geo/' . rawurlencode($ip) . '.json');
+  curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_USERAGENT => 'Crecapo'));
+  $b = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $j = $code === 200 ? json_decode((string)$b, true) : null; if (!is_array($j) || empty($j['country_code'])) return null;
+  $g = array('country' => clean_str(isset($j['country']) ? $j['country'] : '', 60), 'cc' => strtoupper(clean_str($j['country_code'], 3)), 'region' => clean_str(isset($j['region']) ? $j['region'] : '', 80), 'city' => clean_str(isset($j['city']) ? $j['city'] : '', 80),
+    'lat' => isset($j['latitude']) ? round((float)$j['latitude'], 2) : null, 'lon' => isset($j['longitude']) ? round((float)$j['longitude'], 2) : null, 'src' => 'ip');
+  jmutate($cf, array(), function (&$c) use ($k, $g) { $c[$k] = array('t' => time(), 'g' => $g); if (count($c) > 8000) $c = array_slice($c, -6000, null, true); });
+  return $g;
+}
 if ($act === 'lead') {
   // simple flood protection: max 30 submissions per minute per visitor
   $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '0';
@@ -293,9 +310,12 @@ if ($act === 'lead') {
   );
   if (isset($l['payment']) && is_array($l['payment'])) $lead['payment'] = array('status' => 'pending', 'amount' => (float)(isset($l['payment']['amount']) ? $l['payment']['amount'] : 0), 'mode' => clean_str(isset($l['payment']['mode']) ? $l['payment']['mode'] : '', 20));
   jmutate($DATA . '/leads.json', array(), function (&$all) use ($lead) { $all[] = $lead; if (count($all) > 20000) $all = array_slice($all, -20000); });
-  /* answer the visitor first, then send the lead to the owner's Google Sheet / email (if connected) */
+  /* answer the visitor first, then (v159) add roughly where they are — state / city from their internet address — to the saved lead */
   header('Content-Type: application/json'); echo json_encode(array('ok' => true));
   if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+  $geo = lb_geo($DATA, $ip);
+  if (!$geo && isset($l['geo']) && is_array($l['geo']) && !empty($l['geo']['city'])) $geo = array('country' => clean_str(isset($l['geo']['country']) ? $l['geo']['country'] : '', 60), 'cc' => '', 'region' => clean_str(isset($l['geo']['region']) ? $l['geo']['region'] : '', 80), 'city' => clean_str($l['geo']['city'], 80), 'lat' => null, 'lon' => null, 'src' => 'browser');
+  if ($geo) { $lead['geo'] = $geo; $lid0 = $lead['lid']; jmutate($DATA . '/leads.json', array(), function (&$all) use ($lid0, $geo) { for ($i = count($all) - 1; $i >= 0 && $i >= count($all) - 200; $i--) if (isset($all[$i]['lid']) && $all[$i]['lid'] === $lid0) { $all[$i]['geo'] = $geo; break; } }); }
   if (empty($lead['payment'])) lb_ai_call($DATA, $lead);   /* v124: the AI agent calls the lead (paid forms: after payment) */
   lb_forward_lead($lead, $DATA);
   exit;

@@ -633,7 +633,7 @@ export async function syncServerLeads(email, integ, projects = []) {
   let added = 0;
   (r.leads || []).forEach((l) => {
     const proj = projects.find((p) => p.host && p.host.slug === l.site), old = byLid.get(l.lid);
-    if (old) { if (l.payment) old.payment = { ...(old.payment || {}), ...l.payment }; return; }
+    if (old) { if (l.payment) old.payment = { ...(old.payment || {}), ...l.payment }; if (l.geo && !old.geo) old.geo = l.geo; return; }
     const n = { id: uid(), status: "new", note: "", ...l, projectId: proj ? proj.id : "", projectName: proj ? proj.name : l.site || "Live site" };
     list.unshift(n); byLid.set(l.lid, n); added++;
   });

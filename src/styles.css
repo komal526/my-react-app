@@ -5907,3 +5907,36 @@ details.pc-adm>summary{list-style:none}details.pc-adm>summary::-webkit-details-m
 .vn-panel.compact .vn-list .mut{margin:6px 0 0}
 .pl-md.fu-md{max-height:calc(100vh - 24px);display:flex;flex-direction:column}.pl-md.fu-md .pl-mb{overflow-y:auto;min-height:0}
 .fu-vn .pl-l{display:flex!important;gap:6px;align-items:baseline;flex-direction:row!important}
+/* v159: Leads by location */
+.lm-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;margin-top:12px}
+.lm-mapw{position:relative;min-height:380px;border-radius:14px;overflow:hidden;border:1px solid #eceef5;background:#eef1f7}
+.lm-map{position:absolute;inset:0;z-index:0}.lm-nomap{padding:40px 20px;text-align:center;color:#6b7194}
+.lm-clear{position:absolute;top:10px;right:10px;z-index:500;height:30px;padding:0 12px;border-radius:999px;border:0;background:#121852;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;box-shadow:0 6px 16px -6px rgba(0,0,0,.4)}
+.lm-num{display:flex!important;align-items:center;justify-content:center;font:800 11px Inter,sans-serif;color:#121852;pointer-events:none;background:none!important;border:0!important}
+.lm-side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.lm-h{font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#8a90ad;margin-top:4px}
+.lm-list{display:flex;flex-direction:column;gap:4px;max-height:270px;overflow-y:auto}
+.lm-row{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 34px 38px;align-items:center;gap:8px;padding:6px 8px;border:1px solid transparent;border-radius:9px;background:none;cursor:pointer;text-align:left;font:inherit;color:#1c2245}
+.lm-row:hover{background:#f6f7fb}.lm-row.on{background:#fffbea;border-color:#f5d76e}
+.lm-n{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lm-bar{height:8px;border-radius:99px;background:#eef0f6;overflow:hidden}.lm-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f5b301,#ff8a00);animation:lmGrow .8s ease-out both}
+@keyframes lmGrow{from{width:0!important}}
+.lm-row b{font-size:13px;text-align:right}.lm-row small{font-size:11.5px;color:#8a90ad;text-align:right}
+.lm-cities{display:flex;flex-wrap:wrap;gap:6px}.lm-cities span{font-size:12.5px;padding:4px 10px;border-radius:999px;background:#f2f3f8;color:#2a3052}.lm-cities b{color:#121852;margin-left:3px}
+.lm-note{margin:2px 0 0}
+@media (max-width:900px){.lm-grid{grid-template-columns:1fr}.lm-mapw{min-height:300px}}
+/* v159: project card menu floats above the page (no longer cut off inside the card) */
+.pj-menu{position:fixed;z-index:900;width:232px;max-height:calc(100vh - 16px);overflow-y:auto;background:#fff;border:1px solid #e6e8f2;border-radius:14px;box-shadow:0 24px 50px -16px rgba(13,19,36,.35);padding:6px;font-family:Inter,system-ui,sans-serif;animation:lbPop .16s ease both}
+.pj-menu>div{padding:9px 12px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:500;color:#1c2245;white-space:nowrap}
+.pj-menu>div:first-child{font-weight:700}
+.pj-menu>div:hover{background:#f3f4f8}
+.pj-menu>div.red{color:#dc2626;border-top:1px solid #f0f1f6;margin-top:4px;border-radius:0 0 9px 9px}.pj-menu>div.red:hover{background:#fef2f2}
+.pj-menu>div.pj-mshare{color:#121852;font-weight:700;background:#fffbea;margin-top:4px}.pj-menu>div.pj-mshare:hover{background:#fff3c4}
+/* v159: speak-to-type mic in "What to talk about" */
+.fu-note{position:relative}.fu-note textarea{width:100%;box-sizing:border-box;padding-right:46px!important}
+.fu-dict{position:absolute;right:8px;bottom:10px;width:32px!important;height:32px!important;padding:0!important;border-radius:50%!important;display:grid;place-items:center;border:0!important;background:#121852!important;color:#f5b301!important;cursor:pointer;transition:transform .15s}
+.fu-dict:hover{transform:scale(1.08)}.fu-dict.on{background:#e5484d!important;color:#fff!important;animation:vnPulse 1.3s infinite}
+.fu-note.rec textarea{border-color:#fca5a5!important;background:#fffafa!important}
+.fu-listen{color:#dc2626;font-weight:600;font-size:12px}
+.dash .lm-row{display:grid!important;grid-template-columns:minmax(0,1.3fr) 1fr 34px 38px!important;height:auto!important;min-height:0!important;width:100%;padding:7px 9px!important;border-radius:9px!important;box-shadow:none!important;background:transparent;border:1px solid transparent!important;justify-content:stretch}
+.dash .lm-row:hover{background:#f6f7fb}.dash .lm-row.on{background:#fffbea!important;border-color:#f5d76e!important}

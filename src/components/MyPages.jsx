@@ -364,6 +364,10 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
   const shown = mode === "dash" && !query ? [...matching].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3) : [...matching].sort((a, b) => born(b) - born(a));
   /* draw 12 cards first, the rest as you scroll (keeps the page instant with many projects) */
   const [limit, setLimit] = useState(12), more = useRef(null);
+  const [menuAt, setMenuAt] = useState(null), menuRef = useRef(null);
+  /* place the menu under the ⋯ button, or above it when there's no room below; close it on scroll / outside click */
+  const menuPos = (a) => { if (!a) return {}; const H = 430, below = a.y + 6 + H < window.innerHeight; return { left: Math.max(8, Math.min(a.x - 230, window.innerWidth - 240)), ...(below ? { top: a.y + 6 } : { bottom: Math.max(8, window.innerHeight - a.top + 6) }) }; };
+  useEffect(() => { if (!menu) return; const close = (e) => { if ((menuRef.current && menuRef.current.contains(e.target)) || (e.target.closest && e.target.closest('.dots'))) return; setMenu(null); }; window.addEventListener("mousedown", close); window.addEventListener("scroll", close, true); window.addEventListener("resize", close); return () => { window.removeEventListener("mousedown", close); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); }; }, [menu]);
   useEffect(() => { setLimit(12); }, [mode, filter, query, kind]);
   useEffect(() => {
     const el = more.current; if (!el || limit >= shown.length) return;
@@ -419,15 +423,17 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
               </div>}
             </div>
             <button className="pj-mob2" title="See it on a phone" aria-label="Mobile view" onClick={(e) => { e.stopPropagation(); setMob(p); }}><svg width="13" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg><span>Mobile</span></button>
-            {!p.unsaved && <button className="dots" onClick={(e) => { e.stopPropagation(); setMenu(menu === p.id ? null : p.id); }}>⋯</button>}
-            {menu === p.id && (
-              <div className="menu" onClick={(e) => e.stopPropagation()}>
+            {!p.unsaved && <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.right, y: r.bottom, top: r.top }); setMenu(menu === p.id ? null : p.id); }}>⋯</button>}
+            {menu === p.id && createPortal(
+              /* v159: the menu floats above everything (it used to be cut off inside the card) */
+              <div className="pj-menu" ref={menuRef} style={menuPos(menuAt)} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
                 <div onClick={() => onOpen(p.id)}>Edit</div>{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
                 <div onClick={act(onPublish, p)}>{p.status === "published" ? "Change address / republish" : "Publish"}</div>
                 {onDomain && p.status === "published" && <div onClick={act(onDomain, p)}>🌐 Connect domain</div>}
                 {p.status === "published" && <div onClick={act(onUnpublish, p)}>Unpublish</div>}
+                {onShare && <div className="pj-mshare" onClick={act(onShare, p)}>🎁 Share with users</div>}
                 <div className="red" onClick={act(onDelete, p)}>Delete</div>
-              </div>)}
+              </div>, document.body)}
           </div>))}
           {mode === "dash" && !query && <div className="pc-help">
             <div className="pc-hh"><span>🎧</span><b>Need help?</b></div><p>Quick guides to get your site live.</p>
