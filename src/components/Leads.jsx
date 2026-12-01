@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Pipeline from "./Pipeline.jsx";
 import { Icon } from "./icons.jsx";
+import { WaButton } from "./FollowUps.jsx";
 import { SheetBtn } from "./EasyConnect.jsx";
 import { saveLeads, LEAD_STATUS, ago, serverOn, phpCall, syncServerLeads, loadLeads } from "../lib.js";
 
@@ -48,7 +49,7 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
         const acts = <>{serverOn(integ) && <button className="ld-act" onClick={syncNow} title="Fetch leads from your live sites">{syncing || "⟳ Sync live sites"}</button>}{leads.length > 0 && <SheetBtn cls="ld-act" label={"▦ Save to Google Sheet" + (shown.length !== leads.length ? ` (${shown.length})` : "")} tab="Leads (from LaunchBuilder)" rows={shown.map((l) => ({ Date: new Date(l.ts).toLocaleString("en-IN"), Status: l.status || "", Form: l.form || "", Source: l.projectName || "", Page: l.page || "", ...Object.fromEntries(cols.map((c) => [c, String((l.data || {})[c] ?? "")])), Note: l.note || "" }))} />}{leads.length > 0 && <button className="ld-act" onClick={exportCsv}>Export CSV</button>}</>;
         return view === "board" ? <Pipeline user={user} leads={leads} update={update} forms={forms} onOpen={setOpen} onBack={() => setView("table")} toolbar={<div className="ld-tools">{views}{acts}</div>} /> : <>
       <div className="top"><div><h1>Leads</h1><p className="mut">Your form CRM — every submission from every page and form link.</p></div>
-        <div className="row">{views}{acts}<button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={15} /> {masked ? "Masked" : "Visible"}</button></div></div>
+        <div className="row"><WaButton />{views}{acts}<button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={15} /> {masked ? "Masked" : "Visible"}</button></div></div>
       <div className="stats">
         <div className="stat"><span>Total leads</span><b>{leads.length}</b></div>
         <div className="stat"><span>Last 24 hours</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div>

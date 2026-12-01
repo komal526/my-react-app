@@ -927,3 +927,24 @@ export const loadTemplateHtml = async (t) => {
   if (!r.ok) throw new Error("Couldn't load the template (" + r.status + "). Check that the templates folder was uploaded.");
   return r.text();
 };
+
+/* v160: WhatsApp Web in ONE small window docked at the right side of your screen (WhatsApp doesn't allow itself inside other websites,
+   so a separate window is the closest). Every WhatsApp button in Crecapo opens the chat there; phones open the WhatsApp app as usual. */
+export const waMode = () => { try { return localStorage.getItem("lb_wa_mode") || "popup"; } catch { return "popup"; } };
+export const setWaMode = (m) => { try { localStorage.setItem("lb_wa_mode", m); } catch { /* */ } };
+const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+let waWin = null;
+export function openWhatsApp(href = "") {
+  let phone = "", text = "";
+  try { const u = new URL(href || "https://wa.me/"); phone = u.pathname.replace(/\D/g, ""); text = u.searchParams.get("text") || ""; } catch { /* */ }
+  if (isPhone() || waMode() === "app") { window.open(href || "https://wa.me/", "_blank", "noopener"); return; }
+  const url = phone ? `https://web.whatsapp.com/send?phone=${phone}${text ? "&text=" + encodeURIComponent(text) : ""}` : "https://web.whatsapp.com/";
+  if (waMode() === "tab") { window.open(url, "lb_whatsapp_tab"); return; }
+  const W = Math.min(560, Math.max(420, Math.round(screen.availWidth * 0.32))), H = Math.min(screen.availHeight - 40, 900);
+  const left = Math.max(0, (window.screenX || 0) + (window.outerWidth || screen.availWidth) - W - 12), top = Math.max(0, (window.screenY || 0) + 60);
+  /* the same window is reused: a new chat replaces the open one (no pile of tabs) */
+  if (!phone && waWin && !waWin.closed) { waWin.focus(); return; }
+  waWin = window.open(url, "lb_whatsapp", `popup=yes,width=${W},height=${H},left=${left},top=${top}`);
+  if (waWin) try { waWin.focus(); } catch { /* */ }
+  else window.open(url, "_blank");   /* pop-ups blocked → a normal tab */
+}

@@ -1,7 +1,7 @@
 // LaunchBuilder v109 — FollowUps.jsx (every lead you need to call back: overdue · today · upcoming · done)
 import { useMemo, useState, useRef, useEffect } from "react";
 import { Icon } from "./icons.jsx";
-import { fuState, fuLabel, FU_QUICK, toLocalInput, ago, voiceSave, voiceUrl, voiceDelete } from "../lib.js";
+import { fuState, fuLabel, FU_QUICK, toLocalInput, ago, voiceSave, voiceUrl, voiceDelete, openWhatsApp, waMode, setWaMode } from "../lib.js";
 
 const pickK = (d, re) => { const k = Object.keys(d || {}).find((x) => re.test(x)); return k ? d[k] : ""; };
 export const nameOf = (l) => pickK(l.data, /name/i) || Object.values(l.data || {})[0] || "—";
@@ -9,6 +9,21 @@ export const phoneOf = (l) => pickK(l.data, /phone|tel|mobile|whats/i);
 const waLink = (p, msg) => { let d = String(p || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d.length >= 11 ? "https://wa.me/" + d + (msg ? "?text=" + encodeURIComponent(msg) : "") : ""; };
 
 /* set / change a follow-up — used here and on pipeline cards */
+/* v160: "Open WhatsApp" — WhatsApp Web in a window docked beside Crecapo; the small arrow chooses how chats open */
+export function WaButton() {
+  const [open, setOpen] = useState(false), [m, setM] = useState(waMode());
+  const pick = (x) => { setWaMode(x); setM(x); setOpen(false); };
+  return (
+    <div className="wa-btn">
+      <button className="wa-main" onClick={() => openWhatsApp("")} title="Opens WhatsApp Web in a window next to Crecapo — scan the QR code once, then chat while you work"><Icon n="whatsapp" s={17} /> Open WhatsApp</button>
+      <button className="wa-more" onClick={() => setOpen((o) => !o)} aria-label="How WhatsApp opens" title="How WhatsApp opens">▾</button>
+      {open && <div className="wa-menu" onMouseLeave={() => setOpen(false)}>
+        <small>WhatsApp buttons open in…</small>
+        {[["popup", "Side window", "next to Crecapo — recommended"], ["tab", "A browser tab", "one tab, reused"], ["app", "WhatsApp app", "desktop / phone app"]].map(([k, l, d]) => <button key={k} className={m === k ? "on" : ""} onClick={() => pick(k)}><b>{m === k ? "✓ " : ""}{l}</b><span>{d}</span></button>)}
+      </div>}
+    </div>
+  );
+}
 export function FuModal({ lead, onSave, onClose, onVoice }) {
   const [at, setAt] = useState(lead.fu && lead.fu.at ? lead.fu.at : FU_QUICK[2][1]()), [note, setNote] = useState((lead.fu && lead.fu.note) || "");
   /* v159: speak instead of typing (Chrome / Edge / Android) — English & Hindi both work */
@@ -154,7 +169,7 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
   return (
     <div onMouseEnter={() => tick((n) => n + 1)}>
       <div className="top"><div><h1>Follow-ups</h1><p className="mut">Everyone you promised to call back — so no lead goes cold.</p></div>
-        {onPipeline && <button className="pri big" onClick={onPipeline}><Icon n="users" s={16} /> Open pipeline</button>}</div>
+        <div className="row"><WaButton />{onPipeline && <button className="pri big" onClick={onPipeline}><Icon n="users" s={16} /> Open pipeline</button>}</div></div>
       <div className="db-stats fx fu-stats">
         {[["Overdue", groups.overdue.length, "clock", "pink"], ["Due today", groups.today.length, "calendar", "orange"], ["Upcoming", groups.upcoming.length, "chev", "blue"], ["Done this week", doneWeek, "check", "green"]].map(([l, v, ic, c]) => (
           <div key={l} className={"fx-stat fx-" + c}><span className="fx-orb"><Icon n={ic} s={22} /></span><div className="fx-txt"><span className="fx-lbl">{l}</span><b className="fx-num">{v}</b></div></div>))}

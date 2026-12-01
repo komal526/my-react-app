@@ -5,6 +5,9 @@
 // • Collects form submissions from live sites into your CRM
 // • Routes your own domains to a published site
 // Put this file in the same folder as the builder (public_html). It creates /sites and /lb-data automatically.
+/* v161: some servers don't have PHP's "mbstring" module — these stand-ins keep everything working without it (Hindi / emoji safe) */
+if (!function_exists('mb_strlen')) { function mb_strlen($s, $e = null) { $n = preg_match_all('/./us', (string)$s); return $n === false ? strlen((string)$s) : $n; } }
+if (!function_exists('mb_substr')) { function mb_substr($s, $start, $len = null, $e = null) { $s = (string)$s; if (!preg_match_all('/./us', $s, $m)) return $len === null ? substr($s, $start) : substr($s, $start, $len); return implode('', $len === null ? array_slice($m[0], $start) : array_slice($m[0], $start, $len)); } }
 
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type');

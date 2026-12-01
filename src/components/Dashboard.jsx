@@ -8,7 +8,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
+import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
 import { resolveEvents } from "./insights.js";
 const Editor = lazy(() => import("./Editor.jsx"));
@@ -143,6 +143,11 @@ export default function Dashboard({ user, onLogout }) {
   const [projects, setProjects] = useState(() => combine(loadDrafts(), loadProjects(E)));
   useEffect(() => { if (promoted.current) { promoted.current = false; setProjects((ps) => [...ps]); } }); // a promoted draft gets saved as a project
   const [toast, setToast] = useState(""); useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+  /* v160: every WhatsApp link in the app (leads, pipeline, follow-ups, calendar…) opens in the docked WhatsApp window */
+  useEffect(() => {
+    const f = (e) => { if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return; const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"], a[href^="https://api.whatsapp.com/"]'); if (!a || a.closest("iframe, .ed-canvas")) return; e.preventDefault(); openWhatsApp(a.getAttribute("href")); };
+    document.addEventListener("click", f); return () => document.removeEventListener("click", f);
+  }, []);
   useEffect(() => { const f = (e) => setToast(e.detail); window.addEventListener("lb-toast", f); return () => window.removeEventListener("lb-toast", f); }, []);
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
@@ -494,7 +499,7 @@ export default function Dashboard({ user, onLogout }) {
       {aiEdit && <Suspense fallback={<div className="ais-boot"><span className="pub-spin" /></div>}><AiEditor integ={integ} item={aiEdit} onClose={aiClose} onDone={aiDone}
         badge={aiEdit.kind === "project" ? "Edit with AI" : "Template · edit with AI"}
         acts={aiEdit.kind === "project" ? [["save", "💾", "Save changes", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["copy", "📄", "Save as a new copy", "aip-draft"]] : undefined} /></Suspense>}
-      {shareOpen && <ShareModal pre={typeof shareOpen === "string" ? shareOpen : ""} projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
+      {shareOpen && <ShareModal meEmail={me ? me.email : ""} pre={typeof shareOpen === "string" ? shareOpen : ""} projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
       {toast && <div className="dash-toast">{toast}</div>}
       {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} /></Suspense>}
     </div>

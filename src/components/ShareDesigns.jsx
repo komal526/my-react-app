@@ -7,11 +7,11 @@ import { Thumb } from "./parts.jsx";
 
 const when = (t) => new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-export function ShareModal({ projects, onClose, onToast, pre = "" }) {
+export function ShareModal({ projects, onClose, onToast, pre = "", meEmail = "" }) {
   const [tab, setTab] = useState("give"), [users, setUsers] = useState(null), [shares, setShares] = useState(null), [err, setErr] = useState("");
   const [pick, setPick] = useState(pre ? { [pre]: true } : {}), [to, setTo] = useState({}), [q, setQ] = useState(""), [busy, setBusy] = useState("");
   const load = () => {
-    admin("users").then((r) => setUsers((r.users || r.list || []).filter((u) => u.uid && u.email))).catch((e) => setErr(e.message));
+    admin("users").then((r) => setUsers((r.users || r.list || []).filter((u) => u.uid && u.email && u.email.toLowerCase() !== String(meEmail).toLowerCase()))).catch((e) => setErr(e.message));
     admin("share_list").then((r) => setShares(r.shares || [])).catch((e) => setErr(e.message));
   };
   useEffect(load, []);
@@ -44,18 +44,19 @@ export function ShareModal({ projects, onClose, onToast, pre = "" }) {
       <div className="sh-modal" role="dialog" aria-label="Share designs with users">
         <div className="sh-h"><div><b>🎁 Share designs with users</b><small>Customers get their own editable copy. Your original, leads, integrations and domains stay private.</small></div><button className="x" onClick={onClose} disabled={!!busy} aria-label="Close">✕</button></div>
         <div className="sh-tabs"><button className={tab === "give" ? "on" : ""} onClick={() => setTab("give")}>Give designs</button><button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>Shared{shares ? ` · ${shares.length}` : ""}</button></div>
-        {err && <div className="sh-err">{err}</div>}
+        {err && <div className="sh-err"><b>Couldn't share.</b> {/Call to undefined function|Server error/i.test(err) ? "Your server needs an update — run lb-deploy on the VPS, then try again." : err}<button onClick={() => setErr("")} aria-label="Dismiss">✕</button></div>}
         {tab === "give" ? (
           <div className="sh-body">
             <div className="sh-col">
               <div className="sh-ct"><b>1. Designs</b><span>{nP} selected</span></div>
               <div className="sh-designs">{!designs.length && <p className="mut">Create a landing page or website first.</p>}
-                {designs.map((p) => <label key={p.id} className={"sh-d" + (pick[p.id] ? " on" : "")}><input type="checkbox" checked={!!pick[p.id]} onChange={(e) => setPick((m) => ({ ...m, [p.id]: e.target.checked }))} />
+                {designs.map((p) => <label key={p.id} className={"sh-d" + (pick[p.id] ? " on" : "")} title={p.name}><input type="checkbox" checked={!!pick[p.id]} onChange={(e) => setPick((m) => ({ ...m, [p.id]: e.target.checked }))} />
                   <div className="sh-th"><Thumb html={p.pages[0].html} /></div><div className="sh-dn"><b>{p.name}</b><small>{p.type === "website" ? "Website" : "Landing page"} · {p.pages.length} page{p.pages.length > 1 ? "s" : ""}{p.unsaved ? " · draft" : ""}</small></div></label>)}</div>
             </div>
             <div className="sh-col">
               <div className="sh-ct"><b>2. Customer accounts</b><span>{nU} selected</span></div>
-              <div className="sh-search"><Icon n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by email or name" /><button className="link" onClick={() => all(nU < shown.length)}>{nU < shown.length ? "Select all" : "Clear"}</button></div>
+              <div className="sh-search"><Icon n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by email, name or workspace" />{q && <button className="sh-qx" onClick={() => setQ("")} aria-label="Clear search">✕</button>}</div>
+              <div className="sh-sel"><span>{shown.length} account{shown.length === 1 ? "" : "s"}{q ? " found" : ""}</span><button onClick={() => all(true)} disabled={!shown.length}>Select all</button>{nU > 0 && <button onClick={() => all(false)}>Clear</button>}</div>
               <div className="sh-users">{!users ? <p className="mut">Loading accounts…</p> : !shown.length ? <p className="mut">No accounts found.</p> : groups.map(([g, us]) => (
                 <div key={g}><div className="sh-g">{g}</div>{us.map((u) => <label key={u.uid} className={"sh-u" + (to[u.uid] ? " on" : "")}><input type="checkbox" checked={!!to[u.uid]} onChange={(e) => setTo((m) => ({ ...m, [u.uid]: e.target.checked }))} /><span className="sh-av">{(u.name || u.email)[0].toUpperCase()}</span><div><b>{u.name || u.email.split("@")[0]}</b><small>{u.email}</small></div></label>)}</div>))}</div>
             </div>
@@ -67,7 +68,7 @@ export function ShareModal({ projects, onClose, onToast, pre = "" }) {
                 <td>{s.used ? <span className="sh-st used">✓ Used {when(s.used)}</span> : <span className="sh-st wait">Not used yet</span>}</td>
                 <td>{!s.used && <button className="sh-rv" onClick={() => revoke(s)} title="Take it back — it disappears from their Shared with me">Revoke</button>}</td></tr>)}</tbody></table>)}</div>
         )}
-        {tab === "give" && <div className="sh-f"><span className="mut sm">{busy || (nP && nU ? `${nP} design${nP > 1 ? "s" : ""} → ${nU} account${nU > 1 ? "s" : ""}` : "Pick designs and accounts")}</span>
+        {tab === "give" && <div className="sh-f"><div className="sh-sum">{busy ? <span className="sh-busy"><i />{busy}</span> : <><span className={"sh-pill" + (nP ? " on" : "")}>{nP} design{nP === 1 ? "" : "s"}</span><span className="sh-arr">→</span><span className={"sh-pill" + (nU ? " on" : "")}>{nU} account{nU === 1 ? "" : "s"}</span>{!(nP && nU) && <small>Pick at least one of each</small>}</>}</div>
           <button className="pri" disabled={!nP || !nU || !!busy} onClick={give}>🎁 Give project{nP > 1 ? "s" : ""}</button></div>}
       </div>
     </div>
