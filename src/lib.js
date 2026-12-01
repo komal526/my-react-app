@@ -627,7 +627,7 @@ export async function syncServerLeads(email, integ, projects = []) {
   if (!serverOn(integ)) return 0;
   const since = +(localStorage.getItem(SK(email)) || 0);
   /* the ids of your own forms and calendars, so leads from their share links come to you (and nobody else) */
-  const forms = [...loadForms(email).map((f) => f.id), ...loadCal(email).map((e) => e.id)].filter(Boolean);
+  const forms = [...loadForms(email).map((f) => f.id), ...loadCal(email).map((e) => e.id), ...(() => { try { return JSON.parse(localStorage.getItem("lb_lms_" + email) || "[]").map((c) => "crs-" + c.id); } catch { return []; } })()].filter(Boolean);
   const r = await phpCall(integ.server, { action: "leads", since, forms });
   const list = loadLeads(email), byLid = new Map(list.filter((l) => l.lid).map((l) => [l.lid, l]));
   let added = 0;
@@ -948,3 +948,21 @@ export function openWhatsApp(href = "") {
   if (waWin) try { waWin.focus(); } catch { /* */ }
   else window.open(url, "_blank");   /* pop-ups blocked → a normal tab */
 }
+
+/* v162: courses for learners — public calls (no login) and owner calls */
+export async function learnCall(action, o = {}) {
+  const r = await fetch(defaultServerUrl(), { method: "POST", keepalive: action === "learn_prog", body: JSON.stringify({ action, ...o }) });
+  const j = await r.json().catch(() => ({})); if (!j.ok) { const e = new Error(j.error || "Something went wrong"); e.code = j.error; throw e; } return j;
+}
+export const coursePub = (course) => phpCall(acctSrv(), { action: "course_pub", course });
+export const courseUnpub = (cid) => phpCall(acctSrv(), { action: "course_unpub", cid });
+export const courseLearners = (cids) => phpCall(acctSrv(), { action: "course_learners", cids }).then((r) => r.learners || {});
+export const courseLink = (cid) => `${location.origin}${appPath().replace(/[^/]*$/, "")}#/learn/${cid}`;
+export const certLink = (cid, cert) => `${location.origin}${appPath().replace(/[^/]*$/, "")}#/cert/${cid}/${cert}`;
+/* the YouTube player API (loaded once, only where videos are tracked) */
+let _yt = null;
+export const ytApi = () => _yt || (_yt = new Promise((res, rej) => {
+  if (window.YT && window.YT.Player) return res(window.YT);
+  const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(window.YT); };
+  const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.onerror = () => { _yt = null; rej(new Error("YouTube couldn't load")); }; document.head.appendChild(s);
+}));

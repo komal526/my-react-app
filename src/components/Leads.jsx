@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Pipeline from "./Pipeline.jsx";
 import { Icon } from "./icons.jsx";
 import { WaButton } from "./FollowUps.jsx";
+import { placeOf } from "./LeadMap.jsx";
 import { SheetBtn } from "./EasyConnect.jsx";
 import { saveLeads, LEAD_STATUS, ago, serverOn, phpCall, syncServerLeads, loadLeads } from "../lib.js";
 
@@ -45,15 +46,18 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
 
   return (
     <>
-      {(() => { const views = <div className="chips ld-views" style={{ margin: 0 }}><button className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Table</button><button className={view === "board" ? "on" : ""} onClick={() => setView("board")}>Pipeline</button></div>;
-        const acts = <>{serverOn(integ) && <button className="ld-act" onClick={syncNow} title="Fetch leads from your live sites">{syncing || "⟳ Sync live sites"}</button>}{leads.length > 0 && <SheetBtn cls="ld-act" label={"▦ Save to Google Sheet" + (shown.length !== leads.length ? ` (${shown.length})` : "")} tab="Leads (from LaunchBuilder)" rows={shown.map((l) => ({ Date: new Date(l.ts).toLocaleString("en-IN"), Status: l.status || "", Form: l.form || "", Source: l.projectName || "", Page: l.page || "", ...Object.fromEntries(cols.map((c) => [c, String((l.data || {})[c] ?? "")])), Note: l.note || "" }))} />}{leads.length > 0 && <button className="ld-act" onClick={exportCsv}>Export CSV</button>}</>;
+      {(() => { const views = <div className="chips ld-views" style={{ margin: 0 }}><button className={view === "table" ? "on" : ""} onClick={() => setView("table")}><Icon n="grid" s={15} /> Table</button><button className={view === "board" ? "on" : ""} onClick={() => setView("board")}><Icon n="columns" s={15} /> Pipeline</button></div>;
+        const acts = <>{serverOn(integ) && <button className="ld-act" onClick={syncNow} title="Fetch leads from your live sites">{syncing || <><Icon n="undo" s={15} /> Sync live sites</>}</button>}{leads.length > 0 && <SheetBtn cls="ld-act ld-sheet" label={"Save to Google Sheet" + (shown.length !== leads.length ? ` (${shown.length})` : "")} tab="Leads (from LaunchBuilder)" rows={shown.map((l) => ({ Date: new Date(l.ts).toLocaleString("en-IN"), Status: l.status || "", Form: l.form || "", Source: l.projectName || "", Page: l.page || "", ...Object.fromEntries(cols.map((c) => [c, String((l.data || {})[c] ?? "")])), Note: l.note || "" }))} />}{leads.length > 0 && <button className="ld-act" onClick={exportCsv}><Icon n="download" s={15} /> Export CSV</button>}</>;
         return view === "board" ? <Pipeline user={user} leads={leads} update={update} forms={forms} onOpen={setOpen} onBack={() => setView("table")} toolbar={<div className="ld-tools">{views}{acts}</div>} /> : <>
-      <div className="top"><div><h1>Leads</h1><p className="mut">Your form CRM — every submission from every page and form link.</p></div>
-        <div className="row"><WaButton />{views}{acts}<button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={15} /> {masked ? "Masked" : "Visible"}</button></div></div>
-      <div className="stats">
-        <div className="stat"><span>Total leads</span><b>{leads.length}</b></div>
-        <div className="stat"><span>Last 24 hours</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div>
-        <div className="stat"><span>Won</span><b>{won}</b><em>{leads.length ? Math.round((won / leads.length) * 100) : 0}% win rate</em></div>
+      {/* v162: one row — title, then every action in a single capsule bar */}
+      <div className="ld-head">
+        <div className="ld-title"><i><Icon n="users" s={22} /></i><div><h1>Leads</h1><small>Your form CRM</small></div></div>
+        <div className="ld-bar"><WaButton /><span className="ld-sep" />{views}{acts}<span className="ld-sep" /><button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={16} /> {masked ? "Masked" : "Visible"}</button></div>
+      </div>
+      <div className="ld-stats">
+        <div className="ld-st s1"><i><Icon n="users" s={24} /></i><div><span>Total leads</span><b>{leads.length}</b></div><svg className="ld-deco" viewBox="0 0 120 60"><rect x="10" y="38" width="14" height="18" rx="3" /><rect x="32" y="28" width="14" height="28" rx="3" /><rect x="54" y="18" width="14" height="38" rx="3" /><rect x="76" y="8" width="14" height="48" rx="3" /></svg></div>
+        <div className="ld-st s2"><i><Icon n="clock" s={24} /></i><div><span>Last 24 hours</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div><svg className="ld-deco" viewBox="0 0 120 60"><path d="M6 52 L32 34 L52 38 L74 22 L92 30 L114 8" fill="none" strokeWidth="3" /><circle cx="114" cy="8" r="4" /><circle cx="74" cy="22" r="3.5" /><circle cx="32" cy="34" r="3.5" /></svg></div>
+        <div className="ld-st s3"><i><Icon n="star" s={24} /></i><div><span>Won</span><b>{won}</b><em>{leads.length ? Math.round((won / leads.length) * 100) : 0}% win rate</em></div><svg className="ld-deco" viewBox="0 0 120 60"><path d="M40 6h40v14a20 20 0 01-40 0z" /><path d="M54 40h12v8H54zM46 50h28v6H46z" /></svg></div>
       </div>
       {!leads.length ? (
         <div className="empty"><b>No leads yet</b>
@@ -68,12 +72,13 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
         </div>
         {view === "table" ? (
           <div className="ltable"><table>
-            <thead><tr><th>Lead</th><th>Contact</th><th>Form</th><th>Payment</th><th>Status</th><th>Received</th></tr></thead>
+            <thead><tr><th>Lead</th><th>Contact</th><th>Form</th><th>Location</th><th>Payment</th><th>Status</th><th>Received</th></tr></thead>
             <tbody>{shown.map((l) => (
               <tr key={l.id} className={open === l.id ? "on" : ""} onClick={() => setOpen(l.id)}>
                 <td><div className="lname"><div className="lav">{String(nameOf(l))[0].toUpperCase()}</div><b>{nameOf(l)}</b></div></td>
                 <td><div>{hide(mailOf(l))}</div><div className="mut">{hide(phoneOf(l))}</div></td>
                 <td><div>{l.form}</div><div className="mut">{l.projectName}{l.page ? " · " + l.page : ""}</div></td>
+                <td>{(() => { const p = placeOf(l); return p.state || p.city ? <div className="ld-loc"><i>📍</i><div><b>{p.city || p.state}</b>{p.city && p.state && p.city !== p.state ? <small>{p.state}</small> : p.country && p.country !== "India" ? <small>{p.country}</small> : null}</div></div> : <span className="mut">—</span>; })()}</td>
                 <td><PayTag l={l} /></td>
                 <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
                 <td className="mut">{ago(l.ts)}</td>

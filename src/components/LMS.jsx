@@ -1,7 +1,8 @@
 // LaunchBuilder v42 — LMS.jsx (Beta) · Academy: courses, store, bundles, events, tiers, certificates, leaderboard
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
-import { uid } from "../lib.js";
+import { uid, coursePub, courseUnpub, courseLearners, courseLink, ytApi } from "../lib.js";
+import { Certificate } from "./Learn.jsx";
 
 const KEY = (e) => "lb_lms_" + e;
 export const loadCourses = (e) => { try { return JSON.parse(localStorage.getItem(KEY(e)) || "[]"); } catch { return []; } };
@@ -26,6 +27,15 @@ async function ytTitle(url) {
   return "";
 }
 
+/* the video ids of a YouTube playlist (works for unlisted playlists too) — read with a hidden YouTube player, no API key */
+function playlistIds(list) {
+  return ytApi().then((YT) => new Promise((res, rej) => {
+    const el = document.createElement("div"); el.style.cssText = "position:fixed;left:-9999px;top:0;width:320px;height:180px"; document.body.appendChild(el);
+    let done = false; const end = (v, e) => { if (done) return; done = true; clearInterval(t); try { p.destroy(); } catch { /* */ } el.remove(); e ? rej(e) : res(v); };
+    const p = new YT.Player(el, { host: "https://www.youtube-nocookie.com", playerVars: { listType: "playlist", list }, events: { onError: () => end(null, new Error("playlist")) } });
+    let n = 0; const t = setInterval(() => { n++; try { const ids = p.getPlaylist && p.getPlaylist(); if (ids && ids.length) end(ids.slice(0, 200)); } catch { /* not ready */ } if (n > 40) end(null, new Error("timeout")); }, 250);
+  }));
+}
 const CATS = ["Business", "Marketing", "Technology", "Design", "Personal growth", "Health & fitness", "Languages", "Finance", "Education", "Other"];
 const LEVELS = ["Beginner", "Intermediate", "Advanced", "All levels"];
 const newCourse = () => ({ id: "c" + uid(), title: "", desc: "", category: "Business", level: "Beginner", language: "English", instructor: "", thumb: "", status: "draft", paid: false, price: "",
@@ -67,26 +77,38 @@ function Player({ c, onClose, email }) {
 
 /* ---------------------------------------------------------------- course editor */
 function Editor({ course, onSave, onClose, onPreview }) {
-  const [c, setC] = useState(course), [tab, setTab] = useState("info"), [add, setAdd] = useState({}), [busy, setBusy] = useState("");
+  const [c, setC] = useState(course), [tab, setTab] = useState(course.title ? "content" : "info"), [add, setAdd] = useState({}), [busy, setBusy] = useState(""), [cp, setCp] = useState(false);
   useEffect(() => { const t = setTimeout(() => onSave({ ...c, updated: Date.now() }), 500); return () => clearTimeout(t); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
   const up = (o) => setC({ ...c, ...o });
   const secUp = (sid, fn) => up({ sections: c.sections.map((s) => (s.id === sid ? fn(s) : s)) });
+  /* v162: paste one or many links; a playlist link becomes one lesson per video (so each video's watching is tracked) */
   const addLesson = async (sid) => {
-    const url = (add[sid] || "").trim(), y = ytParse(url);
-    if (!y) return alert("Paste a YouTube video or playlist link, e.g. https://youtu.be/… or https://www.youtube.com/playlist?list=…");
-    setBusy(sid); const title = (await ytTitle(url)) || (y.type === "playlist" ? "Playlist" : "New lesson"); setBusy("");
-    secUp(sid, (s) => ({ ...s, lessons: [...s.lessons, { id: "l" + uid(), title, url, ...y, mins: "", preview: !lessonsOf(c).length, notes: "" }] }));
-    setAdd({ ...add, [sid]: "" });
+    const raw = (add[sid] || "").trim(); const urls = raw.split(/[\s,]+/).filter(Boolean);
+    const ys = urls.map((u) => [u, ytParse(u)]).filter(([, y]) => y);
+    if (!ys.length) return alert("Paste YouTube video or playlist links, e.g. https://youtu.be/… or https://www.youtube.com/playlist?list=… (several links: one per line)");
+    const made = [];
+    for (const [u, y] of ys) {
+      if (y.type === "playlist") {
+        setBusy(sid + ":Reading the playlist…");
+        const ids = await playlistIds(y.list).catch(() => []);
+        if (ids.length) { let k = 0; for (const v of ids) { setBusy(sid + `:Adding video ${++k} of ${ids.length}…`); made.push({ id: "l" + uid(), title: (await ytTitle("https://youtu.be/" + v)) || "Lesson " + k, url: "https://youtu.be/" + v, type: "video", vid: v, list: "", mins: "", preview: false, notes: "" }); } continue; }
+        made.push({ id: "l" + uid(), title: (await ytTitle(u)) || "Playlist", url: u, ...y, mins: "", preview: false, notes: "" }); continue;
+      }
+      setBusy(sid + ":Adding…"); made.push({ id: "l" + uid(), title: (await ytTitle(u)) || "New lesson", url: u, ...y, mins: "", preview: false, notes: "" });
+    }
+    setBusy(""); secUp(sid, (s) => ({ ...s, lessons: [...s.lessons, ...made] })); setAdd({ ...add, [sid]: "" });
   };
   const moveL = (sid, idx, d) => secUp(sid, (s) => { const l = [...s.lessons], j = idx + d; if (j < 0 || j >= l.length) return s; [l[idx], l[j]] = [l[j], l[idx]]; return { ...s, lessons: l }; });
   const lUp = (sid, lid, o) => secUp(sid, (s) => ({ ...s, lessons: s.lessons.map((l) => (l.id === lid ? { ...l, ...o } : l)) }));
   const cover = coverOf(c);
-  const T = [["info", "Course information", "card"], ["content", "Course content", "pages"], ["res", "Resources", "share"], ["cert", "Certificate", "star"]];
+  const T = [["info", "Course information", "card"], ["content", "Course content", "pages"], ["res", "Resources", "share"], ["cert", "Completion & certificate", "star"]];
   return (
     <div className="lms-ed">
       <div className="lms-edh"><button className="lms-back" onClick={onClose}><Icon n="back" s={16} /></button><h1>{c.title || "Create course"}</h1>
         <span className={"lms-st " + c.status}>{c.status === "published" ? "● Published" : "● Draft"}</span><div className="grow" />
-        <span className="mut sm">Saved automatically</span><button onClick={() => onPreview(c)}><Icon n="eye" s={15} /> Preview course</button></div>
+        <span className="mut sm">Saved automatically</span><button onClick={() => onPreview(c)}><Icon n="eye" s={15} /> Preview</button>
+        {c.status === "published" ? <button className="pri" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(courseLink(c.id)); setCp(true); setTimeout(() => setCp(false), 1800); }} title={courseLink(c.id)}>{cp ? "✓ Link copied" : "🔗 Copy course link"}</button>
+          : <button className="pri" onClick={() => up({ status: "published" })} disabled={!lessonsOf(c).length || !c.title} title={!c.title ? "Give the course a name first" : !lessonsOf(c).length ? "Add at least one lesson" : "Publish — learners can open it with its link"}>🚀 Publish</button>}</div>
       <div className="lms-tabs">{T.map(([k, l, ic]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={15} />{l}{k === "content" && <em>{lessonsOf(c).length}</em>}{k === "res" && c.resources.length ? <em>{c.resources.length}</em> : null}</button>)}</div>
 
       {tab === "info" && <div className="lms-grid">
@@ -127,11 +149,11 @@ function Editor({ course, onSave, onClose, onPreview }) {
                 <div className="lms-mv"><button className="lms-ib" onClick={() => moveL(s.id, li, -1)} title="Move up">↑</button><button className="lms-ib" onClick={() => moveL(s.id, li, 1)} title="Move down">↓</button>
                   <button className="lms-ib red" onClick={() => secUp(s.id, (x) => ({ ...x, lessons: x.lessons.filter((y) => y.id !== l.id) }))} title="Delete lesson"><Icon n="trash" s={13} /></button></div>
               </div>))}
-            <div className="lms-add"><span className="lms-yt">▶</span><input value={add[s.id] || ""} onChange={(e) => setAdd({ ...add, [s.id]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addLesson(s.id)} placeholder="Paste a YouTube video or playlist link…" />
-              <button className="pri" disabled={busy === s.id} onClick={() => addLesson(s.id)}>{busy === s.id ? "Adding…" : "＋ Add lesson"}</button></div>
+            <div className="lms-add"><span className="lms-yt">▶</span><textarea rows={(add[s.id] || "").includes("\n") ? 4 : 1} value={add[s.id] || ""} onChange={(e) => setAdd({ ...add, [s.id]: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); addLesson(s.id); } }} placeholder="Paste YouTube video or playlist links — several at once: one per line (Shift+Enter)" />
+              <button className="pri" disabled={busy.startsWith(s.id + ":")} onClick={() => addLesson(s.id)}>{busy.startsWith(s.id + ":") ? busy.split(":")[1] : "＋ Add lessons"}</button></div>
           </div>))}
         <button className="lms-addsec" onClick={() => up({ sections: [...c.sections, { id: "s" + uid(), title: "New section", lessons: [] }] })}>＋ Add section</button>
-        <p className="mut sm">Tip: upload your videos to YouTube as <b>Unlisted</b> — only people with the course can find them. A playlist link adds the whole playlist as one lesson.</p>
+        <p className="mut sm">Tip: upload your videos to YouTube as <b>Unlisted</b> — only people with the course link can watch them. A <b>playlist link</b> adds every video of the playlist as its own lesson. Several links at once: one per line.</p>
       </div>}
 
       {tab === "res" && <div className="panel lms-card">
@@ -144,20 +166,20 @@ function Editor({ course, onSave, onClose, onPreview }) {
 
       {tab === "cert" && <div className="lms-grid">
         <div className="panel lms-card">
-          <label className="chk"><input type="checkbox" checked={c.cert.on} onChange={(e) => up({ cert: { ...c.cert, on: e.target.checked } })} />Give a certificate when the course is completed</label>
-          <label className="lms-f">Certificate title<input value={c.cert.title} onChange={(e) => up({ cert: { ...c.cert, title: e.target.value } })} /></label>
-          <label className="lms-f">Signed by<input value={c.cert.signer} onChange={(e) => up({ cert: { ...c.cert, signer: e.target.value } })} placeholder="e.g. Komal Pathania, Founder" /></label>
-          <label className="lms-f">Completion needed<select value={c.cert.rule} onChange={(e) => up({ cert: { ...c.cert, rule: +e.target.value } })}>{[100, 90, 80, 75].map((x) => <option key={x} value={x}>{x}% of lessons</option>)}</select></label>
+          <span className="lms-lbl">When is a lesson complete?</span>
+          <div className="lx-need">{[75, 80, 90, 100].map((v) => <button key={v} className={(c.need || 90) === v ? "on" : ""} onClick={() => up({ need: v })}>{v}% watched</button>)}</div>
+          <p className="mut sm">Only seconds that really played count — skipping ahead doesn't. Watching at a faster speed is fine.</p>
+          <label className="chk lx-certon"><input type="checkbox" checked={c.cert.on} onChange={(e) => up({ cert: { ...c.cert, on: e.target.checked } })} />Give a certificate when every lesson is complete</label>
+          <p className="mut sm">The certificate shows the learner's name (as they typed it), the course name and the date. They can download it and share a link anyone can check.</p>
         </div>
-        <div className={"lms-certprev" + (c.cert.on ? "" : " off")}><small>CERTIFICATE</small><h3>{c.cert.title}</h3><p>This certifies that</p><b className="lms-cn">Student Name</b><p>has successfully completed</p><b>{c.title || "Course name"}</b>
-          <div className="lms-sig"><span>{c.cert.signer || "Signature"}</span><span>{new Date().toLocaleDateString("en-IN")}</span></div></div>
+        <div className={"lx-certwrap" + (c.cert.on ? "" : " off")}><Certificate name="Learner Name" course={c.title || "Course name"} by={c.instructor} /></div>
       </div>}
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- course list */
-function CoursesTab({ user, list, put, setEditing }) {
+function CoursesTab({ user, list, put, setEditing, learners = {}, onCopy, copied }) {
   const E = user.email;
   const [edit, setEdit0] = useState(null), [play, setPlay0] = useState(null), [q, setQ] = useState(""), [f, setF] = useState("all");
   const setEdit = (c) => { setEdit0(c); setEditing(!!c); }, setPlay = (c) => { setPlay0(c); setEditing(!!c); };
@@ -182,6 +204,7 @@ function CoursesTab({ user, list, put, setEditing }) {
             <div className="lms-cover" onClick={() => setPlay(c)}>{coverOf(c) ? <img src={coverOf(c)} alt="" loading="lazy" /> : <span>🎓</span>}<span className={"lms-st " + c.status}>{c.status === "published" ? "Published" : "Draft"}</span><i className="lms-play">▶</i></div>
             <div className="lms-cb"><small>{c.category} · {c.level}</small><b>{c.title || "Untitled course"}</b>
               <div className="lms-meta"><span>{c.sections.length} sections</span><span>{lessonsOf(c).length} lessons</span>{minsOf(c) > 0 && <span>{hrs(minsOf(c))}</span>}<span className="lms-price">{c.paid ? "₹" + (c.price || 0) : "Free"}</span></div>
+              {c.status === "published" && <div className="lx-cl"><span>👥 {(learners[c.id] || []).length} learners · 🎓 {(learners[c.id] || []).filter((r) => r.cert).length}</span><button onClick={() => onCopy(c)}>{copied === c.id ? "✓ Copied" : "🔗 Copy link"}</button></div>}
               <div className="db-cardbtns"><button onClick={() => setEdit(c)}><Icon n="pen" s={14} /> Edit</button><button onClick={() => setPlay(c)}><Icon n="eye" s={14} /> Preview</button>
                 <button onClick={() => window.confirm(`Delete "${c.title || "this course"}"?`) && put(list.filter((x) => x.id !== c.id))} title="Delete"><Icon n="trash" s={14} /></button></div></div>
           </div>))}</div>}
@@ -195,107 +218,99 @@ const loadX = (e) => { try { return { store: [], bundles: [], events: [], tiers:
 const saveX = (e, x) => { try { localStorage.setItem(XK(e), JSON.stringify(x)); } catch { window.lbFull("Browser storage is full."); } };
 const inr = (n) => (+n ? "₹" + Number(n).toLocaleString("en-IN") : "Free");
 
-/* a simple list of cards with an edit window — used by Store, Bundles, Events and Access tiers */
-function Crud({ items, onChange, fields, blank, title, add, empty, card }) {
-  const [ed, setEd] = useState(null);
-  const save = () => { const has = items.some((x) => x.id === ed.id); onChange(has ? items.map((x) => (x.id === ed.id ? ed : x)) : [...items, ed]); setEd(null); };
+/* ================================================================ v162: Academy — Dashboard · Courses · Learners · Settings ================================================================ */
+const TABS = [["home", "grid", "Dashboard"], ["courses", "pages", "Courses"], ["learners", "users", "Learners"], ["settings", "gear", "Settings"]];
+const lpct = (c, r) => { const ls = lessonsOf(c); return ls.length ? Math.round((ls.filter((l) => ((r.lessons || {})[l.id] || {}).done).length / ls.length) * 100) : 0; };
+const lsecs = (r) => Object.values(r.lessons || {}).reduce((n, x) => n + (x.secs || 0), 0);
+const agoS = (t) => { const s = Date.now() / 1000 - t; return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : Math.floor(s / 86400) + "d ago"; };
+const tm = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`; };
+
+function Learners({ list, learners, masked, setMasked }) {
+  const pub = list.filter((c) => c.status === "published");
+  const [cid, setCid] = useState(pub[0] ? pub[0].id : ""), [open, setOpen] = useState(""), [q, setQ] = useState("");
+  const c = list.find((x) => x.id === cid), rows = ((learners || {})[cid] || []).filter((r) => !q || (r.name + " " + r.contact).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.last - a.last);
+  const hide = (t) => { t = String(t || ""); if (!masked) return t; if (t.includes("@")) { const [u, d] = t.split("@"); return u.slice(0, 2) + "•••@" + d; } return "•".repeat(Math.max(0, t.length - 4)) + t.slice(-4); };
+  if (!pub.length) return <div className="empty lms-empty"><span>👥</span><b>No learners yet</b><p className="mut">Publish a course and share its link — everyone who starts it shows up here with their progress.</p></div>;
   return (
-    <div>
-      <div className="ac-sub"><div><h2>{title}</h2><p className="mut">{empty}</p></div><button className="pri big" onClick={() => setEd({ id: uid(), ...blank })}>＋ {add}</button></div>
-      {!items.length ? <div className="empty"><b>Nothing here yet</b><p className="mut">{empty}</p><button className="pri" onClick={() => setEd({ id: uid(), ...blank })}>＋ {add}</button></div>
-        : <div className="ac-cards">{items.map((x) => <div key={x.id} className="ac-card">{card(x)}
-          <div className="db-cardbtns"><button onClick={() => setEd({ ...x })}><Icon n="pen" s={14} /> Edit</button><button onClick={() => window.confirm("Delete this?") && onChange(items.filter((y) => y.id !== x.id))}><Icon n="trash" s={14} /> Delete</button></div></div>)}</div>}
-      {ed && <div className="pl-ov" onClick={() => setEd(null)}><div className="pl-md ac-md" onClick={(e) => e.stopPropagation()}>
-        <div className="pl-mh"><b>{items.some((x) => x.id === ed.id) ? "Edit" : add}</b><button className="pl-x" onClick={() => setEd(null)}>✕</button></div>
-        <div className="pl-mb">{fields.map(([k, label, type = "text", opts]) => (
-          <label key={k} className="pl-l">{label}
-            {type === "textarea" ? <textarea rows={3} value={ed[k] || ""} onChange={(e) => setEd({ ...ed, [k]: e.target.value })} />
-              : type === "select" ? <select value={ed[k] || ""} onChange={(e) => setEd({ ...ed, [k]: e.target.value })}>{opts.map((o) => <option key={o}>{o}</option>)}</select>
-              : type === "multi" ? <div className="pl-forms">{opts.length ? opts.map(([v, l]) => <label key={v} className="chk"><input type="checkbox" checked={(ed[k] || []).includes(v)} onChange={(e) => setEd({ ...ed, [k]: e.target.checked ? [...(ed[k] || []), v] : (ed[k] || []).filter((y) => y !== v) })} />{l}</label>) : <span className="mut sm">Create a course first.</span>}</div>
-              : <input type={type} value={ed[k] || ""} onChange={(e) => setEd({ ...ed, [k]: e.target.value })} />}
-          </label>))}</div>
-        <div className="pl-mf"><button onClick={() => setEd(null)}>Cancel</button><button className="pri" onClick={save}>Save</button></div>
-      </div></div>}
+    <div className="lx-learn">
+      <div className="lx-lbar">
+        <select value={cid} onChange={(e) => { setCid(e.target.value); setOpen(""); }}>{pub.map((x) => <option key={x.id} value={x.id}>{x.title || "Untitled course"}</option>)}</select>
+        <label className="pl-search"><Icon n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search learners…" /></label>
+        <button className={"ld-act ld-mask fu-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)}><Icon n={masked ? "eyeoff" : "eye"} s={15} /> {masked ? "Masked" : "Visible"}</button>
+      </div>
+      {!rows.length ? <div className="empty"><b>{q ? "No one matches" : "No learners in this course yet"}</b><p className="mut">Share the course link — learners appear here as soon as they start.</p></div> : (
+        <div className="panel lx-tbl"><table><thead><tr><th>Learner</th><th>Progress</th><th>Watched</th><th>Last active</th><th>Certificate</th></tr></thead>
+          <tbody>{rows.map((r, k) => { const p = lpct(c, r), id = r.contact + k; return [
+            <tr key={id} className={open === id ? "on" : ""} onClick={() => setOpen(open === id ? "" : id)}>
+              <td><div className="lx-who"><span>{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{hide(r.contact)}</small></div></div></td>
+              <td><div className="lx-pbar"><i style={{ width: p + "%" }} /></div><small>{p}% · {lessonsOf(c).filter((l) => ((r.lessons || {})[l.id] || {}).done).length}/{lessonsOf(c).length} lessons</small></td>
+              <td>{tm(lsecs(r))}</td><td className="mut">{agoS(r.last)}</td>
+              <td>{r.cert ? <span className="lx-ok">🎓 Earned</span> : <span className="mut">—</span>}</td></tr>,
+            open === id && <tr key={id + "x"} className="lx-det"><td colSpan={5}><div className="lx-lessons">{lessonsOf(c).map((l, n) => { const x = (r.lessons || {})[l.id] || {}; return (
+              <div key={l.id} className={"lx-lrow" + (x.done ? " done" : "")}><span className="lx-n">{n + 1}</span><span className="lx-lt">{l.title}</span><div className="lx-pbar sm"><i style={{ width: (x.pct || 0) + "%" }} /></div><b>{x.pct || 0}%</b><small>{x.secs ? tm(x.secs) + " watched" : "not started"}{x.rate > 1 ? ` · up to ${x.rate}× speed` : ""}</small></div>); })}</div></td></tr>]; })}</tbody></table></div>)}
+      <p className="mut sm">“Watched” counts only the seconds that really played — skipping ahead doesn't count. A lesson is complete at the % you chose in the course (Completion tab).</p>
     </div>
   );
 }
 
-const TABS = [["home", "grid", "Dashboard"], ["store", "card", "Digital Store"], ["courses", "pages", "Courses"], ["certs", "star", "Certificates"], ["bundles", "layers", "Bundles"], ["events", "calendar", "Events"], ["tiers", "users", "Access Tiers"], ["board", "chart", "Leaderboard"], ["settings", "gear", "Settings"], ["preview", "eye", "Preview"]];
-
 export default function LMS({ user }) {
   const E = user.email;
-  const [list, setList] = useState(() => loadCourses(E)), [x, setX] = useState(() => loadX(E)), [tab, setTab] = useState("home"), [editing, setEditing] = useState(false);
+  const [list, setList] = useState(() => loadCourses(E)), [x, setX] = useState(() => loadX(E)), [tab, setTab] = useState("home"), [editing, setEditing] = useState(false), [learners, setLearners] = useState({}), [masked, setMasked] = useState(true), [copied, setCopied] = useState("");
   useEffect(() => { const h = (e) => { const k = e.detail || []; if (editing) return; if (k.includes("all") || k.includes("lb_lms_")) setList(loadCourses(E)); if (k.includes("all") || k.includes("lb_lmsx_")) setX(loadX(E)); }; window.addEventListener("lb-cloud-pull", h); return () => window.removeEventListener("lb-cloud-pull", h); }, [E, editing]);
-  const put = (l) => { setList(l); saveCourses(E, l); };
+  /* published courses are kept up to date on the server (their link works for learners); a course set back to draft is taken offline */
+  const pubT = useRef({});
+  const put = (l) => {
+    const before = list; setList(l); saveCourses(E, l);
+    l.forEach((c) => { const old = before.find((y) => y.id === c.id); if (c.status === "published" && (!old || old.updated !== c.updated || old.status !== "published")) { clearTimeout(pubT.current[c.id]); pubT.current[c.id] = setTimeout(() => coursePub({ ...c, color: (x.settings || {}).color }).catch(() => {}), 1200); } if (c.status !== "published" && old && old.status === "published") courseUnpub(c.id).catch(() => {}); });
+    before.filter((o) => o.status === "published" && !l.some((y) => y.id === o.id)).forEach((o) => courseUnpub(o.id).catch(() => {}));
+  };
   const upX = (o) => { const n = { ...x, ...o }; setX(n); saveX(E, n); };
   const st = x.settings || {}, pub = list.filter((c) => c.status === "published");
-  const courseOpts = list.map((c) => [c.id, c.title || "Untitled course"]);
-  const steps = [["Name your academy", !!st.name, "settings"], ["Create your first course", list.length > 0, "courses"], ["Add at least 3 lessons", list.some((c) => lessonsOf(c).length >= 3), "courses"], ["Publish a course", pub.length > 0, "courses"],
-    ["Turn on a certificate", list.some((c) => c.cert && c.cert.on), "certs"], ["Add a digital product", x.store.length > 0, "store"], ["Create a bundle", x.bundles.length > 0, "bundles"], ["Schedule an event", x.events.length > 0, "events"], ["Set up an access tier", x.tiers.length > 0, "tiers"], ["Add your logo & brand colour", !!(st.logo || st.color), "settings"]];
-  const doneN = steps.filter((s) => s[1]).length;
-  const prog = (c) => { try { return JSON.parse(localStorage.getItem("lb_lms_prog_" + E + "_" + c.id) || "[]").length; } catch { return 0; } };
+  const loadL = () => { if (pub.length) courseLearners(pub.map((c) => c.id)).then(setLearners).catch(() => {}); };
+  useEffect(() => { loadL(); const t = setInterval(() => !document.hidden && loadL(), 60000); return () => clearInterval(t); }, [pub.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allL = Object.entries(learners).flatMap(([cid, rs]) => rs.map((r) => ({ ...r, cid })));
+  const certs = allL.filter((r) => r.cert).length;
+  const avg = allL.length ? Math.round(allL.reduce((n, r) => { const c = list.find((y) => y.id === r.cid); return n + (c ? lpct(c, r) : 0); }, 0) / allL.length) : 0;
+  const first = String(user.name || user.email || "there").split(/[\s@]/)[0];
+  const copy = (c) => { navigator.clipboard && navigator.clipboard.writeText(courseLink(c.id)); setCopied(c.id); setTimeout(() => setCopied(""), 1800); };
 
   return (
-    <div className="ac">
-      {!editing && <>
-        <div className="top"><div><h1>{st.name || "Academy"} <span className="beta">Beta</span></h1><p className="mut">{st.tagline || "Courses, digital products and events — all in one place."}</p></div></div>
-        {doneN < steps.length && <div className="ac-setup"><Icon n="sparkle" s={16} /><b>Finish your setup</b><span>{doneN} of {steps.length} tasks complete</span><div className="ac-sbar"><i style={{ width: (doneN / steps.length) * 100 + "%" }} /></div><button onClick={() => setTab("home")}>Finish setup</button></div>}
-        <div className="ac-tabs">{TABS.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={15} />{l}</button>)}</div>
-      </>}
+    <div className="ac lx-ac">
+      {!editing && <div className="lx-head">
+        <div className="lx-hi"><span className="lx-wave">👋</span><div><h1 title={user.name}>Hi, {first}</h1><p>Let's build a course people love to finish.</p></div></div>
+        <div className="lx-tabs" role="tablist">{TABS.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={16} /><span>{l}</span>{k === "learners" && allL.length ? <em>{allL.length}</em> : null}</button>)}</div>
+      </div>}
 
-      {tab === "home" && <div className="ac-home">
-        <div className="db-stats fx lms-stats">{[["Courses", list.length, "pages", "blue"], ["Published", pub.length, "globe", "green"], ["Products", x.store.length, "card", "purple"], ["Upcoming events", x.events.filter((ev) => !ev.date || new Date(ev.date) >= new Date(new Date().toDateString())).length, "calendar", "orange"]].map(([l, v, ic, c]) => (
-          <div key={l} className={"fx-stat fx-" + c}><span className="fx-orb"><Icon n={ic} s={22} /></span><div className="fx-txt"><span className="fx-lbl">{l}</span><b className="fx-num">{v}</b></div></div>))}</div>
-        <div className="panel ac-steps"><b>Setup checklist</b>{steps.map(([l, ok, go]) => <button key={l} className={"ac-step" + (ok ? " ok" : "")} onClick={() => setTab(go)}><span>{ok ? "✓" : ""}</span>{l}{!ok && <em>Start →</em>}</button>)}</div>
+      {tab === "home" && !editing && <div className="lx-home">
+        <div className="lx-stats">{[["Courses", `${pub.length}/${list.length}`, "live / total", "pages", "s1"], ["Learners", allL.length, "started a course", "users", "s2"], ["Certificates", certs, "courses finished", "star", "s3"], ["Avg. progress", avg + "%", "across all learners", "chart", "s4"]].map(([l, v, sub, ic, k]) => (
+          <div key={l} className={"lx-st " + k}><i><Icon n={ic} s={22} /></i><div><span>{l}</span><b>{v}</b><small>{sub}</small></div></div>))}</div>
+        {!list.length ? <div className="lx-start">
+          <div><h2>Create your first course in 2 minutes</h2><p>Use your YouTube videos — Unlisted is perfect: only people with your course link can watch.</p>
+            <ol><li><b>1</b>Paste YouTube video or playlist links</li><li><b>2</b>Publish the course</li><li><b>3</b>Share the link — learners sign in with their name</li></ol>
+            <button className="pri big" onClick={() => setTab("courses")}>＋ Create a course</button></div>
+          <div className="lx-start-art" aria-hidden="true"><div className="lx-sa-v">▶</div><div className="lx-sa-l"><i /><i /><i /></div><div className="lx-sa-c">🎓</div></div>
+        </div> : <div className="lx-grid2">
+          <div className="panel lx-pan"><div className="row between"><b>Your courses</b><button className="link" onClick={() => setTab("courses")}>All courses →</button></div>
+            {[...list].sort((a, b) => b.updated - a.updated).slice(0, 4).map((c) => { const rs = learners[c.id] || []; return (
+              <div key={c.id} className="lx-crow"><div className="lx-cth">{coverOf(c) ? <img src={coverOf(c)} alt="" /> : <span>🎓</span>}</div>
+                <div className="lx-cm"><b>{c.title || "Untitled course"}</b><small>{lessonsOf(c).length} lessons · {c.status === "published" ? `${rs.length} learner${rs.length === 1 ? "" : "s"}` : "Draft"}</small></div>
+                {c.status === "published" ? <button className="lx-copy" onClick={() => copy(c)}>{copied === c.id ? "✓ Copied" : "🔗 Copy link"}</button> : <span className="lms-st draft">Draft</span>}</div>); })}</div>
+          <div className="panel lx-pan"><div className="row between"><b>Recent learners</b>{allL.length > 0 && <button className="link" onClick={() => setTab("learners")}>See all →</button>}</div>
+            {!allL.length ? <p className="mut">When people start your courses, they show up here with their progress.</p> : [...allL].sort((a, b) => b.last - a.last).slice(0, 6).map((r, k) => { const c = list.find((y) => y.id === r.cid); const p = c ? lpct(c, r) : 0; return (
+              <div key={k} className="lx-act"><span className="lx-av">{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{c ? c.title : ""} · {agoS(r.last)}</small></div><div className="lx-mini"><div className="lx-pbar sm"><i style={{ width: p + "%" }} /></div><em>{r.cert ? "🎓" : p + "%"}</em></div></div>); })}</div>
+        </div>}
       </div>}
-      {tab === "courses" && <CoursesTab user={user} list={list} put={put} setEditing={setEditing} />}
-      {tab === "store" && <Crud title="Digital Store" add="Add product" empty="Sell e-books, templates, worksheets and other downloads." items={x.store} onChange={(v) => upX({ store: v })}
-        blank={{ name: "", kind: "E-book / PDF", price: "", link: "", cover: "", desc: "" }}
-        fields={[["name", "Product name"], ["kind", "Type", "select", ["E-book / PDF", "Template", "Worksheet", "Audio", "Video", "Other"]], ["price", "Price (₹, empty = free)", "number"], ["link", "Download link (Google Drive, Dropbox…)"], ["cover", "Cover image link"], ["desc", "Description", "textarea"]]}
-        card={(p) => <><div className="ac-cover">{p.cover ? <img src={p.cover} alt="" /> : <span>📦</span>}</div><small>{p.kind}</small><b>{p.name || "Untitled"}</b><span className="ac-price">{inr(p.price)}</span></>} />}
-      {tab === "certs" && <div>
-        <div className="ac-sub"><div><h2>Certificates</h2><p className="mut">Courses that give a certificate when completed. Turn it on inside each course.</p></div></div>
-        <div className="panel lms-card ac-brand"><b>Certificate branding</b><label className="lms-f">Organisation name<input value={(x.certs || {}).org || ""} onChange={(e) => upX({ certs: { ...x.certs, org: e.target.value } })} placeholder={st.name || "Your academy"} /></label>
-          <label className="lms-f">Signature name<input value={(x.certs || {}).signer || ""} onChange={(e) => upX({ certs: { ...x.certs, signer: e.target.value } })} placeholder="e.g. Komal Pathania, Founder" /></label></div>
-        <div className="ac-cards">{list.map((c) => <div key={c.id} className="ac-card"><b>{c.title || "Untitled course"}</b><span className={"ac-pill" + (c.cert && c.cert.on ? " on" : "")}>{c.cert && c.cert.on ? "🎓 Certificate on" : "No certificate"}</span><small>{c.cert && c.cert.on ? c.cert.title + " · " + c.cert.rule + "% completion" : "Open the course → Certificate tab"}</small></div>)}
-          {!list.length && <div className="empty"><b>No courses yet</b><p className="mut">Create a course first.</p></div>}</div>
-      </div>}
-      {tab === "bundles" && <Crud title="Bundles" add="Create bundle" empty="Sell several courses together at a special price." items={x.bundles} onChange={(v) => upX({ bundles: v })}
-        blank={{ name: "", courses: [], price: "", desc: "" }} fields={[["name", "Bundle name"], ["courses", "Courses in this bundle", "multi", courseOpts], ["price", "Bundle price (₹)", "number"], ["desc", "Description", "textarea"]]}
-        card={(b) => { const sum = (b.courses || []).reduce((n, id) => { const c = list.find((y) => y.id === id); return n + (c && c.paid ? +c.price || 0 : 0); }, 0); return <><b>{b.name || "Untitled bundle"}</b><small>{(b.courses || []).length} courses</small><span className="ac-price">{inr(b.price)}{sum > +b.price && +b.price ? <s> ₹{sum.toLocaleString("en-IN")}</s> : null}</span></>; }} />}
-      {tab === "events" && <Crud title="Events" add="Schedule event" empty="Live classes, webinars and workshops — online or in person." items={[...x.events].sort((a, b) => String(a.date).localeCompare(String(b.date)))} onChange={(v) => upX({ events: v })}
-        blank={{ name: "", date: "", time: "", mins: "60", mode: "Online", link: "", price: "", seats: "" }}
-        fields={[["name", "Event name"], ["date", "Date", "date"], ["time", "Start time", "time"], ["mins", "Duration (minutes)", "number"], ["mode", "Where", "select", ["Online", "In person"]], ["link", "Meeting link or venue address"], ["price", "Ticket price (₹, empty = free)", "number"], ["seats", "Seats (empty = unlimited)", "number"]]}
-        card={(ev) => <><div className="ac-date"><b>{ev.date ? new Date(ev.date).getDate() : "—"}</b><span>{ev.date ? new Date(ev.date).toLocaleDateString("en-IN", { month: "short" }) : ""}</span></div><b>{ev.name || "Untitled event"}</b><small>{ev.time || "Time TBA"} · {ev.mins || 60} min · {ev.mode}{ev.seats ? " · " + ev.seats + " seats" : ""}</small><span className="ac-price">{inr(ev.price)}</span></>} />}
-      {tab === "tiers" && <Crud title="Access Tiers" add="Create tier" empty="Membership plans — e.g. Free, Pro, VIP — each with its own courses." items={x.tiers} onChange={(v) => upX({ tiers: v })}
-        blank={{ name: "", price: "", period: "per month", courses: [], perks: "" }}
-        fields={[["name", "Tier name"], ["price", "Price (₹, empty = free)", "number"], ["period", "Billing", "select", ["per month", "per year", "one-time"]], ["courses", "Courses included", "multi", courseOpts], ["perks", "Perks (one per line)", "textarea"]]}
-        card={(t) => <><b className="ac-tier">{t.name || "Untitled tier"}</b><span className="ac-price">{inr(t.price)}{+t.price ? <small> {t.period}</small> : null}</span><small>{(t.courses || []).length} courses included</small><ul className="ac-perks">{String(t.perks || "").split("\n").filter(Boolean).slice(0, 4).map((p) => <li key={p}>✓ {p}</li>)}</ul></>} />}
-      {tab === "board" && <div>
-        <div className="ac-sub"><div><h2>Leaderboard</h2><p className="mut">Students earn 10 points per lesson completed and 100 per finished course.</p></div></div>
-        <div className="panel"><table className="ac-lb"><thead><tr><th>#</th><th>Student</th><th>Lessons</th><th>Points</th></tr></thead><tbody>
-          {(() => { const n = list.reduce((a, c) => a + prog(c), 0), fin = list.filter((c) => lessonsOf(c).length && prog(c) >= lessonsOf(c).length).length; return <tr><td>🥇</td><td><b>{user.name}</b> <span className="mut sm">(you — preview)</span></td><td>{n}</td><td><b>{n * 10 + fin * 100}</b></td></tr>; })()}
-        </tbody></table><p className="mut sm">Student accounts arrive with the next Beta update — then every learner appears here automatically.</p></div>
-      </div>}
-      {tab === "settings" && <div className="panel lms-card">
+      {tab === "courses" && <CoursesTab user={user} list={list} put={put} setEditing={setEditing} learners={learners} onCopy={copy} copied={copied} />}
+      {tab === "learners" && !editing && <Learners list={list} learners={learners} masked={masked} setMasked={setMasked} />}
+      {tab === "settings" && !editing && <div className="panel lms-card">
         <b>Academy settings</b>
         <div className="lms-two">
           <label className="lms-f">Academy name<input value={st.name || ""} onChange={(e) => upX({ settings: { ...st, name: e.target.value } })} placeholder="e.g. Crecapo Academy" /></label>
-          <label className="lms-f">Tagline<input value={st.tagline || ""} onChange={(e) => upX({ settings: { ...st, tagline: e.target.value } })} placeholder="Learn skills that pay" /></label>
-          <label className="lms-f">Logo image link<input value={st.logo || ""} onChange={(e) => upX({ settings: { ...st, logo: e.target.value } })} placeholder="https://…" /></label>
-          <label className="lms-f">Brand colour<input type="color" value={st.color || "#f5b301"} onChange={(e) => upX({ settings: { ...st, color: e.target.value } })} /></label>
-          <label className="lms-f">Support email<input value={st.email || ""} onChange={(e) => upX({ settings: { ...st, email: e.target.value } })} placeholder="support@…" /></label>
+          <label className="lms-f">Brand colour (course page &amp; certificate)<input type="color" value={st.color || "#f5b301"} onChange={(e) => upX({ settings: { ...st, color: e.target.value } })} /></label>
           <label className="lms-f">Support WhatsApp<input value={st.wa || ""} onChange={(e) => upX({ settings: { ...st, wa: e.target.value } })} placeholder="98765 43210" /></label>
+          <label className="lms-f">Support email<input value={st.email || ""} onChange={(e) => upX({ settings: { ...st, email: e.target.value } })} placeholder="support@…" /></label>
         </div>
-      </div>}
-      {tab === "preview" && <div className="ac-pv" style={{ "--b": st.color || "#f5b301" }}>
-        <div className="ac-pvh">{st.logo ? <img src={st.logo} alt="" /> : <span className="ac-logo">{(st.name || "A")[0]}</span>}<b>{st.name || "Your Academy"}</b><div className="grow" /><span>Courses</span><span>Events</span><span>Store</span><button>Log in</button></div>
-        <div className="ac-hero"><h2>{st.tagline || "Learn skills that pay"}</h2><p>{pub.length} courses · {x.events.length} live events · {x.store.length} products</p><button>Browse courses</button></div>
-        <h3>Courses</h3><div className="lms-cards">{pub.map((c) => <div key={c.id} className="lms-cc"><div className="lms-cover">{coverOf(c) ? <img src={coverOf(c)} alt="" /> : <span>🎓</span>}</div><div className="lms-cb"><small>{c.category} · {lessonsOf(c).length} lessons</small><b>{c.title}</b><span className="lms-price">{c.paid ? "₹" + (c.price || 0) : "Free"}</span></div></div>)}
-          {!pub.length && <p className="mut">Publish a course to show it here.</p>}</div>
-        {x.bundles.length > 0 && <><h3>Bundles</h3><div className="ac-cards">{x.bundles.map((b) => <div key={b.id} className="ac-card"><b>{b.name}</b><small>{(b.courses || []).length} courses</small><span className="ac-price">{inr(b.price)}</span></div>)}</div></>}
-        {x.events.length > 0 && <><h3>Upcoming events</h3><div className="ac-cards">{x.events.map((ev) => <div key={ev.id} className="ac-card"><b>{ev.name}</b><small>{ev.date} {ev.time} · {ev.mode}</small><span className="ac-price">{inr(ev.price)}</span></div>)}</div></>}
-        <p className="mut sm">This is a preview of your academy page. Publishing it as a live site comes with the next Beta update.</p>
+        <p className="mut sm">The brand colour is used on every course page and certificate after you next save a course.</p>
       </div>}
     </div>
   );

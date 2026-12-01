@@ -72,14 +72,13 @@ export default function Analytics({ projects, events, leads, onOpenProject }) {
           <b style={{ display: "block", marginTop: 18 }}>Leads by form</b>{!formsPerf.length ? <p className="mut">No leads yet.</p> : formsPerf.map(([f, n]) => <div key={f} className="an-bar"><div className="grow">{f}</div><b>{n}</b></div>)}</div>
       </div>
       <LeadMap leads={ld} range={range} />
-      <div className="panel"><b>Live site tracking</b>
-        <p className="mut">Numbers above count visits to your preview links and form share links. For visitors on your live domain, connect Google Analytics 4 or Tag Manager — they're added to every exported page automatically.</p>
-        <div className="an-ga">{projects.map((p) => { const ga = gaOf(p), gtm = gtmOf(p); return (
-          <div key={p.id} className="drow"><b>{p.name}</b><span className="grow" />
-            {ga || gtm ? <span className="badge published">✓ {[ga, gtm].filter(Boolean).join(" · ")}</span> : <span className="badge draft">Not connected</span>}
-            <button onClick={() => onOpenProject(p.id)}>{ga || gtm ? "Edit" : "Connect"}</button></div>); })}
-          {!projects.length && <p className="mut">Create a project first.</p>}</div>
-        <p className="mut sm">To connect: open the project → <b>Site</b> tab → <b>Analytics &amp; tracking</b> → paste your GA4 ID (G-XXXXXXX) → <b>Apply to all pages</b>.</p>
+      {/* v162: tracking is built in — every live page reports visits by itself, nothing to connect */}
+      <div className="panel an-live">
+        <div className="row between"><b>Live site tracking</b><span className="an-on"><i />On for all live pages — automatic</span></div>
+        <div className="an-ga">{projects.filter((p) => p.status === "published").map((p) => { const n = views.filter((e) => e.pid === p.id).length, ga = gaOf(p), gtm = gtmOf(p); return (
+          <div key={p.id} className="drow an-lrow"><span className="an-dot" /><b>{p.name}</b><span className="grow" />{(ga || gtm) && <span className="an-ga-t" title="Also sending to Google Analytics / Tag Manager">+ {[ga, gtm].filter(Boolean).join(" · ")}</span>}<span className="an-views"><b>{n}</b> view{n === 1 ? "" : "s"}</span></div>); })}
+          {!projects.some((p) => p.status === "published") && <p className="mut">Publish a page — its visits, visitors and leads show up here by themselves.</p>}</div>
+        <p className="mut sm">Want Google Analytics too? It's optional: open the project → <b>Site</b> tab → <b>Analytics &amp; tracking</b>.</p>
       </div>
     </>
   );

@@ -422,7 +422,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
                 <button className="pri" onClick={act(onPublish, p)}>🚀 {p.status === "published" ? "Update" : "Publish"}</button>
               </div>}
             </div>
-            <button className="pj-mob2" title="See it on a phone" aria-label="Mobile view" onClick={(e) => { e.stopPropagation(); setMob(p); }}><svg width="13" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg><span>Mobile</span></button>
+            <button className="pj-mob2" title="See it on a phone" aria-label="Mobile view" onClick={(e) => { e.stopPropagation(); setMob(p); }}><svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg><span className="pj-mob-tip">Phone view</span></button>
             {!p.unsaved && <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.right, y: r.bottom, top: r.top }); setMenu(menu === p.id ? null : p.id); }}>⋯</button>}
             {menu === p.id && createPortal(
               /* v159: the menu floats above everything (it used to be cut off inside the card) */

@@ -326,6 +326,72 @@ if ($act === 'lead') {
 
 /* v114: a form's share link works in any browser — the page is kept on the server (public read, shown in a sandbox) */
 function form_file($DATA, $fid) { $d = $DATA . '/forms'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d . '/' . $fid . '.json'; }
+/* ---------------- v162: COURSES for learners (public — anyone with the course link) ----------------
+   A learner gives their name (+ email or phone), watches the YouTube lessons, the page reports how much of each video was really
+   watched, and finishing every lesson gives a certificate with their name. Files: lb-data/courses/<id>.json, lb-data/learn/<id>.json */
+function crs_id($v) { $v = (string)$v; return preg_match('/^[\w-]{3,40}$/', $v) ? $v : ''; }
+function crs_file($DATA, $cid) { return $DATA . '/courses/' . $cid . '.json'; }
+function lrn_file($DATA, $cid) { $d = $DATA . '/learn'; if (!is_dir($d)) @mkdir($d, 0770, true); return $d . '/' . $cid . '.json'; }
+function crs_public($c) { unset($c['owner']); return $c; }
+function lrn_public($r) { return array('name' => $r['name'], 'lessons' => isset($r['lessons']) ? $r['lessons'] : (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '', 't' => $r['t']); }
+if ($act === 'learn_course') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $c = $cid ? jread(crs_file($DATA, $cid), null) : null;
+  if (!$c) fail('NOT_FOUND');
+  out(array('ok' => true, 'course' => crs_public($c)));
+}
+if ($act === 'learn_join') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $c = $cid ? jread(crs_file($DATA, $cid), null) : null; if (!$c) fail('This course is not available.');
+  $name = trim(clean_str(isset($d['name']) ? $d['name'] : '', 80)); $contact = trim(clean_str(isset($d['contact']) ? $d['contact'] : '', 120));
+  if (mb_strlen($name) < 2) fail('Please type your name.');
+  if (!preg_match('/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i', $contact) && strlen(preg_replace('/\D/', '', $contact)) < 8) fail('Please type your email or phone number.');
+  /* flood protection: 20 new learners per hour from one visitor */
+  $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '0'; $rk = 'lj' . md5($ip); $rate = jread($DATA . '/rate.json', array()); $now = time();
+  if (isset($rate[$rk]) && $rate[$rk]['t'] > $now - 3600 && $rate[$rk]['n'] >= 20) fail('Too many sign-ups from this device — try again later.');
+  $rate[$rk] = array('t' => isset($rate[$rk]) && $rate[$rk]['t'] > $now - 3600 ? $rate[$rk]['t'] : $now, 'n' => isset($rate[$rk]) && $rate[$rk]['t'] > $now - 3600 ? $rate[$rk]['n'] + 1 : 1); jwrite($DATA . '/rate.json', $rate);
+  $key = strtolower(preg_match('/@/', $contact) ? $contact : preg_replace('/\D/', '', $contact)); $tok = ''; $rec = null; $isNew = false;
+  jmutate(lrn_file($DATA, $cid), array(), function (&$all) use ($key, $name, $contact, &$tok, &$rec, &$isNew) {
+    foreach ($all as $t => $r) if (isset($r['key']) && $r['key'] === $key) { $tok = $t; $all[$t]['name'] = $name; $all[$t]['last'] = time(); $rec = $all[$t]; return; }   /* same person again → continue where they left off */
+    if (count($all) >= 50000) return;
+    $tok = bin2hex(random_bytes(12)); $all[$tok] = array('name' => $name, 'contact' => $contact, 'key' => $key, 't' => time(), 'last' => time(), 'lessons' => array()); $rec = $all[$tok]; $isNew = true;
+  });
+  if (!$tok) fail('This course is full.');
+  if ($isNew) {   /* the learner also lands in the owner's Leads CRM */
+    $lead = array('lid' => 'C' . substr($tok, 0, 14), 'form' => 'Course: ' . mb_substr($c['title'], 0, 100), 'formId' => 'crs-' . $cid, 'site' => '', 'page' => 'course', 'url' => '',
+      'data' => array('name' => $name, (strpos($contact, '@') !== false ? 'email' : 'phone') => $contact), 'ts' => round(microtime(true) * 1000), 'source' => 'course');
+    jmutate($DATA . '/leads.json', array(), function (&$all) use ($lead) { $all[] = $lead; if (count($all) > 20000) $all = array_slice($all, -20000); });
+  }
+  out(array('ok' => true, 'token' => $tok, 'me' => lrn_public($rec)));
+}
+if ($act === 'learn_me') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $tok = preg_replace('/[^a-f0-9]/', '', (string)(isset($d['token']) ? $d['token'] : ''));
+  $all = $cid ? jread(lrn_file($DATA, $cid), array()) : array(); if (!$tok || !isset($all[$tok])) fail('NOT_FOUND');
+  out(array('ok' => true, 'me' => lrn_public($all[$tok])));
+}
+if ($act === 'learn_prog') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $tok = preg_replace('/[^a-f0-9]/', '', (string)(isset($d['token']) ? $d['token'] : ''));
+  $lid = preg_replace('/[^\w-]/', '', (string)(isset($d['lid']) ? $d['lid'] : '')); $c = $cid ? jread(crs_file($DATA, $cid), null) : null;
+  if (!$c || !$tok || !$lid) fail('Bad request');
+  $ids = array(); foreach ($c['sections'] as $sec) foreach ($sec['lessons'] as $ls) $ids[$ls['id']] = 1; if (!isset($ids[$lid])) fail('Bad lesson');
+  $pct = max(0, min(100, (int)(isset($d['pct']) ? $d['pct'] : 0))); $rate = max(0.25, min(4, (float)(isset($d['rate']) ? $d['rate'] : 1))); $secs = max(0, min(36000, (int)(isset($d['secs']) ? $d['secs'] : 0))); $dur = max(0, min(36000, (int)(isset($d['dur']) ? $d['dur'] : 0)));
+  $need = isset($c['need']) ? (int)$c['need'] : 90; $res = null;
+  jmutate(lrn_file($DATA, $cid), array(), function (&$all) use ($tok, $lid, $pct, $secs, $dur, $rate, $need, $ids, &$res) {
+    if (!isset($all[$tok])) return; $r = &$all[$tok]; $o = isset($r['lessons'][$lid]) ? $r['lessons'][$lid] : array('pct' => 0, 'secs' => 0, 'dur' => 0, 'done' => 0);
+    $o['pct'] = max($o['pct'], $pct); $o['secs'] = max($o['secs'], $secs); if ($dur) $o['dur'] = $dur; $o['t'] = time(); $o['rate'] = max(isset($o['rate']) ? $o['rate'] : 1, $rate);
+    if (!$o['done'] && $o['pct'] >= $need) $o['done'] = time();
+    $r['lessons'][$lid] = $o; $r['last'] = time();
+    if (empty($r['done'])) { $all_done = true; foreach ($ids as $k => $_) if (empty($r['lessons'][$k]['done'])) { $all_done = false; break; } if ($all_done) { $r['done'] = time(); $r['cert'] = bin2hex(random_bytes(6)); } }
+    $res = lrn_public($r);
+  });
+  if (!$res) fail('NOT_FOUND');
+  out(array('ok' => true, 'me' => $res));
+}
+/* anyone can check a certificate with its link */
+if ($act === 'cert_get') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $cert = preg_replace('/[^a-f0-9]/', '', (string)(isset($d['cert']) ? $d['cert'] : ''));
+  $c = $cid ? jread(crs_file($DATA, $cid), null) : null; if (!$c || !$cert) fail('NOT_FOUND');
+  foreach (jread(lrn_file($DATA, $cid), array()) as $r) if (!empty($r['cert']) && $r['cert'] === $cert) out(array('ok' => true, 'name' => $r['name'], 'course' => $c['title'], 'date' => $r['done'], 'by' => isset($c['by']) ? $c['by'] : ''));
+  fail('NOT_FOUND');
+}
 if ($act === 'form_get') {
   $fid = isset($d['fid']) ? (string)$d['fid'] : ''; if (!preg_match('/^[\w-]{3,40}$/', $fid)) fail('Bad form');
   $f = jread(form_file($DATA, $fid), array()); if (empty($f['html'])) fail('NOT_FOUND');
@@ -1554,6 +1620,42 @@ if ($act === 'hooktest') {
 /* ================= admin panel =================
    admin  = email listed in /etc/launchbuilder/saas.json → sees everything
    owner  = the owner email of a white-label workspace   → sees only that workspace's accounts */
+/* v162: the course owner publishes a course (learners get its link) and sees who is learning */
+if ($act === 'course_pub') {
+  $c = isset($d['course']) && is_array($d['course']) ? $d['course'] : null; $cid = $c ? crs_id(isset($c['id']) ? $c['id'] : '') : ''; if (!$cid) fail('Bad course');
+  $f = crs_file($DATA, $cid); $old = jread($f, null); if ($old && $old['owner'] !== $ME['uid']) fail('This course belongs to another account.');
+  $secs = array(); $n = 0;
+  foreach (array_slice((array)(isset($c['sections']) ? $c['sections'] : array()), 0, 60) as $sec) {
+    $ls = array();
+    foreach (array_slice((array)(isset($sec['lessons']) ? $sec['lessons'] : array()), 0, 300) as $l) {
+      $vid = preg_replace('/[^\w-]/', '', (string)(isset($l['vid']) ? $l['vid'] : '')); $list = preg_replace('/[^\w-]/', '', (string)(isset($l['list']) ? $l['list'] : '')); if (!$vid && !$list) continue;
+      $ls[] = array('id' => preg_replace('/[^\w-]/', '', (string)$l['id']), 'title' => clean_str(isset($l['title']) ? $l['title'] : 'Lesson', 200), 'vid' => substr($vid, 0, 11), 'list' => substr($list, 0, 64), 'type' => (isset($l['type']) && $l['type'] === 'playlist') ? 'playlist' : 'video', 'mins' => (int)(isset($l['mins']) ? $l['mins'] : 0), 'notes' => clean_str(isset($l['notes']) ? $l['notes'] : '', 2000));
+      if (++$n > 1500) break 2;
+    }
+    $secs[] = array('id' => preg_replace('/[^\w-]/', '', (string)(isset($sec['id']) ? $sec['id'] : 's')), 'title' => clean_str(isset($sec['title']) ? $sec['title'] : '', 160), 'lessons' => $ls);
+  }
+  $res = array(); foreach (array_slice((array)(isset($c['resources']) ? $c['resources'] : array()), 0, 40) as $r) { $u = clean_str(isset($r['url']) ? $r['url'] : '', 600); if (preg_match('#^https?://#i', $u)) $res[] = array('title' => clean_str(isset($r['title']) ? $r['title'] : '', 160), 'url' => $u); }
+  $pubc = array('id' => $cid, 'owner' => $ME['uid'], 'by' => clean_str(isset($c['instructor']) && $c['instructor'] !== '' ? $c['instructor'] : ($ME['name'] ?: ''), 80), 'title' => clean_str(isset($c['title']) ? $c['title'] : 'Course', 160), 'desc' => clean_str(isset($c['desc']) ? $c['desc'] : '', 6000),
+    'thumb' => preg_match('#^https://#i', (string)(isset($c['thumb']) ? $c['thumb'] : '')) ? clean_str($c['thumb'], 600) : '', 'level' => clean_str(isset($c['level']) ? $c['level'] : '', 40), 'language' => clean_str(isset($c['language']) ? $c['language'] : '', 40),
+    'sections' => $secs, 'resources' => $res, 'cert' => !empty($c['cert']['on']), 'need' => max(50, min(100, (int)(isset($c['need']) ? $c['need'] : 90))), 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)(isset($c['color']) ? $c['color'] : '')) ? $c['color'] : '', 't' => time());
+  if (!is_dir($DATA . '/courses')) @mkdir($DATA . '/courses', 0770, true);
+  jwrite($f, $pubc);
+  out(array('ok' => true, 'lessons' => $n));
+}
+if ($act === 'course_unpub') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $f = $cid ? crs_file($DATA, $cid) : ''; $old = $f ? jread($f, null) : null;
+  if ($old && $old['owner'] === $ME['uid']) @unlink($f);
+  out(array('ok' => true));
+}
+if ($act === 'course_learners') {
+  $out = array();
+  foreach (array_slice((array)(isset($d['cids']) ? $d['cids'] : array()), 0, 200) as $cid0) {
+    $cid = crs_id($cid0); if (!$cid) continue; $c = jread(crs_file($DATA, $cid), null); if (!$c || $c['owner'] !== $ME['uid']) continue;
+    $list = array(); foreach (jread(lrn_file($DATA, $cid), array()) as $r) $list[] = array('name' => $r['name'], 'contact' => $r['contact'], 't' => $r['t'], 'last' => $r['last'], 'lessons' => $r['lessons'] ?: (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '');
+    $out[$cid] = $list;
+  }
+  out(array('ok' => true, 'learners' => (object)$out));
+}
 /* v158: designs shared with ME by an admin — only my own shares, never anyone else's */
 if ($act === 'share_list') {
   $all = jread($DATA . '/shares.json', array()); $list = array(); $sd = $DATA . '/shares';

@@ -1,7 +1,7 @@
 // LaunchBuilder v45 — parts.jsx
 // Shared pieces: Modal, Thumb, Sidebar, NewModal, PublishModal, Preview
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from "react";
-import { appPath } from "../route.js";
+import { appPath, urlForView } from "../route.js";
 import { offloadImages, serverAiReady, LIMIT, projLimit, limitText, slugify, TEMPLATES, loadProjects, readToken, addLead, previewUrl, addEvent, findForm, payLead, loadInteg, aiWebsite, AI_PROVIDERS, pg, ago, serverCall, publishReady, blobToBase64, serverOn, phpCall, filesForServer, defaultServerUrl, lovableUrl, boltText, autoServer, findEvent, serverUrlFrom, SERVER_HELP, subUrl, pixelsFor, asTemplate, formFetch } from "../lib.js";
 import { finalize, formPageHtml, buildSite, makeZip, bookingPageHtml } from "./tools.js";
 import { cloudOn, lastStatus } from "../cloud.js";
@@ -136,11 +136,13 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem("lb_nav_shut") || "[]"); } catch { return []; } }), [fly, setFly] = useState("");
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); localStorage.setItem("lb_nav_shut", JSON.stringify(n)); };
   const go = (k) => { onView(k); onClose(); };
+  /* v162: menu items are real links — right-click → "Open link in new tab" (or Ctrl/⌘-click, middle-click) opens that page in a new tab */
+  const lk = (k) => ({ href: urlForView(k), onClick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); go(k); } });
   const isOn = (k) => view === k || (k === "pages" && view === "import");
   const Item = ({ k, ic, nm, sub }) => (
-    <div className={"sb3-item" + (sub && !mini ? " sub" : "") + (isOn(k) ? " on" : "")} onClick={() => go(k)} title={mini ? nm : undefined}>
+    <a className={"sb3-item" + (sub && !mini ? " sub" : "") + (isOn(k) ? " on" : "")} {...lk(k)} title={mini ? nm : undefined}>
       {sub && !mini ? <i className="sb3-node" /> : <Icon n={ic} s={17} />}<span className="sb3-l">{nm}</span>{k === "lms" ? <em className="sb3-beta">Beta</em> : badges[k] ? <em className="sb3-b">{badges[k]}</em> : null}
-    </div>);
+    </a>);
   return (
     <nav className={"sb3" + (open ? " open" : "") + (mini ? " mini" : "")}>
       <button className="nv-x" onClick={onClose} aria-label="Close menu">✕</button>
@@ -151,9 +153,9 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
       </div>
       {mini ? <div className="sb3-scroll sb3-rail">
         {/* collapsed: every page as an icon with a small name */}
-        <div className={"sb3-m" + (isOn("pages") ? " on" : "")} onClick={() => go("pages")} title="Dashboard"><Icon n="grid" s={24} /><small>Home</small></div>
+        <a className={"sb3-m" + (isOn("pages") ? " on" : "")} {...lk("pages")} title="Dashboard"><Icon n="grid" s={24} /><small>Home</small></a>
         {groups.flatMap(([, , , items]) => items).filter(([k]) => !HIDE_MINI.includes(k)).map(([k, ic, nm]) => (
-          <div key={k} className={"sb3-m" + (isOn(k) ? " on" : "")} onClick={() => go(k)} title={nm}><Icon n={ic} s={24} /><small>{MINI[k] || nm}</small>{badges[k] ? <i className="sb3-dotb" /> : null}</div>))}
+          <a key={k} className={"sb3-m" + (isOn(k) ? " on" : "")} {...lk(k)} title={nm}><Icon n={ic} s={24} /><small>{MINI[k] || nm}</small>{badges[k] ? <i className="sb3-dotb" /> : null}</a>))}
       </div> : <div className="sb3-scroll">
         {(!Array.isArray(access) || access.includes("projects")) && <Item k="pages" ic="grid" nm="Dashboard" />}
         {groups.map(([g, gic, label, items]) => {

@@ -5,6 +5,8 @@ import { lazy, Suspense } from "react";
 import { cloudOn, cloudUser, cloudLogout, startCloud, cloudFromHash, cloudVerifyHash } from "./cloud.js";
 import { asOn, asToken, asExit } from "./as.js";
 const Partner = lazy(() => import("./components/Partner.jsx"));
+const Learn = lazy(() => import("./components/Learn.jsx"));
+const CertPage = lazy(() => import("./components/Learn.jsx").then((m) => ({ default: m.CertPage })));
 import Dashboard from "./components/Dashboard.jsx";
 import { Preview, FormPage, BookPage } from "./components/parts.jsx";
 import { TplView } from "./components/Rail.jsx";
@@ -15,6 +17,8 @@ const route = () => {
   const f = location.hash.match(/^#\/form\/([\w-]+)/); if (f) return { form: f[1] };
   const tp = location.hash.match(/^#\/tpl\/([\w%.-]+)/); if (tp) return { tpl: decodeURIComponent(tp[1]) };
   const bk = location.hash.match(/^#\/book\/([\w-]+)/); if (bk) return { book: bk[1] };
+  const lr = location.hash.match(/^#\/learn\/([\w-]+)/); if (lr) return { learn: lr[1] };
+  const ct = location.hash.match(/^#\/cert\/([\w-]+)\/([a-f0-9]+)/); if (ct) return { cert: ct[2], cid: ct[1] };
   const m = location.hash.match(/^#\/preview\/([^/]+)\/?(.*)$/); if (!m) return null; const [pf, q] = decodeURIComponent(m[2] || "").split("?"); return { token: m[1], file: pf || "index.html", dev: /(^|&)dev=(mobile|tablet)/.test(q || "") ? q.match(/dev=(mobile|tablet)/)[1] : "desktop" };
 };
 
@@ -49,6 +53,8 @@ export default function App() {
   if (pv && pv.form) return <FormPage key={pv.form} id={pv.form} />;
   if (pv && pv.tpl) return <TplView key={pv.tpl} k={pv.tpl} />;
   if (pv && pv.book) return <BookPage key={pv.book} id={pv.book} />;
+  if (pv && pv.learn) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><Learn key={pv.learn} cid={pv.learn} /></Suspense>;
+  if (pv && pv.cert) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><CertPage cid={pv.cid} cert={pv.cert} /></Suspense>;
   if (pv) return <Preview key={pv.token} token={pv.token} file={pv.file} dev={pv.dev} />;
   if (!ready) return /^#\/studio/.test(location.hash) ? <div className="ais-boot"><span className="pub-spin" /></div> : <div className="boot"><span className="pub-spin" />Loading your workspace…</div>;
   /* v136: a small pill in the bottom-left corner — never covers the editor's buttons; hover it to see whose account this is */
