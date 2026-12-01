@@ -1228,7 +1228,7 @@ if ($act === 'ref_fetch') {
   $html = ''; $code = 0;
   for ($hop = 0; $hop < 4; $hop++) { list($code, $html, $loc) = ref_get($u, 2500000); if ($code >= 300 && $code < 400 && $loc) { $u = ref_absu($loc, $u); continue; } break; }
   if ($code < 200 || $code >= 300 || $html === '') fail('Could not open ' . $u . ($code ? ' (HTTP ' . $code . ')' : '') . '. Check the link, or add a screenshot of the page instead.');
-  $big = !empty($d['clone']);
+  $big = !empty($d['clone']); $raw = !empty($d['raw']);   /* raw = the exact copy: the whole page + all the CSS it uses */
   /* the CSS of the page: inline <style> + the linked stylesheets (addresses made absolute) */
   $css = ''; $fonts = array();
   if (preg_match_all('#<style[^>]*>(.*?)</style>#is', $html, $m)) $css .= ref_abs_css(implode("\n", $m[1]), $u);
@@ -1236,9 +1236,9 @@ if ($act === 'ref_fetch') {
     if (!preg_match('#rel=["\']?(stylesheet|preload)#i', $lt) || !preg_match('#href=["\']([^"\']+)#i', $lt, $h)) continue; $href = ref_absu($h[1], $u);
     if (preg_match('#fonts\.googleapis|use\.typekit|fonts\.bunny#', $href)) { $fonts[] = $href; continue; }
     if (preg_match('#rel=["\']?preload#i', $lt) && !preg_match('#as=["\']?style#i', $lt)) continue;
-    if (count($fonts) + substr_count($css, '/* sheet */') >= ($big ? 8 : 4)) continue;
-    list($c2, $t2) = ref_get($href, 900000); if ($c2 >= 200 && $c2 < 300) $css .= "\n/* sheet */\n" . ref_abs_css($t2, $href);
-    if (strlen($css) > ($big ? 400000 : 120000)) break;
+    if (count($fonts) + substr_count($css, '/* sheet */') >= ($raw ? 14 : ($big ? 8 : 4))) continue;
+    list($c2, $t2) = ref_get($href, $raw ? 2500000 : 900000); if ($c2 >= 200 && $c2 < 300) $css .= "\n/* sheet */\n" . ref_abs_css($t2, $href);
+    if (strlen($css) > ($raw ? 4000000 : ($big ? 400000 : 120000))) break;
   }
   /* which classes / ids the page uses */
   $used = array(); if (preg_match_all('#\s(?:class|id)=["\']([^"\']*)["\']#i', $html, $cm)) foreach ($cm[1] as $cl) foreach (preg_split('#\s+#', trim($cl)) as $c1) if ($c1 !== '') $used[$c1] = 1;
@@ -1247,7 +1247,7 @@ if ($act === 'ref_fetch') {
   $css = preg_replace('#\s*([{};,>])\s*#', '$1', ref_prune(str_replace('/* sheet */', '', $css), $used));
   /* page structure + text, without scripts / tracking / huge inline data; small icons (svg) are kept */
   $body = preg_replace(array('#<script\b.*?</script>#is', '#<noscript\b.*?</noscript>#is', '#<style\b.*?</style>#is', '#<!--.*?-->#s', '#<(link|meta)\b[^>]*>#i', '#data:[a-z/+.-]+;base64,[A-Za-z0-9+/=]+#i', '#\s(on\w+)=("[^"]*"|\'[^\']*\')#i'), array('', '', '', '', '', 'data:…', ''), $html);
-  $body = preg_replace_callback('#<svg\b.*?</svg>#is', function ($m) use ($big) { return strlen($m[0]) <= ($big ? 2500 : 0) ? preg_replace('#\s{2,}#', ' ', $m[0]) : '<svg/>'; }, $body);
+  $body = preg_replace_callback('#<svg\b.*?</svg>#is', function ($m) use ($big) { return strlen($m[0]) <= ($raw ? 40000 : ($big ? 2500 : 0)) ? preg_replace('#\s{2,}#', ' ', $m[0]) : '<svg/>'; }, $body);
   $body = preg_replace('#\s{2,}#', ' ', ref_abs_html($body, $u));
   if (preg_match('#<body[^>]*>(.*)</body>#is', $body, $bm)) $body = preg_replace('#^.*?<body#is', '<body', $body);
   $title = preg_match('#<title[^>]*>(.*?)</title>#is', $html, $t) ? trim(html_entity_decode(strip_tags($t[1]))) : '';
@@ -1260,8 +1260,8 @@ if ($act === 'ref_fetch') {
     $key = rtrim(preg_replace('#[?\#].*$#', '', $lu), '/'); if ($key === rtrim(preg_replace('#[?\#].*$#', '', $u), '/') || isset($links[$key])) continue; $links[$key] = $lt; if (count($links) >= 12) break;
   }
   $pl = array(); foreach ($links as $k => $v) $pl[] = array('url' => $k, 'text' => $v);
-  out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, $big ? 90000 : 45000), 'css' => mb_substr($css, 0, $big ? 70000 : 30000),
-    'fonts' => array_slice(array_values(array_unique($fonts)), 0, 6), 'pages' => $pl, 'thin' => mb_strlen($text) < 250, 'htmlFull' => mb_strlen($body) <= ($big ? 90000 : 45000)));
+  out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, $raw ? 1500000 : ($big ? 90000 : 45000)), 'css' => mb_substr($css, 0, $raw ? 900000 : ($big ? 70000 : 30000)), 'bodyAttr' => preg_match('#<body([^>]*)>#i', $body, $ba) ? trim($ba[1]) : '',
+    'fonts' => array_slice(array_values(array_unique($fonts)), 0, 6), 'pages' => $pl, 'thin' => mb_strlen($text) < 250, 'htmlFull' => mb_strlen($body) <= ($raw ? 1500000 : ($big ? 90000 : 45000))));
 }
 /* v151: safety copies — before a list gets SHORTER (something removed), or at most every 3 hours, the old copy is kept (last 40 per item) */
 function kv_count($v) { $j = json_decode($v, true); return is_array($j) && array_keys($j) === range(0, count($j) - 1) ? count($j) : -1; }

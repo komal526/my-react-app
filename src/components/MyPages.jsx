@@ -195,7 +195,7 @@ function AiCard({ projects, events, leads, onConsult, onOpen, onNew, user = {} }
     <div ref={card} className={"db-card ai-card" + (scan ? " scanning" : "")}>
       <div className="ai-h"><span className="ai-av"><Icon n="sparkle" s={18} /></span><div className="grow"><h3>AI Consultant</h3><small><span className="ai-dot" />Watching your pages live{fresh ? <b className="ai-new">{fresh} new</b> : null}</small></div>
         {res.length > 0 && <div className="ai-score" title="Average page score"><b>{avg}</b><small>/100</small></div>}</div>
-      <div className={"ai-body" + (!res.length ? " empty" : "")}>
+      <div className="ai-body">
         <div className="ai-bot">
           <div className="rb-walk" ref={walk}><Robot mood={urgent ? "alert" : top.length ? "ok" : "happy"} /></div>
           <div className="ai-say">{daily ? <><b>Today's tip</b><span>{daily}</span></> : <><b>{!res.length ? "Hi, I'm your AI Consultant!" : "Your AI Consultant is here!"}</b>
@@ -204,13 +204,12 @@ function AiCard({ projects, events, leads, onConsult, onOpen, onNew, user = {} }
           {due > 0 && <button className="ai-due" onClick={() => onConsult({ go: "followups" })}><Icon n="clock" s={13} />{due} follow-up{due > 1 ? "s" : ""} due</button>}
         </div>
         <div className="ai-tips">
-          {!res.length ? <div className="ai-start">
-            <b className="ai-st-h">Once you make a page, I'll check:</b>
-            <div className="ai-pills">{[["🎯", "Headline"], ["👆", "Buttons"], ["📝", "Form"], ["📱", "Mobile"], ["⚡", "Speed"], ["📈", "Conversions"]].map(([ic, t], i) => <span key={t} style={{ "--d": i * 0.12 + "s" }}><i>{ic}</i>{t}</span>)}</div>
-            <div className="ai-go">
-              <button className="ai-cta" onClick={() => (onNew ? onNew("landing") : onConsult({ tab: "plan" }))}><span>✨</span>Create my first page<i>→</i></button>
-            </div>
-          </div>
+          {/* v155: no pages yet → the same card layout as with pages: three rows of what I'll check, same height */}
+          {!res.length ? [["Headline & first screen", "A clear promise and one main button people see without scrolling.", "Call to action"], ["Form & buttons", "Every button leads somewhere and the form asks only what you need.", "Form"], ["Mobile & speed", "Looks right on phones and loads fast — most visitors are on mobile.", "Mobile experience"]].map(([t, f, ar], i) => (
+              <div key={t} className="ai-tip s1 ai-pre" style={{ "--d": i * 0.08 + "s" }}>
+                <div className="grow"><div className="ai-tt"><span className="ai-sev">Will check</span><b>{t}</b></div><p>{f}</p><small><span className="ai-area">{ar}</span></small></div>
+                <div className="ai-acts">{i === 0 ? <button onClick={() => (onNew ? onNew("landing") : onConsult({ tab: "plan" }))} title="Create your first page"><Icon n="plus" s={13} /> Create</button> : <button onClick={() => onConsult({ tab: "ask", ask: `How do I get ${t.toLowerCase()} right on a landing page?` })} title="Ask AI"><Icon n="chat" s={13} /> Ask</button>}</div>
+              </div>))
             : !top.length ? <div className="ai-good"><b>Your pages look great 🎉</b><p className="mut">Ask me how to get more visitors or test a new headline.</p></div>
             : top.map((t, i) => (
               <div key={i} className={"ai-tip s" + t.sev} style={{ "--d": i * 0.08 + "s" }}>
@@ -360,7 +359,9 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
   const [mob, setMob] = useState(null);   /* v126: the mobile-view pop-up */
   const phones = mode === "landing" || (mode === "all" && kind === "landing");   /* v125: Landing pages tab → each page shown in a phone */
   const matching = typed.filter((p) => (filter === "All" || (filter === "Published" ? p.status === "published" : p.status !== "published")) && (!query || p.name.toLowerCase().includes(query.toLowerCase())));
-  const shown = mode === "dash" && !query ? [...matching].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3) : matching;
+  /* v155: newest first everywhere (projects, websites, landing pages, drafts) — the dashboard shows the 3 most recently edited */
+  const born = (p) => p.created || p.updated || 0;
+  const shown = mode === "dash" && !query ? [...matching].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3) : [...matching].sort((a, b) => born(b) - born(a));
   /* draw 12 cards first, the rest as you scroll (keeps the page instant with many projects) */
   const [limit, setLimit] = useState(12), more = useRef(null);
   useEffect(() => { setLimit(12); }, [mode, filter, query, kind]);

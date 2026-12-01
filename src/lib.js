@@ -112,7 +112,36 @@ export async function imgPut(dataUrl) {
   const r = await phpCall(acctSrv(), { action: "img_put", data: await shrinkDataUrl(dataUrl) }); if (r.url) _imgUp.set(dataUrl, r.url); return r.url;
 }
 /* v122: read a reference website for the AI (server fetches it — browsers can't read other sites) */
-export const refFetch = (url, clone = false) => phpCall(acctSrv(), { action: "ref_fetch", url, ...(clone ? { clone: 1 } : {}) });
+export const refFetch = (url, clone = false, raw = false) => phpCall(acctSrv(), { action: "ref_fetch", url, ...(clone ? { clone: 1 } : {}), ...(raw ? { raw: 1 } : {}) });
+/* v155: EXACT COPY — the website's own HTML + the CSS it uses, made safe and editable for the builder (no AI retyping, so nothing gets lost).
+   Scripts are removed; scroll animations made by common libraries (AOS, WOW, Elementor…) become Crecapo's own (data-lb-anim), forms send leads to Crecapo. */
+const ANIM_MAP = { "fade-up": "fade-up", "fade-down": "fade-down", "fade-left": "fade-left", "fade-right": "fade-right", "fade-in": "fade-up", fade: "fade-up", "zoom-in": "zoom", "zoom-out": "zoom", "zoom-in-up": "zoom", "flip-up": "flip", "flip-left": "flip", "slide-up": "fade-up", "slide-left": "fade-left", "slide-right": "fade-right" };
+export function exactCopyHtml(r) {
+  const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head>${/<body/i.test(r.html) ? r.html : "<body>" + r.html + "</body>"}</html>`, "text/html");
+  d.querySelectorAll("script,noscript,iframe[src*='googletagmanager'],iframe[src*='facebook.com/tr'],link,meta,base").forEach((x) => x.remove());
+  /* hidden-until-JavaScript content → visible, and its entrance animation is played by Crecapo instead */
+  d.querySelectorAll("[data-aos],.wow,.elementor-invisible,[data-animate],[data-sal],.animate__animated,.reveal,.fade-in,.js-reveal").forEach((el) => {
+    const a = (el.getAttribute("data-aos") || el.getAttribute("data-sal") || el.getAttribute("data-animate") || "").toLowerCase();
+    if (!el.hasAttribute("data-lb-anim")) el.setAttribute("data-lb-anim", ANIM_MAP[a] || (/left/.test(a) ? "fade-left" : /right/.test(a) ? "fade-right" : /zoom|scale/.test(a) ? "zoom" : "fade-up"));
+    const dl = +(el.getAttribute("data-aos-delay") || el.getAttribute("data-sal-delay") || 0); if (dl) el.setAttribute("data-lb-delay", String(Math.min(dl, 1200)));
+    ["data-aos", "data-aos-delay", "data-aos-duration", "data-aos-easing", "data-sal", "data-sal-delay", "data-animate"].forEach((k) => el.removeAttribute(k));
+    el.classList.remove("elementor-invisible", "wow", "animate__animated", "reveal", "js-reveal");
+  });
+  /* forms → leads arrive in Crecapo */
+  d.querySelectorAll("form").forEach((f, i) => {
+    if (!f.hasAttribute("data-lb-form")) { const h = f.closest("section,div")?.querySelector("h1,h2,h3,h4"); f.setAttribute("data-lb-form", (f.getAttribute("name") || f.id || (h && h.textContent.trim().slice(0, 40)) || "Contact form " + (i + 1)).replace(/\s+/g, " ")); }
+    if (!f.hasAttribute("data-lb-success")) f.setAttribute("data-lb-success", "Thank you! We'll get back to you soon.");
+    f.removeAttribute("action"); f.removeAttribute("method"); f.removeAttribute("onsubmit");
+    f.querySelectorAll("input,select,textarea").forEach((x, k) => { if (!x.getAttribute("name") && !/submit|button|hidden/.test(x.type)) x.setAttribute("name", (x.getAttribute("placeholder") || x.type || "field").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30) || "field_" + k); });
+  });
+  d.querySelectorAll("*").forEach((el) => { [...el.attributes].forEach((a) => { if (/^on/i.test(a.name)) el.removeAttribute(a.name); }); });
+  d.querySelectorAll("img").forEach((im) => { if (!im.getAttribute("src") && im.getAttribute("srcset")) im.setAttribute("src", im.getAttribute("srcset").split(",")[0].trim().split(" ")[0]); });
+  const fixes = `/* Crecapo exact copy */
+img{max-width:100%}html,body{overflow-x:hidden}`;
+  const fonts = (r.fonts || []).map((f) => `<link rel="stylesheet" href="${f.replace(/"/g, "&quot;")}">`).join("\n");
+  const bodyAttr = [...d.body.attributes].map((a) => ` ${a.name}="${a.value.replace(/"/g, "&quot;")}"`).join("");
+  return `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${(r.title || "Copy").replace(/</g, "&lt;")}</title>\n${fonts}\n<style>\n${r.css || ""}\n${fixes}\n</style></head><body${bodyAttr}>${d.body.innerHTML}</body></html>`;
+}
 export async function offloadImages(text) {
   DATA_IMG.lastIndex = 0; const found = [...new Set(String(text).match(DATA_IMG) || [])]; let out = String(text), n = 0;
   for (const u of found) { try { const url = await imgPut(u); if (url) { out = out.split(u).join(url); n++; } } catch { /* server not reachable — keep it inside */ } }
@@ -371,19 +400,31 @@ async function callAI1(ai, system, prompt, maxTokens, files = []) {
   if (!text.trim()) throw new Error("The AI returned an empty answer. Try again or change the model.");
   return text;
 }
-const AI_RULES = `TECHNICAL RULES: plain HTML + CSS only, all CSS inside one <style> in <head>, no JavaScript, no external CSS frameworks. Google Fonts via <link> are welcome. Put each part in its own <section> with a meaningful id (hero, features, pricing, faq, contact…). Every form must be <form data-lb-form="Form name" data-lb-success="Thank-you text"> with name attributes on inputs (name, email, phone…). Buttons that link to sections use href="#id". FAQ uses <details><summary>.
+/* v155: the "professional creation" rules — the AI acts like a whole design + engineering team, not a template generator */
+const AI_RULES = `HOW TO THINK FIRST (silently, don't write it out): understand the business — category, audience, city, the offer, the ONE main action visitors should take (book, call, buy, register, WhatsApp). Then decide a design system that fits THIS business (a clinic feels calm and trustworthy, a gym bold and energetic, a luxury brand refined, a kids' brand playful) and use it consistently on every section and page. Don't wait for the user to specify colours, fonts, sections or images — make expert decisions yourself.
 
-DESIGN STANDARD — the page must look like a premium, modern, award-level site made by a top agency, never plain or basic:
-1. COLOURS: choose a bold palette that fits the business (a rich brand colour, one strong accent, neutrals). Use gradients, coloured or dark section backgrounds and alternating section colours. NEVER an all-white page; at most every second section may be light. Define colours as CSS variables in :root.
-2. TYPOGRAPHY: a Google Font pairing (an expressive display font for headings + Inter / DM Sans / Poppins for text). Big confident hero headline with font-size:clamp(2.4rem,6vw,4.6rem), tight line-height, clear hierarchy, short readable paragraphs.
-3. HERO: full-width and eye-catching — background photo with a colour/gradient overlay or a strong gradient, headline, sub-headline, 2 call-to-action buttons, and a trust row (rating stars, numbers, logos or badges). On landing pages add urgency where it fits (date, seats left, offer).
-4. SECTIONS (landing page): hero → trust/stats → benefits/features as cards with icons (inline SVG or emoji) → how it works (numbered steps) → about / who it is for → testimonials with photos and ★★★★★ → offer / pricing with the main plan highlighted → FAQ → final call-to-action band with the form → footer. Websites: every page fully built with the same quality.
-5. PHOTOS: use real photos wherever they help (hero, about, gallery, testimonials, cards): https://loremflickr.com/WIDTH/HEIGHT/KEYWORD1,KEYWORD2?lock=N — 1-2 English keywords that match the business (e.g. yoga,studio · restaurant,food · laptop,office · doctor,clinic · portrait,person for people), and a different lock number (1-999) for every image. object-fit:cover, rounded corners, soft shadows. Never grey placeholder boxes.
-6. ANIMATION (CSS only): @keyframes fade-up / fade-in / zoom for hero elements with staggered animation-delay; smooth hover effects on every button and card (transform:translateY(-4px), bigger shadow, colour shift, transition .25s ease); a subtle float or pulse on badges; an animated gradient or glow in the hero. Add @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.
-7. COMPONENTS: cards with 16-24px radius and layered soft shadows, glass / blur panels where fitting, pill badges, icon circles, dividers; large buttons (min 48px tall) with a gradient or solid brand colour and a clear hover state; a sticky top bar with logo, links and a CTA button.
-8. SPACING & LAYOUT: generous whitespace (sections padding 96px desktop / 56px mobile), centred container max-width 1200px, CSS grid / flex layouts, visual rhythm.
-9. RESPONSIVE: perfect from 360px phones to large desktops — mobile first, columns stack, fonts with clamp(), images scale, no horizontal scroll, the nav becomes a compact row on mobile, tap targets at least 44px. Include a @media (max-width:767px) block.
-10. CONTENT: use EVERY detail the user gave (names, brand, prices, dates, times, phone, WhatsApp, address, city, offers, features, bonuses, links) exactly as written — never drop or change them. Write specific, persuasive, benefit-led copy for this exact business and audience; invent only realistic supporting details; no lorem ipsum, no "[placeholder]".`;
+TECHNICAL RULES (the Crecapo builder needs these): plain HTML + CSS only, all CSS inside one <style> in <head>, no <script>, no external CSS frameworks. Google Fonts via <link> are welcome. Each part is its own <section> (or <header>/<footer>) with a meaningful id (hero, features, pricing, faq, contact…) so it can be edited, moved, duplicated or deleted. Every form is <form data-lb-form="Form name" data-lb-success="Thank-you text"> with a visible <label> and a name attribute on every input (name, email, phone…). Buttons that go to a section use href="#id"; phone buttons tel:, WhatsApp buttons https://wa.me/NUMBER. Navigation is a <header> with a <nav> of <a> links — on phones the builder turns it into a ☰ menu automatically, so don't build your own menu toggle. FAQ uses <details><summary>. Write the COMPLETE page — never "…", placeholders or TODO.
+
+DESIGN SYSTEM — define it in :root as CSS variables and use it everywhere:
+1. COLOUR: one rich brand colour, one accent for buttons/highlights, a dark tone and light neutrals — chosen for this business. Alternate section backgrounds (dark / light / brand-tinted / subtle gradient) so the page has rhythm; never an all-white page and never every section the same. CONTRAST IS MANDATORY: body text at least 4.5:1 against its background, large headings and buttons at least 3:1 (WCAG AA) — light text on dark or saturated backgrounds, dark text on light ones; any text over a photo gets a dark gradient overlay. Never grey-on-grey, yellow-on-white or low-opacity body text.
+2. TYPOGRAPHY: a Google Font pairing — an expressive display font for headings + a clean text font (Inter, DM Sans, Poppins, Manrope…). Clear hierarchy: hero h1 font-size:clamp(2.3rem,6vw,4.4rem), h2 clamp(1.8rem,4vw,2.8rem), body 16-18px with line-height 1.6, short paragraphs, max ~70 characters per line.
+3. LAYOUT: container max-width 1200px centred, sections padding clamp(56px,8vw,104px) 20px, CSS grid / flex. Use DIFFERENT layouts across sections (split image + text, 3-4 column cards, alternating zig-zag rows, numbered timeline, big stat band, bento grid, testimonial cards, pricing table) — never the same layout twice in a row.
+4. COMPONENTS: buttons min 48px tall with a clear primary / secondary hierarchy; cards with 14-24px radius, a subtle border and a soft shadow; pill badges, icon circles (inline SVG icons — consistent stroke style — or emoji); a sticky header with logo, links and a CTA button; a rich footer (brand, links, contact, socials, ©).
+
+SECTIONS — choose what fits (not every one is needed): hero (headline with a clear promise, sub-headline, primary + secondary button, trust row: rating, numbers, badges or logos) → problem / benefits → services or features as cards → how it works (numbered steps) → about / founder / who it's for → gallery or portfolio → testimonials with photos, names and ★★★★★ → offer / pricing with the main plan highlighted → FAQ → final call-to-action band with the form → footer. Landing pages focus on ONE goal and repeat the main button 3+ times; add urgency where it is true (date, seats, offer ends). Websites: every page fully built to the same standard with the same header and footer.
+
+IMAGES — a page must never look empty: use real, relevant photos in the hero, about, cards, gallery and testimonials: https://loremflickr.com/WIDTH/HEIGHT/KEYWORD1,KEYWORD2?lock=N — 1-2 precise English keywords for that exact spot (e.g. dentist,clinic · yoga,meditation · biryani,food · laptop,office · portrait,woman for people) and a different lock number (1-999) for every image. Set width/height that match the layout, object-fit:cover, loading="lazy" (not on the hero image), rounded corners where it fits the style, meaningful alt text. Never grey boxes, broken links or the same photo twice.
+
+ANIMATION & INTERACTION — polished, never distracting:
+- Hero: @keyframes entrance (fade-up / fade-in / zoom) on headline, text, buttons and image with a staggered animation-delay (0.1-0.15s steps, 0.6-0.9s, ease-out).
+- Sections and cards: add data-lb-anim="fade-up" (or fade-left / fade-right / zoom) and data-lb-delay="0|100|200…" to section headings, cards and images — the builder reveals them on scroll. Numbers can count up with data-lb-count="500".
+- Hover / focus on every button, card, link and image: transform:translateY(-3px) or scale(1.03), deeper shadow, colour shift, transition .25s ease; visible :focus-visible outlines.
+- One or two signature effects that fit the brand: a slowly moving gradient or glow in the hero, a floating badge, a logo / testimonial marquee, an image zoom on hover. Don't animate everything.
+- Smooth scrolling (html{scroll-behavior:smooth}) and @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.
+
+RESPONSIVE — MANDATORY on every page and EVERY section, not only the hero: design for desktop (1200px+), laptop (~1024px), tablet (768-1024px) and phones (360-767px). Include at least two breakpoints: @media (max-width:1024px) (fewer columns, smaller spacing) and @media (max-width:767px) (single column, stacked split layouts with the image first or second as it reads best, smaller headings via clamp(), full-width buttons, compact header). No horizontal scrolling at 360px, no text overflow, images scale, tap targets at least 44px, forms comfortable on a phone.
+
+CONTENT: use EVERY detail the user gave (names, brand, prices, dates, times, phone, WhatsApp, address, city, offers, features, bonuses, links) exactly as written — never drop or change them. Write specific, persuasive, benefit-led copy for this exact business and audience in the user's language; invent only realistic supporting details; no lorem ipsum and no "[placeholder]". The result must feel designed by an experienced agency — not a generic AI template.`;
 export async function aiWebsite(ai, brief, multi, files = []) {
   const sys = multi
     ? `You are a world-class web designer and copywriter. Create a stunning, fully responsive and animated multi-page website with one consistent premium design across all pages. Output ONLY the pages, each one a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . First page must be index.html. 3 to 5 pages. Every page has the same header with a <nav data-lb-autonav> containing links to every page file, and the same footer. ${AI_RULES}`
@@ -398,20 +439,22 @@ export async function aiWebsite(ai, brief, multi, files = []) {
 /* v154: CLONE a website — a faithful copy of the reference (its real HTML + CSS are in the brief), not "inspired by" */
 const CLONE_RULES = `You are Crecapo's Website Replication Engine — a senior front-end engineer, UI reconstruction specialist and animation engineer working as one. You receive the REAL HTML and CSS of a reference website (sometimes also screenshots of it). Your job is to REPRODUCE that website as faithfully as technically possible as clean, editable HTML + CSS. You are NOT making a new design inspired by it, and you never "improve" or redesign it unless the user asks.
 
-HOW TO WORK
+HOW TO WORK — fidelity comes from REUSING the reference, not retyping it from memory:
+0. Start from the reference HTML structure and its CSS rules and keep them nearly verbatim — the same class names, the same values (px, rem, %, colours, gradients, shadows, transitions, @keyframes, @media). Clean out tracking and broken parts, add what the builder needs (below), and apply the user's wishes. When screenshots are attached, they show how the page really looks — match them where the code is incomplete.
 1. Study the complete reference from top to bottom before writing: top bar, header and navigation, hero, every content section, cards, buttons, forms, footer. Never stop after the first screen. Never skip, merge, shorten or reorder sections.
 2. LAYOUT: same section order, container max-widths, columns and grids, alignment, element sizes and proportions, section heights, padding, margins and gaps. Sticky or fixed headers stay sticky/fixed.
 3. STYLE — use the exact values from the reference CSS: hex/rgb colours, gradients, background colours and images (with the same background-size/position), font families (load the same fonts with the given font <link>s; if a font isn't available use the closest Google Font), font sizes, weights, line-heights, letter-spacing, text-transform, border radius, borders, box and text shadows, blur / glassmorphism, overlays, opacity. You may keep the reference's class names.
 4. CONTENT: keep the reference's text exactly — headings, paragraphs, navigation labels, button text, prices, lists, testimonials, FAQ, footer — and keep its hierarchy (h1/h2/h3). Don't invent new sections or text. Only if the user gives their own business details, put those in and keep everything else as it is.
 5. IMAGES & ICONS: use the reference's own image URLs (absolute https, exactly as given) with the same aspect ratio, size, crop (object-fit / object-position) and position. Keep the inline SVG icons; for icon fonts use a matching inline SVG or emoji. Only when an image address is missing use https://placehold.co/WIDTHxHEIGHT in the right size — never unrelated stock photos.
 6. ANIMATION — part of the job, never optional: recreate every @keyframes, transition, hover/focus state, infinite loop, marquee/logo ticker, floating or pulsing element, animated gradient and sticky behaviour in the reference, with the same duration, easing, delay and direction. Scroll-triggered entrance animations: put data-lb-anim="fade-up" (or fade-down, fade-left, fade-right, zoom) and optionally data-lb-delay="150" on the element — the builder plays them on scroll. Number counters: data-lb-count="500". Never replace an animation with a static element.
-7. INTERACTION without JavaScript: dropdown menus with :hover and :focus-within; accordions and FAQ with <details><summary>; tabs with radio inputs + labels; the mobile menu with a hidden checkbox + a ☰ label; carousels/sliders as a CSS scroll-snap row or a keyframe slider; links to sections with href="#id"; external links keep their address. Every button and link must do something sensible.
+7. INTERACTION without JavaScript: dropdown menus with :hover and :focus-within; accordions and FAQ with <details><summary>; tabs with radio inputs + labels; the mobile menu: keep the header as <header> with a <nav> of links — the builder turns it into a ☰ menu on phones automatically (if the reference has its own menu toggle, keep it as a checkbox + label); carousels/sliders as a CSS scroll-snap row or a keyframe slider; links to sections with href="#id"; external links keep their address. Every button and link must do something sensible.
 8. RESPONSIVE: reproduce the reference's own @media breakpoints and its mobile behaviour — stacking order, hidden or rearranged elements, the mobile menu, smaller type and spacing. Don't just shrink the desktop layout; there must be no horizontal scrolling at 360px.
 
 OUTPUT RULES (the Crecapo builder needs these)
 - All CSS in one <style> in <head>. No <script>, no external CSS frameworks. Google Font / font <link>s are fine.
 - Each major part is its own <section> (or <header> / <nav> / <footer>) with a meaningful id, so it can be edited, moved, duplicated or deleted in the builder.
 - Forms: <form data-lb-form="Form name" data-lb-success="Thank-you text"> with a name attribute on every input — keep the reference's fields, labels and button text.
+- Content that the reference reveals with JavaScript (e.g. elements hidden until scrolled into view) must be visible in your copy — give those elements data-lb-anim instead of opacity:0.
 - Write the COMPLETE code for every section — never "…", "rest of the content", "repeat for other items" or TODO comments.
 - No markdown, no explanations before or after the code.`;
 export async function aiClone(ai, brief, multi, files = []) {

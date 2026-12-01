@@ -403,7 +403,7 @@ export default function Dashboard({ user, onLogout }) {
   if (open) return (
     <Suspense fallback={<div className="boot"><span className="pub-spin" />Opening the editor…</div>}>
       <Editor key={open.id} page={open} user={user} forms={forms} events={cal} integ={integ} onSave={(pid, h) => patchHtml(open.id, pid, h)} onPages={(fn) => patchPages(open.id, fn)} onType={(t) => patch(open.id, { type: t })}
-        unsaved={!!open.unsaved} onSaveProject={() => saveDraft(open.id)}
+        unsaved={!!open.unsaved} onSaveProject={() => saveDraft(open.id)} kept={!!open.kept} onSaveDraft={() => keepDraft(open.id)}
         onBack={() => { const o = open; setTimeout(() => leaveEditor(o), 30); }} onPublish={() => { if (open.unsaved && !saveDraft(open.id)) return; setModal({ type: "publish", id: open.id }); }}
         onUpdate={open.status === "published" && open.host && open.host.slug && !open.unsaved ? async () => { const p = projRef.current.find((x) => x.id === open.id) || open; try { const o = await republishLive(p, integ); patch(p.id, o); } catch (e) { if (e.message === "NOT_LIVE") { setModal({ type: "publish", id: p.id }); return; } throw e; } } : undefined} />
       {pubModal}

@@ -102,7 +102,7 @@ const MINI = { followups: "Follow-ups", projects: "Projects", templates: "Templa
 export const ACCESS_GROUPS = () => GROUPS;
 const GROUPS = [
   ["build", "layers", "Build & Manage", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
-  ["collect", "form", "Create & Collect", [["leads", "users", "Leads"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
+  ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
   ["reports", "gear", "Reports & Settings", [["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]]],

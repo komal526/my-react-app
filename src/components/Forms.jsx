@@ -131,7 +131,7 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
       {!forms.length ? (
         <InlineTemplates integ={integ} title="Start with a form template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />
       ) : (
-        <div className="grid">{forms.map((f) => (
+        <div className="grid">{[...forms].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0)).map((f) => (
           <div key={f.id} className="card fm-card" onClick={() => setOpen(f.id)}>
             <div className="fm-thumb"><iframe title={f.name} srcDoc={formPageHtml(f, integ)} sandbox="" tabIndex={-1} /></div>
             <div className="cb">

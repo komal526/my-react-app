@@ -2,7 +2,7 @@
 // A full window for creating with AI: describe it (type or speak), add pictures and documents, then "Create page".
 // Opened from: Create new → Create with AI · the AI Consultant's plan · the editor's "Build with AI" button.
 import { useEffect, useRef, useState } from "react";
-import { aiWebsite, aiClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
+import { aiWebsite, aiClone, exactCopyHtml, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
 import Robot from "./Robot.jsx";
 
@@ -160,23 +160,39 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       /* v154: CLONE mode — "clone / copy this website / exact replica", or just a link → a faithful copy of that site */
       const rest = prompt.replace(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi, "").trim();
       const clone = urls.length > 0 && mode === "new" && !(wantUse && !wantCopy) && (/\b(clone|cloning|clon|replica|replicate|exact(ly)?|duplicate|same (website|site|page)|copy (this|that|the|of|it)|1:1|pixel)/i.test(prompt) || rest.length < 30);
-      let thin = false;
+      let thin = false, cloneRef = null;
+      /* v155: just "clone this" (no other wishes) → an EXACT copy from the site's real code; with extra wishes → the AI rebuilds it */
+      const wishes = rest.replace(/\b(clone|cloning|clon|this|that|the|website|web|site|page|landing|exactly|exact|copy|of|it|please|plz|same|pixel|perfect|replica|replicate|duplicate|make|create|a|an|for|me|my|1:1|100|percent|%|and|with|everything|all|design|ui|animations?)\b/gi, "").replace(/[^a-z0-9]/gi, "");
+      const exact = clone && wishes.length < 12;
       for (const u of urls) {
         setBusy((clone ? "Copying " : "Reading ") + u.replace(/^https?:\/\//, "").slice(0, 40) + "…");
         try {
-          const r = await refFetch(u, clone);
+          const r = await refFetch(u, clone, exact && !cloneRef);
           if (clone) {
-            thin = thin || r.thin;
+            thin = thin || r.thin; if (!cloneRef) cloneRef = r;
             brief += `\n\nCLONE THIS WEBSITE: ${r.url}${r.title ? ` ("${r.title}")` : ""}. Reproduce it as exactly as possible — same sections in the same order, same layout, colours, fonts, sizes, spacing, images, icons, texts, animations and mobile behaviour.${rest.length > 0 ? ` The user's own words (apply them, keep everything else the same): ${rest}` : ""}`
               + (r.fonts && r.fonts.length ? `\nFONT LINKS used by the site (put these <link>s in <head>): ${r.fonts.join(" , ")}` : "")
               + (type === "website" && r.pages && r.pages.length ? `\nTHE SITE'S OTHER PAGES (from its menu): ${r.pages.slice(0, 6).map((x) => x.text).join(", ")}` : "")
               + (r.thin ? "\nNOTE: this site builds most of its content with JavaScript, so the HTML below is incomplete — rely on the attached screenshots (if any) for the missing parts." : "")
               + (r.htmlFull === false ? "\nNOTE: the reference HTML below was cut because the page is very long — continue the remaining sections in the same style, matching the CSS." : "")
-              + `\n--- REFERENCE CSS (only the rules this page uses; image and font addresses are absolute) ---\n${r.css || "(none)"}\n--- REFERENCE HTML (body; image addresses are absolute) ---\n${r.html}\n--- END REFERENCE ---`;
+              + `\n--- REFERENCE CSS (only the rules this page uses; image and font addresses are absolute) ---\n${(r.css || "(none)").slice(0, 70000)}\n--- REFERENCE HTML (body; image addresses are absolute) ---\n${(r.html || "").slice(0, 90000)}\n--- END REFERENCE ---`;
             continue;
           }
           brief += `\n\nREFERENCE WEBSITE ${r.url}${r.title ? ` ("${r.title}")` : ""} — its real HTML and CSS are below.\n${wantUse && !wantCopy ? "The user wants to USE ITS CONTENT/DETAILS: take the facts, texts, offers and details from it, but make your own premium design." : "Unless the user says otherwise, REPLICATE ITS DESIGN as exactly as possible: same section order and layout, same colour palette (exact hex values from the CSS), same fonts, sizes, spacing, corner rounding, shadows, buttons, cards, header and footer style. Keep it fully responsive. Put the user's own business details and words in it; keep the reference's texts only where the user gave none."}\n--- REFERENCE CSS ---\n${r.css || "(none)"}\n--- REFERENCE HTML ---\n${r.html}\n--- END REFERENCE ---`;
         } catch (e) { brief += `\n\n(The user mentioned ${u}, but it could not be opened: ${e.message}. Follow the description instead.)`; }
+      }
+      if (exact && cloneRef && !cloneRef.thin) {
+        /* the exact copy: home page + (for a website) up to 4 pages from its menu, linked to each other */
+        const list = [{ name: "Home", file: "index.html", r: cloneRef }];
+        if (type === "website") for (const pgx of (cloneRef.pages || []).slice(0, 4)) {
+          setBusy("Copying " + pgx.text + "…");
+          try { const r2 = await refFetch(pgx.url, true, true); if (!r2.thin) list.push({ name: pgx.text, file: (pgx.text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" + list.length) + ".html", r: r2, url: pgx.url }); } catch { /* skip that page */ }
+        }
+        const urlOf = (x) => String(x || "").replace(/[?#].*$/, "").replace(/\/$/, "");
+        const map = list.map((x, k) => [urlOf(k ? x.url : cloneRef.url), x.file]);
+        const pagesX = list.map((x) => { let h = exactCopyHtml(x.r); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); return pg(x.name, x.file, h); });
+        setRes({ name: n, type, pages: pagesX, hist: [], note: `Exact copy made from the website's own code (HTML + CSS${list.length > 1 ? `, ${list.length} pages` : ""}). Its scripts are removed; scroll animations now run on Crecapo. Tell me any change you want.` });
+        setBusy(""); return;
       }
       setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
       docs.forEach((d) => { brief += `\n\nInformation from the user's document "${d.name}" (use it for real content — names, prices, dates, services):\n${d.text}`; });
@@ -307,8 +323,20 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
     if (listen) stopMic();
     setErr(""); setBusy(true);
     try {
-      const [slim, back] = slimPics(page.html);
-      const out = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is.)"));
+      let out;
+      /* v155: a big page (an exact copy with the site's whole CSS) → the AI edits the body only; the site's CSS stays as it is */
+      const hm = page.html.match(/^([\s\S]*?<style[^>]*>)([\s\S]*?)(<\/style>[\s\S]*?<\/head>)\s*(<body[^>]*>)([\s\S]*)<\/body>\s*<\/html>\s*$/i);
+      if (page.html.length > 100000 && hm) {
+        if (hm[5].length > 110000) throw new Error("This page is too long for AI changes in one go — open it in the editor and change that part there (or select a section and use AI on it).");
+        const [slim, back] = slimPics(`<!DOCTYPE html><html><head><style>/* the site's own CSS is kept separately */</style></head>${hm[4]}${hm[5]}</body></html>`);
+        const o2 = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is. The page's main CSS is not shown but stays — put any NEW CSS you need in the <style>.)"));
+        const st = [...o2.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1].replace("/* the site's own CSS is kept separately */", "").trim()).filter(Boolean).join("\n");
+        const bm = o2.match(/(<body[^>]*>)([\s\S]*)<\/body>/i); if (!bm) throw new Error("The AI didn't return the page — try again.");
+        out = hm[1] + hm[2] + (st ? "\n/* AI change */\n" + st : "") + hm[3] + bm[1] + bm[2] + "</body></html>";
+      } else {
+        const [slim, back] = slimPics(page.html);
+        out = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is.)"));
+      }
       setRes((r) => ({ ...r, hist: [...r.hist, r.pages].slice(-10), pages: r.pages.map((x, k) => (k === Math.min(i, r.pages.length - 1) ? { ...x, html: out } : x)) }));
       setAsk(""); setLog((l) => [...l, { who: "me", t }, { who: "ai", t: "Done — the preview is updated." }].slice(-30));
     } catch (e) { setLog((l) => [...l, { who: "me", t }].slice(-30)); setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); }
@@ -341,7 +369,7 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
           <div className="aps-dev">{[["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]].map(([d, l]) => <button key={d} className={dev === d ? "on" : ""} onClick={() => setDev(d)} title={l} aria-label={l}><Ico d={DEV[d]} s={17} /></button>)}</div>
         </div>
         <div className="aps-chat" ref={chatRef}>
-          <div className="aps-msg ai"><span className="aps-av">✦</span><p>Your {res.type === "website" ? "website" : "page"} is ready. Tell me what to change — colours, text, prices, sections — and I'll update it.</p></div>
+          <div className="aps-msg ai"><span className="aps-av">✦</span><p>{res.note || <>Your {res.type === "website" ? "website" : "page"} is ready. Tell me what to change — colours, text, prices, sections — and I'll update it.</>}</p></div>
           {log.map((m, k) => <div key={k} className={"aps-msg " + m.who}>{m.who === "ai" && <span className="aps-av">✦</span>}<p>{m.t}</p></div>)}
           {busy && <div className="aps-msg ai"><span className="aps-av">✦</span><p className="aps-typing"><i /><i /><i /></p></div>}
           {err && <div className="aps-err">{err}</div>}
