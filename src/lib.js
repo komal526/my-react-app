@@ -956,6 +956,7 @@ export async function learnCall(action, o = {}) {
 }
 export const coursePub = (course) => phpCall(acctSrv(), { action: "course_pub", course });
 export const courseUnpub = (cid) => phpCall(acctSrv(), { action: "course_unpub", cid });
+export const geoPlaces = (places) => phpCall(acctSrv(), { action: "geo_places", places }).then((r) => ({ places: r.places || {}, more: !!r.more, err: !!r.err }));
 export const courseLearners = (cids) => phpCall(acctSrv(), { action: "course_learners", cids }).then((r) => r.learners || {});
 export const courseLink = (cid) => `${location.origin}${appPath().replace(/[^/]*$/, "")}#/learn/${cid}`;
 export const certLink = (cid, cert) => `${location.origin}${appPath().replace(/[^/]*$/, "")}#/cert/${cid}/${cert}`;

@@ -1647,6 +1647,34 @@ if ($act === 'course_unpub') {
   if ($old && $old['owner'] === $ME['uid']) @unlink($f);
   out(array('ok' => true));
 }
+/* v164: turn a place typed in a form ("Hamirpur, HP", "Phagwara") into a real point on the map + its state.
+   Uses OpenStreetMap's free Nominatim search (no API key). Their rule: max 1 lookup a second, so we cache every answer
+   and look up at most 6 new places per call. */
+function geo_lookup($q, $cc) {
+  $u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&accept-language=en&q=' . rawurlencode($q) . ($cc ? '&countrycodes=' . $cc : '');
+  $ch = curl_init($u);
+  curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_USERAGENT => 'Crecapo-LaunchBuilder/1.0 (https://crecapo.tech)', CURLOPT_HTTPHEADER => array('Accept: application/json')));
+  $b = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  if ($code !== 200) return false; $j = json_decode((string)$b, true); if (!is_array($j)) return false; if (!count($j)) return null;
+  $r = $j[0]; $a = isset($r['address']) ? $r['address'] : array();
+  $city = ''; foreach (array('city', 'town', 'village', 'suburb', 'county', 'state_district') as $f) if (!empty($a[$f])) { $city = $a[$f]; break; }
+  return array('lat' => round((float)$r['lat'], 3), 'lon' => round((float)$r['lon'], 3), 'state' => clean_str(isset($a['state']) ? $a['state'] : '', 80), 'city' => clean_str($city, 80), 'country' => clean_str(isset($a['country']) ? $a['country'] : '', 60));
+}
+if ($act === 'geo_places') {
+  $cf = $DATA . '/geo-places.json'; $cache = jread($cf, array()); $out = array(); $new = 0; $more = false; $err = false; $fresh = array();
+  foreach (array_slice((array)(isset($d['places']) ? $d['places'] : array()), 0, 80) as $q0) {
+    $q = trim(preg_replace('/\s+/', ' ', clean_str((string)$q0, 120))); if (mb_strlen($q) < 3) { $out[$q] = null; continue; }
+    $k = strtolower($q);
+    if (isset($cache[$k]) && $cache[$k]['t'] > time() - ($cache[$k]['g'] ? 120 : 7) * 86400) { $out[$q] = $cache[$k]['g']; continue; }
+    if ($new >= 6) { $more = true; continue; }
+    if ($new) sleep(1); $new++;
+    $g = geo_lookup($q, 'in'); if ($g === null) { sleep(1); $g = geo_lookup($q, ''); }
+    if ($g === false) { $err = true; break; }
+    $out[$q] = $g; $fresh[$k] = array('t' => time(), 'g' => $g);
+  }
+  if ($fresh) jmutate($cf, array(), function (&$c) use ($fresh) { foreach ($fresh as $k => $v) $c[$k] = $v; if (count($c) > 20000) $c = array_slice($c, -15000, null, true); });
+  out(array('ok' => true, 'places' => (object)$out, 'more' => $more && !$err, 'err' => $err));
+}
 if ($act === 'course_learners') {
   $out = array();
   foreach (array_slice((array)(isset($d['cids']) ? $d['cids'] : array()), 0, 200) as $cid0) {
