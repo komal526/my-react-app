@@ -141,7 +141,7 @@ export async function cloudSetPassword(password) {
 }
 
 /* ---------------- sync ---------------- */
-const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem;
+const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem, _get = Storage.prototype.getItem;
 let uid = null, email = null, patched = false;
 const pending = new Map(); let timer = 0;
 export let lastStatus = { s: "saved", why: "" };
@@ -211,12 +211,31 @@ function mergeVals(cv, lv) {
 }
 const cloudKey = (k) => { if (!email || !k.endsWith(email)) return null; const p = k.slice(0, -email.length); return SYNC.includes(p) ? p : null; };
 
+/* v154: every id THIS tab has seen in a list. When two tabs are open, the older tab doesn't know what the other tab just added —
+   so when it saves, anything it has never seen is KEPT (not treated as deleted). Only things you removed here are removed. */
+const seen = new Map(), seenV = new Map();
+function see(ck, v) {
+  if (!UNION.includes(ck) || v == null || seenV.get(ck) === v) return; seenV.set(ck, v);
+  const a = parse(v); if (!Array.isArray(a)) return; let st = seen.get(ck); if (!st) seen.set(ck, (st = new Set()));
+  a.forEach((x) => { const id = idOf(x); if (id) st.add(id); });
+}
+function keepUnseen(ck, ov, v) {
+  if (!UNION.includes(ck) || ov == null || ov === v) return v;
+  const o = parse(ov), n = parse(v), st = seen.get(ck) || new Set(); if (!Array.isArray(o) || !Array.isArray(n)) return v;
+  const have = new Set(n.map(idOf)), extra = o.filter((x) => { const id = idOf(x); return id && !have.has(id) && !st.has(id); });
+  return extra.length ? JSON.stringify([...n, ...extra]) : v;
+}
 function patch() {
   if (patched) return; patched = true;
+  Storage.prototype.getItem = function (k) {
+    const v = _get.call(this, k);
+    if (this === window.localStorage) { const ck = cloudKey(k); if (ck) see(ck, v); }
+    return v;
+  };
   Storage.prototype.setItem = function (k, v) {
     if (this !== window.localStorage) return _set.call(this, k, v);
     /* full → free space, try again; still full → it is at least sent to the cloud, so nothing is lost */
-    { const ck0 = cloudKey(k); if (ck0) { const ov = this.getItem(k); if (ov == null && UNION.includes(ck0)) noBase.add(ck0); noteTombs(ck0, ov, String(v)); } }
+    { const ck0 = cloudKey(k); if (ck0) { const ov = _get.call(this, k); if (ov == null && UNION.includes(ck0)) noBase.add(ck0); const v0 = String(v); v = keepUnseen(ck0, ov, v0); if (v !== v0) setTimeout(() => window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [ck0] })), 0); noteTombs(ck0, ov, v); see(ck0, v); } }
     try { _set.call(this, k, v); } catch (e) { freeSpace(false); try { _set.call(this, k, v); } catch { freeSpace(true); try { _set.call(this, k, v); } catch (e3) { queue(k, String(v)); throw e3; } } }
     queue(k, String(v));
   };

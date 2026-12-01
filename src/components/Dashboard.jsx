@@ -175,7 +175,9 @@ export default function Dashboard({ user, onLogout }) {
   const studioDone = (n, pages, t, how = "editor") => {
     if (studio && studio.tab) history.replaceState(null, "", location.pathname + location.search);
     setStudio(null);
-    if (how === "save") { if (full()) return; create(n, pages, t, undefined, { save: true, open: false }); setView("projects"); setPjKind({ k: "all" }); setToast("✓ “" + n + "” saved to your projects"); }
+    /* v154: plan full → never lose the AI result: it goes to Drafts instead */
+    if (how === "save" && projects.filter((p) => !p.unsaved).length >= projLimit()) { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast(`Your plan allows ${limitText()} projects — “${n}” is kept in Drafts. Delete a project, then save it.`); return; }
+    if (how === "save") { create(n, pages, t, undefined, { save: true, open: false }); setView("projects"); setPjKind({ k: "all" }); setToast("✓ “" + n + "” saved to your projects"); }
     else if (how === "draft") { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast("📝 “" + n + "” kept in Drafts"); }
     else create(n, pages, t, undefined, { ask: false, kept: true });
   };
@@ -206,7 +208,9 @@ export default function Dashboard({ user, onLogout }) {
       if (has("lb_integrations_")) setInteg(loadInteg(E));
       if (has("lb_mytpl_")) setMyTpl(loadMyTpl(E));
     };
-    window.addEventListener("lb-cloud-pull", f); return () => window.removeEventListener("lb-cloud-pull", f);
+    /* v154: another Crecapo tab saved something → show it here too, so this tab never saves an old list over it */
+    const g = (e) => { if (!e.key || e.newValue === e.oldValue || !e.key.endsWith(E)) return; const pre = e.key.slice(0, -E.length); if (/^lb_(pages|drafts|forms|leads|events|cal|integrations|mytpl)_$/.test(pre)) f({ detail: [pre] }); };
+    window.addEventListener("lb-cloud-pull", f); window.addEventListener("storage", g); return () => { window.removeEventListener("lb-cloud-pull", f); window.removeEventListener("storage", g); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const putTpl = (list) => { setMyTpl(list); saveMyTpl(E, list); };
   const saveAsTpl = (p) => {

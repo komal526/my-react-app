@@ -2,15 +2,15 @@
 // A full window for creating with AI: describe it (type or speak), add pictures and documents, then "Create page".
 // Opened from: Create new → Create with AI · the AI Consultant's plan · the editor's "Build with AI" button.
 import { useEffect, useRef, useState } from "react";
-import { aiWebsite, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut } from "../lib.js";
+import { aiWebsite, aiClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
 import Robot from "./Robot.jsx";
 
 const IDEAS = [
+  "Clone this website exactly: https://",
   "A landing page for my ₹499 astrology workshop on Sunday, with booking form and WhatsApp button",
   "A website for my dental clinic in Mohali — services, doctors, reviews, appointment form",
   "A webinar sign-up page for an AI course — countdown, trainer bio, FAQ",
-  "A real-estate project page with gallery, price list and site-visit form",
 ];
 const MAX_FILES = 6;
 /* speaking languages (Chrome / Edge understand all of these) */
@@ -140,16 +140,45 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
     if (listen) stopMic();
     if (prompt.trim().length < 12 && !files.some((f) => f.kind !== "image")) return setErr("Describe what you want in a sentence or two — or attach a document about your business.");
     if (!ready) return setErr("Connect an AI first.");
+    if (/\b(clone|cloning|replica)\b/i.test(prompt) && !/\bhttps?:\/\/[^\s"'<>)]+\.[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/i.test(prompt)) return setErr("Paste the full link of the website to copy, e.g. https://example.com");
     setErr(""); setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
     try {
+      /* v122: pictures you didn't set by hand follow your words — "reference / same design / like this" → copy the design; "add / use these photos" → put them in */
+      const wantCopy = /\b(reference|refrence|same (design|look|ui|layout|style)|similar|like this|look like|replicate|copy (the |this )?(design|ui|layout)|inspired)/i.test(prompt), wantUse = /\b(add|use|put|include|insert)\b[^.]{0,30}\b(images?|photos?|pictures?|pics?|logo)\b/i.test(prompt);
+      if (wantCopy !== wantUse) files.forEach((f) => { if (f.kind === "image" && !f.touched) f.use = wantCopy ? "copy" : "use"; });
       /* v118: each picture is either "use" (put this photo in the page) or "copy" (recreate this design) */
       const refs = files.filter((f) => f.kind === "image" && f.use === "copy"), imgs = files.filter((f) => f.kind === "image" && f.use !== "copy"), docs = files.filter((f) => f.kind === "doc");
       /* your photos are saved as files on your server first, so the new page only keeps their links (small, never fills the browser) */
       for (const f of imgs) if (/^data:/.test(f.page)) { try { const u = await imgPut(f.page); if (u) f.page = u; } catch { /* keep it inside the page */ } }
       const send = [...refs, ...imgs, ...files.filter((f) => f.kind === "pdf")].map((f) => ({ kind: f.kind, mime: f.mime, b64: f.b64, name: f.name }));
       const bn = (prompt.match(/Business name:\s*([^\n.]{2,50})/i) || [])[1];
-      const n = name.trim() || (bn && bn.trim()) || prompt.trim().split(/[,.:\n]/)[0].slice(0, 40) || (docs[0] && docs[0].name.replace(/\.\w+$/, "")) || "AI page";
+      const hostIn = (prompt.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i) || [])[1];
+      const n = name.trim() || (bn && bn.trim()) || (hostIn && /^\s*(\S+\s+){0,4}(https?:\/\/|www\.)/i.test(prompt) && /^\s*(https?:\/\/|www\.|clone|copy)/i.test(prompt) ? "Copy of " + hostIn : "") || prompt.trim().split(/[,.:\n]/)[0].slice(0, 40) || (docs[0] && docs[0].name.replace(/\.\w+$/, "")) || "AI page";
       let brief = (mode === "new" ? `Business / page name: ${n}\n` : "") + `Brief: ${prompt.trim() || "Use the attached information."}`;
+      /* v122: website links in the request → read them, and give their HTML / CSS to the AI */
+      const urls = [...new Set((prompt.match(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi) || []).map((u) => u.replace(/[.,;]+$/, "")))].slice(0, 2);
+      /* v154: CLONE mode — "clone / copy this website / exact replica", or just a link → a faithful copy of that site */
+      const rest = prompt.replace(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi, "").trim();
+      const clone = urls.length > 0 && mode === "new" && !(wantUse && !wantCopy) && (/\b(clone|cloning|clon|replica|replicate|exact(ly)?|duplicate|same (website|site|page)|copy (this|that|the|of|it)|1:1|pixel)/i.test(prompt) || rest.length < 30);
+      let thin = false;
+      for (const u of urls) {
+        setBusy((clone ? "Copying " : "Reading ") + u.replace(/^https?:\/\//, "").slice(0, 40) + "…");
+        try {
+          const r = await refFetch(u, clone);
+          if (clone) {
+            thin = thin || r.thin;
+            brief += `\n\nCLONE THIS WEBSITE: ${r.url}${r.title ? ` ("${r.title}")` : ""}. Reproduce it as exactly as possible — same sections in the same order, same layout, colours, fonts, sizes, spacing, images, icons, texts, animations and mobile behaviour.${rest.length > 0 ? ` The user's own words (apply them, keep everything else the same): ${rest}` : ""}`
+              + (r.fonts && r.fonts.length ? `\nFONT LINKS used by the site (put these <link>s in <head>): ${r.fonts.join(" , ")}` : "")
+              + (type === "website" && r.pages && r.pages.length ? `\nTHE SITE'S OTHER PAGES (from its menu): ${r.pages.slice(0, 6).map((x) => x.text).join(", ")}` : "")
+              + (r.thin ? "\nNOTE: this site builds most of its content with JavaScript, so the HTML below is incomplete — rely on the attached screenshots (if any) for the missing parts." : "")
+              + (r.htmlFull === false ? "\nNOTE: the reference HTML below was cut because the page is very long — continue the remaining sections in the same style, matching the CSS." : "")
+              + `\n--- REFERENCE CSS (only the rules this page uses; image and font addresses are absolute) ---\n${r.css || "(none)"}\n--- REFERENCE HTML (body; image addresses are absolute) ---\n${r.html}\n--- END REFERENCE ---`;
+            continue;
+          }
+          brief += `\n\nREFERENCE WEBSITE ${r.url}${r.title ? ` ("${r.title}")` : ""} — its real HTML and CSS are below.\n${wantUse && !wantCopy ? "The user wants to USE ITS CONTENT/DETAILS: take the facts, texts, offers and details from it, but make your own premium design." : "Unless the user says otherwise, REPLICATE ITS DESIGN as exactly as possible: same section order and layout, same colour palette (exact hex values from the CSS), same fonts, sizes, spacing, corner rounding, shadows, buttons, cards, header and footer style. Keep it fully responsive. Put the user's own business details and words in it; keep the reference's texts only where the user gave none."}\n--- REFERENCE CSS ---\n${r.css || "(none)"}\n--- REFERENCE HTML ---\n${r.html}\n--- END REFERENCE ---`;
+        } catch (e) { brief += `\n\n(The user mentioned ${u}, but it could not be opened: ${e.message}. Follow the description instead.)`; }
+      }
+      setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
       docs.forEach((d) => { brief += `\n\nInformation from the user's document "${d.name}" (use it for real content — names, prices, dates, services):\n${d.text}`; });
       if (files.some((f) => f.kind === "pdf")) brief += `\n\nThe attached PDF is the user's own material — use its real details.`;
       if (refs.length) brief += `\n\nDESIGN TO COPY: the first ${refs.length} attached picture(s) (${refs.map((f) => f.name).join(", ")}) are screenshots of a design the user wants. REPLICATE THAT DESIGN AS EXACTLY AS POSSIBLE: the same sections in the same order, the same layout and columns, the same colours (read the exact hex colours from the picture), the same background style and gradients, the same font style and sizes, spacing, corner rounding, shadows, button shapes and colours, card styles, icons, badges, header and footer. Recreate it with real HTML/CSS (fully responsive) — never put these screenshots into the page as images. Keep the visible text from the screenshot unless the brief gives other content; if the brief describes a different business, keep the design and change only the words.${imgs.length ? "" : " For photos inside the design use fitting stock photos."}`;
@@ -178,8 +207,9 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         if (how === "section") { const h = await aiSection(ai || {}, brief, send); onApply({ how: "section", html: useAll([h], true)[0] }); }
         else { const pages = await aiWebsite(ai || {}, brief, false, send); onApply({ how: "page", html: useAll([pages[0].html])[0] }); }
       } else {
-        const pages = await aiWebsite(ai || {}, brief, type === "website", send);
+        const pages = clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, type === "website", send);
         const done = useAll(pages.map((p) => p.html)); setRes({ name: n, type, pages: pages.map((p, i) => pg(p.name, p.file, done[i])), hist: [] }); setBusy("");
+        if (clone && thin && !refs.length) setErr("This website builds most of its content with JavaScript, so only part of it could be read. For a closer copy, add full-page screenshots of it (as “Copy design”) and create again.");
       }
     } catch (e) { setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); setBusy(""); }
   };
@@ -223,7 +253,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
             </div>
             {files.length > 0 && <div className="ais-files">{files.map((f, i) => (
               <span key={i} className={"ais-file " + f.kind + (f.kind === "image" ? " " + (f.use === "copy" ? "copy" : "use") : "")}>{f.kind === "image" ? <img src={f.thumb} alt="" /> : <b>{f.kind === "pdf" ? "PDF" : "DOC"}</b>}
-                {f.kind === "image" ? <span className="ais-fr"><small>{f.name}</small><span className="ais-role">{[["use", "📷 Use in page", "Put this photo into the page"], ["copy", "🎨 Copy design", "Recreate this design (layout, colours, fonts) — the picture itself is not added"]].map(([k, l, t]) => <button key={k} type="button" title={t} className={(f.use === "copy" ? "copy" : "use") === k ? "on" : ""} disabled={!!busy} onClick={() => setFiles((x) => x.map((y, j) => (j === i ? { ...y, use: k } : y)))}>{l}</button>)}</span></span> : <small>{f.name}</small>}
+                {f.kind === "image" ? <span className="ais-fr"><small>{f.name}</small><span className="ais-role">{[["use", "📷 Use in page", "Put this photo into the page"], ["copy", "🎨 Copy design", "Recreate this design (layout, colours, fonts) — the picture itself is not added"]].map(([k, l, t]) => <button key={k} type="button" title={t} className={(f.use === "copy" ? "copy" : "use") === k ? "on" : ""} disabled={!!busy} onClick={() => setFiles((x) => x.map((y, j) => (j === i ? { ...y, use: k, touched: true } : y)))}>{l}</button>)}</span></span> : <small>{f.name}</small>}
                 {!busy && <button onClick={() => setFiles((x) => x.filter((_, k) => k !== i))} aria-label="Remove">✕</button>}</span>))}</div>}
             <div className="ais-bar">
               <span className="ais-hint"><i />{files.length ? `${files.length}/${MAX_FILES} files added` : "Drop pictures or documents here"}<i /></span>
@@ -259,12 +289,18 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
 }
 
 /* ---------- the finished page: preview it, keep asking for changes, then Save / Open in editor ---------- */
-const QUICK = [["🎨", "Make the colours brighter"], [<svg key="w" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>, "Add a WhatsApp button"], ["⭐", "Add customer reviews"], [<b key="t" className="aip-T">T</b>, "Shorter text, bigger headings"], [<b key="q" className="aip-Q">?</b>, "Add an FAQ section"]];
+const QUICK = [["🎨", "Make the colours brighter"], [<svg key="w" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>, "Add a WhatsApp button"], ["⭐", "Add customer reviews"], [<b key="q" className="aip-Q">?</b>, "Add an FAQ section"]];
 const DEV = { desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>, tablet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M11 18h2" /></>, mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" /></> };
 const I_UNDO = <path d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3" />;
+const QSHORT = { "Make the colours brighter": "Brighter colours", "Add a WhatsApp button": "WhatsApp button", "Add customer reviews": "Customer reviews", "Add an FAQ section": "FAQ section" };
+const SHORT = { "Save to projects": "Save project", "Open in editor": "Open editor", "Keep as draft": "Save draft", "Save changes": "Save changes", "Save as a new copy": "Save copy" };
+const I_CLOSE = <path d="M6 6l12 12M18 6L6 18" />;
+const ACT_IC = { save: <><path d="M5 3h11l3 3v15H5z" /><path d="M8 3v5h7V3M8 21v-7h8v7" /></>, editor: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>, draft: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>, copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3" /></>, use: <><path d="M5 12l5 5 9-10" /></>, open: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v6H4V6h6" /></> };
 /* acts: [[how, icon, label, cls]] — the buttons at the bottom · badge: the green line at the top */
 function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setErr, onBack, onDone, acts, badge, backTitle = "Back to the brief" }) {
   const [i, setI] = useState(0), [dev, setDev] = useState("desktop"), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
+  const [log, setLog] = useState([]), chatRef = useRef(null);
+  useEffect(() => { const c = chatRef.current; if (c) c.scrollTop = c.scrollHeight; }, [log, busy, err]);
   const page = res.pages[Math.min(i, res.pages.length - 1)];
   const apply = async (txt) => {
     const t = (typeof txt === "string" ? txt : ask).trim(); if (!t || busy) return;
@@ -274,45 +310,54 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
       const [slim, back] = slimPics(page.html);
       const out = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is.)"));
       setRes((r) => ({ ...r, hist: [...r.hist, r.pages].slice(-10), pages: r.pages.map((x, k) => (k === Math.min(i, r.pages.length - 1) ? { ...x, html: out } : x)) }));
-      setAsk("");
-    } catch (e) { setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); }
+      setAsk(""); setLog((l) => [...l, { who: "me", t }, { who: "ai", t: "Done — the preview is updated." }].slice(-30));
+    } catch (e) { setLog((l) => [...l, { who: "me", t }].slice(-30)); setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); }
     setBusy(false);
   };
-  const undo = () => setRes((r) => (r.hist.length ? { ...r, pages: r.hist[r.hist.length - 1], hist: r.hist.slice(0, -1) } : r));
+  const undo = () => { setRes((r) => (r.hist.length ? { ...r, pages: r.hist[r.hist.length - 1], hist: r.hist.slice(0, -1) } : r)); setLog((l) => [...l, { who: "ai", t: "Undone — back to the previous version." }].slice(-30)); };
   return (
     <div className="aip">
       <div className="aip-stage"><div className={"aip-frame " + dev}>
         <iframe title="Preview" srcDoc={page.html} sandbox="allow-scripts allow-forms" />
         {busy && <div className="aip-busy"><div className="ais-spark">✦</div><b>Updating your {res.type === "website" ? "page" : "page"}…</b><small>Usually 20–60 seconds</small></div>}
       </div></div>
-      <aside className="aip-side v88">
-        <i className="aip-wv w1" /><i className="aip-wv w2" /><i className="aip-wv w3" />
-        <button className="aip-x" onClick={onBack} disabled={busy} title={backTitle}>✕</button>
-        <div className="aip-hero">
-          <div className="aip-bot"><Robot mood="happy" /></div>
-          <div className="aip-ht"><span className="aip-ready"><i>✓</i>{badge || <>Your {res.type === "website" ? "website" : "page"} is ready</>} <em>✦</em></span>
-            <textarea className="aip-name" rows={2} value={res.name} onChange={(e) => setRes((r) => ({ ...r, name: e.target.value.replace(/\n/g, " ") }))} title="Name — click to change" /></div>
-        </div>
-        <div className="aip-row">
-          {res.pages.length > 1 && <select className="aip-pg" value={i} onChange={(e) => setI(+e.target.value)}>{res.pages.map((x, k) => <option key={k} value={k}>{x.name}</option>)}</select>}
-          <div className="aip-dev">{[["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]].map(([d, l]) => <button key={d} className={dev === d ? "on" : ""} onClick={() => setDev(d)} title={l}><Ico d={DEV[d]} s={22} /></button>)}</div>
-        </div>
-        <div className="aip-ask">
-          <div className="aip-ah"><span className="aip-spk">✦</span><b>Want changes? Just ask</b>{res.hist.length > 0 && <button className="aip-undo" onClick={undo} disabled={busy} title="Undo the last change"><Ico d={I_UNDO} s={20} /></button>}</div>
-          <textarea value={ask} onChange={(e) => setAsk(e.target.value)} disabled={busy} placeholder={listen === "edit" ? "Listening… speak now" : "e.g. Make the header dark blue, change the price to ₹999, add a photo gallery…"}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); apply(); } }} />
-          <div className="aip-askbar">
-            <button className={"aip-mic" + (listen === "edit" ? " on" : "")} onClick={() => mic("edit", ask, setAsk)} disabled={busy} title={listen ? "Stop" : "Speak (" + langName(lang) + ")"}><Ico d={listen === "edit" ? I_STOP : I_MIC} s={22} /></button>
-            {listen === "edit" ? <span className="aip-live"><span className="ais-wave"><i /><i /><i /><i /><i /></span>Listening…</span>
-              : <button className="aip-apply" onClick={apply} disabled={busy || !ask.trim()}>{busy ? "Updating…" : <>Apply <em>✦</em></>}</button>}
+      {/* v154: a calm, professional workspace panel — actions on top, changes as a short conversation, a clean composer */}
+      <aside className="aps">
+        <div className="aps-head">
+          <div className="aps-title">
+            <span className="aps-logo">✦</span>
+            <div className="aps-tt"><small>AI Studio</small>
+              <input className="aps-name" value={res.name} onChange={(e) => setRes((r) => ({ ...r, name: e.target.value }))} title="Name — click to change" aria-label="Name" /></div>
+            <button className="aps-x" onClick={onBack} disabled={busy} title={backTitle} aria-label={backTitle}><Ico d={I_CLOSE} s={16} /></button>
           </div>
-          {err && <div className="aip-err">{err}</div>}
+          <span className={"aps-status " + (busy ? "saving" : "ok")}><i />{busy ? "Updating…" : badge || <>{res.type === "website" ? "Website" : "Page"} ready · not saved yet</>}</span>
+          <div className="aps-acts">
+            {(acts || [["save", "💾", "Save to projects", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["draft", "📝", "Keep as draft", "aip-draft"]]).map(([how, , l, cls], k) => (
+              <button key={how} className={"aps-act" + (k === 0 ? " pri" : "") + " " + cls} onClick={() => onDone(how, res)} disabled={busy} title={l}><Ico d={ACT_IC[how] || ACT_IC.save} s={15} /><span>{SHORT[l] || l}</span></button>))}
+          </div>
         </div>
-        <div className="aip-qa"><b><em>⚡</em>Quick Actions</b>
-          {QUICK.map(([ic, q]) => <button key={q} onClick={() => apply(q)} disabled={busy}><span className="aip-qi">{ic}</span>{q}<i>›</i></button>)}</div>
-        <div className="aip-acts">
-          {(acts || [["save", "💾", "Save to projects", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["draft", "📝", "Keep as draft", "aip-draft"]]).map(([how, ic, l, cls]) => (
-            <button key={how} className={cls} onClick={() => onDone(how, res)} disabled={busy}><span>{ic}</span>{l}{cls === "aip-save" && <i>›</i>}</button>))}
+        <div className="aps-view">
+          {res.pages.length > 1 && <select className="aps-pg" value={i} onChange={(e) => setI(+e.target.value)} aria-label="Page">{res.pages.map((x, k) => <option key={k} value={k}>{x.name}</option>)}</select>}
+          <div className="aps-dev">{[["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]].map(([d, l]) => <button key={d} className={dev === d ? "on" : ""} onClick={() => setDev(d)} title={l} aria-label={l}><Ico d={DEV[d]} s={17} /></button>)}</div>
+        </div>
+        <div className="aps-chat" ref={chatRef}>
+          <div className="aps-msg ai"><span className="aps-av">✦</span><p>Your {res.type === "website" ? "website" : "page"} is ready. Tell me what to change — colours, text, prices, sections — and I'll update it.</p></div>
+          {log.map((m, k) => <div key={k} className={"aps-msg " + m.who}>{m.who === "ai" && <span className="aps-av">✦</span>}<p>{m.t}</p></div>)}
+          {busy && <div className="aps-msg ai"><span className="aps-av">✦</span><p className="aps-typing"><i /><i /><i /></p></div>}
+          {err && <div className="aps-err">{err}</div>}
+        </div>
+        <div className="aps-quick">{QUICK.map(([ic, q]) => <button key={q} onClick={() => apply(q)} disabled={busy} title={q}><span className="aps-qi">{ic}</span><span>{QSHORT[q] || q}</span></button>)}</div>
+        <div className={"aps-comp" + (listen === "edit" ? " rec" : "")}>
+          <textarea value={ask} onChange={(e) => setAsk(e.target.value)} disabled={busy} rows={2} placeholder={listen === "edit" ? "Listening… speak now" : "Describe a change… e.g. make the header dark blue"}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); apply(); } }} />
+          <div className="aps-cbar">
+            <button className={"aps-ib" + (listen === "edit" ? " on" : "")} onClick={() => mic("edit", ask, setAsk)} disabled={busy} title={listen ? "Stop" : "Speak (" + langName(lang) + ")"}><Ico d={listen === "edit" ? I_STOP : I_MIC} s={17} /></button>
+            {res.hist.length > 0 && <button className="aps-ib" onClick={undo} disabled={busy} title="Undo the last change"><Ico d={I_UNDO} s={17} /></button>}
+            {listen === "edit" && <span className="aps-live"><span className="ais-wave"><i /><i /><i /><i /><i /></span>Listening…</span>}
+            <span className="grow" />
+            <small className="aps-hint">Enter to send</small>
+            <button className="aps-send" onClick={apply} disabled={busy || !ask.trim()} title="Apply change" aria-label="Apply change"><Ico d={I_ARROW} s={17} /></button>
+          </div>
         </div>
       </aside>
     </div>

@@ -750,7 +750,7 @@ function ai_post($url, $headers, $body) { list($code, $j, $err) = ai_post_raw($u
 function ai_run($prov, $key, $model, $system, $msgs, $max, $files = array()) {
   if ($prov === 'claude') {
     if ($files && $msgs) { $li = count($msgs) - 1; $c = array(); foreach ($files as $f) $c[] = $f['kind'] === 'pdf' ? array('type' => 'document', 'source' => array('type' => 'base64', 'media_type' => 'application/pdf', 'data' => $f['b64'])) : array('type' => 'image', 'source' => array('type' => 'base64', 'media_type' => $f['mime'], 'data' => $f['b64'])); $c[] = array('type' => 'text', 'text' => $msgs[$li]['content']); $msgs[$li]['content'] = $c; }
-    $j = ai_post_models(array($model), function ($m) use ($key, $max, $system, $msgs) { return array('https://api.anthropic.com/v1/messages', array('x-api-key: ' . $key, 'anthropic-version: 2023-06-01'), array('model' => $m, 'max_tokens' => $max, 'system' => $system, 'messages' => $msgs)); });
+    $j = ai_post_models(array($model), function ($m) use ($key, $max, $system, $msgs) { return array('https://api.anthropic.com/v1/messages', array('x-api-key: ' . $key, 'anthropic-version: 2023-06-01'), array('model' => $m, 'max_tokens' => min($max, 12000), 'system' => $system, 'messages' => $msgs)); });
     $t = ''; if (isset($j['content'])) foreach ($j['content'] as $c) if (isset($c['type']) && $c['type'] === 'text') $t .= $c['text']; return $t;
   }
   if ($prov === 'gemini') {
@@ -786,7 +786,7 @@ if ($act === 'aikey') {
 if ($act === 'ai') {
   @set_time_limit(180);
   $system = clean_str(isset($d['system']) ? $d['system'] : '', 20000);
-  $max = max(200, min(12000, (int)(isset($d['max']) ? $d['max'] : 1500)));
+  $max = max(200, min(24000, (int)(isset($d['max']) ? $d['max'] : 1500)));   /* v154: up to 24k for long copies (Gemini); others keep their own limit below */
   $msgs = array(); if (isset($d['messages']) && is_array($d['messages'])) foreach (array_slice($d['messages'], -16) as $m) {
     if (!is_array($m) || !isset($m['content'])) continue;
     $msgs[] = array('role' => (isset($m['role']) && $m['role'] === 'assistant') ? 'assistant' : 'user', 'content' => clean_str($m['content'], 60000));
@@ -1180,24 +1180,88 @@ function ref_get($u, $max) {
   curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); $loc = curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
   return array($code, $buf, $loc);
 }
+/* v154: make every link / picture / font address in the reference absolute, so a copied page shows the real images */
+function ref_absu($x, $base) {
+  $x = trim(html_entity_decode($x, ENT_QUOTES)); if ($x === '' || preg_match('#^(data:|mailto:|tel:|javascript:|\#)#i', $x)) return $x;
+  if (preg_match('#^https?://#i', $x)) return $x; if (strpos($x, '//') === 0) return 'https:' . $x;
+  $b = parse_url($base); if (!$b || empty($b['host'])) return $x; $root = $b['scheme'] . '://' . $b['host'] . (isset($b['port']) ? ':' . $b['port'] : '');
+  if ($x[0] === '/') return $root . $x; $dir = isset($b['path']) ? preg_replace('#/[^/]*$#', '/', $b['path']) : '/'; return $root . ($dir ?: '/') . $x;
+}
+function ref_abs_html($h, $base) {
+  /* lazy-loaded pictures: the real address is in data-src → it becomes src (the placeholder src is dropped) */
+  $h = preg_replace_callback('#<(img|source|iframe)\b[^>]*\sdata-(?:lazy-)?src(set)?=[^>]*>#i', function ($m) { $t = $m[0];
+    if (preg_match('#\sdata-(?:lazy-)?src=#i', $t)) $t = preg_replace(array('#\ssrc=("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '#\sdata-(?:lazy-)?src=#i'), array('', ' src='), $t);
+    if (preg_match('#\sdata-(?:lazy-)?srcset=#i', $t)) $t = preg_replace(array('#\ssrcset=("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '#\sdata-(?:lazy-)?srcset=#i'), array('', ' srcset='), $t);
+    return $t; }, $h);
+  $h = preg_replace_callback('#\s(src|href|poster|action)=(["\'])(.*?)\2#is', function ($m) use ($base) { return ' ' . $m[1] . '=' . $m[2] . htmlspecialchars(ref_absu($m[3], $base), ENT_QUOTES) . $m[2]; }, $h);
+  $h = preg_replace_callback('#\s(srcset|data-srcset)=(["\'])(.*?)\2#is', function ($m) use ($base) { $parts = array_map(function ($p) use ($base) { $p = trim($p); $sp = strpos($p, ' '); return $sp === false ? ref_absu($p, $base) : ref_absu(substr($p, 0, $sp), $base) . substr($p, $sp); }, explode(',', $m[3])); return ' srcset=' . $m[2] . htmlspecialchars(implode(', ', $parts), ENT_QUOTES) . $m[2]; }, $h);
+  return ref_abs_css($h, $base);
+}
+function ref_abs_css($c, $base) { return preg_replace_callback('#url\(\s*(["\']?)([^"\')]+)\1\s*\)#i', function ($m) use ($base) { return 'url("' . ref_absu($m[2], $base) . '")'; }, $c); }
+/* v154: keep only the CSS rules this page really uses (big sites ship whole frameworks) */
+function ref_prune($css, $used, $depth = 0) {
+  $out = ''; $n = strlen($css); $i = 0;
+  while ($i < $n) {
+    $o = strpos($css, '{', $i); if ($o === false) break;
+    $pre = trim(substr($css, $i, $o - $i)); $d = 1; $j = $o + 1;
+    while ($j < $n && $d > 0) { $ch = $css[$j]; if ($ch === '{') $d++; elseif ($ch === '}') $d--; $j++; }
+    $blk = substr($css, $o + 1, $j - $o - 2); $i = $j;
+    if (($k = strrpos($pre, ';')) !== false && $pre[0] === '@' && stripos($pre, '@media') === false) $pre = trim(substr($pre, $k + 1));  // stray @import; etc.
+    if ($pre === '') continue;
+    if ($pre[0] === '@') {
+      if (preg_match('#^@(media|supports|layer|container|document)#i', $pre)) { if ($depth < 3) { $in = ref_prune($blk, $used, $depth + 1); if ($in !== '') $out .= $pre . '{' . $in . '}'; } }
+      elseif (preg_match('#^@(-webkit-)?keyframes|^@font-face|^@property#i', $pre)) $out .= $pre . '{' . $blk . '}';
+      continue;
+    }
+    $keep = array();
+    foreach (explode(',', $pre) as $sel) {
+      $sel = trim($sel); if ($sel === '') continue; $ok = true;
+      if (preg_match_all('#[.\#](-?[_a-zA-Z][\w-]*)#', preg_replace('#\((.*?)\)#', '', $sel), $mm)) foreach ($mm[1] as $nm) if (!isset($used[$nm])) { $ok = false; break; }
+      if ($ok) $keep[] = $sel;
+    }
+    if ($keep) $out .= implode(',', $keep) . '{' . trim($blk) . '}';
+  }
+  return $out;
+}
 if ($act === 'ref_fetch') {
   $u = trim(isset($d['url']) ? (string)$d['url'] : ''); if (!preg_match('#^https?://#i', $u)) $u = 'https://' . $u;
   $html = ''; $code = 0;
-  for ($hop = 0; $hop < 4; $hop++) { list($code, $html, $loc) = ref_get($u, 1500000); if ($code >= 300 && $code < 400 && $loc) { $u = $loc; continue; } break; }
+  for ($hop = 0; $hop < 4; $hop++) { list($code, $html, $loc) = ref_get($u, 2500000); if ($code >= 300 && $code < 400 && $loc) { $u = ref_absu($loc, $u); continue; } break; }
   if ($code < 200 || $code >= 300 || $html === '') fail('Could not open ' . $u . ($code ? ' (HTTP ' . $code . ')' : '') . '. Check the link, or add a screenshot of the page instead.');
-  /* the CSS of the page: inline <style> + the first linked stylesheets */
-  $css = ''; if (preg_match_all('#<style[^>]*>(.*?)</style>#is', $html, $m)) $css .= implode("\n", $m[1]);
-  if (preg_match_all('#<link[^>]+rel=["\']?stylesheet[^>]*>#i', $html, $m)) foreach (array_slice($m[0], 0, 4) as $lt) {
-    if (!preg_match('#href=["\']([^"\']+)#i', $lt, $h)) continue; $href = html_entity_decode($h[1]);
-    if (strpos($href, '//') === 0) $href = 'https:' . $href; elseif (!preg_match('#^https?://#i', $href)) { $b = parse_url($u); $href = $b['scheme'] . '://' . $b['host'] . ($href[0] === '/' ? '' : rtrim(dirname(isset($b['path']) ? $b['path'] : '/'), '/') . '/') . $href; }
-    if (preg_match('#fonts\.googleapis#', $href)) { $css .= "\n/* font: $href */"; continue; }
-    list($c2, $t2) = ref_get($href, 400000); if ($c2 >= 200 && $c2 < 300) $css .= "\n" . $t2;
-    if (strlen($css) > 60000) break;
+  $big = !empty($d['clone']);
+  /* the CSS of the page: inline <style> + the linked stylesheets (addresses made absolute) */
+  $css = ''; $fonts = array();
+  if (preg_match_all('#<style[^>]*>(.*?)</style>#is', $html, $m)) $css .= ref_abs_css(implode("\n", $m[1]), $u);
+  if (preg_match_all('#<link[^>]+>#i', $html, $m)) foreach ($m[0] as $lt) {
+    if (!preg_match('#rel=["\']?(stylesheet|preload)#i', $lt) || !preg_match('#href=["\']([^"\']+)#i', $lt, $h)) continue; $href = ref_absu($h[1], $u);
+    if (preg_match('#fonts\.googleapis|use\.typekit|fonts\.bunny#', $href)) { $fonts[] = $href; continue; }
+    if (preg_match('#rel=["\']?preload#i', $lt) && !preg_match('#as=["\']?style#i', $lt)) continue;
+    if (count($fonts) + substr_count($css, '/* sheet */') >= ($big ? 8 : 4)) continue;
+    list($c2, $t2) = ref_get($href, 900000); if ($c2 >= 200 && $c2 < 300) $css .= "\n/* sheet */\n" . ref_abs_css($t2, $href);
+    if (strlen($css) > ($big ? 400000 : 120000)) break;
   }
-  /* page structure + text, without scripts / tracking / huge inline data */
-  $body = preg_replace(array('#<script\b.*?</script>#is', '#<noscript\b.*?</noscript>#is', '#<style\b.*?</style>#is', '#<!--.*?-->#s', '#<svg\b.*?</svg>#is', '#data:[a-z/+.-]+;base64,[A-Za-z0-9+/=]+#i', '#\s(on\w+)=("[^"]*"|\'[^\']*\')#i', '#\s{2,}#'), array('', '', '', '', '<svg/>', 'data:…', '', ' '), $html);
+  /* which classes / ids the page uses */
+  $used = array(); if (preg_match_all('#\s(?:class|id)=["\']([^"\']*)["\']#i', $html, $cm)) foreach ($cm[1] as $cl) foreach (preg_split('#\s+#', trim($cl)) as $c1) if ($c1 !== '') $used[$c1] = 1;
+  /* trim the CSS: comments, base64 fonts/images, extra spaces */
+  $css = preg_replace(array('#/\*(?! sheet).*?\*/#s', '#url\("data:[^)]{200,}\)#i', '#\s+#'), array('', 'url("data:…")', ' '), $css);
+  $css = preg_replace('#\s*([{};,>])\s*#', '$1', ref_prune(str_replace('/* sheet */', '', $css), $used));
+  /* page structure + text, without scripts / tracking / huge inline data; small icons (svg) are kept */
+  $body = preg_replace(array('#<script\b.*?</script>#is', '#<noscript\b.*?</noscript>#is', '#<style\b.*?</style>#is', '#<!--.*?-->#s', '#<(link|meta)\b[^>]*>#i', '#data:[a-z/+.-]+;base64,[A-Za-z0-9+/=]+#i', '#\s(on\w+)=("[^"]*"|\'[^\']*\')#i'), array('', '', '', '', '', 'data:…', ''), $html);
+  $body = preg_replace_callback('#<svg\b.*?</svg>#is', function ($m) use ($big) { return strlen($m[0]) <= ($big ? 2500 : 0) ? preg_replace('#\s{2,}#', ' ', $m[0]) : '<svg/>'; }, $body);
+  $body = preg_replace('#\s{2,}#', ' ', ref_abs_html($body, $u));
+  if (preg_match('#<body[^>]*>(.*)</body>#is', $body, $bm)) $body = preg_replace('#^.*?<body#is', '<body', $body);
   $title = preg_match('#<title[^>]*>(.*?)</title>#is', $html, $t) ? trim(html_entity_decode(strip_tags($t[1]))) : '';
-  out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, 45000), 'css' => mb_substr(preg_replace('#\s{2,}#', ' ', $css), 0, 30000)));
+  $text = trim(preg_replace('#\s+#', ' ', strip_tags($body)));
+  /* the site's own pages (from its menu), so a whole website can be copied */
+  $links = array(); $host = parse_url($u, PHP_URL_HOST);
+  if (preg_match_all('#<a\b[^>]*href=["\']([^"\'\#]+)["\'][^>]*>(.*?)</a>#is', $body, $am, PREG_SET_ORDER)) foreach ($am as $a) {
+    $lu = $a[1]; $lt = trim(preg_replace('#\s+#', ' ', strip_tags($a[2]))); if ($lt === '' || mb_strlen($lt) > 40) continue;
+    if (parse_url($lu, PHP_URL_HOST) !== $host || preg_match('#\.(pdf|jpe?g|png|webp|zip)$|/(wp-admin|login|cart|checkout|account)#i', $lu)) continue;
+    $key = rtrim(preg_replace('#[?\#].*$#', '', $lu), '/'); if ($key === rtrim(preg_replace('#[?\#].*$#', '', $u), '/') || isset($links[$key])) continue; $links[$key] = $lt; if (count($links) >= 12) break;
+  }
+  $pl = array(); foreach ($links as $k => $v) $pl[] = array('url' => $k, 'text' => $v);
+  out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, $big ? 90000 : 45000), 'css' => mb_substr($css, 0, $big ? 70000 : 30000),
+    'fonts' => array_slice(array_values(array_unique($fonts)), 0, 6), 'pages' => $pl, 'thin' => mb_strlen($text) < 250, 'htmlFull' => mb_strlen($body) <= ($big ? 90000 : 45000)));
 }
 /* v151: safety copies — before a list gets SHORTER (something removed), or at most every 3 hours, the old copy is kept (last 40 per item) */
 function kv_count($v) { $j = json_decode($v, true); return is_array($j) && array_keys($j) === range(0, count($j) - 1) ? count($j) : -1; }

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { ago, uid, loadPipes, savePipes, PIPE_COLORS, LEAD_STATUS, fuState, fuLabel, voiceSave, voiceUrl, voiceDelete } from "../lib.js";
-import { FuModal } from "./FollowUps.jsx";
+import { FuModal, VoiceModal } from "./FollowUps.jsx";
 
 const pickK = (d, re) => { const k = Object.keys(d || {}).find((x) => re.test(x)); return k ? d[k] : ""; };
 const nameOf = (l) => pickK(l.data, /name/i) || Object.values(l.data || {})[0] || "—";
@@ -25,56 +25,6 @@ function Modal({ title, children, onClose, onOk, ok = "Save", okOff }) {
   );
 }
 
-
-/* voice notes: record with the mic, play back, delete — saved on your server so every device hears them */
-const MAX_SEC = 180;
-function VoiceModal({ lead, onSave, onClose }) {
-  const [rec, setRec] = useState(null), [sec, setSec] = useState(0), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [urls, setUrls] = useState({});
-  const list = lead.voice || [], chunks = useRef([]), timer = useRef(0), stream = useRef(null);
-  const stop = () => { if (rec && rec.state !== "inactive") rec.stop(); };
-  useEffect(() => () => { clearInterval(timer.current); if (stream.current) stream.current.getTracks().forEach((t) => t.stop()); }, []);
-  useEffect(() => { if (sec >= MAX_SEC) stop(); }, [sec]); // eslint-disable-line react-hooks/exhaustive-deps
-  const start = async () => {
-    setErr("");
-    if (!navigator.mediaDevices || !window.MediaRecorder) return setErr("This browser can't record audio. Try Chrome or Edge.");
-    try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: true }); stream.current = st;
-      const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
-      const r = new MediaRecorder(st, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 24000 }); chunks.current = [];
-      r.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
-      r.onstop = async () => {
-        clearInterval(timer.current); st.getTracks().forEach((t) => t.stop()); setRec(null);
-        const blob = new Blob(chunks.current, { type: r.mimeType || "audio/webm" }), dur = Math.max(1, Math.round((Date.now() - r._t0) / 1000));
-        if (blob.size < 500) return setErr("Nothing was recorded — check your microphone.");
-        setBusy("Saving…");
-        try { const v = await voiceSave(blob); onSave([{ ...v, ts: Date.now(), dur }, ...list]); } catch (e) { setErr(e.message); } finally { setBusy(""); }
-      };
-      r._t0 = Date.now(); r.start(1000); setRec(r); setSec(0);
-      timer.current = setInterval(() => setSec((x) => x + 1), 1000);
-    } catch { setErr("Microphone permission was blocked. Allow it from the 🔒 icon in the address bar, then try again."); }
-  };
-  const play = async (v) => { if (urls[v.id]) return; try { const u = await voiceUrl(v); setUrls((m) => ({ ...m, [v.id]: u })); } catch (e) { setErr(e.message); } };
-  const del = (v) => { if (!window.confirm("Delete this recording?")) return; voiceDelete(v); onSave(list.filter((x) => x.id !== v.id)); };
-  const mmss = (n) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
-  return (
-    <div className="pl-ov" onClick={() => { stop(); onClose(); }}><div className="pl-md vn-md" onClick={(e) => e.stopPropagation()}>
-      <div className="pl-mh"><b>Voice notes · {nameOf(lead)}</b><button className="pl-x" onClick={() => { stop(); onClose(); }} aria-label="Close">✕</button></div>
-      <div className="pl-mb">
-        <div className={"vn-rec" + (rec ? " on" : "")}>
-          <button className="vn-big" onClick={rec ? stop : start} disabled={!!busy} aria-label={rec ? "Stop recording" : "Start recording"}>{rec ? <i className="vn-sq" /> : <Icon n="mic" s={26} />}</button>
-          <div><b>{rec ? "Recording… " + mmss(sec) : busy || "Tap to record a note"}</b><small>{rec ? "Tap again to stop and save · max 3 min" : "After a call, say what was discussed and what's next."}</small></div>
-          {rec && <span className="vn-wave">{[...Array(5)].map((_, i) => <i key={i} style={{ animationDelay: i * 0.12 + "s" }} />)}</span>}
-        </div>
-        {err && <p className="red sm">{err}</p>}
-        <div className="vn-list">{list.length ? list.map((v) => (
-          <div key={v.id} className="vn-item"><Icon n="mic" s={15} /><div className="grow"><b>{new Date(v.ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</b><small>{mmss(v.dur || 0)}{v.where === "local" ? " · only on this device" : ""}</small></div>
-            {urls[v.id] ? <audio src={urls[v.id]} controls autoPlay /> : <button onClick={() => play(v)}>▶ Play</button>}
-            <button className="red" title="Delete" onClick={() => del(v)}><Icon n="trash" s={14} /></button></div>))
-          : <p className="mut sm">No recordings yet.</p>}</div>
-      </div>
-    </div></div>
-  );
-}
 
 export default function Pipeline({ user, leads, update, forms = [], onOpen, toolbar = null, onBack = null }) {
   const E = user.email;
@@ -154,7 +104,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
 
   const card = (l) => (
     <div key={l.id} className={"pl-card" + (drag === l.id ? " dragging" : "")} draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", l.id); e.dataTransfer.effectAllowed = "move"; setDrag(l.id); }} onDragEnd={() => { setDrag(null); setOver(""); }} onClick={() => onOpen(l.id)}>
-      <div className="pl-ch"><span className="pl-grip">⠿</span><b>{nameOf(l)}</b>
+      <div className="pl-ch"><span className="pl-grip">⠿</span><b title={String(nameOf(l))}>{nameOf(l)}</b>
         <select className={"pl-pri p-" + (l.priority || "Medium")} value={l.priority || "Medium"} onClick={(e) => e.stopPropagation()} onChange={(e) => patchLead(l.id, { priority: e.target.value })}>{PRI.map((p) => <option key={p}>{p}</option>)}</select></div>
       {noteOf(l) && <p className="pl-note">{String(noteOf(l)).slice(0, 70)}</p>}
       <div className="pl-tags">{l.form && <span>{l.form}</span>}{l.payment && <span className={"pay " + l.payment.status}>{l.payment.status === "paid" ? "Paid" : "Payment " + l.payment.status}</span>}</div>
@@ -204,7 +154,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
         <label className="pl-f"><span>Priority:</span><select value={fPri} onChange={(e) => setFPri(e.target.value)}><option value="">All priorities</option>{PRI.map((p) => <option key={p}>{p}</option>)}</select></label>
         <label className="pl-f"><span>Source:</span><select value={fSrc} onChange={(e) => setFSrc(e.target.value)}><option value="">All sources</option>{formNames.map((f) => <option key={f}>{f}</option>)}</select></label>
         <label className="pl-f"><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="updated">Recently updated</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select></label>
-        <button className={"pl-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show phone numbers and emails" : "Hide phone numbers and emails"}><Icon n="eye" s={14} /> {masked ? "Masked" : "Visible"}</button>
+        <button className={"pl-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show phone numbers and emails" : "Hide phone numbers and emails"}><Icon n={masked ? "eyeoff" : "eye"} s={14} /> {masked ? "Masked" : "Visible"}</button>
         <span className="pl-count">{list.length} lead{list.length === 1 ? "" : "s"}</span>
       </div>
 

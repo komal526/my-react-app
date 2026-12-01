@@ -2,8 +2,8 @@
 // Drag & drop form builder: element panel · live canvas (the real form) · Styles & Options (Customize · Themes · Advanced)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
-import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish } from "../lib.js";
-import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES } from "./tools.js";
+import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI } from "../lib.js";
+import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
 
 const copy = async (t, done) => { try { await navigator.clipboard.writeText(t); done && done(); } catch { window.prompt("Copy this:", t); } };
@@ -96,6 +96,8 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
   const setS = (o) => up({ settings: { ...form.settings, ...o } });
   const setB = (o) => setS({ btn: { ...bt, ...o } }), setE = (o) => setS({ email: { ...em, ...o } });
   const setF = (id, o) => up({ fields: form.fields.map((x) => (x.id === id ? { ...x, ...o } : x)) });
+  const fx = s.fx || {}, setX = (o) => setS({ fx: { ...(s.fx || {}), ...o } });
+  const setFS = (id, o) => { const x = form.fields.find((y) => y.id === id) || {}; setF(id, { st: { ...(x.st || {}), ...o } }); };
   const names = form.fields.map((x) => x.name);
   const insert = (key, at) => { const n = make(key, names), list = [...form.fields]; list.splice(at ?? list.length, 0, n); up({ fields: list }); setSel(n.id); flash(`${elName(key)} added`); };
   const moveTo = (id, at) => { const list = [...form.fields], i = list.findIndex((x) => x.id === id); if (i < 0) return; const [it] = list.splice(i, 1); list.splice(at > i ? at - 1 : at, 0, it); up({ fields: list }); };
@@ -165,6 +167,17 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
         <label>Help text<input value={f.help} placeholder="Shown under the field" onChange={(e) => setF(f.id, { help: e.target.value })} /></label>
         <div className="fb2-two">{f.type !== "checkboxes" && <label className="fb2-tog"><input type="checkbox" checked={f.required} onChange={(e) => setF(f.id, { required: e.target.checked })} /><i />Required</label>}</div>
         <span className="fb2-lab">Width</span><Seg value={f.width} opts={[["full", "Full"], ["half", "Half"]]} onChange={(v) => setF(f.id, { width: v })} />
+        <details className="fb2-more fb2-fst"><summary>🎨 Style this field</summary>
+          <Color label="Label colour" value={(f.st || {}).labelColor} def="" onChange={(v) => setFS(f.id, { labelColor: v })} />
+          {!/radio|checkboxes|consent/.test(f.type) && <>
+            <Color label="Box background" value={(f.st || {}).inputBg} def="" onChange={(v) => setFS(f.id, { inputBg: v })} />
+            <Color label="Box border" value={(f.st || {}).inputBorder} def="" onChange={(v) => setFS(f.id, { inputBorder: v })} />
+            <Color label="Typed text" value={(f.st || {}).inputText} def="" onChange={(v) => setFS(f.id, { inputText: v })} />
+            <Range label="Text size" value={(f.st || {}).size || s.inputSize || 15} min={12} max={22} onChange={(v) => setFS(f.id, { size: v })} />
+            <Range label="Corner radius" value={(f.st || {}).radius ?? s.radius ?? 10} min={0} max={28} onChange={(v) => setFS(f.id, { radius: v })} />
+          </>}
+          {f.st && Object.keys(f.st).length > 0 && <button className="fb2-reset" onClick={() => setF(f.id, { st: undefined })}>↺ Reset this field's style</button>}
+        </details>
         <details className="fb2-more"><summary>More</summary>
           <label>Field key <small>(column name in Leads)</small><input value={f.name} onChange={(e) => setF(f.id, { name: e.target.value.replace(/[^\w]/g, "_") })} /></label>
           <label>Type<select value={f.type} onChange={(e) => setF(f.id, { type: e.target.value, options: /select|radio|checkboxes/.test(e.target.value) && !f.options.length ? ["Option 1", "Option 2"] : f.options })}>{FIELD_TYPES.filter((t) => !/heading|utm/.test(t[0])).map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>
@@ -178,6 +191,47 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
     <span className="fb2-lab">Align</span><Seg value={s.align} opts={[["left", "Left"], ["center", "Center"]]} onChange={(v) => setS({ align: v })} />
     <Range label="Title size" value={s.titleSize} min={18} max={44} onChange={(v) => setS({ titleSize: v })} />
   </div>;
+  /* v122 — ✨ AI: describe a change, the AI edits this form (look, texts, fields) */
+  const [aiQ, setAiQ] = useState(""), [aiBusy, setAiBusy] = useState(false), [aiMsg, setAiMsg] = useState("");
+  const AI_FORM_SYS = `You edit a web form for a landing-page builder. You get the form as JSON {name, settings, fields} and an instruction.
+Return ONLY a JSON object (no markdown, no explanation): {"settings": {only the keys you change}, "fields": [the COMPLETE new list of fields — include it only if fields change], "note": "one short sentence saying what you changed"}.
+settings keys: title, subtitle, submit (button text), success (thank-you text), color (accent hex), radius (0-24), style ("card"|"plain"), width (320-900), pageBg, cardBg, text, muted, inputBg, inputText, inputBorder (hex colours), inputStyle ("box"|"filled"|"line"), labelSize (12-18), inputSize (13-20), gap (8-32), pad (12-56), titleSize (18-44), align ("left"|"center"), shadow (true/false), font (one of ${JSON.stringify(FORM_FONTS.filter(Boolean))} or ""),
+btn: {bg, fg, grad (second gradient colour or ""), size ("sm"|"md"|"lg"), full (true/false), align ("left"|"center"|"right")},
+fx: {btnHover ("lift"|"glow"|"grow"|"darken"|"shine"|"none"), btnHoverBg, btnHoverFg, btnRadius (0-40), btnShadow, btnUpper (true/false), labelColor, titleColor, hoverBorder, focus, anim ("none"|"fade"|"zoom"), pageBg2 (page gradient colour or ""), pageImg (https photo URL or ""), pageDim (0-80), css (extra CSS, "&" = this form)}.
+field: {id, type (${FIELD_TYPES.map((t) => t[0]).join("|")}), label, name (lowercase_key), placeholder, required, width ("full"|"half"), options (array, for select/radio/checkboxes), help, st: {labelColor, inputBg, inputBorder, inputText, size, radius}}.
+Rules: keep the id and name of every existing field you keep (they are data columns); give new fields id "new1", "new2"…; colours as hex (#rrggbb); keep good contrast; make it look professional and modern. When you change colours, keep btn / fx consistent with them.`;
+  const aiApply = async (q0) => {
+    const q = (q0 || aiQ).trim(); if (!q || aiBusy) return; setAiBusy(true); setAiMsg("");
+    try {
+      const cur = { name: form.name, settings: Object.fromEntries(Object.entries(form.settings || {}).filter(([k]) => !/^(wa|email|pay|webhook|redirect|sheet)$/.test(k))), fields: form.fields };
+      const out = await askAI(integ, AI_FORM_SYS, [{ role: "user", content: "FORM:\n" + JSON.stringify(cur) + "\n\nINSTRUCTION: " + q }], 6000);
+      const t = String(out || "").replace(/^[\s\S]*?(\{)/, "$1").replace(/\}[^}]*$/, "}"); let j; try { j = JSON.parse(t); } catch { throw new Error("The AI answer couldn't be read — try again or say it differently."); }
+      const st = { ...(j.settings || {}) }; ["wa", "email", "pay", "webhook", "redirect", "sheet"].forEach((k) => delete st[k]);
+      const next = { settings: { ...form.settings, ...st, btn: { ...bt, ...(st.btn || {}) }, fx: { ...(s.fx || {}), ...(st.fx || {}) } } };
+      if (Array.isArray(j.fields) && j.fields.length) {
+        const byId = new Map(form.fields.map((x) => [x.id, x]));
+        next.fields = j.fields.filter((x) => x && FIELD_TYPES.some((t) => t[0] === x.type)).map((x) => byId.has(x.id) ? { ...byId.get(x.id), ...x, name: byId.get(x.id).name } : { ...newField(x.type), ...x, id: uid() });
+      }
+      up(next); setAiMsg("✓ " + (j.note || "Done") + " — Ctrl+Z to undo"); setAiQ("");
+    } catch (e) { setAiMsg("⚠ " + (/no ai|connect|key/i.test(e.message) ? "Connect an AI first (Integrations → AI)." : e.message)); }
+    setAiBusy(false);
+  };
+  const aiPane = <div className="fb2-pane fb2-ai">
+    <p className="fb2-help">Tell the AI what to change — colours, hover effects, button, texts, fields. You see it instantly; <b>Ctrl+Z</b> undoes it.</p>
+    <textarea rows={4} value={aiQ} placeholder="e.g. Make it dark and premium with a purple gradient button that glows on hover, and add a City field" onChange={(e) => setAiQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) aiApply(); }} disabled={aiBusy} />
+    <button className="fb2-aigo" onClick={() => aiApply()} disabled={aiBusy || !aiQ.trim()}>{aiBusy ? "✨ Working…" : "✨ Apply with AI"}</button>
+    {aiMsg && <p className={"fb2-aimsg" + (aiMsg[0] === "⚠" ? " bad" : "")}>{aiMsg}</p>}
+    <span className="fb2-lab">Try</span>
+    <div className="fb2-aichips">{["Dark premium look with a glowing gradient button", "Match my brand: orange #f97316 and navy", "Make it minimal and clean, centred title", "Rounded pill inputs and button with lift on hover", "Add City and 'How did you hear about us?' fields", "Shorter, more persuasive texts"].map((x) => <button key={x} onClick={() => aiApply(x)} disabled={aiBusy}>{x}</button>)}</div>
+  </div>;
+  const btnFx = <>
+    <span className="fb2-lab">Hover effect</span><Seg value={fx.btnHover || "lift"} opts={FORM_HOVERS} onChange={(v) => setX({ btnHover: v })} />
+    <Color label="Colour on hover" value={fx.btnHoverBg} def="" onChange={(v) => setX({ btnHoverBg: v })} />
+    <Color label="Text on hover" value={fx.btnHoverFg} def="" onChange={(v) => setX({ btnHoverFg: v })} />
+    <Range label="Button corners" value={fx.btnRadius ?? s.radius ?? 10} min={0} max={40} onChange={(v) => setX({ btnRadius: v })} />
+    <div className="fb2-two"><label className="fb2-tog"><input type="checkbox" checked={!!fx.btnShadow} onChange={(e) => setX({ btnShadow: e.target.checked })} /><i />Shadow</label>
+      <label className="fb2-tog"><input type="checkbox" checked={!!fx.btnUpper} onChange={(e) => setX({ btnUpper: e.target.checked })} /><i />CAPITALS</label></div>
+  </>;
   const btnPanel = sel === "__submit" && <div className="fb2-pane">
     <div className="fb2-ph"><button className="fb2-back" onClick={() => setSel(null)}>←</button><b>Submit button</b></div>
     <label>Button text<input value={s.submit} onChange={(e) => setS({ submit: e.target.value })} autoFocus /></label>
@@ -186,6 +240,7 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
     <Color label="Button text" value={bt.fg} def="#ffffff" onChange={(v) => setB({ fg: v })} />
     <span className="fb2-lab">Size</span><Seg value={bt.size} opts={[["sm", "S"], ["md", "M"], ["lg", "L"]]} onChange={(v) => setB({ size: v })} />
     <span className="fb2-lab">Width</span><Seg value={bt.full} opts={[[true, "Full width"], [false, "Fit text"]]} onChange={(v) => setB({ full: v })} />
+    {btnFx}
     {!bt.full && <><span className="fb2-lab">Position</span><Seg value={bt.align} opts={[["left", "Left"], ["center", "Center"], ["right", "Right"]]} onChange={(v) => setB({ align: v })} /></>}
     {pay.enabled && <label className="fb2-tog"><input type="checkbox" checked={bt.note} onChange={(e) => setB({ note: e.target.checked })} /><i />Show “🔒 Secure payment”</label>}
     <label className="fb2-tog"><input type="checkbox" checked={bt.extra} onChange={(e) => setB({ extra: e.target.checked })} /><i />Add a second button</label>
@@ -222,12 +277,33 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
       <Range label="Input text size" value={s.inputSize} min={13} max={20} onChange={(v) => setS({ inputSize: v })} />
       <Color label="Muted text" value={s.muted} def={FORM_STYLE_DEF.muted} onChange={(v) => setS({ muted: v })} />
     </Sec>
+    <Sec title="Background" open={false}>
+      <Color label="Page colour" value={s.pageBg} def={FORM_STYLE_DEF.pageBg} onChange={(v) => setS({ pageBg: v })} />
+      <Color label="Gradient to (optional)" value={fx.pageBg2} def="" onChange={(v) => setX({ pageBg2: v })} />
+      <label>Background picture link <small>(optional)</small><input value={fx.pageImg || ""} placeholder="https://…/photo.jpg" onChange={(e) => setX({ pageImg: e.target.value.trim() })} /></label>
+      {fx.pageImg && <Range label="Darken picture" value={fx.pageDim || 0} min={0} max={80} unit="%" onChange={(v) => setX({ pageDim: v })} />}
+      <p className="fb2-help">Shows behind the form on its share link.</p>
+    </Sec>
+    <Sec title="Inputs & focus" open={false}>
+      <Color label="Label colour" value={fx.labelColor} def="" onChange={(v) => setX({ labelColor: v })} />
+      <Color label="Title colour" value={fx.titleColor} def="" onChange={(v) => setX({ titleColor: v })} />
+      <Color label="Border on hover" value={fx.hoverBorder} def="" onChange={(v) => setX({ hoverBorder: v })} />
+      <Color label="Glow when typing (focus)" value={fx.focus} def={s.color} onChange={(v) => setX({ focus: v })} />
+    </Sec>
+    <Sec title="Animation" open={false}>
+      <span className="fb2-lab">When the form appears</span><Seg value={fx.anim || "none"} opts={[["none", "None"], ["fade", "Fade up"], ["zoom", "Zoom in"]]} onChange={(v) => setX({ anim: v })} />
+    </Sec>
     <Sec title="Button" open={false}>
       <Color label="Button colour" value={bt.bg} def={s.color} onChange={(v) => setB({ bg: v })} />
       <Color label="Gradient to" value={bt.grad} def="" onChange={(v) => setB({ grad: v })} />
       <Color label="Button text" value={bt.fg} def="#ffffff" onChange={(v) => setB({ fg: v })} />
       <span className="fb2-lab">Size</span><Seg value={bt.size} opts={[["sm", "S"], ["md", "M"], ["lg", "L"]]} onChange={(v) => setB({ size: v })} />
       <span className="fb2-lab">Width</span><Seg value={bt.full} opts={[[true, "Full width"], [false, "Fit text"]]} onChange={(v) => setB({ full: v })} />
+      {btnFx}
+    </Sec>
+    <Sec title="Custom CSS (advanced)" open={false}>
+      <textarea className="fb2-css" rows={6} spellCheck={false} value={fx.css || ""} placeholder={"& button[type=submit] { letter-spacing: 1px; }\n& label { text-transform: uppercase; }"} onChange={(e) => setX({ css: e.target.value })} />
+      <p className="fb2-help"><b>&amp;</b> means this form. Only affects this form.</p>
     </Sec>
   </div>;
 
@@ -335,8 +411,8 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
         <aside className="fb2-right">
           {fieldPanel || titlePanel || btnPanel || <>
             <div className="fb2-rh"><b>Styles &amp; Options</b></div>
-            <div className="fb2-rtabs">{[["customize", "Customize"], ["themes", "Themes"], ["advanced", "Advanced"]].map(([k, l]) => <button key={k} className={side === k ? "on" : ""} onClick={() => setSide(k)}>{l}</button>)}</div>
-            {side === "customize" ? customize : side === "themes" ? themes : advanced}
+            <div className="fb2-rtabs">{[["customize", "Customize"], ["themes", "Themes"], ["ai", "✨ AI"], ["advanced", "Advanced"]].map(([k, l]) => <button key={k} className={side === k ? "on" : ""} onClick={() => setSide(k)}>{l}</button>)}</div>
+            {side === "customize" ? customize : side === "themes" ? themes : side === "ai" ? aiPane : advanced}
           </>}
         </aside>
       </div>}

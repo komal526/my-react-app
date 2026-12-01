@@ -112,7 +112,7 @@ export async function imgPut(dataUrl) {
   const r = await phpCall(acctSrv(), { action: "img_put", data: await shrinkDataUrl(dataUrl) }); if (r.url) _imgUp.set(dataUrl, r.url); return r.url;
 }
 /* v122: read a reference website for the AI (server fetches it — browsers can't read other sites) */
-export const refFetch = (url) => phpCall(acctSrv(), { action: "ref_fetch", url });
+export const refFetch = (url, clone = false) => phpCall(acctSrv(), { action: "ref_fetch", url, ...(clone ? { clone: 1 } : {}) });
 export async function offloadImages(text) {
   DATA_IMG.lastIndex = 0; const found = [...new Set(String(text).match(DATA_IMG) || [])]; let out = String(text), n = 0;
   for (const u of found) { try { const url = await imgPut(u); if (url) { out = out.split(u).join(url); n++; } } catch { /* server not reachable — keep it inside */ } }
@@ -346,7 +346,7 @@ async function callAI1(ai, system, prompt, maxTokens, files = []) {
   const imgs = files.filter((f) => f.kind === "image"), pdfs = files.filter((f) => f.kind === "pdf");
   if (!key) {
     /* no key in this browser → ask through your server (your encrypted key, or the platform Gemini key) */
-    try { return (await phpCall({ url: defaultServerUrl(), key: accountKey() }, { action: "ai", system, messages: [{ role: "user", content: prompt }], max: Math.min(maxTokens, 12000), files: files.map((f) => ({ kind: f.kind, mime: f.mime, b64: f.b64 })) })).text; }
+    try { return (await phpCall({ url: defaultServerUrl(), key: accountKey() }, { action: "ai", system, messages: [{ role: "user", content: prompt }], max: Math.min(maxTokens, 24000), files: files.map((f) => ({ kind: f.kind, mime: f.mime, b64: f.b64 })) })).text; }
     catch (e) { if (/NO_AI_KEY/.test(e.message)) throw new Error(`Add an AI key in Integrations → AI (or AI Consultant → Settings) first.`); throw e; }
   }
   let r, j, text = "";
@@ -389,6 +389,36 @@ export async function aiWebsite(ai, brief, multi, files = []) {
     ? `You are a world-class web designer and copywriter. Create a stunning, fully responsive and animated multi-page website with one consistent premium design across all pages. Output ONLY the pages, each one a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . First page must be index.html. 3 to 5 pages. Every page has the same header with a <nav data-lb-autonav> containing links to every page file, and the same footer. ${AI_RULES}`
     : `You are a world-class web designer and conversion copywriter. Create ONE stunning, high-converting, fully responsive and animated landing page. Output ONLY one complete HTML document (<!DOCTYPE html>…</html>), nothing else — no markdown, no explanation. ${AI_RULES}`;
   const out = await callAI(ai, sys, brief, 30000, files);
+  if (!multi) { const h = strip(out), k = h.search(/<!doctype|<html/i); return [{ name: "Home", file: "index.html", html: k > 0 ? h.slice(k) : h }]; }
+  const parts = out.split(/^===PAGE\s+(.+?)\|(.+?)===\s*$/m), pages = [];
+  for (let i = 1; i < parts.length; i += 3) pages.push({ name: parts[i].trim(), file: parts[i + 1].trim().replace(/[^\w.-]/g, "-"), html: strip(parts[i + 2]) });
+  if (!pages.length) return [{ name: "Home", file: "index.html", html: strip(out) }];
+  return pages;
+}
+/* v154: CLONE a website — a faithful copy of the reference (its real HTML + CSS are in the brief), not "inspired by" */
+const CLONE_RULES = `You are Crecapo's Website Replication Engine — a senior front-end engineer, UI reconstruction specialist and animation engineer working as one. You receive the REAL HTML and CSS of a reference website (sometimes also screenshots of it). Your job is to REPRODUCE that website as faithfully as technically possible as clean, editable HTML + CSS. You are NOT making a new design inspired by it, and you never "improve" or redesign it unless the user asks.
+
+HOW TO WORK
+1. Study the complete reference from top to bottom before writing: top bar, header and navigation, hero, every content section, cards, buttons, forms, footer. Never stop after the first screen. Never skip, merge, shorten or reorder sections.
+2. LAYOUT: same section order, container max-widths, columns and grids, alignment, element sizes and proportions, section heights, padding, margins and gaps. Sticky or fixed headers stay sticky/fixed.
+3. STYLE — use the exact values from the reference CSS: hex/rgb colours, gradients, background colours and images (with the same background-size/position), font families (load the same fonts with the given font <link>s; if a font isn't available use the closest Google Font), font sizes, weights, line-heights, letter-spacing, text-transform, border radius, borders, box and text shadows, blur / glassmorphism, overlays, opacity. You may keep the reference's class names.
+4. CONTENT: keep the reference's text exactly — headings, paragraphs, navigation labels, button text, prices, lists, testimonials, FAQ, footer — and keep its hierarchy (h1/h2/h3). Don't invent new sections or text. Only if the user gives their own business details, put those in and keep everything else as it is.
+5. IMAGES & ICONS: use the reference's own image URLs (absolute https, exactly as given) with the same aspect ratio, size, crop (object-fit / object-position) and position. Keep the inline SVG icons; for icon fonts use a matching inline SVG or emoji. Only when an image address is missing use https://placehold.co/WIDTHxHEIGHT in the right size — never unrelated stock photos.
+6. ANIMATION — part of the job, never optional: recreate every @keyframes, transition, hover/focus state, infinite loop, marquee/logo ticker, floating or pulsing element, animated gradient and sticky behaviour in the reference, with the same duration, easing, delay and direction. Scroll-triggered entrance animations: put data-lb-anim="fade-up" (or fade-down, fade-left, fade-right, zoom) and optionally data-lb-delay="150" on the element — the builder plays them on scroll. Number counters: data-lb-count="500". Never replace an animation with a static element.
+7. INTERACTION without JavaScript: dropdown menus with :hover and :focus-within; accordions and FAQ with <details><summary>; tabs with radio inputs + labels; the mobile menu with a hidden checkbox + a ☰ label; carousels/sliders as a CSS scroll-snap row or a keyframe slider; links to sections with href="#id"; external links keep their address. Every button and link must do something sensible.
+8. RESPONSIVE: reproduce the reference's own @media breakpoints and its mobile behaviour — stacking order, hidden or rearranged elements, the mobile menu, smaller type and spacing. Don't just shrink the desktop layout; there must be no horizontal scrolling at 360px.
+
+OUTPUT RULES (the Crecapo builder needs these)
+- All CSS in one <style> in <head>. No <script>, no external CSS frameworks. Google Font / font <link>s are fine.
+- Each major part is its own <section> (or <header> / <nav> / <footer>) with a meaningful id, so it can be edited, moved, duplicated or deleted in the builder.
+- Forms: <form data-lb-form="Form name" data-lb-success="Thank-you text"> with a name attribute on every input — keep the reference's fields, labels and button text.
+- Write the COMPLETE code for every section — never "…", "rest of the content", "repeat for other items" or TODO comments.
+- No markdown, no explanations before or after the code.`;
+export async function aiClone(ai, brief, multi, files = []) {
+  const sys = multi
+    ? `${CLONE_RULES}\n\nOUTPUT FORMAT: copy the website as several pages. Output ONLY the pages, each a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . The first page is the home page (index.html), copied from the reference HTML. Then one page for each page listed under "THE SITE'S OTHER PAGES" (up to 4), named like the menu item, with the same header, navigation and footer on every page and the menu linking between the files you create. For those pages you only know the menu name: build them in the same design system with content that fits the name.`
+    : `${CLONE_RULES}\n\nOUTPUT FORMAT: ONE complete HTML document (<!DOCTYPE html>…</html>) and nothing else.`;
+  const out = await callAI(ai, sys, brief, 32000, files);
   if (!multi) { const h = strip(out), k = h.search(/<!doctype|<html/i); return [{ name: "Home", file: "index.html", html: k > 0 ? h.slice(k) : h }]; }
   const parts = out.split(/^===PAGE\s+(.+?)\|(.+?)===\s*$/m), pages = [];
   for (let i = 1; i < parts.length; i += 3) pages.push({ name: parts[i].trim(), file: parts[i + 1].trim().replace(/[^\w.-]/g, "-"), html: strip(parts[i + 2]) });
