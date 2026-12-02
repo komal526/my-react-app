@@ -21,6 +21,7 @@ const Calendar = lazy(() => import("./Calendar.jsx"));
 const Settings = lazy(() => import("./Settings.jsx"));
 const Pixels = lazy(() => import("./Pixels.jsx"));
 const LMS = lazy(() => import("./LMS.jsx"));
+const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
 const FollowUps = lazy(() => import("./FollowUps.jsx"));
 const Consultant = lazy(() => import("./Consultant.jsx"));
@@ -56,7 +57,7 @@ const syncFormInHtml = (html, f, integ) => {
 
 /* greeting · search · notifications · account */
 /* search across projects, forms, calendars and pages */
-const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]];
+const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]];
 function Search({ projects, forms, cal, onOpenProject, onGo }) {
   const [q, setQ] = useState(""), [open, setOpen] = useState(false), [hi, setHi] = useState(0), ref = useRef(null), box = useRef(null);
   useEffect(() => {
@@ -152,7 +153,7 @@ export default function Dashboard({ user, onLogout }) {
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
   /* v150: views this account may open (null = all). Dashboard / websites / landing pages belong to "projects" */
-  const VIEW_KEY = { pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
+  const VIEW_KEY = { whatsapp: "leads", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
   const syncT = useRef(0);
   const [integ, setInteg] = useState(() => loadInteg(E));
   const onInteg = (v) => { setInteg(v); saveInteg(E, v); };
@@ -468,8 +469,8 @@ export default function Dashboard({ user, onLogout }) {
         <div className="mbar"><button className="mbar-btn" onClick={() => setNavOpen(true)} aria-label="Open menu"><span /><span /><span /></button>
           <div className="mbar-brand">{BRAND.logo ? <img className="mbar-img" src={BRAND.logo} alt="" /> : <span className="mbar-logo">⬡</span>}{BRAND.product}</div>
           {["pages", "websites", "landings", "projects"].includes(view) && <button className="mbar-new" onClick={() => startNew(view === "websites" ? "website" : "landing")} aria-label="Create new">＋</button>}</div>
-        <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
-          onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />
+        {view !== "lms" && view !== "whatsapp" && <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
+          onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
         {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
@@ -488,6 +489,7 @@ export default function Dashboard({ user, onLogout }) {
           : <div className="panel adm-locked"><b>🔒 Admin panel</b><p className="mut">{me ? "Only the admin can open this page." : "Loading…"}</p></div>)}
         {view === "domains" && <Domains projects={listed} onPatch={patch} onPatchPage={patchPage} onInteg={onInteg} onOpen={setOpenId} integ={integ} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onPublish={(p) => setModal({ type: "publish", id: p.id })} me={me} focus={domFocus} />}
         {view === "lms" && <LMS user={user} />}
+        {view === "whatsapp" && <WaBrowser />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => setProjects([])} />}
       </Suspense></section>

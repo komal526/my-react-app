@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('waBridge', {
   isDesktop: true,
   docked: true,
   openWhatsApp: (_userId, phone, text) => ipcRenderer.invoke('wa:open', { phone: String(phone || ''), text: String(text || '') }),
+  dock: (r) => ipcRenderer.invoke('wa:dock', { x: +r.x, y: +r.y, w: +r.w, h: +r.h }),
+  undock: () => ipcRenderer.invoke('wa:undock'),
   togglePanel: () => ipcRenderer.invoke('wa:toggle'),
   logoutWhatsApp: () => ipcRenderer.invoke('wa:logout'),
   onPanel: (cb) => { const f = (_e, on) => cb(!!on); ipcRenderer.on('wa:panel', f); return () => ipcRenderer.removeListener('wa:panel', f); },

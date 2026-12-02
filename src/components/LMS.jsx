@@ -261,6 +261,15 @@ const LA_IC = {
   practice: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 6-6" /></svg>,
   cert: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><circle cx="12" cy="9" r="6" /><path d="M9 14l-2 7 5-3 5 3-2-7" /><path d="M12 6l.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2L9.1 8.1l2-.3z" /></svg>,
 };
+/* a number that counts up when the dashboard opens */
+function Count({ to }) {
+  const n = +to, [v, setV] = useState(Number.isFinite(n) ? 0 : to);
+  useEffect(() => { if (!Number.isFinite(n)) { setV(to); return undefined; } let raf = 0; const t0 = performance.now(); const f = (t) => { const k = Math.min(1, (t - t0) / 900); setV(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [n, to]);
+  return <>{v}</>;
+}
+const whenS = (w, mins = 60) => { const d = new Date(w); if (isNaN(d)) return ""; const e = new Date(d.getTime() + mins * 6e4), t0 = new Date(); t0.setHours(0, 0, 0, 0); const dd = Math.round((new Date(d).setHours(0, 0, 0, 0) - t0) / 864e5);
+  const day = dd === 0 ? "Today" : dd === 1 ? "Tomorrow" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }); const tt = (x) => x.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toUpperCase();
+  return `${day}, ${tt(d)} – ${tt(e)}`; };
 export default function LMS({ user }) {
   const E = user.email;
   const [list, setList] = useState(() => loadCourses(E)), [x, setX] = useState(() => loadX(E)), [tab, setTab] = useState("home"), [editing, setEditing] = useState(false), [learners, setLearners] = useState({}), [masked, setMasked] = useState(true), [copied, setCopied] = useState("");
@@ -279,6 +288,8 @@ export default function LMS({ user }) {
   const allL = Object.entries(learners).flatMap(([cid, rs]) => rs.map((r) => ({ ...r, cid })));
   const certs = allL.filter((r) => r.cert).length;
   const avg = allL.length ? Math.round(allL.reduce((n, r) => { const c = list.find((y) => y.id === r.cid); return n + (c ? lpct(c, r) : 0); }, 0) / allL.length) : 0;
+  const [addCls, setAddCls] = useState(null);
+  const upcoming = (x.classes || []).filter((u) => new Date(u.when).getTime() + (u.mins || 60) * 6e4 > Date.now()).sort((a, b) => new Date(a.when) - new Date(b.when));
   const wk = allL.filter((r) => r.t > Date.now() - 7 * 864e5).length;
   const doneL = allL.reduce((n, r) => n + Object.values(r.lessons || {}).filter((v) => v.done).length, 0), watch = allL.reduce((n, r) => n + lsecs(r), 0);
   /* new learners per day, last 14 days → little area chart */
@@ -290,51 +301,56 @@ export default function LMS({ user }) {
 
   return (
     <div className="ac lx-ac">
-      {!editing && <div className="lx-head">
-        <div className="lx-hi"><span className="lx-wave">👋</span><div><h1 title={user.name}>Hi, {first}</h1><p>Let's build a course people love to finish.</p></div></div>
-        <div className="lx-tabs" role="tablist">{TABS.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={16} /><span>{l}</span>{k === "learners" && allL.length ? <em>{allL.length}</em> : null}</button>)}</div>
+      {!editing && <div className="lx-head la-top">
+        <div className="la-crumb"><img src={AC + "i-cap.jpg"} alt="" /><b>Academy</b><span>/</span>Learning Management System</div>
+        <div className="la-tr">{tab === "home" && <button className="la-new" onClick={() => setTab("courses")}>＋ New course</button>}
+          <div className="lx-tabs" role="tablist">{TABS.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={16} /><span>{l}</span>{k === "learners" && allL.length ? <em>{allL.length}</em> : null}</button>)}</div></div>
       </div>}
 
-      {tab === "home" && !editing && <div className="lx-home v2">
-        {/* v171: light academy banner — like the design you shared */}
+      {tab === "home" && !editing && <div className="lx-home v2 v3">
+        {/* v172: the academy dashboard — built from the design you shared */}
         <div className="la-hero">
           <img className="la-h-l" src={AC + "hero-laptop.jpg"} alt="" />
           <div className="la-h-c">
-            <h2>Your Online Learning <em>Academy</em></h2><p>Create, deliver and grow your courses</p>
-            <div className="la-steps">{[["enroll", "Enroll"], ["learn", "Learn"], ["practice", "Practice"], ["cert", "Get certificate"]].map(([k, t], i) => <span key={k}>{i > 0 && <i className="la-arr">→</i>}<b className={"la-si " + k}>{LA_IC[k]}</b>{t}</span>)}</div>
-            <div className="la-h-b"><button onClick={() => setTab("courses")}>＋ New course</button>{allL.length > 0 && <button className="gh" onClick={() => setTab("learners")}>See learners →</button>}</div>
+            <h2>Your Online Learning <em>Academy</em></h2><p>Create, Deliver and Grow Your Courses</p>
+            <div className="la-steps">{[["enroll", "Enroll"], ["learn", "Learn"], ["practice", "Practice"], ["cert", "Get Certificate"]].map(([k, t], i) => <span key={k} style={{ animationDelay: 0.25 + i * 0.12 + "s" }}>{i > 0 && <i className="la-arr">→</i>}<img className="la-si" src={AC + "s-" + k + ".jpg"} alt="" />{t}</span>)}</div>
           </div>
           <img className="la-h-r" src={AC + "hero-girl.jpg"} alt="" />
-          <span className="la-cap" aria-hidden="true">🎓</span>
+          <div className="la-orn" aria-hidden="true"><i /><img src={AC + "i-cap.jpg"} alt="" /><i /></div>
         </div>
-        <div className="la-stats">{[["Total courses", list.length, `${pub.length} live`, "🎓", "g", "courses"], ["Total learners", allL.length, `+${wk} this week`, "👥", "y", "learners"], ["Certificates", certs, `${allL.length ? Math.round((certs / allL.length) * 100) : 0}% finish`, "📜", "g", "learners"], ["Avg. completion", avg + "%", "all learners", "📈", "y", "learners"]].map(([l, v, chip, ic, k, go]) => (
-          <button key={l} className={"la-st " + k} onClick={() => setTab(go)}><i>{ic}</i><div><span>{l}</span><b>{v}<em>↑ {chip}</em></b></div></button>))}</div>
-        {!list.length ? <div className="lx-start">
-          <div><h2>Create your first course in 2 minutes</h2><p>Use your YouTube videos — Unlisted is perfect: only people with your course link can watch.</p>
-            <ol><li><b>1</b>Paste YouTube video or playlist links</li><li><b>2</b>Publish the course</li><li><b>3</b>Share the link — learners sign in with their name</li></ol>
-            <button className="pri big" onClick={() => setTab("courses")}>＋ Create a course</button></div>
-          <div className="lx-start-art" aria-hidden="true"><div className="lx-sa-v">▶</div><div className="lx-sa-l"><i /><i /><i /></div><div className="lx-sa-c">🎓</div></div>
-        </div> : <>
-          <div className="la-sh"><h3><span className="la-play">▶</span>Your courses</h3><button className="link" onClick={() => setTab("courses")}>View all courses →</button></div>
-          <div className="la-cards">{[...list].sort((a, b) => b.updated - a.updated).slice(0, 3).map((c, k) => { const rs = learners[c.id] || []; const p = rs.length ? Math.round(rs.reduce((n, r) => n + lpct(c, r), 0) / rs.length) : 0; const th = coverOf(c) || AC + "c" + ((k % 3) + 1) + ".jpg"; return (
-            <div key={c.id} className="la-cc"><div className="la-cc-th"><img src={th} alt="" /><span className="la-pl">▶</span><i className={c.status === "published" ? "on" : ""}>{c.status === "published" ? "Live" : "Draft"}</i></div>
+        <div className="la-stats">{[["Total Courses", list.length, `+${pub.length} live`, "i-courses", "g", "courses"], ["Total Learners", allL.length, `+${wk} this week`, "i-learners", "y", "learners"], ["Certificates", certs, `${allL.length ? Math.round((certs / allL.length) * 100) : 0}%`, "i-certs", "g", "learners"], ["Avg. Completion", avg, "all", "i-done", "y", "learners", "%"]].map(([l, v, chip, ic, k, go, suf], i) => (
+          <button key={l} className={"la-st " + k} style={{ animationDelay: 0.1 + i * 0.07 + "s" }} onClick={() => setTab(go)}><img src={AC + ic + ".jpg"} alt="" /><div><span>{l}</span><b><Count to={v} />{suf || ""}<em>↑ {chip}</em></b></div></button>))}</div>
+        <div className="la-sh"><h3><img src={AC + "i-play.jpg"} alt="" />Continue Learning</h3><button className="link" onClick={() => setTab("courses")}>View All Courses →</button></div>
+        {!list.length ? <div className="la-empty"><img src={AC + "c2.jpg"} alt="" /><div><b>Create your first course in 2 minutes</b><span>Paste YouTube video or playlist links (Unlisted works best) → publish → share the link. Learners sign in with their name.</span><button onClick={() => setTab("courses")}>＋ Create a course →</button></div></div>
+          : <div className="la-cards">{[...list].sort((a, b) => b.updated - a.updated).slice(0, 3).map((c, k) => { const rs = learners[c.id] || []; const p = rs.length ? Math.round(rs.reduce((n, r) => n + lpct(c, r), 0) / rs.length) : 0; const th = coverOf(c) || AC + "c" + ((k % 3) + 1) + ".jpg"; return (
+            <div key={c.id} className="la-cc" style={{ animationDelay: 0.3 + k * 0.08 + "s" }}><div className="la-cc-th"><img src={th} alt="" /><span className="la-pl">▶</span>{c.status !== "published" && <i>Draft</i>}</div>
               <div className="la-cc-b"><b title={c.title}>{c.title || "Untitled course"}</b><small>{lessonsOf(c).length} lessons · {rs.length} learner{rs.length === 1 ? "" : "s"}</small>
-                <div className="la-cc-p"><div className="la-pb"><i style={{ width: p + "%" }} /></div><em>{p}%</em></div>
-                {c.status === "published" ? <button onClick={() => copy(c)}>{copied === c.id ? "✓ Link copied" : "Copy course link →"}</button> : <button onClick={() => setTab("courses")}>Finish &amp; publish →</button>}</div></div>); })}</div>
-          <div className="la-grid2">
-            <div className="la-pan la-prog"><div className="la-ph"><span className="la-pi">📊</span><div><h3>Learning progress</h3><small>Track overall learning performance and engagement.</small></div></div>
-              <div className="la-prog-in">
-                <div className="la-donut" style={{ "--p": avg }}><div><b>{avg}%</b><small>Overall completion</small></div></div>
-                <ul>{[["🎓", "Learners enrolled", allL.length], ["📚", "Lessons completed", doneL], ["⏱️", "Watch time", tm(watch)], ["🏅", "Certificates earned", certs]].map(([e, l, v]) => <li key={l}><i>{e}</i>{l}<b>{v}</b></li>)}</ul>
-                <div className="la-chart"><svg viewBox="0 0 300 120" preserveAspectRatio="none"><defs><linearGradient id="laa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f5b301" stopOpacity=".5" /><stop offset="1" stopColor="#f5b301" stopOpacity="0" /></linearGradient></defs>
-                  <path d={area} fill="url(#laa)" /><path d={line} fill="none" stroke="#15803d" strokeWidth="2.5" strokeLinejoin="round" />{pts.filter((_, k) => k % 3 === 1 || k === 13).map(([px, py], k, a) => <circle key={k} cx={px} cy={py} r={k === a.length - 1 ? 5 : 3.5} fill="#fff" stroke="#15803d" strokeWidth="2.5" />)}</svg>
-                  <small>Total learners · last 14 days</small></div>
-              </div></div>
-            <div className="la-pan"><div className="la-ph"><span className="la-pi">🧑‍🎓</span><div><h3>Recent learners</h3></div>{allL.length > 0 && <button className="link" onClick={() => setTab("learners")}>See all →</button>}</div>
-              {!allL.length ? <p className="mut">When people start your courses, they show up here with their progress.</p> : [...allL].sort((a, b) => b.last - a.last).slice(0, 3).map((r, k) => { const c = list.find((y) => y.id === r.cid); const p = c ? lpct(c, r) : 0; return (
-                <div key={k} className="la-act"><span className="la-av">{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{c ? c.title : ""} · {agoS(r.last)}</small></div><span className={"la-tag" + (r.cert ? " ok" : "")}>{r.cert ? "Finished" : p + "% done"}</span></div>); })}</div>
+                <div className="la-cc-p"><div className="la-pb"><i style={{ "--w": p + "%" }} /></div><em>{p}%</em></div>
+                {c.status === "published" ? <button onClick={() => copy(c)}>{copied === c.id ? "✓ Link copied" : "Copy Course Link →"}</button> : <button onClick={() => setTab("courses")}>Finish &amp; Publish →</button>}</div></div>); })}</div>}
+        <div className="la-grid2">
+          <div className="la-pan la-prog"><div className="la-ph"><img src={AC + "i-prog.jpg"} alt="" /><div><h3>Learning Progress</h3><small>Track overall learning performance and engagement.</small></div></div>
+            <div className="la-prog-in">
+              <div className="la-donut" style={{ "--p": avg }}><div><b>{avg}%</b><small>Overall<br />Completion</small></div></div>
+              <ul>{[["s-enroll", "Learners Enrolled", allL.length], ["s-learn", "Lessons Completed", doneL], ["s-practice", "Watch Time", tm(watch)], ["s-cert", "Certificates Earned", certs]].map(([e, l, v]) => <li key={l}><img src={AC + e + ".jpg"} alt="" />{l}<b>{v}</b></li>)}</ul>
+              <div className="la-chart"><svg viewBox="0 0 300 120" preserveAspectRatio="none"><defs><linearGradient id="laa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f5b301" stopOpacity=".55" /><stop offset="1" stopColor="#f5b301" stopOpacity=".05" /></linearGradient></defs>
+                <path className="la-area" d={area} fill="url(#laa)" /><path className="la-line" pathLength="1" d={line} fill="none" stroke="#15803d" strokeWidth="3" strokeLinejoin="round" />{pts.filter((_, k) => k % 4 === 1 || k === 13).map(([px, py], k, a) => <circle key={k} className="la-dot" style={{ animationDelay: 0.9 + k * 0.15 + "s" }} cx={px} cy={py} r="5" fill="#fff" stroke="#15803d" strokeWidth="2.5" />)}</svg>
+                <small>Learners · last 14 days</small></div>
+            </div></div>
+          <div className="la-pan la-up"><div className="la-ph"><img src={AC + "i-cal.jpg"} alt="" /><div><h3>Upcoming Classes</h3></div><button className="link" onClick={() => setAddCls({ t: "", when: "", kind: "Live Class", link: "" })}>＋ Add class →</button></div>
+            {!upcoming.length ? <p className="mut la-none">No classes planned. Add a live class or webinar — your learners see the time and link.</p> : upcoming.slice(0, 3).map((u) => (
+              <div key={u.id} className="la-cls"><img src={AC + (u.kind === "Webinar" ? "i-cal2.jpg" : "i-video.jpg")} alt="" /><div><b>{u.t}</b><small>{whenS(u.when, u.mins)}</small></div>
+                {u.link ? <a className={"la-tag" + (u.kind === "Webinar" ? " w" : "")} href={u.link} target="_blank" rel="noopener noreferrer">{u.kind}</a> : <span className={"la-tag" + (u.kind === "Webinar" ? " w" : "")}>{u.kind}</span>}
+                <button className="la-x" title="Remove" onClick={() => upX({ classes: (x.classes || []).filter((y) => y.id !== u.id) })}>✕</button></div>))}
           </div>
-        </>}
+        </div>
+        {addCls && <div className="la-ov" onClick={() => setAddCls(null)}><form className="la-add" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (!addCls.t.trim() || !addCls.when) return; upX({ classes: [...(x.classes || []), { id: Date.now().toString(36), t: addCls.t.trim().slice(0, 80), when: addCls.when, mins: +addCls.mins || 60, kind: addCls.kind, link: /^https?:\/\//.test(addCls.link) ? addCls.link : "" }] }); setAddCls(null); }}>
+          <b>Add a class</b>
+          <input autoFocus placeholder="Title — e.g. Live: Marketing Strategy Workshop" value={addCls.t} onChange={(e) => setAddCls({ ...addCls, t: e.target.value })} />
+          <div className="la-add2"><input type="datetime-local" value={addCls.when} onChange={(e) => setAddCls({ ...addCls, when: e.target.value })} /><select value={addCls.mins || 60} onChange={(e) => setAddCls({ ...addCls, mins: e.target.value })}>{[30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</select></div>
+          <div className="la-kind">{["Live Class", "Webinar"].map((k) => <button type="button" key={k} className={addCls.kind === k ? "on" : ""} onClick={() => setAddCls({ ...addCls, kind: k })}>{k}</button>)}</div>
+          <input placeholder="Meeting link (Zoom / Google Meet) — optional" value={addCls.link} onChange={(e) => setAddCls({ ...addCls, link: e.target.value })} />
+          <div className="la-add3"><button type="button" onClick={() => setAddCls(null)}>Cancel</button><button type="submit" className="pri">Add class</button></div>
+        </form></div>}
       </div>}
       {tab === "courses" && <CoursesTab user={user} list={list} put={put} setEditing={setEditing} learners={learners} onCopy={copy} copied={copied} />}
       {tab === "learners" && !editing && <Learners list={list} learners={learners} masked={masked} setMasked={setMasked} />}

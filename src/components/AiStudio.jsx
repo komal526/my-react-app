@@ -484,10 +484,10 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Changes (optional) — e.g. use my business name “Komal Studio” and a blue colour" disabled={!!busy} />
               <p className="ais-legal">Only clone websites you own or have permission to copy. Website type above = choose more pages to copy.</p>
             </div> : mode === "new" && tab === "image" ? <div className="ais-img">
-              <button className={"ais-shotz" + (files.some((f) => f.kind === "image") ? " has" : "")} onClick={() => imgIn.current.click()} disabled={!!busy}>
-                {files.some((f) => f.kind === "image") ? <span className="ais-shots">{files.filter((f) => f.kind === "image").map((f, k) => <img key={k} src={f.thumb} alt="" />)}</span> : <Ico d={I_IMG} s={40} />}
+              <div role="button" tabIndex={0} className={"ais-shotz" + (files.some((f) => f.kind === "image") ? " has" : "")} onClick={() => !busy && imgIn.current.click()} onKeyDown={(e) => { if (e.key === "Enter" && !busy) imgIn.current.click(); }}>
+                {files.some((f) => f.kind === "image") ? <span className="ais-shots">{files.map((f, k) => f.kind === "image" && <span key={k}><img src={f.thumb} alt="" />{!busy && <i role="button" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setFiles((x) => x.filter((_, j) => j !== k)); }}>✕</i>}</span>)}</span> : <Ico d={I_IMG} s={34} />}
                 <b>{files.some((f) => f.kind === "image") ? "Add another screenshot (same page, next part)" : "Paste a screenshot (Ctrl+V), drop it here, or click to choose"}</b>
-                <small>Desktop screenshot, ~1440 px wide works best · several screenshots = one page, top to bottom</small></button>
+                <small>Desktop screenshot, ~1440 px wide works best · several screenshots = one page, top to bottom</small></div>
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Notes (optional) — e.g. change the brand name to “Komal Studio”" disabled={!!busy} />
             </div> : <div className="ais-in">
 
