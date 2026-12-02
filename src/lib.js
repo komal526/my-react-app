@@ -983,8 +983,15 @@ export function openWhatsApp(href = "") {
   if (isPhone() || waMode() === "app") { window.open(href || "https://wa.me/", "_blank", "noopener"); return; }
   const url = phone ? `https://web.whatsapp.com/send?phone=${phone}${text ? "&text=" + encodeURIComponent(text) : ""}` : "https://web.whatsapp.com/";
   if (waMode() === "tab") { window.open(url, "lb_whatsapp_tab"); return; }
-  const W = Math.min(560, Math.max(420, Math.round(screen.availWidth * 0.32))), H = Math.min(screen.availHeight - 40, 900);
-  const left = Math.max(0, (window.screenX || 0) + (window.outerWidth || screen.availWidth) - W - 12), top = Math.max(0, (window.screenY || 0) + 60);
+  /* v174: the WhatsApp window is placed exactly over Crecapo's page area — right of the menu, under Chrome's address bar —
+     so it looks like WhatsApp is open inside the tool (the menu stays visible on the left) */
+  const sb = document.querySelector(".sb3"), sbW = sb ? Math.round(sb.getBoundingClientRect().width) : 0;
+  const bx = Math.max(0, Math.round(((window.outerWidth || 0) - (window.innerWidth || 0)) / 2)), bar = Math.max(0, (window.outerHeight || 0) - (window.innerHeight || 0) - bx);
+  const over = sbW > 0 && window.innerWidth - sbW >= 640;
+  const W = over ? window.innerWidth - sbW : Math.min(560, Math.max(420, Math.round(screen.availWidth * 0.32)));
+  const H = over ? Math.max(480, window.innerHeight - 64) : Math.min(screen.availHeight - 40, 900);
+  const left = over ? (window.screenX || 0) + bx + sbW : Math.max(0, (window.screenX || 0) + (window.outerWidth || screen.availWidth) - W - 12);
+  const top = over ? (window.screenY || 0) + bar : Math.max(0, (window.screenY || 0) + 60);
   /* the same window is reused: a new chat replaces the open one (no pile of tabs) */
   if (!phone && waWin && !waWin.closed) { waWin.focus(); return; }
   waWin = window.open(url, "lb_whatsapp", `popup=yes,width=${W},height=${H},left=${left},top=${top}`);

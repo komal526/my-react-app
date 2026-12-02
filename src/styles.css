@@ -6860,3 +6860,6 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 .aps-run li.done span{background:#22c55e;border-color:#22c55e;color:#fff}.aps-run li.on span{border-color:#f5b301}.aps-run li.on span i{width:9px;height:9px;border-radius:50%;border:2px solid #f5b301;border-top-color:transparent;animation:lmSpin .7s linear infinite}
 .ais .cr,.ais .pk-ov{visibility:visible!important}
 .br-page{bottom:auto!important;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+.dash .wab-go{display:inline-flex!important;align-items:center;gap:10px;height:54px!important;padding:0 26px!important;margin-top:8px;border-radius:999px!important;border:0!important;background:#16a34a!important;color:#fff!important;font-weight:800!important;font-size:17px!important;cursor:pointer;box-shadow:0 14px 26px -12px rgba(22,163,74,.8)!important;transition:transform .15s}
+.dash .wab-go:hover{transform:translateY(-2px)}.dash .wab-go .wab-wa{background:#fff;color:#16a34a}
+.dash .wab-note{max-width:560px;color:#6b7194;font-size:12.5px;line-height:1.5;margin-top:6px}

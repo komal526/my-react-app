@@ -27,11 +27,9 @@ export default function WaBrowser() {
       <div className="wab-body">
         <div className="wab-art" aria-hidden="true"><span className="wab-ph">📱</span><span className="wab-lap">💻<i>✓</i></span></div>
         <h2>WhatsApp inside Crecapo</h2>
-        <p>In a web browser, WhatsApp doesn't allow itself to be shown inside another website — that's WhatsApp's own security rule, so no website can do it.</p>
-        <div className="wab-two">
-          <div><b>🖥️ Crecapo desktop app</b><span>WhatsApp opens right here, in this space next to the menu — log in once with the QR code, then chat with any lead in one click.</span></div>
-          <div><b>🌐 In this browser</b><span>WhatsApp opens in a window docked next to Crecapo.</span><button onClick={() => openWhatsApp("")}>Open WhatsApp window →</button></div>
-        </div>
+        <p>Click the button — WhatsApp opens exactly in this space, next to the menu. Log in once with the QR code; after that every WhatsApp button in Crecapo opens the chat here.</p>
+        <button className="wab-go" onClick={() => openWhatsApp("")}><i className="wab-wa">✆</i>Open WhatsApp here</button>
+        <small className="wab-note">In a web browser WhatsApp opens as a window placed over this area (WhatsApp doesn't allow itself to be built into another website). In the <b>Crecapo desktop app</b> it is fully built in, with no separate window.</small>
       </div>
     </div>
   );
