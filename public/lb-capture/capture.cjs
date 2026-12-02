@@ -1,4 +1,4 @@
-// Crecapo capture worker (v157) — opens a website in a real browser (Playwright / Chromium), captures screenshots,
+// Crecapo capture worker (v157, v169: saves fonts + pictures, copies more pages) — opens a website in a real browser (Playwright / Chromium), captures screenshots,
 // extracts its real design system (colours, fonts, spacing, components, motion…), writes design.md + design-tokens.json,
 // returns the page as rendered after its JavaScript ran, and compares a copy with the original (visual QA).
 // Runs as a background service (see install.sh). PHP puts jobs in lb-data/cap/queue — no PHP request ever waits for a browser.
@@ -173,6 +173,43 @@ function cssInPage(external) {
   return { css, readable, blocked };
 }
 
+/* the page as rendered after its JavaScript ran — scripts removed, every address made absolute (so nothing breaks on another domain) */
+function renderedHtml() {
+  const abs = (u) => { try { return new URL(u, location.href).href; } catch { return u; } };
+  const d = document.documentElement.cloneNode(true);
+  d.querySelectorAll("script,noscript,[data-lbcap]").forEach((e) => (e.tagName === "SCRIPT" || e.tagName === "NOSCRIPT" ? e.remove() : e.removeAttribute("data-lbcap")));
+  d.querySelectorAll("img").forEach((im, i) => { const live = document.images[i]; if (live && live.currentSrc) { im.setAttribute("src", live.currentSrc); im.removeAttribute("srcset"); im.removeAttribute("sizes"); } else if (im.getAttribute("src")) im.setAttribute("src", abs(im.getAttribute("src"))); im.removeAttribute("loading"); });
+  d.querySelectorAll("source[srcset],img[srcset]").forEach((x) => x.setAttribute("srcset", x.getAttribute("srcset").split(",").map((p) => { const [u, ...r] = p.trim().split(/\s+/); return [abs(u), ...r].join(" "); }).join(", ")));
+  d.querySelectorAll("a[href]").forEach((a) => { const h = a.getAttribute("href"); if (!/^(#|mailto:|tel:|javascript:)/i.test(h)) a.setAttribute("href", abs(h)); });
+  d.querySelectorAll("video[src],video[poster],source[src],audio[src],link[href]").forEach((x) => ["src", "poster", "href"].forEach((k) => { if (x.getAttribute(k)) x.setAttribute(k, abs(x.getAttribute(k))); }));
+  d.querySelectorAll("[style*='url(']").forEach((x) => x.setAttribute("style", x.getAttribute("style").replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (m, q, u) => (/^(data:|https?:)/i.test(u) ? m : `url("${abs(u)}")`))));
+  return "<!DOCTYPE html>" + d.outerHTML;
+}
+
+/* v169: the site's fonts and pictures are saved too (so the copy keeps the real fonts and images, even when the site blocks hot-linking) */
+const MAX_ASSETS = 40e6, MAX_ASSET = 8e6, MAX_FONT = 3e6;
+const EXT = { "font/woff2": "woff2", "font/woff": "woff", "application/font-woff": "woff", "application/font-woff2": "woff2", "font/ttf": "ttf", "font/otf": "otf", "application/x-font-ttf": "ttf", "application/x-font-woff": "woff", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "image/avif": "avif", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico" };
+function assetRecorder(dir) {
+  const ad = path.join(dir, "assets"); fs.mkdirSync(ad, { recursive: true });
+  const mf = path.join(dir, "assets.json"); let map = {}; try { map = JSON.parse(fs.readFileSync(mf, "utf8")); } catch { /* new */ }
+  let total = Object.values(map).reduce((n, a) => n + (a.bytes || 0), 0); const pending = [];
+  const onResponse = (r) => { pending.push((async () => {
+    try {
+      const t = r.request().resourceType(); if (t !== "font" && t !== "image") return;
+      const u = r.url(); if (!/^https?:/i.test(u) || map[u] || r.status() !== 200) return;
+      const ct = String(r.headers()["content-type"] || "").split(";")[0].trim().toLowerCase();
+      let ext = EXT[ct]; if (!ext) { const m = u.split(/[?#]/)[0].match(/\.(woff2?|ttf|otf|jpe?g|png|webp|gif|svg|avif|ico)$/i); ext = m ? m[1].toLowerCase().replace("jpeg", "jpg") : ""; }
+      if (!ext) return; const font = /^(woff2?|ttf|otf)$/.test(ext);
+      const b = await r.body(); if (!b || b.length < 16 || b.length > (font ? MAX_FONT : MAX_ASSET) || total + b.length > MAX_ASSETS) return;
+      const name = require("crypto").createHash("sha1").update(b).digest("hex").slice(0, 24) + "." + ext;
+      if (!fs.existsSync(path.join(ad, name))) fs.writeFileSync(path.join(ad, name), b);
+      total += b.length; map[u] = { file: name, type: font ? "font" : "image", bytes: b.length };
+    } catch { /* the response went away */ }
+  })()); };
+  const save = async () => { await Promise.all(pending); writeJ(mf, map); return Object.keys(map).length; };
+  return { onResponse, save };
+}
+
 /* ---------- design.md + design-tokens.json from the measured evidence (no guessing) ---------- */
 function satur(h) { const m = /^#([0-9a-f]{6})/i.exec(h || ""); if (!m) return 0; const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === 0 ? 0 : (mx - mn) / mx; }
 function lum(h) { const m = /^#([0-9a-f]{6})/i.exec(h || ""); if (!m) return 1; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
@@ -226,6 +263,7 @@ async function capture(job, dir) {
   try {
     const page = await ctx.newPage();
     page.on("response", async (r) => { try { if (r.request().resourceType() === "stylesheet" && r.ok() && extLen < MAX_CSS) { const t = await r.text(); extLen += t.length; ext[r.url()] = t; } } catch { /* */ } });
+    const rec = assetRecorder(dir); page.on("response", rec.onResponse);
     page.on("dialog", (d) => d.dismiss().catch(() => {}));
     let resp; try { resp = await page.goto(job.url, { waitUntil: "domcontentloaded", timeout: NAV_MS }); } catch (e) { throw new Error("The website didn't open in time or refused the browser (" + String(e.message).split("\n")[0].slice(0, 80) + ")."); }
     if (resp && resp.status() >= 400) throw new Error(`The website answered with error ${resp.status()} — it may block automated browsers or need a login.`);
@@ -253,7 +291,7 @@ async function capture(job, dir) {
     await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
     status(dir, 3);
     const c = await page.evaluate(cssInPage, ext); x.cssStats = { readable: c.readable, blocked: c.blocked };
-    const html = await page.evaluate(() => { const d = document.documentElement.cloneNode(true); d.querySelectorAll("script,noscript,[data-lbcap]").forEach((e) => (e.tagName === "SCRIPT" || e.tagName === "NOSCRIPT" ? e.remove() : e.removeAttribute("data-lbcap"))); d.querySelectorAll("img").forEach((im, i) => { const live = document.images[i]; if (live && live.currentSrc) im.setAttribute("src", live.currentSrc); }); return "<!DOCTYPE html>" + d.outerHTML; });
+    const html = await page.evaluate(renderedHtml);
     const fonts = await page.evaluate(() => [...document.querySelectorAll("link[rel=stylesheet][href*='fonts.googleapis'], link[rel=stylesheet][href*='use.typekit'], link[rel=stylesheet][href*='fonts.bunny']")].map((l) => l.href));
     fs.writeFileSync(path.join(dir, "rendered.html"), html); fs.writeFileSync(path.join(dir, "styles.css"), c.css);
     /* tablet + mobile */
@@ -263,12 +301,41 @@ async function capture(job, dir) {
       x["structure_" + k] = await page.evaluate(() => { let root = document.body; while (root.children.length === 1 && root.firstElementChild.children.length) root = root.firstElementChild; return [...root.children].map((el) => { const r = el.getBoundingClientRect(); return r.height > 30 ? { tag: el.tagName.toLowerCase(), top: Math.round(r.top + scrollY), height: Math.round(r.height) } : null; }).filter(Boolean).slice(0, 40); }).catch(() => []);
     }
     status(dir, 4);
+    x.assetsSaved = await rec.save();
     const t = tokens(x);
     fs.writeFileSync(path.join(dir, "design.md"), designMd(x, t));
     writeJ(path.join(dir, "design-tokens.json"), t);
     writeJ(path.join(dir, "result.json"), { ok: true, url: x.url, title: x.meta.title, fonts, shots, extraction: x, tokens: t, cssBytes: c.css.length, htmlBytes: html.length, thin: x.meta.textLength < 200 });
     status(dir, 5, { done: true });
   } finally { await ctx.close().catch(() => {}); }
+}
+
+/* v169: more pages of the same site — each opened in the real browser (after its JavaScript ran), with its CSS and assets */
+async function pages(job, dir) {
+  const list = (job.urls || []).slice(0, 10), out = [], pd = path.join(dir, "pages"); fs.mkdirSync(pd, { recursive: true });
+  const rec = assetRecorder(dir);
+  for (let i = 0; i < list.length; i++) {
+    status(dir, 1, { pages: true, label: `Copying page ${i + 1} of ${list.length}`, n: i, of: list.length });
+    const u = list[i], row = { url: u, file: "p" + i };
+    if (!(await safeUrl(u))) { out.push({ ...row, error: "not allowed" }); continue; }
+    const ctx = await newContext(1440, 900); const ext = {}; let extLen = 0;
+    try {
+      const page = await ctx.newPage(); page.on("dialog", (d) => d.dismiss().catch(() => {}));
+      page.on("response", async (r) => { try { if (r.request().resourceType() === "stylesheet" && r.ok() && extLen < MAX_CSS) { const t = await r.text(); extLen += t.length; ext[r.url()] = t; } } catch { /* */ } });
+      page.on("response", rec.onResponse);
+      const resp = await page.goto(u, { waitUntil: "domcontentloaded", timeout: NAV_MS });
+      if (resp && resp.status() >= 400) throw new Error("error " + resp.status());
+      await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+      await autoScroll(page); await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+      const c = await page.evaluate(cssInPage, ext), html = await page.evaluate(renderedHtml);
+      fs.writeFileSync(path.join(pd, row.file + ".html"), html); fs.writeFileSync(path.join(pd, row.file + ".css"), c.css);
+      out.push({ ...row, final: page.url(), title: await page.title(), text: await page.evaluate(() => (document.body.innerText || "").length) });
+    } catch (e) { out.push({ ...row, error: String(e.message || e).split("\n")[0].slice(0, 120) }); }
+    finally { await ctx.close().catch(() => {}); }
+  }
+  await rec.save();
+  writeJ(path.join(dir, "pages.json"), out);
+  status(dir, 5, { done: true, pages: true });
 }
 
 /* visual QA: draw the copy at the same sizes and compare it with the original screenshots, block by block */
@@ -288,6 +355,7 @@ async function compare(job, dir) {
       await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
       await autoScroll(page);
       const ch = await shot(page, path.join(dir, "copy-" + k + ".jpg"), true);
+      if (k === "desktop") out.fontErrors = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === "error").map((f) => f.family.replace(/["']/g, "")))].slice(0, 8)).catch(() => []);
       const a = "data:image/jpeg;base64," + fs.readFileSync(orig).toString("base64"), b = "data:image/jpeg;base64," + fs.readFileSync(path.join(dir, "copy-" + k + ".jpg")).toString("base64");
       const cctx = await newContext(200, 200); const cmpPage = await cctx.newPage();   // a blank page that only measures the two pictures
       const r = await cmpPage.evaluate(async ([a, b, w]) => {
@@ -312,9 +380,9 @@ async function compare(job, dir) {
 async function run(file) {
   let job; try { job = JSON.parse(fs.readFileSync(file, "utf8")); } catch { return; }
   const dir = path.resolve(job.dir || ""); if (!dir.startsWith(path.resolve(CAP) + path.sep) || !fs.existsSync(dir)) return;
-  let tm = 0; const timer = new Promise((_, rej) => { tm = setTimeout(() => rej(new Error("The capture took too long (over 2 minutes) — try again, or add screenshots instead.")), JOB_MS); });
-  try { await Promise.race([job.type === "compare" ? compare(job, dir) : capture(job, dir), timer]); clearTimeout(tm); }
-  catch (e) { clearTimeout(tm); status(dir, -1, { error: String(e.message || e).slice(0, 300), done: true, cmp: job.type === "compare" }); if (/Target closed|browser has been closed|crash/i.test(String(e))) { try { await browser.close(); } catch { /* */ } browser = null; } }
+  let tm = 0; const timer = new Promise((_, rej) => { tm = setTimeout(() => rej(new Error("The capture took too long — try again, or add screenshots instead.")), job.type === "pages" ? JOB_MS * 3 : JOB_MS); });
+  try { await Promise.race([job.type === "compare" ? compare(job, dir) : job.type === "pages" ? pages(job, dir) : capture(job, dir), timer]); clearTimeout(tm); }
+  catch (e) { clearTimeout(tm); status(dir, -1, { error: String(e.message || e).slice(0, 300), done: true, cmp: job.type === "compare", pages: job.type === "pages" }); if (/Target closed|browser has been closed|crash/i.test(String(e))) { try { await browser.close(); } catch { /* */ } browser = null; } }
 }
 
 /* clean old jobs (24 h) so every user's captures don't pile up */

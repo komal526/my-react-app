@@ -2,7 +2,7 @@
 // A full window for creating with AI: describe it (type or speak), add pictures and documents, then "Create page".
 // Opened from: Create new → Create with AI · the AI Consultant's plan · the editor's "Build with AI" button.
 import { useEffect, useRef, useState } from "react";
-import { aiWebsite, aiClone, aiShotClone, capRef, exactCopyHtml, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
+import { aiWebsite, aiClone, aiShotClone, capRef, capPages, capPage, capKeep, useKept, exactCopyHtml, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
 import Robot from "./Robot.jsx";
 
@@ -93,7 +93,7 @@ const I_STOP = <rect x="7" y="7" width="10" height="10" rx="2" />;
    mode "editor" → builds into the page that's open: replace the page, or add a section (onApply) */
 export default function AiStudio({ mode = "new", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
-  const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null);
+  const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
   const [listen, setListen] = useState(""), [lang, setLang0] = useState(() => { try { return localStorage.getItem("lb_ai_lang") || "en-IN"; } catch { return "en-IN"; } }), [srv, setSrv] = useState(null);
   const setLang = (v) => { setLang0(v); try { localStorage.setItem("lb_ai_lang", v); } catch { /* ignore */ } };
   /* after AI builds: a preview you can keep changing by asking, then Save / Open in editor */
@@ -242,6 +242,8 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           setCapStage(7); return cmp;
         } catch (e) { return { error: e.message }; }
       };
+      /* v169: the site's fonts + pictures → copies on your server (the clone keeps the real fonts and never breaks if the site changes) */
+      const keepAssets = async () => { if (!cap) return {}; try { setBusy("Saving the site's fonts & pictures…"); return await capKeep(cap.job); } catch { return {}; } };
       /* v165: the copy is drawn in your server's real browser and compared with the screenshot; below 88% the AI gets one fix-up pass with both pictures */
       const shotQa = async (pagesQ, refsQ) => {
         try {
@@ -263,19 +265,38 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       };
       const shotLine = (cmp) => "Rebuilt from your screenshot." + (cmp && cmp.score != null ? ` Visual check in a real browser: ${cmp.score}% match${cmp.before != null ? ` (was ${cmp.before}% before the AI fix-up)` : ""}.` : cmp && cmp.error ? ` (The visual check didn't finish: ${cmp.error})` : "") + " Tell me any change — or paste another screenshot here to fix a part.";
       const capInfo = (cmp) => cap ? { job: cap.job, url: cap.r.url, title: cap.r.title, tokens: cap.r.tokens, designMd: cap.r.designMd, ex: cap.r.extraction, shots: cap.r.shots, cmp } : null;
-      const qaLine = (cmp) => !cmp ? "" : cmp.error ? ` (The visual check didn't finish: ${cmp.error})` : cmp.score != null ? ` Visual check in a real browser: ${cmp.score}% match with the original${cmp.before != null ? ` (was ${cmp.before}% before the AI fix-up)` : ""} — see the Clone report.` : "";
+      const qaLine = (cmp) => !cmp ? "" : cmp.error ? ` (The visual check didn't finish: ${cmp.error})` : cmp.score != null ? ` Visual check in a real browser: ${cmp.score}% match with the original${cmp.before != null ? ` (was ${cmp.before}% before the AI fix-up)` : ""} — see the Clone report.${(cmp.fontErrors || []).length ? ` Fonts that didn't load: ${cmp.fontErrors.join(", ")}.` : ""}` : "";
       if (exact && cloneRef && !cloneRef.thin) {
         /* the exact copy: home page + (for a website) up to 4 pages from its menu, linked to each other */
         const list = [{ name: "Home", file: "index.html", r: cloneRef }];
-        if (type === "website") for (const pgx of (cloneRef.pages || []).slice(0, 4)) {
+        const slugOf = (t, k) => (String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "page" + k) + ".html";
+        /* v169: you choose the pages (up to 10) — each is opened in the real browser too, then they're linked to each other */
+        if (type === "website" && cap && (cloneRef.pages || []).length) {
+          const picked = await new Promise((done) => setPick({ list: cloneRef.pages.slice(0, 24), sel: cloneRef.pages.slice(0, 4).map((x) => x.url), done }));
+          if (picked.length) {
+            try {
+              setBusy(`Copying ${picked.length} more page${picked.length > 1 ? "s" : ""}…`);
+              await capPages(cap.job, picked.map((x) => x.url));
+              await capWait(cap.job, (st) => { if (st.label) setBusy(st.label + "…"); }, 60000 + picked.length * 45000);
+              const rows = (await capPage(cap.job)).pages || [];
+              for (let k = 0; k < rows.length; k++) {
+                if (rows[k].error) continue;
+                try { const r2 = await capPage(cap.job, k); const body = (String(r2.html || "").match(/<body[\s\S]*<\/body>/i) || [r2.html || ""])[0];
+                  const used = new Set(list.map((x) => x.file)); let f = slugOf(picked[k].text, k + 1); if (used.has(f)) f = f.replace(/\.html$/, "-" + (k + 1) + ".html");
+                  list.push({ name: picked[k].text, file: f, url: picked[k].url, url2: rows[k].final, r: { url: rows[k].final || picked[k].url, title: rows[k].title, html: body, css: r2.css || "", fonts: cloneRef.fonts } }); } catch { /* skip that page */ }
+              }
+            } catch (e) { setErr("Some pages couldn't be copied: " + e.message); }
+          }
+        } else if (type === "website") for (const pgx of (cloneRef.pages || []).slice(0, 4)) {
           setBusy("Copying " + pgx.text + "…");
           try { const r2 = await refFetch(pgx.url, true, true); if (!r2.thin) list.push({ name: pgx.text, file: (pgx.text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" + list.length) + ".html", r: r2, url: pgx.url }); } catch { /* skip that page */ }
         }
         const urlOf = (x) => String(x || "").replace(/[?#].*$/, "").replace(/\/$/, "");
-        const map = list.map((x, k) => [urlOf(k ? x.url : cloneRef.url), x.file]);
-        const pagesX = list.map((x) => { let h = exactCopyHtml(x.r); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); return pg(x.name, x.file, h); });
+        const map = list.flatMap((x, k) => [[urlOf(k ? x.url : cloneRef.url), x.file], ...(x.url2 ? [[urlOf(x.url2), x.file]] : [])]);
+        const kept = cap ? await keepAssets() : {};
+        const pagesX = list.map((x) => { let h = useKept(exactCopyHtml(x.r), kept); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); return pg(x.name, x.file, h); });
         const cmp = await qa(pagesX, false);
-        setRes({ name: n, type, pages: pagesX, hist: [], cap: capInfo(cmp), note: `Exact copy made from the website's own code${cap ? " as your browser sees it (after its JavaScript ran)" : ""} — HTML + CSS${list.length > 1 ? `, ${list.length} pages` : ""}. Its scripts are removed; scroll animations now run on Crecapo.${qaLine(cmp)} Tell me any change you want.` });
+        setRes({ name: n, type, pages: pagesX, hist: [], cap: capInfo(cmp), note: `Exact copy made from the website's own code${cap ? " as your browser sees it (after its JavaScript ran)" : ""} — HTML + CSS${list.length > 1 ? `, ${list.length} pages linked to each other` : ""}${Object.keys(kept).length ? `, ${Object.keys(kept).length} fonts & pictures saved on your server` : ""}. Its scripts are removed; scroll animations now run on Crecapo.${qaLine(cmp)} Tell me any change you want.` });
         setBusy(""); setCapStage(null); return;
       }
       setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
@@ -311,7 +332,8 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         if (shot) { setCapList(SHOT_STEPS); setCapStage(0); setTimeout(() => setCapStage((x) => (x === 0 ? 1 : x)), 4000); setTimeout(() => setCapStage((x) => (x === 1 ? 2 : x)), 12000); setTimeout(() => setCapStage((x) => (x === 2 ? 3 : x)), 22000); }
         const sendShot = shot ? [...refs.map((f) => ({ kind: "image", mime: "image/jpeg", b64: (f.ref || f.thumb).split(",")[1], name: f.name })), ...send.slice(refs.length)] : send;
         const pages = shot ? await aiShotClone(ai || {}, brief + `\n\nSCREENSHOT CLONE: rebuild the design in the first ${refs.length} attached screenshot(s) exactly (they are one page, top to bottom).`, sendShot) : clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, type === "website", send);
-        const done = useAll(pages.map((p) => p.html)), pagesY = pages.map((p, i) => pg(p.name, p.file, done[i]));
+        const keptAI = clone && cap ? await keepAssets() : {};
+        const done = useAll(pages.map((p) => useKept(p.html, keptAI))), pagesY = pages.map((p, i) => pg(p.name, p.file, done[i]));
         const cmp = clone ? await qa(pagesY, true) : shot ? await shotQa(pagesY, refs) : null;
         if (shot) { setRes({ name: n, type, pages: pagesY, hist: [], note: shotLine(cmp) }); setBusy(""); setCapStage(null); setCapList(null); return; }
         setRes({ name: n, type, pages: pagesY, hist: [], ...(cap ? { cap: capInfo(cmp), note: `Rebuilt by AI from the measured design (DESIGN.md + screenshots).${qaLine(cmp)} Tell me any change you want.` } : capErr ? { note: `The browser couldn't study this site (${capErr}), so the quicker method was used. Tell me any change you want.` } : {}) }); setBusy(""); setCapStage(null);
@@ -390,6 +412,14 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
         {mode === "new" && !busy && <div className="ais-ideas">{IDEAS.map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        {pick && <div className="pk-ov"><div className="pk-box">
+          <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>
+          <div className="pk-list">{pick.list.map((x) => { const on = pick.sel.includes(x.url); let pth = x.url; try { pth = new URL(x.url).pathname; } catch { /* */ } return (
+            <label key={x.url} className={"pk-row" + (on ? " on" : "")}><input type="checkbox" checked={on} disabled={!on && pick.sel.length >= 10} onChange={() => setPick((p) => ({ ...p, sel: on ? p.sel.filter((u) => u !== x.url) : [...p.sel, x.url] }))} /><span><b>{x.text}</b><small>{pth}</small></span></label>); })}</div>
+          <div className="pk-f"><span>{pick.sel.length} of 10 selected · plus the home page</span><div className="grow" />
+            <button className="pk-g" onClick={() => { pick.done([]); setPick(null); }}>Only the home page</button>
+            <button className="pk-p" onClick={() => { pick.done(pick.list.filter((x) => pick.sel.includes(x.url))); setPick(null); }}>Copy {pick.sel.length + 1} pages →</button></div>
+        </div></div>}
         {talk && <VoiceChat ai={ai} integ={integ} lang={lang} onLang={setLang} voiceOn={voiceOn} setVoice={setVoice} onClose={() => setTalk(false)} onBrief={(b) => { setTalk(false); setPrompt(b); go(b); }} />}
         <p className="ais-foot"><i>⬡</i>Paste a screenshot (Ctrl+V) + “clone this” to copy a design exactly · pictures go into your page · documents give AI your real details (prices, services, dates) · Ctrl+Enter to create</p>
       </main>

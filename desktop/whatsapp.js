@@ -1,20 +1,26 @@
-// WhatsApp window manager (Electron MAIN process).
-// - One WhatsApp Web window, reused for every chat. Closing it only hides it, so you stay logged in.
-// - Each Crecapo account gets its own private WhatsApp session, saved only on this computer (never sent to any server).
+// WhatsApp side panel (Electron MAIN process).
+// WhatsApp Web is shown as a panel on the right side of the SAME Crecapo window (not a browser, not a popup).
+// - One panel, reused for every chat. "Hide" only hides it, so you stay logged in.
+// - Each Crecapo account gets its own private WhatsApp login, saved only on this computer (never sent to a server).
 // - No auto-sending, no reading of chats: you type and send every message yourself (keeps your number safe).
-const { app, BrowserWindow, session, shell, ipcMain } = require('electron');
+const { app, WebContentsView, session, shell, ipcMain } = require('electron');
+const path = require('path');
 const crypto = require('crypto');
 const { APP_URL } = require('./config');
 
 const WA_ORIGIN = 'https://web.whatsapp.com';
 const APP_ORIGIN = new URL(APP_URL).origin;
-let win = null;
-let currentUser = null;
+const BAR = 44;                       // height of the panel's top bar
+const SIZES = [400, 480, 600, 760];   // panel widths (Narrower / Wider)
+
+let host = null, appView = null;      // the Crecapo window + the view that shows Crecapo
+let bar = null, wa = null;            // the panel's top bar + WhatsApp itself
+let user = null, open = false, size = 1;
 const prepared = new Set();
 
-const partitionFor = (userId) => 'persist:wa-' + crypto.createHash('sha256').update(String(userId || 'default')).digest('hex').slice(0, 24);
+const partitionFor = (u) => 'persist:wa-' + crypto.createHash('sha256').update(String(u || 'default')).digest('hex').slice(0, 24);
 const isWhatsAppUrl = (url) => { try { const h = new URL(url).hostname; return h === 'whatsapp.com' || h.endsWith('.whatsapp.com') || h === 'whatsapp.net' || h.endsWith('.whatsapp.net'); } catch { return false; } };
-const isExternal = (url) => /^https?:/i.test(url) || /^mailto:|^tel:/i.test(url);
+const isExternal = (url) => /^(https?:|mailto:|tel:)/i.test(url);
 
 function prepareSession(partition) {
   const ses = session.fromPartition(partition);
@@ -23,64 +29,107 @@ function prepareSession(partition) {
   // Electron's own Chromium identity, without the "Electron/x" and app-name parts (WhatsApp Web wants a normal Chrome)
   const ua = ses.getUserAgent().replace(/\sElectron\/[\d.]+/, '').replace(new RegExp('\\s' + app.getName().replace(/[^\w]/g, '\\$&') + '\\/[\\d.]+'), '');
   ses.setUserAgent(ua);
-  // only what WhatsApp needs: notifications, copy/paste, microphone/camera for voice notes and calls
+  // only what WhatsApp needs: notifications, copy/paste, microphone/camera for voice notes
   const ALLOWED = ['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'media', 'fullscreen'];
-  ses.setPermissionRequestHandler((_wc, permission, cb) => cb(ALLOWED.includes(permission)));
-  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED.includes(permission));
+  ses.setPermissionRequestHandler((_wc, p, cb) => cb(ALLOWED.includes(p)));
+  ses.setPermissionCheckHandler((_wc, p) => ALLOWED.includes(p));
   return ses;
 }
 
-function createWindow(userId, parent) {
-  const partition = partitionFor(userId);
-  prepareSession(partition);
-  const pb = parent && !parent.isDestroyed() ? parent.getBounds() : null;
-  const w = new BrowserWindow({
-    width: 1100, height: 780, minWidth: 760, minHeight: 560,
-    x: pb ? Math.max(0, pb.x + pb.width - 1100 - 20) : undefined, y: pb ? pb.y + 40 : undefined,
-    title: 'WhatsApp — Crecapo', autoHideMenuBar: true, show: false, backgroundColor: '#f0f2f5',
-    webPreferences: { partition, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
-  });
-  // the close button only hides the window — your WhatsApp login stays
-  w.on('close', (e) => { if (!app.isQuitting) { e.preventDefault(); w.hide(); } });
-  // links inside chats open in your normal browser
-  w.webContents.setWindowOpenHandler(({ url }) => { if (isExternal(url)) shell.openExternal(url); return { action: 'deny' }; });
-  w.webContents.on('will-navigate', (e, url) => { if (!isWhatsAppUrl(url)) { e.preventDefault(); if (isExternal(url)) shell.openExternal(url); } });
-  w.on('page-title-updated', (e) => { e.preventDefault(); w.setTitle('WhatsApp — Crecapo'); });
-  return w;
+/* ---------- layout: Crecapo on the left, the panel on the right ---------- */
+function layout() {
+  if (!host || host.isDestroyed()) return;
+  const [W, H] = host.getContentSize();
+  const pw = open ? Math.min(SIZES[size], Math.max(320, W - 640)) : 0;
+  appView.setBounds({ x: 0, y: 0, width: W - pw, height: H });
+  if (bar) bar.setBounds({ x: W - pw, y: 0, width: pw, height: BAR });
+  if (wa) wa.setBounds({ x: W - pw, y: BAR, width: pw, height: Math.max(0, H - BAR) });
+}
+function show(on) {
+  open = on;
+  const cv = host.contentView;
+  for (const v of [bar, wa]) { if (!v) continue; try { cv.removeChildView(v); } catch { /* not added */ } if (on) cv.addChildView(v); }
+  layout();
+  if (on && wa) wa.webContents.focus();
+  if (appView) appView.webContents.send('wa:panel', on);
 }
 
-function destroyWindow() { if (win && !win.isDestroyed()) win.destroy(); win = null; }
+/* ---------- the panel's top bar (Hide · Wider · Narrower · Reload) ---------- */
+const BAR_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;user-select:none;font:600 13px Inter,Segoe UI,system-ui,sans-serif}
+body{display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;background:linear-gradient(90deg,#0f1238,#1a2170);color:#fff;border-left:3px solid #f5b301}
+.t{display:flex;align-items:center;gap:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d{width:22px;height:22px;border-radius:50%;background:#25d366;display:grid;place-items:center;flex:none}
+button{height:30px;min-width:30px;padding:0 9px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;cursor:pointer}
+button:hover{background:rgba(245,179,1,.25);border-color:#f5b301}.x{background:#f5b301;color:#121852;border-color:#f5b301;font-weight:800}</style></head>
+<body><div class="t"><span class="d"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.6 2.1 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.4.2.5.3.1.2.1.7-.1 1.3z"/></svg></span>WhatsApp</div>
+<button title="Make the panel narrower" onclick="api.do('narrower')">⇥</button><button title="Make the panel wider" onclick="api.do('wider')">⇤</button>
+<button title="Reload WhatsApp" onclick="api.do('reload')">⟳</button><button class="x" title="Hide the panel (you stay logged in) — Ctrl+Shift+W" onclick="api.do('hide')">✕ Hide</button></body></html>`;
 
-async function openChat(userId, phone, text, parent) {
+function makeBar() {
+  bar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'panel-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  bar.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(BAR_HTML));
+  bar.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  bar.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+function makeWa(u) {
+  const partition = partitionFor(u);
+  prepareSession(partition);
+  wa = new WebContentsView({ webPreferences: { partition, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
+  wa.setBackgroundColor('#f0f2f5');
+  // links inside chats open in your normal browser
+  wa.webContents.setWindowOpenHandler(({ url }) => { if (isExternal(url)) shell.openExternal(url); return { action: 'deny' }; });
+  wa.webContents.on('will-navigate', (e, url) => { if (!isWhatsAppUrl(url)) { e.preventDefault(); if (isExternal(url)) shell.openExternal(url); } });
+  user = u;
+}
+function dropWa() {
+  if (!wa) return;
+  try { host.contentView.removeChildView(wa); } catch { /* not added */ }
+  try { wa.webContents.close(); } catch { /* already gone */ }
+  wa = null;
+}
+
+/* ---------- what the rest of the app calls ---------- */
+async function openChat(u, phone, text) {
+  if (!host || host.isDestroyed()) return { ok: false, error: 'Window not ready' };
   const digits = String(phone || '').replace(/\D/g, '');
   if (digits && (digits.length < 8 || digits.length > 15)) return { ok: false, error: 'This phone number is not valid. Save it with the country code, e.g. 91 98765 43210.' };
-  // a different Crecapo account → that account's own WhatsApp
-  if (win && !win.isDestroyed() && currentUser !== userId) destroyWindow();
-  const fresh = !win || win.isDestroyed();
-  if (fresh) win = createWindow(userId, parent);
-  currentUser = userId;
+  if (wa && user !== u) dropWa();            // a different Crecapo account → that account's own WhatsApp
+  if (!bar) makeBar();
+  const fresh = !wa;
+  if (fresh) makeWa(u);
   const url = digits ? `${WA_ORIGIN}/send?phone=${digits}${text ? '&text=' + encodeURIComponent(text) : ''}` : `${WA_ORIGIN}/`;
-  // no number + window already open → just bring it to the front
-  if (digits || fresh) win.loadURL(url).catch((err) => console.error('WhatsApp load error:', err.message));
-  if (win.isMinimized()) win.restore();
-  win.show(); win.focus();
+  if (digits || fresh) wa.webContents.loadURL(url).catch((err) => console.error('WhatsApp load error:', err.message));
+  show(true);
   return { ok: true };
 }
-
-async function logout(userId) {
-  if (currentUser === userId) destroyWindow();
-  await session.fromPartition(partitionFor(userId)).clearStorageData();
+function toggle(u) { if (open) { show(false); return { ok: true, open: false }; } return openChat(u, '', ''); }
+async function logout(u) {
+  if (user === u) { dropWa(); show(false); }
+  await session.fromPartition(partitionFor(u)).clearStorageData();
   return { ok: true };
 }
 
 // only the Crecapo page itself may ask for WhatsApp (not some other site)
 const fromApp = (e) => { try { return new URL(e.senderFrame.url).origin === APP_ORIGIN; } catch { return false; } };
 
-function registerWhatsAppIpc(getMainWindow, getUser) {
-  // the account is read from the Crecapo page itself, so links and buttons always use the same WhatsApp login
-  ipcMain.handle('wa:open', async (e, o = {}) => (fromApp(e) ? openChat(await getUser(), o.phone, o.text, getMainWindow()) : { ok: false, error: 'Not allowed' }));
+function attach(win, view, getUser) {
+  host = win; appView = view;
+  win.on('resize', layout);
+  win.on('maximize', layout); win.on('unmaximize', layout); win.on('enter-full-screen', layout); win.on('leave-full-screen', layout);
+  layout();
+  ipcMain.handle('wa:open', async (e, o = {}) => (fromApp(e) ? openChat(await getUser(), o.phone, o.text) : { ok: false, error: 'Not allowed' }));
+  ipcMain.handle('wa:toggle', async (e) => (fromApp(e) ? toggle(await getUser()) : { ok: false, error: 'Not allowed' }));
   ipcMain.handle('wa:logout', async (e) => (fromApp(e) ? logout(await getUser()) : { ok: false, error: 'Not allowed' }));
-  app.on('before-quit', () => { app.isQuitting = true; });
+  // buttons on the panel's own top bar
+  ipcMain.on('panel:do', (e, what) => {
+    if (!bar || e.sender !== bar.webContents) return;
+    if (what === 'hide') show(false);
+    else if (what === 'wider') { size = Math.min(SIZES.length - 1, size + 1); layout(); }
+    else if (what === 'narrower') { size = Math.max(0, size - 1); layout(); }
+    else if (what === 'reload' && wa) wa.webContents.reload();
+  });
 }
 
-module.exports = { openChat, logout, registerWhatsAppIpc, isWhatsAppUrl };
+module.exports = { attach, openChat, toggle, logout, isWhatsAppUrl };

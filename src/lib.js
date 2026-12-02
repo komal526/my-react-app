@@ -118,6 +118,12 @@ export const capStart = (url) => phpCall(acctSrv(), { action: "cap_start", url }
 export const capResult = (job, full = false) => phpCall(acctSrv(), { action: "cap_result", job, ...(full ? { full: 1 } : {}) });
 export const capCompareResult = (job) => phpCall(acctSrv(), { action: "cap_result", job, what: "compare" }).then((r) => r.compare);
 export const capShot = (job, name) => phpCall(acctSrv(), { action: "cap_shot", job, name }).then((r) => r.data);
+/* v169: more pages of a captured site + keep its fonts/pictures on your server */
+export const capPages = (job, urls) => phpCall(acctSrv(), { action: "cap_pages", job, urls });
+export const capPage = (job, n) => phpCall(acctSrv(), n == null ? { action: "cap_page", job } : { action: "cap_page", job, n });
+export const capKeep = (job) => phpCall(acctSrv(), { action: "cap_keep", job }).then((r) => r.map || {});
+/* swap the original site's font / picture addresses for the copies on your server (longest first, so no address breaks another) */
+export const useKept = (html, map) => Object.keys(map || {}).sort((a, b) => b.length - a.length).reduce((h, u) => { const to = map[u]; let x = h.split(u).join(to); const e = u.replace(/&/g, "&amp;"); if (e !== u) x = x.split(e).join(to); return x; }, html);
 export const capRef = (img) => phpCall(acctSrv(), { action: "cap_ref", img }).then((r) => r.job);
 export const capCompare = (job, html) => phpCall(acctSrv(), { action: "cap_compare", job, html });
 export async function capWait(job, onStage = () => {}, maxMs = 200000) {

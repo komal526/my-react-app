@@ -1,8 +1,8 @@
 {
   "name": "crecapo-desktop",
   "productName": "Crecapo",
-  "version": "1.0.0",
-  "description": "Crecapo desktop app — your Crecapo dashboard plus a built-in WhatsApp window",
+  "version": "1.1.0",
+  "description": "Crecapo desktop app \u2014 your Crecapo dashboard plus a built-in WhatsApp window",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -16,9 +16,25 @@
   "build": {
     "appId": "tech.crecapo.desktop",
     "productName": "Crecapo",
-    "files": ["main.js", "whatsapp.js", "preload.js", "config.js", "package.json"],
-    "directories": { "output": "dist" },
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Crecapo" }
+    "files": [
+      "main.js",
+      "whatsapp.js",
+      "preload.js",
+      "panel-preload.js",
+      "config.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Crecapo"
+    }
   }
 }

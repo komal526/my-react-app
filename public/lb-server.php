@@ -162,6 +162,15 @@ $cfg = jread($DATA . '/config.json', array());
 if (isset($_GET['api'])) { if (!file_exists(__DIR__ . '/lb-api.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-api.php is missing"}'; exit; } require __DIR__ . '/lb-api.php'; }
 
 /* ---------------- public actions (used by your live websites) ---------------- */
+/* v169: fonts saved from a cloned website — served with CORS so pages on any domain (and the sandboxed /sites/) can use them */
+if ($act === 'font') {
+  $f = isset($_GET['f']) ? (string)$_GET['f'] : '';
+  if (!preg_match('#^([a-f0-9]{16})/c/([a-f0-9]{24})\.(woff2|woff|ttf|otf)$#', $f, $m) || !is_file($SITES . '/_u/' . $f)) { http_response_code(404); exit; }
+  while (ob_get_level()) ob_end_clean();
+  $mt = array('woff2' => 'font/woff2', 'woff' => 'font/woff', 'ttf' => 'font/ttf', 'otf' => 'font/otf');
+  header('Content-Type: ' . $mt[$m[3]]); header('Cache-Control: public, max-age=31536000, immutable'); header('Access-Control-Allow-Origin: *');
+  header('Content-Length: ' . filesize($SITES . '/_u/' . $f)); readfile($SITES . '/_u/' . $f); exit;
+}
 if ($act === 'info') out(array('ok' => true, 'app' => 'launchbuilder', 'version' => 20, 'accounts' => (bool)lb_saas(), 'http' => extension_loaded('curl') ? 'curl' : 'php', 'configured' => !empty($cfg['key']), 'sitesDomain' => isset($cfg['sites_domain']) ? $cfg['sites_domain'] : '') + vps_info());
 
 /* ---------- Google Sheets + email alerts (one Apps Script web app per account) ---------- */
@@ -1362,6 +1371,41 @@ if ($act === 'cap_compare') {
   jwrite($dir . '/status.json', array('stage' => 6, 'label' => 'Comparing screenshots', 'cmp' => true, 't' => round(microtime(true) * 1000)));
   cap_queue($DATA, array('type' => 'compare', 'dir' => $dir, 'file' => 'copy.html', 'out' => 'compare.json'));
   out(array('ok' => true));
+}
+/* v169: copy more pages of the same site in the real browser */
+if ($act === 'cap_pages') {
+  if (!cap_on($DATA)) fail('CAPTURE_OFF: Browser capture is not running.');
+  $dir = cap_job($DATA, $ME['uid'], $d); $job = jread($dir . '/job.json', array()); $host = strtolower((string)@parse_url(isset($job['url']) ? $job['url'] : '', PHP_URL_HOST));
+  $urls = array();
+  foreach (array_slice((array)(isset($d['urls']) ? $d['urls'] : array()), 0, 10) as $u) { $u = trim((string)$u); $h = strtolower((string)@parse_url($u, PHP_URL_HOST));
+    if (!preg_match('#^https?://#i', $u) || strlen($u) > 2000 || preg_replace('/^www\./', '', $h) !== preg_replace('/^www\./', '', $host)) continue;
+    if (getenv('LB_CAP_ALLOW_LOCAL') !== '1' && !ref_public_url($u)) continue; $urls[] = $u; }
+  if (!$urls) fail('No pages to copy.');
+  @unlink($dir . '/pages.json');
+  jwrite($dir . '/status.json', array('stage' => 1, 'label' => 'Copying pages', 'pages' => true, 't' => round(microtime(true) * 1000)));
+  cap_queue($DATA, array('type' => 'pages', 'dir' => $dir, 'urls' => $urls));
+  out(array('ok' => true, 'count' => count($urls)));
+}
+if ($act === 'cap_page') {
+  $dir = cap_job($DATA, $ME['uid'], $d); $list = jread($dir . '/pages.json', null); if (!$list) fail('The pages are not copied yet.');
+  if (!isset($d['n'])) out(array('ok' => true, 'pages' => $list));
+  $n = (int)$d['n']; if (!isset($list[$n]) || !empty($list[$n]['error'])) fail('That page could not be copied.');
+  $f = $dir . '/pages/p' . $n;
+  out(array('ok' => true, 'page' => $list[$n], 'html' => (string)@file_get_contents($f . '.html'), 'css' => (string)@file_get_contents($f . '.css')));
+}
+/* v169: keep the fonts and pictures of a cloned site on YOUR server — the copy then never depends on the original site */
+if ($act === 'cap_keep') {
+  $dir = cap_job($DATA, $ME['uid'], $d); $map = jread($dir . '/assets.json', array()); $out = array(); $n = 0;
+  $sub = substr(hash('sha256', 'img:' . $ME['uid']), 0, 16); $to = $SITES . '/_u/' . $sub . '/c'; if ($map && !is_dir($to)) @mkdir($to, 0755, true);
+  foreach ($map as $url => $a) {
+    if ($n >= 400) break; $file = isset($a['file']) ? (string)$a['file'] : '';
+    if (!preg_match('/^([a-f0-9]{24})\.(woff2|woff|ttf|otf|jpg|png|webp|gif|svg|avif|ico)$/', $file, $m) || !is_file($dir . '/assets/' . $file)) continue;
+    if ($m[2] === 'svg') { $svg = (string)@file_get_contents($dir . '/assets/' . $file); if (preg_match('/<script|\bon[a-z]+\s*=|javascript:|<foreignObject/i', $svg)) continue; }
+    if (!is_file($to . '/' . $file)) @copy($dir . '/assets/' . $file, $to . '/' . $file);
+    $font = in_array($m[2], array('woff2', 'woff', 'ttf', 'otf'), true);
+    $out[$url] = $font ? $BASE . '/lb-server.php?action=font&f=' . $sub . '/c/' . $file : $BASE . '/sites/_u/' . $sub . '/c/' . $file; $n++;
+  }
+  out(array('ok' => true, 'map' => (object)$out, 'count' => $n));
 }
 /* v165: "clone this screenshot" — the user's screenshot becomes the original for the visual check (copy vs screenshot) */
 if ($act === 'cap_ref') {

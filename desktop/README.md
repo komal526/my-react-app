@@ -1,7 +1,7 @@
 # Crecapo desktop app (Windows)
 
-Your Crecapo dashboard in its own app window, plus a **built-in WhatsApp window**:
-click any WhatsApp button in Crecapo → that lead's chat opens in the app's WhatsApp window.
+Your Crecapo dashboard in its own app window, with **WhatsApp as a side panel in the same window**:
+click any WhatsApp button in Crecapo → that lead's chat opens in the panel on the right.
 Scan the QR code once — you stay logged in (also after restarting the computer).
 
 ## First time (5 minutes)
@@ -22,7 +22,8 @@ The installer is in `desktop/dist/` (e.g. `Crecapo Setup 1.0.0.exe`). Double-cli
 Windows may say "Windows protected your PC" (the app isn't signed yet) → **More info → Run anyway**.
 
 ## Good to know
-- Closing the WhatsApp window only hides it — you stay logged in. Menu **WhatsApp → Open WhatsApp** (Ctrl+Shift+W) brings it back.
+- The panel's top bar: **⇤ / ⇥** make it wider / narrower, **⟳** reloads WhatsApp, **✕ Hide** hides it (you stay logged in).
+- **Ctrl+Shift+W** (or menu **WhatsApp → Show / hide WhatsApp panel**) shows or hides the panel any time.
 - Menu **WhatsApp → Log out of WhatsApp on this computer** to link a different number.
 - Each Crecapo account has its own WhatsApp login on this computer. Nothing about WhatsApp is sent to the server.
 - You type and send every message yourself — no auto-sending (keeps your number safe from bans).
