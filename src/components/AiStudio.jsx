@@ -165,6 +165,46 @@ function CodeView({ pages, i, setI }) {
   );
 }
 
+/* ================= v173: live build view for "Prompt to page" — canvas builds up on the left, steps + % on the right ================= */
+const useElapsed = (on) => { const [t, setT] = useState(0); useEffect(() => { if (!on) return undefined; const t0 = Date.now(); const i = setInterval(() => setT((Date.now() - t0) / 1000), 250); return () => clearInterval(i); }, [on]); return t; };
+const B_STEPS = [["Reading your brief", 0], ["Planning sections & content", 6], ["Choosing colours & fonts", 14], ["Writing the page (HTML + CSS)", 22], ["Adding photos & animations", 78], ["Final check", 90]];
+const SEC_PLAN = { landing: ["Header", "Hero", "Benefits", "About", "Services", "How it works", "Testimonials", "Pricing", "FAQ", "Contact / CTA", "Footer"], website: ["Home", "About", "Services", "Pricing", "Contact"] };
+function BuildRun({ run, busy }) {
+  const t = useElapsed(true), pct = run.done ? 100 : Math.min(97, Math.round(99 * (1 - Math.exp(-t / 38))));
+  const step = run.done ? B_STEPS.length : B_STEPS.reduce((k, [, at], i) => (pct >= at ? i : k), 0);
+  const plan = SEC_PLAN[run.type === "website" ? "website" : "landing"], shown = Math.round((Math.max(0, pct - 22) / 70) * plan.length);
+  return (
+    <div className="cr br">
+      <div className="cr-canvas">
+        <div className="cr-chrome"><i /><i /><i /><span>{run.name || "your-new-page"}.html</span><em>{run.done ? "Ready ✓" : step >= 3 ? "Building…" : "Planning…"}</em></div>
+        <div className="cr-view br-view">
+          <div className="br-page" style={{ transform: `translateY(-${Math.max(0, Math.min(shown, plan.length) - 5) * 84}px)` }}>{plan.map((sx, k) => <div key={sx} className={"br-sec s" + (k % 4) + (k < shown || run.done ? " on" : "")}><span>{sx}</span><i /><i className="s" />{k % 4 === 1 && <div><i /><i /><i /></div>}</div>)}</div>
+          {!run.done && <div className="cr-scan" />}
+        </div>
+      </div>
+      <aside className="cr-agent">
+        <div className="cr-h"><span className="cr-logo">✦</span><b>AI builder</b><em>{pct}%</em></div>
+        <div className="cr-bar"><i style={{ width: pct + "%" }} /></div>
+        <ol className="cr-steps">{B_STEPS.map(([l], k) => { const st = k < step ? "done" : k === step ? "on" : ""; return (
+          <li key={l} className={st}><span className="cr-dot">{st === "done" ? "✓" : st === "on" ? <i /> : ""}</span>
+            <div><b>{l}{k === 3 && step >= 3 ? <small> {Math.min(plan.length, shown)}/{plan.length} {run.type === "website" ? "pages" : "sections"}</small> : null}</b>
+              {k === 0 && <div className="br-brief">“{(run.brief || "").slice(0, 150)}{(run.brief || "").length > 150 ? "…" : ""}”</div>}
+              {k === 1 && step >= 1 && <div className="br-chips">{plan.map((x) => <em key={x}>{x}</em>)}</div>}
+              {k === 2 && step >= 2 && <div className="cr-theme">{["#121852", "#f5b301", "#ffffff", "#22c55e"].map((c) => <i key={c} style={{ background: c }} />)}<em>Matching your brand</em></div>}
+              {k === 3 && step === 3 && <div className="cr-prog"><i style={{ width: Math.min(100, (shown / plan.length) * 100) + "%" }} /></div>}
+            </div></li>); })}</ol>
+        <div className="cr-foot">{run.done ? <span className="br-ok">✓</span> : <span className="cr-spin" />}{run.done ? "Your page is ready — opening it…" : busy}</div>
+      </aside>
+    </div>
+  );
+}
+const E_STEPS = ["Reading your request", "Finding the part to change", "Rewriting design & content", "Updating the preview"];
+function EditRun() {
+  const t = useElapsed(true), pct = Math.min(97, Math.round(99 * (1 - Math.exp(-t / 22)))), step = pct < 8 ? 0 : pct < 20 ? 1 : pct < 85 ? 2 : 3;
+  return (<div className="aps-msg ai"><span className="aps-av">✦</span><div className="aps-run"><div className="aps-run-h"><b>Working on it</b><em>{pct}%</em></div><div className="cr-bar"><i style={{ width: pct + "%" }} /></div>
+    <ol>{E_STEPS.map((l, k) => <li key={l} className={k < step ? "done" : k === step ? "on" : ""}><span>{k < step ? "✓" : k === step ? <i /> : ""}</span>{l}</li>)}</ol></div></div>);
+}
+
 export default function AiStudio({ mode = "new", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
@@ -432,8 +472,11 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         if (shot) { setCapList(SHOT_STEPS); setCapStage(0); setTimeout(() => setCapStage((x) => (x === 0 ? 1 : x)), 4000); setTimeout(() => setCapStage((x) => (x === 1 ? 2 : x)), 12000); setTimeout(() => setCapStage((x) => (x === 2 ? 3 : x)), 22000); }
         if (shot) setRun({ kind: "image", shot: refs[0].ref || refs[0].thumb, names: refs.map((f) => f.name).join(", "), step: 1, secs: 10 });
         if (shot || clone) setTimeout(() => R({ step: 2, fast: false }), shot ? 2500 : 0);
+        const plainNew = !shot && !clone;
+        if (plainNew) setRun({ kind: "build", type, name: (n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40), brief: prompt.trim() || brief.slice(0, 200) });
         const sendShot = shot ? [...refs.map((f) => ({ kind: "image", mime: "image/jpeg", b64: (f.ref || f.thumb).split(",")[1], name: f.name })), ...send.slice(refs.length)] : send;
         const pages = shot ? await aiShotClone(ai || {}, brief + `\n\nSCREENSHOT CLONE: rebuild the design in the first ${refs.length} attached screenshot(s) exactly (they are one page, top to bottom).`, sendShot) : clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, type === "website", send);
+        if (plainNew) { R({ done: true }); await new Promise((ok) => setTimeout(ok, 900)); }
         R({ step: 3 });
         const keptAI = clone && cap ? await keepAssets() : {};
         const done = useAll(pages.map((p) => useKept(p.html, keptAI))), pagesY = pages.map((p, i) => pg(p.name, p.file, done[i]));
@@ -475,7 +518,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
         </div>
 
-        {run && busy ? <CloneRun run={run} busy={busy} /> : <div className="ais-wrap">
+        {run && busy ? (run.kind === "build" ? <BuildRun run={run} busy={busy} /> : <CloneRun run={run} busy={busy} />) : <div className="ais-wrap">
           <div className="ais-walk"><div className="ais-bot2"><Robot mood={busy ? "alert" : "happy"} /></div></div>
           <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "") + (mode === "new" ? " tab-" + tab : "")}>
             {mode === "new" && tab === "url" ? <div className="ais-url">
@@ -683,7 +726,7 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
         <div className="aps-chat" ref={chatRef}>
           <div className="aps-msg ai first"><span className="aps-av bot"><Robot mood="happy" /></span><p>{res.note || <>Your {res.type === "website" ? "website" : "page"} is ready. Tell me what to change — colours, text, prices, sections — and I'll update it.</>}</p></div>
           {log.map((m, k) => <div key={k} className={"aps-msg " + m.who}>{m.who === "ai" && <span className="aps-av">✦</span>}<p>{m.pics && <span className="aps-mpics">{m.pics.map((u, j) => <img key={j} src={u} alt="" />)}</span>}{m.t}</p></div>)}
-          {busy && <div className="aps-msg ai"><span className="aps-av">✦</span><p className="aps-typing"><i /><i /><i /></p></div>}
+          {busy && <EditRun />}
           {err && <div className="aps-err">{err}</div>}
         </div>
         <div className="aps-qh"><span>⚡</span>Quick actions<i /></div>
