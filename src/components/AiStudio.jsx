@@ -1,7 +1,7 @@
 // LaunchBuilder v78 — AiStudio.jsx
 // A full window for creating with AI: describe it (type or speak), add pictures and documents, then "Create page".
 // Opened from: Create new → Create with AI · the AI Consultant's plan · the editor's "Build with AI" button.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { aiWebsite, aiClone, aiShotClone, capRef, capPages, capPage, capKeep, useKept, exactCopyHtml, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
 import Robot from "./Robot.jsx";
@@ -91,9 +91,82 @@ const I_STOP = <rect x="7" y="7" width="10" height="10" rx="2" />;
 
 /* mode "new"    → creates a new landing page / website (onCreate)
    mode "editor" → builds into the page that's open: replace the page, or add a section (onApply) */
+
+/* ================= v170: Clone studio — the live "agent" view while a clone is being made ================= */
+const RUN_STEPS = { url: ["Capture the live page", "Match theme & typography", "Rebuild sections", "Assemble editable page", "Visual check"], image: ["Read your screenshot", "Match theme & typography", "Rebuild sections", "Assemble editable page", "Visual check"] };
+function CloneRun({ run, busy }) {
+  const steps = RUN_STEPS[run.kind] || RUN_STEPS.url, N = Math.max(1, run.secs || 8);
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    if (run.step > 2) { setSec(N); return undefined; }
+    if (run.step < 2) { setSec(0); return undefined; }
+    const t = setInterval(() => setSec((x) => Math.min(N - 1, x + 1)), run.fast ? 140 : 3200);
+    return () => clearInterval(t);
+  }, [run.step, run.fast, N]);
+  const pct = Math.round(Math.min(99, (run.step / steps.length) * 100 + (run.step === 2 ? (sec / N) * 20 : 0)));
+  let host = run.url || ""; try { host = new URL(run.url).host; } catch { /* keep */ }
+  return (
+    <div className="cr">
+      <div className="cr-canvas">
+        <div className="cr-chrome"><i /><i /><i /><span>{run.kind === "url" ? host : "Your screenshot"}</span><em>{run.step >= 3 ? "Assembling…" : run.step >= 2 ? "Rebuilding…" : "Reading…"}</em></div>
+        <div className={"cr-view" + (run.shot ? " has" : "")}>
+          {run.shot ? <div className="cr-shot"><img src={run.shot} alt="" /></div> : <div className="cr-skel"><b /><i /><i className="s" /><div><i /><i /><i /></div><i /><i className="s" /></div>}
+          <div className="cr-scan" />
+          {run.step >= 2 && <div className="cr-blocks">{Array.from({ length: Math.min(N, 14) }, (_, k) => <i key={k} className={k < Math.round((sec / N) * Math.min(N, 14)) || run.step > 2 ? "on" : ""} />)}</div>}
+        </div>
+      </div>
+      <aside className="cr-agent">
+        <div className="cr-h"><span className="cr-logo">✦</span><b>Clone agent</b><em>{pct}%</em></div>
+        <div className="cr-bar"><i style={{ width: pct + "%" }} /></div>
+        <ol className="cr-steps">{steps.map((l, k) => { const st = k < run.step ? "done" : k === run.step ? "on" : ""; return (
+          <li key={l} className={st}><span className="cr-dot">{st === "done" ? "✓" : st === "on" ? <i /> : ""}</span>
+            <div><b>{l}{k === 2 && run.step >= 2 ? <small> {Math.min(sec, N)}/{N}</small> : null}{k === 4 && run.score != null ? <small> {run.score}%</small> : null}</b>
+              {k === 0 && <div className="cr-card">{run.shot ? <img src={run.shot} alt="" /> : <div className="cr-load">{run.kind === "url" ? "Loading the page in a real browser…" : "Reading…"}</div>}<span>{run.kind === "url" ? run.url : "Screenshot · " + (run.names || "pasted")}</span></div>}
+              {k === 1 && run.step >= 1 && <div className="cr-theme">{(run.colors || []).map((c) => <i key={c} style={{ background: c }} title={c} />)}{(run.fonts || []).map((f) => <em key={f}>{f}</em>)}{!(run.colors || []).length && !(run.fonts || []).length && <small>{run.kind === "url" ? "Measured from the page" : "Measured from the picture's pixels"}</small>}</div>}
+              {k === 2 && run.step === 2 && <div className="cr-prog"><i style={{ width: (sec / N) * 100 + "%" }} /></div>}
+              {k === 3 && run.step >= 3 && run.note && <small className="cr-note">{run.note}</small>}
+            </div></li>); })}</ol>
+        <div className="cr-foot"><span className="cr-spin" />{busy}</div>
+      </aside>
+    </div>
+  );
+}
+
+/* ================= v170: Design / Code — see and copy the HTML of each page ================= */
+const escH = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/* one pass over the HTML: comments, tags (name · attribute · value) and text — every piece escaped */
+const hiTag = (m) => { const mm = m.match(/^(<\/?)([a-zA-Z][\w-]*)([\s\S]*?)(\/?>)$/); if (!mm) return escH(m);
+  const at = mm[3].replace(/([^\s=/>]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+))?|([\s\S])/g, (x, n, eq, v, o) => (o != null ? escH(o) : `<b class="a">${escH(n)}</b>${eq ? escH(eq) : ""}${v ? `<em class="v">${escH(v)}</em>` : ""}`));
+  return `${escH(mm[1])}<b class="t">${mm[2]}</b>${at}${escH(mm[4])}`; };
+const hiHtml = (src) => (src.length > 400000 ? escH(src) : src.replace(/<!--[\s\S]*?-->|<\/?[a-zA-Z][^>]*>|[^<]+|</g, (m) => (m.startsWith("<!--") ? `<i class="c">${escH(m)}</i>` : m[0] === "<" && m.length > 1 ? hiTag(m) : escH(m))));
+/* long one-line HTML is shown with a line break between tags (only on screen — Copy / Download give the exact file) */
+const showable = (src) => src.split("\n").map((l) => (l.length > 240 ? l.replace(/>\s*</g, ">\n<") : l)).join("\n");
+function CodeView({ pages, i, setI }) {
+  const [copied, setCopied] = useState(false), page = pages[Math.min(i, pages.length - 1)], raw = page.html || "", src = useMemo(() => showable(raw), [raw]);
+  const lines = useMemo(() => Array.from({ length: src.split("\n").length }, (_, k) => k + 1).join("\n"), [src]);
+  const html = useMemo(() => hiHtml(src), [src]);
+  const copy = () => { navigator.clipboard.writeText(raw).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => {}); };
+  const dl = (pg) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([pg.html], { type: "text/html" })); a.download = pg.file || "index.html"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  return (
+    <div className="cv">
+      <div className="cv-top">
+        <div className="cv-files">{pages.map((x, k) => <button key={k} className={k === i ? "on" : ""} onClick={() => setI(k)}><span>&lt;/&gt;</span>{x.file || "index.html"}</button>)}</div>
+        <div className="grow" />
+        <span className="cv-size">{(raw.length / 1024).toFixed(0)} KB</span>
+        <button onClick={copy}>{copied ? "✓ Copied" : "Copy"}</button>
+        <button onClick={() => dl(page)}>⬇ Download</button>
+        {pages.length > 1 && <button onClick={() => pages.forEach((x, k) => setTimeout(() => dl(x), k * 400))}>⬇ All {pages.length}</button>}
+      </div>
+      <div className="cv-body"><pre className="cv-n">{lines}</pre><pre className="cv-code" dangerouslySetInnerHTML={{ __html: html }} /></div>
+    </div>
+  );
+}
+
 export default function AiStudio({ mode = "new", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
+  /* v170: three ways to start — describe it, clone a website link, or rebuild a screenshot */
+  const [tab, setTab] = useState("prompt"), [cUrl, setCUrl] = useState(""), [cHow, setCHow] = useState("exact"), [cNote, setCNote] = useState(""), [run, setRun] = useState(null);
   const [listen, setListen] = useState(""), [lang, setLang0] = useState(() => { try { return localStorage.getItem("lb_ai_lang") || "en-IN"; } catch { return "en-IN"; } }), [srv, setSrv] = useState(null);
   const setLang = (v) => { setLang0(v); try { localStorage.setItem("lb_ai_lang", v); } catch { /* ignore */ } };
   /* after AI builds: a preview you can keep changing by asking, then Save / Open in editor */
@@ -108,6 +181,24 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
   /* v165: "clone / same design / like this" typed after pasting a picture → that picture becomes the design to copy */
   useEffect(() => { if (/\b(clone|cloning|screenshot|exact(ly)?|same (design|look|ui|layout|page)|like this|replicate|reference)\b/i.test(prompt) && files.some((f) => f.kind === "image" && !f.touched && f.use !== "copy")) setFiles((l) => l.map((f) => (f.kind === "image" && !f.touched ? { ...f, use: "copy" } : f))); }, [prompt, files]);
   useEffect(() => { const t = taRef.current; if (!t) return; t.style.height = "auto"; t.style.height = Math.min(Math.max(t.scrollHeight, 120), 320) + "px"; t.scrollTop = t.scrollHeight; }, [prompt]);
+  useEffect(() => { if (res) setRun(null); }, [res]);
+  /* v170: on the "Image to page" tab, Ctrl+V anywhere adds the screenshot */
+  useEffect(() => {
+    if (tab !== "image" || busy || res) return undefined;
+    const h = (e) => { if (e.target && /^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !(e.clipboardData && [...e.clipboardData.files].length)) return; onPaste(e); };
+    window.addEventListener("paste", h); return () => window.removeEventListener("paste", h);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const goTab = () => {
+    if (mode !== "new" || tab === "prompt") return go();
+    if (tab === "url") {
+      let u = cUrl.trim(); if (!u) return setErr("Paste the website link first, e.g. https://example.com"); if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+      const extra = cNote.trim();
+      return go(cHow === "exact" && !extra ? `clone this website ${u}` : `clone this website ${u} — rebuild it with clean, editable code and keep the same design${extra ? `. Changes: ${extra}` : ""}.`);
+    }
+    if (!files.some((f) => f.kind === "image")) return setErr("Paste (Ctrl+V), drop or add a screenshot of the design first.");
+    files.forEach((f) => { if (f.kind === "image") { f.use = "copy"; f.touched = true; } });
+    return go(`clone this screenshot exactly${cNote.trim() ? `. ${cNote.trim()}` : ""}`);
+  };
   useEffect(() => { const k = (e) => { if (e.key === "Escape" && !busy && !res && !talk) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose, res, talk]);
   useEffect(() => () => { try { rec.current && rec.current.stop(); } catch { /* ignore */ } }, []);
   const provName = ai ? (AI_PROVIDERS.find((p) => p.id === ai.provider) || {}).name : srv ? BRAND.product + " AI" : "";
@@ -157,6 +248,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
     if (prompt.trim().length < 12 && !files.some((f) => f.kind !== "image") && !(files.length && /\b(clone|copy|same|exact)/i.test(prompt))) return setErr("Describe what you want in a sentence or two — or attach a document about your business.");
     if (!ready) return setErr("Connect an AI first.");
     if (/\b(clone|cloning|replica)\b/i.test(prompt) && !files.some((f) => f.kind === "image") && !/\bhttps?:\/\/[^\s"'<>)]+\.[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/i.test(prompt)) return setErr("Paste the full link of the website to copy (e.g. https://example.com) — or paste a screenshot of the design with Ctrl+V.");
+    const R = (o) => setRun((x) => (x ? { ...x, ...o } : x));
     setErr(""); setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
     try {
       /* v122: pictures you didn't set by hand follow your words — "reference / same design / like this" → copy the design; "add / use these photos" → put them in */
@@ -169,7 +261,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       const send = [...refs, ...imgs, ...files.filter((f) => f.kind === "pdf")].map((f) => ({ kind: f.kind, mime: f.mime, b64: f.b64, name: f.name }));
       const bn = (prompt.match(/Business name:\s*([^\n.]{2,50})/i) || [])[1];
       const hostIn = (prompt.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i) || [])[1];
-      const n = name.trim() || (bn && bn.trim()) || (hostIn && /^\s*(\S+\s+){0,4}(https?:\/\/|www\.)/i.test(prompt) && /^\s*(https?:\/\/|www\.|clone|copy)/i.test(prompt) ? "Copy of " + hostIn : "") || prompt.trim().split(/[,.:\n]/)[0].slice(0, 40) || (docs[0] && docs[0].name.replace(/\.\w+$/, "")) || "AI page";
+      const n = name.trim() || (bn && bn.trim()) || (/^clone this screenshot/i.test(prompt) ? "Page from screenshot" : "") || (hostIn && /^\s*(\S+\s+){0,4}(https?:\/\/|www\.)/i.test(prompt) && /^\s*(https?:\/\/|www\.|clone|copy)/i.test(prompt) ? "Copy of " + hostIn : "") || prompt.trim().split(/[,.:\n]/)[0].slice(0, 40) || (docs[0] && docs[0].name.replace(/\.\w+$/, "")) || "AI page";
       let brief = (mode === "new" ? `Business / page name: ${n}\n` : "") + `Brief: ${prompt.trim() || "Use the attached information."}`;
       /* v122: website links in the request → read them, and give their HTML / CSS to the AI */
       const urls = [...new Set((prompt.match(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi) || []).map((u) => u.replace(/[.,;]+$/, "")))].slice(0, 2);
@@ -185,14 +277,17 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       /* v157: a real browser on your server studies the site first (screenshots, design system, the page after its JavaScript ran) */
       let cap = null, capErr = "";
       if (clone) {
-        setBusy("Studying " + urls[0].replace(/^https?:\/\//, "").slice(0, 40) + "…"); setCapStage(0);
+        setBusy("Studying " + urls[0].replace(/^https?:\/\//, "").slice(0, 40) + "…"); setCapStage(0); setRun({ kind: "url", url: urls[0], step: 0 });
         try {
           const { job } = await capStart(urls[0]);
           await capWait(job, (st) => { if (st.stage >= 0) setCapStage(Math.min(st.stage, 4)); });
           const r = await capResult(job, true); let top = "", mob = "";
           try { [top, mob] = await Promise.all([capShot(job, "desktop.jpg"), capShot(job, "mobile.jpg")]); } catch { /* the report loads them later */ }
           cap = { job, r, top, mob }; setCapStage(5);
-        } catch (e) { setCapStage(null); if (e.code !== "CAPTURE_OFF") capErr = e.message; }
+          const tk = r.tokens || {}, col = tk.color || {}, fo = tk.font || {};
+          R({ step: 1, shot: top, colors: [...new Set([col.primary, col.accent, col.text, col.background, col.surface].filter((c) => /^#[0-9a-f]{3,8}$/i.test(c || "")))].slice(0, 5), fonts: [...new Set([fo.heading, fo.body].filter(Boolean).map((f) => String(f).split(",")[0].replace(/["']/g, "").trim()))].slice(0, 2), secs: ((r.extraction && r.extraction.structure) || []).length || 8 });
+          await new Promise((ok) => setTimeout(ok, 1100));
+        } catch (e) { setCapStage(null); if (e.code !== "CAPTURE_OFF") capErr = e.message; R({ step: 1 }); }
       }
       for (const u of urls) {
         if (cap && u === urls[0]) {
@@ -227,7 +322,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       /* v157: visual QA — the copy is drawn in the same browser and compared with the original screenshots; an AI copy gets one fix-up pass */
       const qa = async (pagesQ, allowFix) => {
         if (!cap) return null;
-        setCapStage(6); setBusy("Comparing with the original…");
+        setCapStage(6); setBusy("Comparing with the original…"); R({ step: 4 });
         try {
           const cmpOnce = async (html) => { await capCompare(cap.job, html); await capWait(cap.job, () => {}); return capCompareResult(cap.job); };
           let cmp = await cmpOnce(pagesQ[0].html);
@@ -247,7 +342,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       /* v165: the copy is drawn in your server's real browser and compared with the screenshot; below 88% the AI gets one fix-up pass with both pictures */
       const shotQa = async (pagesQ, refsQ) => {
         try {
-          setCapStage(4); setBusy("Checking the copy against your screenshot…");
+          setCapStage(4); setBusy("Checking the copy against your screenshot…"); R({ step: 4 });
           const orig = await stackShots(refsQ); if (!orig) return null;
           const job = await capRef(orig);
           const cmpOnce = async (html) => { await capCompare(job, html); await capWait(job, () => {}); return capCompareResult(job); };
@@ -268,6 +363,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       const qaLine = (cmp) => !cmp ? "" : cmp.error ? ` (The visual check didn't finish: ${cmp.error})` : cmp.score != null ? ` Visual check in a real browser: ${cmp.score}% match with the original${cmp.before != null ? ` (was ${cmp.before}% before the AI fix-up)` : ""} — see the Clone report.${(cmp.fontErrors || []).length ? ` Fonts that didn't load: ${cmp.fontErrors.join(", ")}.` : ""}` : "";
       if (exact && cloneRef && !cloneRef.thin) {
         /* the exact copy: home page + (for a website) up to 4 pages from its menu, linked to each other */
+        R({ step: 2, fast: true }); await new Promise((ok) => setTimeout(ok, 1500));
         const list = [{ name: "Home", file: "index.html", r: cloneRef }];
         const slugOf = (t, k) => (String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "page" + k) + ".html";
         /* v169: you choose the pages (up to 10) — each is opened in the real browser too, then they're linked to each other */
@@ -292,6 +388,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           try { const r2 = await refFetch(pgx.url, true, true); if (!r2.thin) list.push({ name: pgx.text, file: (pgx.text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" + list.length) + ".html", r: r2, url: pgx.url }); } catch { /* skip that page */ }
         }
         const urlOf = (x) => String(x || "").replace(/[?#].*$/, "").replace(/\/$/, "");
+        R({ step: 3, note: `${list.length} page${list.length > 1 ? "s" : ""} · fonts & pictures saved on your server` });
         const map = list.flatMap((x, k) => [[urlOf(k ? x.url : cloneRef.url), x.file], ...(x.url2 ? [[urlOf(x.url2), x.file]] : [])]);
         const kept = cap ? await keepAssets() : {};
         const pagesX = list.map((x) => { let h = useKept(exactCopyHtml(x.r), kept); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); return pg(x.name, x.file, h); });
@@ -330,8 +427,11 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       } else {
         if (cap) setCapStage(5);
         if (shot) { setCapList(SHOT_STEPS); setCapStage(0); setTimeout(() => setCapStage((x) => (x === 0 ? 1 : x)), 4000); setTimeout(() => setCapStage((x) => (x === 1 ? 2 : x)), 12000); setTimeout(() => setCapStage((x) => (x === 2 ? 3 : x)), 22000); }
+        if (shot) setRun({ kind: "image", shot: refs[0].ref || refs[0].thumb, names: refs.map((f) => f.name).join(", "), step: 1, secs: 10 });
+        if (shot || clone) setTimeout(() => R({ step: 2, fast: false }), shot ? 2500 : 0);
         const sendShot = shot ? [...refs.map((f) => ({ kind: "image", mime: "image/jpeg", b64: (f.ref || f.thumb).split(",")[1], name: f.name })), ...send.slice(refs.length)] : send;
         const pages = shot ? await aiShotClone(ai || {}, brief + `\n\nSCREENSHOT CLONE: rebuild the design in the first ${refs.length} attached screenshot(s) exactly (they are one page, top to bottom).`, sendShot) : clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, type === "website", send);
+        R({ step: 3 });
         const keptAI = clone && cap ? await keepAssets() : {};
         const done = useAll(pages.map((p) => useKept(p.html, keptAI))), pagesY = pages.map((p, i) => pg(p.name, p.file, done[i]));
         const cmp = clone ? await qa(pagesY, true) : shot ? await shotQa(pagesY, refs) : null;
@@ -339,7 +439,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         setRes({ name: n, type, pages: pagesY, hist: [], ...(cap ? { cap: capInfo(cmp), note: `Rebuilt by AI from the measured design (DESIGN.md + screenshots).${qaLine(cmp)} Tell me any change you want.` } : capErr ? { note: `The browser couldn't study this site (${capErr}), so the quicker method was used. Tell me any change you want.` } : {}) }); setBusy(""); setCapStage(null);
         if (clone && thin && !refs.length) setErr("This website builds most of its content with JavaScript, so only part of it could be read. For a closer copy, add full-page screenshots of it (as “Copy design”) and create again.");
       }
-    } catch (e) { setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); setBusy(""); setCapStage(null); setCapList(null); }
+    } catch (e) { setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); setBusy(""); setCapStage(null); setCapList(null); setRun(null); }
   };
 
   if (res) return <StudioPreview res={res} setRes={setRes} ai={ai} lang={lang} mic={mic} listen={listen} stopMic={stopMic} err={err} setErr={setErr}
@@ -368,22 +468,35 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
         </div>
 
-        <div className="ais-wrap">
+        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{[["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]].map(([k, ic, l, d]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
+        {run && busy ? <CloneRun run={run} busy={busy} /> : <div className="ais-wrap">
           <div className="ais-walk"><div className="ais-bot2"><Robot mood={busy ? "alert" : "happy"} /></div></div>
-          <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "")}>
-            <div className="ais-in">
+          <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "") + (mode === "new" ? " tab-" + tab : "")}>
+            {mode === "new" && tab === "url" ? <div className="ais-url">
+              <label className="ais-uin"><span>🔗</span><input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://website-to-copy.com" disabled={!!busy} autoFocus onKeyDown={(e) => { if (e.key === "Enter") goTab(); }} /></label>
+              <div className="ais-how">{[["exact", "Exact copy", "The site's own code, as your browser sees it — closest match"], ["ai", "Rebuild with AI", "Clean, easy-to-edit code with the same design"]].map(([k, l, d]) => <button key={k} className={cHow === k ? "on" : ""} onClick={() => setCHow(k)} disabled={!!busy}><i />{l}<small>{d}</small></button>)}</div>
+              <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Changes (optional) — e.g. use my business name “Komal Studio” and a blue colour" disabled={!!busy} />
+              <p className="ais-legal">Only clone websites you own or have permission to copy. Website type above = choose more pages to copy.</p>
+            </div> : mode === "new" && tab === "image" ? <div className="ais-img">
+              <button className={"ais-shotz" + (files.some((f) => f.kind === "image") ? " has" : "")} onClick={() => imgIn.current.click()} disabled={!!busy}>
+                {files.some((f) => f.kind === "image") ? <span className="ais-shots">{files.filter((f) => f.kind === "image").map((f, k) => <img key={k} src={f.thumb} alt="" />)}</span> : <Ico d={I_IMG} s={40} />}
+                <b>{files.some((f) => f.kind === "image") ? "Add another screenshot (same page, next part)" : "Paste a screenshot (Ctrl+V), drop it here, or click to choose"}</b>
+                <small>Desktop screenshot, ~1440 px wide works best · several screenshots = one page, top to bottom</small></button>
+              <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Notes (optional) — e.g. change the brand name to “Komal Studio”" disabled={!!busy} />
+            </div> : <div className="ais-in">
               <button className="ais-drop" onClick={() => imgIn.current.click()} disabled={!!busy} title="Add pictures (logo, products, photos)">
                 {firstImg ? <img src={firstImg.thumb} alt="" /> : <Ico d={I_IMG} s={34} />}<span className="ais-plus">+</span></button>
               <div className="ais-txt"><span className="ais-sp">✦</span>
                 <textarea ref={taRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} onPaste={onPaste} disabled={!!busy} autoFocus
                   placeholder={listen ? "Listening… speak now" : mode === "editor" ? "e.g. A pricing section with 3 plans: ₹499 basic, ₹999 pro, ₹1,999 premium — with a Book now button" : "Describe your page — what is it, who is it for, what should visitors do (register, call, buy)? Price, city, colours…"}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) go(); }} /></div>
-            </div>
-            {files.length > 0 && <div className="ais-files">{files.map((f, i) => (
+            </div>}
+            {files.length > 0 && tab !== "url" && <div className="ais-files">{files.map((f, i) => (
               <span key={i} className={"ais-file " + f.kind + (f.kind === "image" ? " " + (f.use === "copy" ? "copy" : "use") : "")}>{f.kind === "image" ? <img src={f.thumb} alt="" /> : <b>{f.kind === "pdf" ? "PDF" : "DOC"}</b>}
                 {f.kind === "image" ? <span className="ais-fr"><small>{f.name}</small><span className="ais-role">{[["use", "📷 Use in page", "Put this photo into the page"], ["copy", "🎨 Copy design", "Recreate this design (layout, colours, fonts) — the picture itself is not added"]].map(([k, l, t]) => <button key={k} type="button" title={t} className={(f.use === "copy" ? "copy" : "use") === k ? "on" : ""} disabled={!!busy} onClick={() => setFiles((x) => x.map((y, j) => (j === i ? { ...y, use: k, touched: true } : y)))}>{l}</button>)}</span></span> : <small>{f.name}</small>}
                 {!busy && <button onClick={() => setFiles((x) => x.filter((_, k) => k !== i))} aria-label="Remove">✕</button>}</span>))}</div>}
-            <div className="ais-bar">
+            {tab !== "url" && <div className="ais-bar">
               <span className="ais-hint"><i />{files.length ? `${files.length}/${MAX_FILES} files added` : "Drop or paste (Ctrl+V) pictures here"}<i /></span>
               <div className="grow" />
               <button className="ais-ic" title="Add pictures (logo, products, photos)" onClick={() => imgIn.current.click()} disabled={!!busy}><Ico d={I_IMG} /></button>
@@ -394,7 +507,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
               {mode === "new" && <button className="ais-ic talk" title="Talk with AI — it asks you a few questions by voice, then builds" onClick={() => { stopMic(); setTalk(true); }} disabled={!!busy || !ready}><Ico d={I_TALK} /></button>}
               <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
               <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
-            </div>
+            </div>}
             {listen === "brief" && <div className="ais-listen" onClick={stopMic}><span className="ais-wave"><i /><i /><i /><i /><i /></span><b>Listening… speak in {langName(lang)}</b><small>Tap to stop</small></div>}
             {busy && capStage === null && <div className="ais-busy"><div className="ais-spark">✦</div><b>{busy}</b><span>{STEPS[step]}</span><div className="ais-prog"><i style={{ width: Math.min(95, 12 + step * 16) + "%" }} /></div><small>Usually 20–90 seconds. Keep this window open.</small></div>}
             {busy && capStage !== null && <div className="ais-busy cap"><b>{busy}</b>
@@ -404,14 +517,14 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           <div className="ais-under">
             {mode === "new" && <button className={"ais-voice" + (voiceOn ? " on" : "")} onClick={() => setVoice(!voiceOn)} title="The AI's voice in voice chat"><Ico d={voiceOn ? I_SPK : I_MUTE} s={20} />Voice {voiceOn ? "on" : "off"}<i /></button>}
             <div className="grow" />
-            <button className="ais-go big" onClick={go} disabled={!!busy || !ready}><span className="ais-gsp">✦</span>{mode === "editor" ? (how === "section" ? "Add section" : "Rebuild page") : "Create " + (type === "website" ? "website" : "page")} <Ico d={I_ARROW} s={18} /></button>
+            <button className="ais-go big" onClick={goTab} disabled={!!busy || !ready}><span className="ais-gsp">✦</span>{mode === "editor" ? (how === "section" ? "Add section" : "Rebuild page") : tab === "url" ? "Clone " + (type === "website" ? "website" : "page") : tab === "image" ? "Build from screenshot" : "Create " + (type === "website" ? "website" : "page")} <Ico d={I_ARROW} s={18} /></button>
           </div>
-        </div>
+        </div>}
 
         {err && <div className="ais-err">{err}{!ready && <button onClick={onSetupAI}>Connect an AI</button>}</div>}
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
-        {mode === "new" && !busy && <div className="ais-ideas">{IDEAS.map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{IDEAS.map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
         {pick && <div className="pk-ov"><div className="pk-box">
           <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>
           <div className="pk-list">{pick.list.map((x) => { const on = pick.sel.includes(x.url); let pth = x.url; try { pth = new URL(x.url).pathname; } catch { /* */ } return (
@@ -488,6 +601,7 @@ function CloneReport({ cap, onClose }) {
 }
 /* acts: [[how, icon, label, cls]] — the buttons at the bottom · badge: the green line at the top */
 function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setErr, onBack, onDone, acts, badge, backTitle = "Back to the brief" }) {
+  const [view, setView] = useState("design");
   const [i, setI] = useState(0), [dev, setDev] = useState("desktop"), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]), chatRef = useRef(null), [rep, setRep] = useState(false), [pics, setPics] = useState([]), picIn = useRef(null);
   /* v165: paste (Ctrl+V) or attach a screenshot — "make this part look like this" */
@@ -523,10 +637,12 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
   const undo = () => { setRes((r) => (r.hist.length ? { ...r, pages: r.hist[r.hist.length - 1], hist: r.hist.slice(0, -1) } : r)); setLog((l) => [...l, { who: "ai", t: "Undone — back to the previous version." }].slice(-30)); };
   return (
     <div className="aip">
-      <div className="aip-stage"><div className={"aip-frame " + dev}>
+      <div className="aip-stage">
+        <div className="aip-vt" role="tablist"><button className={view === "design" ? "on" : ""} onClick={() => setView("design")}>🎨 Design</button><button className={view === "code" ? "on" : ""} onClick={() => setView("code")}>&lt;/&gt; Code</button></div>
+        {view === "code" ? <CodeView pages={res.pages} i={Math.min(i, res.pages.length - 1)} setI={setI} /> : <div className={"aip-frame " + dev}>
         <iframe title="Preview" srcDoc={page.html} sandbox="allow-scripts allow-forms" />
         {busy && <div className="aip-busy"><div className="ais-spark">✦</div><b>Updating your {res.type === "website" ? "page" : "page"}…</b><small>Usually 20–60 seconds</small></div>}
-      </div></div>
+      </div>}</div>
       {/* v154: a calm, professional workspace panel — actions on top, changes as a short conversation, a clean composer */}
       <aside className="aps">
         <div className="aps-head">
