@@ -6394,3 +6394,64 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 .aip .aps-quick button{gap:6px!important;padding:0 8px 0 6px!important;font-size:13px!important;letter-spacing:-.1px}
 .aip .aps-qi{width:26px!important;height:26px!important;font-size:15px!important}
 .aip .aps-chev{font-size:17px}
+/* ===================== v167: Academy dashboard fits one desktop screen ===================== */
+@media (min-width:1101px){
+  .dash .lx-head{margin:0 0 10px!important}
+  .dash .lx-wave{width:40px!important;height:40px!important;font-size:19px!important;border-radius:12px!important}
+  .dash .lx-hi h1{font-size:22px!important}.dash .lx-hi p{font-size:12.5px!important;margin:0!important}
+  .dash .lx-tabs button{height:36px!important;padding:0 14px!important;font-size:13.5px!important}
+  .dash .lx-hero{grid-template-columns:150px 1fr 140px;padding:12px 22px;margin-bottom:12px;border-radius:18px}
+  .dash .lx-hero h2{font-size:clamp(22px,2.1vw,30px)}
+  .dash .lx-hero-c>p{margin:4px 0 8px;font-size:13.5px}
+  .dash .lx-steps b{width:28px;height:28px;font-size:14px}.dash .lx-steps span{font-size:13px}
+  .dash .lx-hero-b{margin-top:10px}.dash .lx-hero-b button{height:36px!important}
+  .dash .lx-hero-art svg{max-height:110px}
+  .dash .lx-stats{gap:12px!important;margin-bottom:12px!important}
+  .dash button.lx-st{padding:10px 14px!important;gap:12px}
+  .dash .lx-st>i{width:46px!important;height:46px!important;font-size:22px}
+  .dash .lx-st span{font-size:12.5px!important}.dash .lx-st b{font-size:24px!important;margin:0}
+  .dash .lx-sh{margin:0 0 8px}.dash .lx-sh h3{font-size:17px}.dash .lx-sh h3::before{height:18px}
+  .dash .lx-cards{gap:12px;margin-bottom:12px}
+  .dash .lx-cc{padding:8px;gap:12px;border-radius:16px}
+  .dash .lx-cc-th{width:38%;aspect-ratio:16/10}
+  .dash .lx-cc-b{gap:3px}.dash .lx-cc-b b{font-size:14.5px}
+  .dash .lx-cc-p{margin:auto 0 4px}
+  .dash .lx-cc-b button{height:30px!important;font-size:12px!important}
+  .dash .lx-grid2{gap:12px!important}
+  .dash .lx-grid2>.panel{padding:14px 18px!important;margin:0!important}
+  .dash .lx-prog-in{grid-template-columns:120px minmax(0,1fr) minmax(0,1.2fr);gap:16px}
+  .dash .lx-donut{width:120px;height:120px}.dash .lx-donut>div{width:94px;height:94px}.dash .lx-donut b{font-size:22px}.dash .lx-donut small{font-size:10.5px}
+  .dash .lx-prog ul{gap:8px}.dash .lx-prog li{font-size:13px}.dash .lx-prog li b{font-size:14.5px}
+  .dash .lx-chart svg{height:96px}
+  .dash .lx-pan .lx-act{padding:6px 8px}
+  .dash .lx-pan>.lx-act:nth-of-type(n+5){display:none}
+}
+/* short laptop screens (768–860 px tall): a little tighter still */
+@media (min-width:1101px) and (max-height:860px){
+  .dash .lx-hero-c>p{display:none}
+  .dash .lx-hero{padding:10px 20px}
+  .dash .lx-hero-art svg{max-height:90px}
+  .dash .lx-cc-th{aspect-ratio:16/9}
+  .dash .lx-donut{width:104px;height:104px}.dash .lx-donut>div{width:82px;height:82px}
+  .dash .lx-chart svg{height:80px}
+  .dash .lx-pan>.lx-act:nth-of-type(n+4){display:none}
+}
+/* tablets */
+@media (min-width:641px) and (max-width:1100px){
+  .dash .lx-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .dash .lx-cards>.lx-cc:nth-child(3){display:none}
+  .dash .lx-head{flex-direction:column;align-items:stretch}
+  .dash .lx-tabs{justify-content:space-between}
+}
+/* phones */
+@media (max-width:640px){
+  .dash .lx-hero{padding:16px;border-radius:16px}
+  .dash .lx-hero h2{font-size:22px}
+  .dash .lx-steps{gap:6px}.dash .lx-steps i{display:none}.dash .lx-steps span{font-size:12px}.dash .lx-steps b{width:26px;height:26px;font-size:13px}
+  .dash .lx-stats{grid-template-columns:1fr 1fr!important;gap:10px!important}
+  .dash button.lx-st{padding:10px!important;gap:8px}.dash .lx-st>i{width:38px!important;height:38px!important;font-size:18px}
+  .dash .lx-st b{font-size:20px!important;flex-wrap:wrap;gap:4px}.dash .lx-st u{display:none}
+  .dash .lx-st span{font-size:12px!important}
+  .dash .lx-cc{flex-direction:row}.dash .lx-cc-th{width:36%;aspect-ratio:1}
+}
+@media (max-width:1100px){.dash .lx-hi{flex:0 0 auto!important}}
