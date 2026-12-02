@@ -1363,6 +1363,20 @@ if ($act === 'cap_compare') {
   cap_queue($DATA, array('type' => 'compare', 'dir' => $dir, 'file' => 'copy.html', 'out' => 'compare.json'));
   out(array('ok' => true));
 }
+/* v165: "clone this screenshot" — the user's screenshot becomes the original for the visual check (copy vs screenshot) */
+if ($act === 'cap_ref') {
+  if (!cap_on($DATA)) fail('CAPTURE_OFF: Browser capture is not running.');
+  $img = isset($d['img']) ? (string)$d['img'] : '';
+  if (!preg_match('#^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$#', $img, $m)) fail('Send the screenshot as a JPEG.');
+  $bin = base64_decode($m[1], true); if ($bin === false || strlen($bin) < 200 || strlen($bin) > 12000000) fail('That screenshot is too big.');
+  $sz = @getimagesizefromstring($bin); if (!$sz || $sz[2] !== IMAGETYPE_JPEG || $sz[0] > 1600 || $sz[1] > 20000) fail('That screenshot can\'t be used.');
+  $ud = cap_udir($DATA, $ME['uid']); if (!is_dir($ud)) @mkdir($ud, 0770, true);
+  $id = bin2hex(random_bytes(8)); $dir = $ud . '/' . $id; @mkdir($dir, 0770, true);
+  file_put_contents($dir . '/desktop.jpg', $bin);
+  jwrite($dir . '/job.json', array('url' => 'screenshot', 't' => time(), 'uid' => $ME['uid'], 'shot' => 1));
+  jwrite($dir . '/status.json', array('stage' => 7, 'label' => 'Ready', 'done' => true, 't' => round(microtime(true) * 1000)));
+  out(array('ok' => true, 'job' => $id));
+}
 if ($act === 'ref_fetch') {
   $u = trim(isset($d['url']) ? (string)$d['url'] : ''); if (!preg_match('#^https?://#i', $u)) $u = 'https://' . $u;
   $html = ''; $code = 0;

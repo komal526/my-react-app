@@ -271,6 +271,12 @@ export default function LMS({ user }) {
   const allL = Object.entries(learners).flatMap(([cid, rs]) => rs.map((r) => ({ ...r, cid })));
   const certs = allL.filter((r) => r.cert).length;
   const avg = allL.length ? Math.round(allL.reduce((n, r) => { const c = list.find((y) => y.id === r.cid); return n + (c ? lpct(c, r) : 0); }, 0) / allL.length) : 0;
+  const wk = allL.filter((r) => r.t > Date.now() - 7 * 864e5).length;
+  const doneL = allL.reduce((n, r) => n + Object.values(r.lessons || {}).filter((v) => v.done).length, 0), watch = allL.reduce((n, r) => n + lsecs(r), 0);
+  /* new learners per day, last 14 days → little area chart */
+  const days = Array.from({ length: 14 }, (_, k) => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const st0 = d0.getTime() - (13 - k) * 864e5; return allL.filter((r) => r.t < st0 + 864e5).length; });
+  const dmax = Math.max(1, ...days), pts = days.map((v, k) => [6 + k * (288 / 13), 108 - (v / dmax) * 92]);
+  const line = pts.map(([px, py], k) => { if (!k) return `M${px.toFixed(1)} ${py.toFixed(1)}`; const [ax, ay] = pts[k - 1], mx = (ax + px) / 2; return `C${mx.toFixed(1)} ${ay.toFixed(1)} ${mx.toFixed(1)} ${py.toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)}`; }).join(" "), area = line + ` L${pts[13][0].toFixed(1)} 120 L6 120 Z`;
   const first = String(user.name || user.email || "there").split(/[\s@]/)[0];
   const copy = (c) => { navigator.clipboard && navigator.clipboard.writeText(courseLink(c.id)); setCopied(c.id); setTimeout(() => setCopied(""), 1800); };
 
@@ -282,23 +288,49 @@ export default function LMS({ user }) {
       </div>}
 
       {tab === "home" && !editing && <div className="lx-home">
-        <div className="lx-stats">{[["Courses", `${pub.length}/${list.length}`, "live / total", "pages", "s1"], ["Learners", allL.length, "started a course", "users", "s2"], ["Certificates", certs, "courses finished", "star", "s3"], ["Avg. progress", avg + "%", "across all learners", "chart", "s4"]].map(([l, v, sub, ic, k]) => (
-          <div key={l} className={"lx-st " + k}><i><Icon n={ic} s={22} /></i><div><span>{l}</span><b>{v}</b><small>{sub}</small></div></div>))}</div>
+        <div className="lx-hero">
+          <div className="lx-hero-art l" aria-hidden="true"><svg viewBox="0 0 220 160"><defs><linearGradient id="lxg1" x1="0" x2="1"><stop offset="0" stopColor="#2b3aa8" /><stop offset="1" stopColor="#4f5fe0" /></linearGradient></defs>
+            <rect x="34" y="40" width="150" height="92" rx="10" fill="#0b0f33" stroke="#4f5fe0" strokeWidth="3" /><rect x="42" y="48" width="134" height="76" rx="5" fill="url(#lxg1)" /><path d="M100 72l26 14-26 14z" fill="#f5b301" />
+            <path d="M18 136h184l-14 12H32z" fill="#cfd5f6" /><path d="M120 22l46 18-46 18-46-18z" fill="#0b0f33" stroke="#f5b301" strokeWidth="2" /><path d="M92 48v12c0 6 56 6 56 0V48" fill="#0b0f33" /><path d="M162 40v24" stroke="#f5b301" strokeWidth="3" /><circle cx="162" cy="66" r="4" fill="#f5b301" />
+            <path d="M14 30l10-6M8 46h12M18 14l6 10" stroke="#f5b301" strokeWidth="4" strokeLinecap="round" /></svg></div>
+          <div className="lx-hero-c">
+            <h2>Your Online <em>Learning Academy</em></h2><p>Create, deliver and grow your courses</p>
+            <div className="lx-steps">{[["🧑‍🎓", "Enroll"], ["📖", "Learn"], ["✅", "Practice"], ["🏅", "Get certificate"]].map(([e, t], k) => <span key={t}>{k > 0 && <i>→</i>}<b>{e}</b>{t}</span>)}</div>
+            <div className="lx-hero-b"><button onClick={() => { setTab("courses"); }}>＋ New course</button>{allL.length > 0 && <button className="gh" onClick={() => setTab("learners")}>See learners</button>}</div>
+          </div>
+          <div className="lx-hero-art r" aria-hidden="true"><svg viewBox="0 0 200 170"><rect x="30" y="24" width="140" height="100" rx="8" fill="#fffdf6" stroke="#f5b301" strokeWidth="5" /><rect x="40" y="34" width="120" height="80" rx="3" fill="none" stroke="#0b0f33" strokeWidth="1.5" />
+            <rect x="62" y="52" width="76" height="6" rx="3" fill="#0b0f33" /><rect x="74" y="66" width="52" height="4" rx="2" fill="#9aa0bd" /><rect x="68" y="76" width="64" height="4" rx="2" fill="#9aa0bd" />
+            <circle cx="140" cy="122" r="22" fill="#f5b301" /><circle cx="140" cy="122" r="14" fill="#ffd34d" stroke="#0b0f33" strokeWidth="2" /><path d="M128 140l-6 22 10-6 8 8 2-20M152 140l6 22-10-6-8 8" fill="#f5b301" stroke="#0b0f33" strokeWidth="1.5" />
+            <path d="M176 18l8-10M184 34h12M172 4l2-4" stroke="#f5b301" strokeWidth="4" strokeLinecap="round" /></svg></div>
+        </div>
+        <div className="lx-stats">{[["Total courses", list.length, `${pub.length} live`, "🎓", "s1", "courses"], ["Total learners", allL.length, `+${wk} this week`, "👥", "s2", "learners"], ["Certificates", certs, `${allL.length ? Math.round((certs / allL.length) * 100) : 0}% finish`, "📜", "s3", "learners"], ["Avg. completion", avg + "%", "all learners", "🏆", "s4", "learners"]].map(([l, v, chip, ic, k, go]) => (
+          <button key={l} className={"lx-st " + k} onClick={() => setTab(go)}><i>{ic}</i><div><span>{l}</span><b>{v}<em>{chip}</em></b></div><u>→</u></button>))}</div>
         {!list.length ? <div className="lx-start">
           <div><h2>Create your first course in 2 minutes</h2><p>Use your YouTube videos — Unlisted is perfect: only people with your course link can watch.</p>
             <ol><li><b>1</b>Paste YouTube video or playlist links</li><li><b>2</b>Publish the course</li><li><b>3</b>Share the link — learners sign in with their name</li></ol>
             <button className="pri big" onClick={() => setTab("courses")}>＋ Create a course</button></div>
           <div className="lx-start-art" aria-hidden="true"><div className="lx-sa-v">▶</div><div className="lx-sa-l"><i /><i /><i /></div><div className="lx-sa-c">🎓</div></div>
-        </div> : <div className="lx-grid2">
-          <div className="panel lx-pan"><div className="row between"><b>Your courses</b><button className="link" onClick={() => setTab("courses")}>All courses →</button></div>
-            {[...list].sort((a, b) => b.updated - a.updated).slice(0, 4).map((c) => { const rs = learners[c.id] || []; return (
-              <div key={c.id} className="lx-crow"><div className="lx-cth">{coverOf(c) ? <img src={coverOf(c)} alt="" /> : <span>🎓</span>}</div>
-                <div className="lx-cm"><b>{c.title || "Untitled course"}</b><small>{lessonsOf(c).length} lessons · {c.status === "published" ? `${rs.length} learner${rs.length === 1 ? "" : "s"}` : "Draft"}</small></div>
-                {c.status === "published" ? <button className="lx-copy" onClick={() => copy(c)}>{copied === c.id ? "✓ Copied" : "🔗 Copy link"}</button> : <span className="lms-st draft">Draft</span>}</div>); })}</div>
-          <div className="panel lx-pan"><div className="row between"><b>Recent learners</b>{allL.length > 0 && <button className="link" onClick={() => setTab("learners")}>See all →</button>}</div>
-            {!allL.length ? <p className="mut">When people start your courses, they show up here with their progress.</p> : [...allL].sort((a, b) => b.last - a.last).slice(0, 6).map((r, k) => { const c = list.find((y) => y.id === r.cid); const p = c ? lpct(c, r) : 0; return (
-              <div key={k} className="lx-act"><span className="lx-av">{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{c ? c.title : ""} · {agoS(r.last)}</small></div><div className="lx-mini"><div className="lx-pbar sm"><i style={{ width: p + "%" }} /></div><em>{r.cert ? "🎓" : p + "%"}</em></div></div>); })}</div>
-        </div>}
+        </div> : <>
+          <div className="lx-sh"><h3>Your courses</h3><button className="link" onClick={() => setTab("courses")}>View all courses →</button></div>
+          <div className="lx-cards">{[...list].sort((a, b) => b.updated - a.updated).slice(0, 3).map((c, k) => { const rs = learners[c.id] || []; const p = rs.length ? Math.round(rs.reduce((n, r) => n + lpct(c, r), 0) / rs.length) : 0; return (
+            <div key={c.id} className={"lx-cc c" + (k % 3)}><div className="lx-cc-th">{coverOf(c) ? <img src={coverOf(c)} alt="" /> : <span>🎓</span>}<i className={c.status === "published" ? "on" : ""}>{c.status === "published" ? "Live" : "Draft"}</i></div>
+              <div className="lx-cc-b"><b title={c.title}>{c.title || "Untitled course"}</b><small>{lessonsOf(c).length} lessons · {rs.length} learner{rs.length === 1 ? "" : "s"}</small>
+                <div className="lx-cc-p"><div className="lx-pbar"><i style={{ width: p + "%" }} /></div><em>{p}%</em></div>
+                {c.status === "published" ? <button onClick={() => copy(c)}>{copied === c.id ? "✓ Link copied" : "🔗 Copy course link"}</button> : <button onClick={() => setTab("courses")}>✏️ Finish &amp; publish</button>}</div></div>); })}</div>
+          <div className="lx-grid2">
+            <div className="panel lx-prog"><div className="lx-sh"><h3>Learning progress</h3></div>
+              <div className="lx-prog-in">
+                <div className="lx-donut" style={{ "--p": avg }}><div><b>{avg}%</b><small>Overall completion</small></div></div>
+                <ul>{[["🎓", "Learners enrolled", allL.length], ["✅", "Lessons completed", doneL], ["⏱️", "Watch time", tm(watch)], ["🏅", "Certificates earned", certs]].map(([e, l, v]) => <li key={l}><i>{e}</i>{l}<b>{v}</b></li>)}</ul>
+                <div className="lx-chart"><svg viewBox="0 0 300 120" preserveAspectRatio="none"><defs><linearGradient id="lxa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f5b301" stopOpacity=".55" /><stop offset="1" stopColor="#f5b301" stopOpacity="0" /></linearGradient></defs>
+                  <path d={area} fill="url(#lxa)" /><path d={line} fill="none" stroke="#121852" strokeWidth="2.5" strokeLinejoin="round" />{pts.filter((_, k) => k % 3 === 1 || k === 13).map(([px, py], k, a) => <circle key={k} cx={px} cy={py} r={k === a.length - 1 ? 5 : 3.5} fill="#fff" stroke={k === a.length - 1 ? "#f5b301" : "#121852"} strokeWidth="2.5" />)}</svg>
+                  <small>Total learners · last 14 days</small></div>
+              </div></div>
+            <div className="panel lx-pan"><div className="lx-sh"><h3>Recent learners</h3>{allL.length > 0 && <button className="link" onClick={() => setTab("learners")}>See all →</button>}</div>
+              {!allL.length ? <p className="mut">When people start your courses, they show up here with their progress.</p> : [...allL].sort((a, b) => b.last - a.last).slice(0, 4).map((r, k) => { const c = list.find((y) => y.id === r.cid); const p = c ? lpct(c, r) : 0; return (
+                <div key={k} className="lx-act"><span className="lx-av">{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{c ? c.title : ""} · {agoS(r.last)}</small></div><span className={"lx-tag" + (r.cert ? " ok" : "")}>{r.cert ? "🎓 Finished" : p + "% done"}</span></div>); })}</div>
+          </div>
+        </>}
       </div>}
       {tab === "courses" && <CoursesTab user={user} list={list} put={put} setEditing={setEditing} learners={learners} onCopy={copy} copied={copied} />}
       {tab === "learners" && !editing && <Learners list={list} learners={learners} masked={masked} setMasked={setMasked} />}

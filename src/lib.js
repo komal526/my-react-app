@@ -118,6 +118,7 @@ export const capStart = (url) => phpCall(acctSrv(), { action: "cap_start", url }
 export const capResult = (job, full = false) => phpCall(acctSrv(), { action: "cap_result", job, ...(full ? { full: 1 } : {}) });
 export const capCompareResult = (job) => phpCall(acctSrv(), { action: "cap_result", job, what: "compare" }).then((r) => r.compare);
 export const capShot = (job, name) => phpCall(acctSrv(), { action: "cap_shot", job, name }).then((r) => r.data);
+export const capRef = (img) => phpCall(acctSrv(), { action: "cap_ref", img }).then((r) => r.job);
 export const capCompare = (job, html) => phpCall(acctSrv(), { action: "cap_compare", job, html });
 export async function capWait(job, onStage = () => {}, maxMs = 200000) {
   const t0 = Date.now();
@@ -477,10 +478,27 @@ OUTPUT RULES (the Crecapo builder needs these)
 - Content that the reference reveals with JavaScript (e.g. elements hidden until scrolled into view) must be visible in your copy — give those elements data-lb-anim instead of opacity:0.
 - Write the COMPLETE code for every section — never "…", "rest of the content", "repeat for other items" or TODO comments.
 - No markdown, no explanations before or after the code.`;
-export async function aiClone(ai, brief, multi, files = []) {
+/* v165: CLONE A SCREENSHOT — the user pasted / attached a picture of a design and wants that exact page as real HTML/CSS */
+const SHOT_RULES = `You are Crecapo's Screenshot-to-Code engine — a senior front-end engineer who rebuilds a design from screenshots with pixel-level accuracy. The FIRST attached image(s) are screenshots of ONE page, from top to bottom (each about 1440 px wide). Your job is to reproduce exactly what they show as one clean, editable, responsive HTML page. You never redesign, "improve" or modernise it.
+
+WORK IN THIS ORDER (silently — output only the code):
+1. MEASURE: the screenshot is 1440 px wide, so 1 screenshot pixel = 1 CSS px at desktop width. Estimate every size from it: container width and side margins, section heights and paddings, gaps, card sizes, border radius, font sizes, line heights, icon sizes, button heights. Use those px values — not "typical" ones.
+2. COLOURS: read the exact hex colours from the pixels (backgrounds, gradients with their direction and stops, text, borders, buttons, badges, shadows). Put them in :root CSS variables and use them everywhere.
+3. TYPE: pick the closest Google Font for headings and body (compare letter shapes: geometric / grotesk / serif / script) and match weight, size, letter-spacing, line height and case.
+4. STRUCTURE: every block in the same order and the same columns/rows — header/nav, hero, every section, cards, lists, forms, footer. Nothing skipped, nothing added.
+5. TEXT: copy all visible text word for word (headings, buttons, labels, numbers, prices, small print). If the user's brief gives different business details, keep the design and change only those words.
+6. IMAGES: photos/illustrations → an <img> with a fitting stock photo (https://images.unsplash.com/photo-…?w=1200&q=80) with the SAME aspect ratio, object-fit:cover and the same corner rounding; logos → the brand name as styled text; icons → inline SVG icons of the same style, size and colour. Never put the screenshot itself into the page.
+7. EFFECTS: same shadows, borders, glows, overlays, blurs, background shapes/waves/blobs (CSS or inline SVG), dividers and decorations.
+8. RESPONSIVE: desktop must match the screenshot; below 1024 px and 640 px stack columns sensibly, scale type with clamp(), no horizontal scroll, menu becomes a simple wrap or hamburger (CSS only).
+9. CHECK before you answer: compare your page with the screenshot block by block — position, size, colour, text — and fix anything that differs.
+
+BUILDER RULES: one complete HTML document, all CSS in one <style> in <head>, no JavaScript, no external CSS frameworks (Google Fonts link is fine). Each top-level section gets data-lb-name="<short name>". Any form keeps the visible fields and gets data-lb-form and input names. Use semantic tags and alt text.`;
+export const aiClone = (ai, brief, multi, files = []) => cloneWith(CLONE_RULES, ai, brief, multi, files);
+export const aiShotClone = (ai, brief, files = []) => cloneWith(SHOT_RULES, ai, brief, false, files);
+async function cloneWith(rules, ai, brief, multi, files = []) {
   const sys = multi
-    ? `${CLONE_RULES}\n\nOUTPUT FORMAT: copy the website as several pages. Output ONLY the pages, each a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . The first page is the home page (index.html), copied from the reference HTML. Then one page for each page listed under "THE SITE'S OTHER PAGES" (up to 4), named like the menu item, with the same header, navigation and footer on every page and the menu linking between the files you create. For those pages you only know the menu name: build them in the same design system with content that fits the name.`
-    : `${CLONE_RULES}\n\nOUTPUT FORMAT: ONE complete HTML document (<!DOCTYPE html>…</html>) and nothing else.`;
+    ? `${rules}\n\nOUTPUT FORMAT: copy the website as several pages. Output ONLY the pages, each a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . The first page is the home page (index.html), copied from the reference HTML. Then one page for each page listed under "THE SITE'S OTHER PAGES" (up to 4), named like the menu item, with the same header, navigation and footer on every page and the menu linking between the files you create. For those pages you only know the menu name: build them in the same design system with content that fits the name.`
+    : `${rules}\n\nOUTPUT FORMAT: ONE complete HTML document (<!DOCTYPE html>…</html>) and nothing else.`;
   const out = await callAI(ai, sys, brief, 32000, files);
   if (!multi) { const h = strip(out), k = h.search(/<!doctype|<html/i); return [{ name: "Home", file: "index.html", html: k > 0 ? h.slice(k) : h }]; }
   const parts = out.split(/^===PAGE\s+(.+?)\|(.+?)===\s*$/m), pages = [];
@@ -494,9 +512,9 @@ export const aiEditPart = (ai, html, instruction, css = "") => callAI(ai || {},
   `INSTRUCTION: ${instruction}\n\nCURRENT HTML:\n${html.slice(0, 60000)}${css ? `\n\nPAGE CSS (for reference only, don't output it):\n${css.slice(0, 12000)}` : ""}`, 10000)
   .then((raw) => { const t = strip(raw).trim(), i = t.search(/<[a-z]/i); if (i < 0) throw new Error("The AI didn't return HTML — try saying it differently."); return t.slice(i); });
 /* change the WHOLE page — returns a complete HTML document */
-export const aiEditPage = (ai, html, instruction) => callAI(ai || {},
-  `You are a senior web designer improving an existing landing page. You get the full current HTML and an instruction. Apply the instruction and output ONLY the complete updated HTML document (<!DOCTYPE html>…</html>) — nothing else. Keep everything the instruction doesn't mention (texts, images, forms with data-lb-form and input names, links, ids). All CSS stays in <style> in <head>. No JavaScript.`,
-  `INSTRUCTION: ${instruction}\n\nCURRENT PAGE:\n${html.slice(0, 120000)}`, 16000)
+export const aiEditPage = (ai, html, instruction, files = []) => callAI(ai || {},
+  `You are a senior web designer improving an existing landing page. You get the full current HTML and an instruction. Apply the instruction and output ONLY the complete updated HTML document (<!DOCTYPE html>…</html>) — nothing else. Keep everything the instruction doesn't mention (texts, images, forms with data-lb-form and input names, links, ids). All CSS stays in <style> in <head>. No JavaScript.${files.length ? " The user attached screenshot(s): they show the design they want for the part the instruction talks about (or the whole page if it says so) — match them exactly: layout, sizes, colours, fonts, spacing, text." : ""}`,
+  `INSTRUCTION: ${instruction}\n\nCURRENT PAGE:\n${html.slice(0, 120000)}`, 16000, files)
   .then((raw) => { const h = strip(raw), k = h.search(/<!doctype|<html/i); if (k < 0) throw new Error("The AI didn't return a full page — try again."); return h.slice(k); });
 export const aiSection = (ai, brief, files = []) => callAI(ai, `You are a senior web designer. Output ONLY one HTML fragment: a single <section> element with ALL styling as inline style="" attributes (no <style>, no classes, no JavaScript). Responsive: use flex-wrap and max-width containers. Images: https://placehold.co/WIDTHxHEIGHT/e9e7ff/4f46e5?text=Label. Forms: <form data-lb-form="Form name"> with name attributes. Real, specific copy.`, brief, 6000, files).then((raw) => { const t = strip(raw), i = t.search(/<section/i), k = t.toLowerCase().lastIndexOf("</section>"); return i >= 0 && k > i ? t.slice(i, k + 10) : t; });
 
@@ -937,6 +955,13 @@ let waWin = null;
 export function openWhatsApp(href = "") {
   let phone = "", text = "";
   try { const u = new URL(href || "https://wa.me/"); phone = u.pathname.replace(/\D/g, ""); text = u.searchParams.get("text") || ""; } catch { /* */ }
+  /* v166: inside the Crecapo desktop app → WhatsApp opens in the app's own WhatsApp window (logged in once, stays logged in) */
+  if (window.waBridge && window.waBridge.isDesktop) {
+    let d = phone; if (d.length === 10) d = "91" + d; else if (d.length === 11 && d[0] === "0") d = "91" + d.slice(1);
+    let me = ""; try { me = JSON.parse(localStorage.getItem("lb_session") || "{}").email || ""; } catch { /* */ }
+    window.waBridge.openWhatsApp(me || "default", d, text).then((r) => { if (r && !r.ok) alert(r.error || "Could not open WhatsApp."); }).catch(() => {});
+    return;
+  }
   if (isPhone() || waMode() === "app") { window.open(href || "https://wa.me/", "_blank", "noopener"); return; }
   const url = phone ? `https://web.whatsapp.com/send?phone=${phone}${text ? "&text=" + encodeURIComponent(text) : ""}` : "https://web.whatsapp.com/";
   if (waMode() === "tab") { window.open(url, "lb_whatsapp_tab"); return; }
