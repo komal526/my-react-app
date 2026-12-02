@@ -1,3 +1,4 @@
+import { WIDGETS_JS } from "./widgets-js.js";
 // LaunchBuilder v42 — tools.js
 import { BRAND } from "../brand.js";
 // Editor toolbox: draggable elements, settings, site runtime, video storage, zip export
@@ -508,7 +509,7 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   const body = doc.body;
   if (leadUrl) { const s = doc.createElement("script"); s.textContent = `window.LB_LEAD_URL=${JSON.stringify(leadUrl)};window.LB_SITE=${JSON.stringify(site)};`; body.appendChild(s); }
   if (preview) { const s = doc.createElement("script"); s.textContent = `window.LB_PREVIEW=1;${live ? "window.LB_LIVE=1;" : ""}window.LB_PAGE=${JSON.stringify(page)};window.LB_HASH=${JSON.stringify(hash)};`; body.appendChild(s); }
-  const rt = doc.createElement("script"); rt.id = "lb-runtime"; rt.textContent = RUNTIME; body.appendChild(rt);
+  const rt = doc.createElement("script"); rt.id = "lb-runtime"; rt.textContent = RUNTIME + "\n" + WIDGETS_JS; body.appendChild(rt);
   if (cfg.js && cfg.js.trim()) { const s = doc.createElement("script"); s.textContent = cfg.js.replace(/<\/script/gi, "<\\/script"); body.appendChild(s); }
   return { html: "<!DOCTYPE html>\n" + doc.documentElement.outerHTML, files };
 }

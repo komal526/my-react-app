@@ -150,7 +150,10 @@ function extractInPage() {
 /* the CSS the rendered page really uses: every stylesheet (also cross-origin and CSS-in-JS), rules matched against the live DOM */
 function cssInPage(external) {
   const absol = (txt, base) => txt.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (m, q, u) => { if (/^(data:|https?:|#)/i.test(u)) return m; try { return `url("${new URL(u, base).href}")`; } catch { return m; } });
-  const sel = (s) => { const x = s.replace(/::?(before|after|placeholder|selection|marker|first-line|first-letter|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g, "").replace(/:(hover|focus|focus-visible|focus-within|active|visited|target|checked|disabled|enabled|link|placeholder-shown|autofill)(?![\w-])/g, "").trim(); if (!x) return true; try { return !!document.querySelector(x); } catch { return true; } };
+  const sel = (s) => { const x = s.replace(/::?(before|after|placeholder|selection|marker|first-line|first-letter|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g, "").replace(/:(hover|focus|focus-visible|focus-within|active|visited|target|checked|disabled|enabled|link|placeholder-shown|autofill)(?![\w-])/g, "")
+    /* v171: rules for states the site's JavaScript switches on (menu open, tab active, accordion shown…) are kept too */
+    .replace(/\.(open|opened|show|shown|active|is-[\w-]+|has-[\w-]+|w--[\w-]+|expanded|visible|toggled|menu-open|nav-open|collapsed|in|current|selected|hover|focus|aos-animate|animated|sticky|scrolled|fixed)(?![\w-])/g, "")
+    .replace(/\[aria-(expanded|selected|hidden|current|pressed)[^\]]*\]|\[data-state[^\]]*\]|\[open\]/g, "").trim(); if (!x) return true; try { return !!document.querySelector(x); } catch { return true; } };
   const keep = (rules, base, depth = 0) => {
     let o = "";
     for (const r of rules) {
@@ -184,6 +187,27 @@ function renderedHtml() {
   d.querySelectorAll("video[src],video[poster],source[src],audio[src],link[href]").forEach((x) => ["src", "poster", "href"].forEach((k) => { if (x.getAttribute(k)) x.setAttribute(k, abs(x.getAttribute(k))); }));
   d.querySelectorAll("[style*='url(']").forEach((x) => x.setAttribute("style", x.getAttribute("style").replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (m, q, u) => (/^(data:|https?:)/i.test(u) ? m : `url("${abs(u)}")`))));
   return "<!DOCTYPE html>" + d.outerHTML;
+}
+
+async function motionSample() {
+  const H = innerHeight, Wd = innerWidth, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.scrollTo(0, 0); await wait(500);
+  const els = [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < H * 1.6 && r.width < Wd * 0.98; }).slice(0, 3000);
+  const snap = () => els.map((e) => { const s = getComputedStyle(e); return s.transform + "|" + s.opacity; });
+  const a = snap(); await wait(450); const b = snap();
+  const css = (e) => (e.getAnimations ? e.getAnimations().some((x) => (typeof CSSAnimation !== "undefined" && x instanceof CSSAnimation) || (typeof CSSTransition !== "undefined" && x instanceof CSSTransition)) : false);
+  const moving = els.filter((e, i) => a[i] !== b[i] && !css(e));
+  const pick = moving.filter((e) => !moving.some((o) => o !== e && o.contains(e))).slice(0, 40);
+  if (!pick.length) return { css: "", n: 0 };
+  const N = 13, fr = pick.map(() => []);
+  for (let f = 0; f < N; f++) { pick.forEach((e, i) => { const s = getComputedStyle(e); fr[i].push([s.transform, s.opacity]); }); await wait(200); }
+  let out = "";
+  pick.forEach((e, i) => {
+    const k = fr[i]; if (new Set(k.map((x) => x.join())).size < 3) return;
+    e.setAttribute("data-lb-mo", String(i));
+    out += `@keyframes lbmo${i}{${k.map((x, j) => `${((j / (N - 1)) * 100).toFixed(1)}%{transform:${x[0]};opacity:${x[1]}}`).join("")}}[data-lb-mo="${i}"]{animation:lbmo${i} ${((N - 1) * 0.2).toFixed(1)}s linear infinite alternate!important}\n`;
+  });
+  return { css: out, n: (out.match(/@keyframes/g) || []).length };
 }
 
 /* v169: the site's fonts and pictures are saved too (so the copy keeps the real fonts and images, even when the site blocks hot-linking) */
@@ -291,6 +315,8 @@ async function capture(job, dir) {
     await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
     status(dir, 3);
     const c = await page.evaluate(cssInPage, ext); x.cssStats = { readable: c.readable, blocked: c.blocked };
+    /* v171: movement made by the site's JavaScript (floating arrows, moving badges, sliders…) is recorded frame by frame and becomes CSS animation */
+    const mo = await page.evaluate(motionSample).catch(() => ({ css: "", n: 0 })); if (mo.css) c.css += "\n/* Crecapo: movement recorded from the original page */\n" + mo.css; x.motionRecorded = mo.n;
     const html = await page.evaluate(renderedHtml);
     const fonts = await page.evaluate(() => [...document.querySelectorAll("link[rel=stylesheet][href*='fonts.googleapis'], link[rel=stylesheet][href*='use.typekit'], link[rel=stylesheet][href*='fonts.bunny']")].map((l) => l.href));
     fs.writeFileSync(path.join(dir, "rendered.html"), html); fs.writeFileSync(path.join(dir, "styles.css"), c.css);

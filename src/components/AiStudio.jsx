@@ -4,6 +4,9 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { aiWebsite, aiClone, aiShotClone, capRef, capPages, capPage, capKeep, useKept, exactCopyHtml, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
+import { WIDGETS_JS } from "./widgets-js.js";
+/* the clone's menus, dropdowns, accordions and tabs work in the preview too */
+const withWidgets = (h) => { const js = "<script>" + WIDGETS_JS + "</" + "script>"; return /<\/body>/i.test(h) ? h.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => js + "</body>") : h + js; };
 import Robot from "./Robot.jsx";
 
 const IDEAS = [
@@ -461,6 +464,10 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : <>What do you want to <em>create</em>?</>}</h1>
         <p className="ais-sub">Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after.</p>
 
+        <div className={"ais-grid" + (mode === "new" ? " has-tabs" : "")}>
+        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{[["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]].map(([k, ic, l, d]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
+        <div className="ais-col">
         <div className="ais-opts">
           {mode === "new" ? <>
             <div className="ais-seg">{[["landing", "✦", "Landing page"], ["website", "🌐", "Website"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)}
@@ -468,8 +475,6 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
           </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
         </div>
 
-        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{[["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]].map(([k, ic, l, d]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
         {run && busy ? <CloneRun run={run} busy={busy} /> : <div className="ais-wrap">
           <div className="ais-walk"><div className="ais-bot2"><Robot mood={busy ? "alert" : "happy"} /></div></div>
           <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "") + (mode === "new" ? " tab-" + tab : "")}>
@@ -485,8 +490,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
                 <small>Desktop screenshot, ~1440 px wide works best · several screenshots = one page, top to bottom</small></button>
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Notes (optional) — e.g. change the brand name to “Komal Studio”" disabled={!!busy} />
             </div> : <div className="ais-in">
-              <button className="ais-drop" onClick={() => imgIn.current.click()} disabled={!!busy} title="Add pictures (logo, products, photos)">
-                {firstImg ? <img src={firstImg.thumb} alt="" /> : <Ico d={I_IMG} s={34} />}<span className="ais-plus">+</span></button>
+
               <div className="ais-txt"><span className="ais-sp">✦</span>
                 <textarea ref={taRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} onPaste={onPaste} disabled={!!busy} autoFocus
                   placeholder={listen ? "Listening… speak now" : mode === "editor" ? "e.g. A pricing section with 3 plans: ₹499 basic, ₹999 pro, ₹1,999 premium — with a Book now button" : "Describe your page — what is it, who is it for, what should visitors do (register, call, buy)? Price, city, colours…"}
@@ -525,6 +529,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
         {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{IDEAS.map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        </div></div>
         {pick && <div className="pk-ov"><div className="pk-box">
           <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>
           <div className="pk-list">{pick.list.map((x) => { const on = pick.sel.includes(x.url); let pth = x.url; try { pth = new URL(x.url).pathname; } catch { /* */ } return (
@@ -602,6 +607,17 @@ function CloneReport({ cap, onClose }) {
 /* acts: [[how, icon, label, cls]] — the buttons at the bottom · badge: the green line at the top */
 function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setErr, onBack, onDone, acts, badge, backTitle = "Back to the brief" }) {
   const [view, setView] = useState("design");
+  /* v171: the page full size in a new browser tab — links between your pages work there too */
+  const tabWin = useRef(null);
+  const openTab = (k) => {
+    const pg = res.pages[k]; if (!pg) return;
+    const nav = '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href");if(/^[\\w.-]+\\.html$/.test(h)&&window.opener){e.preventDefault();window.opener.postMessage({lbGo:h},"*")}});<\/script>';
+    const html = withWidgets(/<\/body>/i.test(pg.html) ? pg.html.replace(/<\/body>/i, nav + "</body>") : pg.html + nav);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    if (tabWin.current && !tabWin.current.closed) { tabWin.current.location = url; tabWin.current.focus(); } else tabWin.current = window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  useEffect(() => { const h = (e) => { if (e.data && e.data.lbGo && tabWin.current && e.source === tabWin.current) { const k = res.pages.findIndex((x) => x.file === e.data.lbGo); if (k >= 0) openTab(k); } }; window.addEventListener("message", h); return () => window.removeEventListener("message", h); });
   const [i, setI] = useState(0), [dev, setDev] = useState("desktop"), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]), chatRef = useRef(null), [rep, setRep] = useState(false), [pics, setPics] = useState([]), picIn = useRef(null);
   /* v165: paste (Ctrl+V) or attach a screenshot — "make this part look like this" */
@@ -638,9 +654,10 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
   return (
     <div className="aip">
       <div className="aip-stage">
-        <div className="aip-vt" role="tablist"><button className={view === "design" ? "on" : ""} onClick={() => setView("design")}>🎨 Design</button><button className={view === "code" ? "on" : ""} onClick={() => setView("code")}>&lt;/&gt; Code</button></div>
+        <div className="aip-tb"><div className="aip-vt" role="tablist"><button className={view === "design" ? "on" : ""} onClick={() => setView("design")}>🎨 Design</button><button className={view === "code" ? "on" : ""} onClick={() => setView("code")}>&lt;/&gt; Code</button></div>
+          <button className="aip-open" onClick={() => openTab(Math.min(i, res.pages.length - 1))} title="See it full size in a new browser tab">↗ Preview in new tab</button></div>
         {view === "code" ? <CodeView pages={res.pages} i={Math.min(i, res.pages.length - 1)} setI={setI} /> : <div className={"aip-frame " + dev}>
-        <iframe title="Preview" srcDoc={page.html} sandbox="allow-scripts allow-forms" />
+        <iframe title="Preview" srcDoc={withWidgets(page.html)} sandbox="allow-scripts allow-forms" />
         {busy && <div className="aip-busy"><div className="ais-spark">✦</div><b>Updating your {res.type === "website" ? "page" : "page"}…</b><small>Usually 20–60 seconds</small></div>}
       </div>}</div>
       {/* v154: a calm, professional workspace panel — actions on top, changes as a short conversation, a clean composer */}

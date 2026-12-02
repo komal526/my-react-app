@@ -451,7 +451,15 @@ ANIMATION & INTERACTION — polished, never distracting:
 
 RESPONSIVE — MANDATORY on every page and EVERY section, not only the hero: design for desktop (1200px+), laptop (~1024px), tablet (768-1024px) and phones (360-767px). Include at least two breakpoints: @media (max-width:1024px) (fewer columns, smaller spacing) and @media (max-width:767px) (single column, stacked split layouts with the image first or second as it reads best, smaller headings via clamp(), full-width buttons, compact header). No horizontal scrolling at 360px, no text overflow, images scale, tap targets at least 44px, forms comfortable on a phone.
 
-CONTENT: use EVERY detail the user gave (names, brand, prices, dates, times, phone, WhatsApp, address, city, offers, features, bonuses, links) exactly as written — never drop or change them. Write specific, persuasive, benefit-led copy for this exact business and audience in the user's language; invent only realistic supporting details; no lorem ipsum and no "[placeholder]". The result must feel designed by an experienced agency — not a generic AI template.`;
+CONTENT: use EVERY detail the user gave (names, brand, prices, dates, times, phone, WhatsApp, address, city, offers, features, bonuses, links) exactly as written — never drop or change them. Write specific, persuasive, benefit-led copy for this exact business and audience in the user's language; invent only realistic supporting details; no lorem ipsum and no "[placeholder]". The result must feel designed by an experienced agency — not a generic AI template.
+
+PREMIUM QUALITY BAR — the result must look like a ₹1-lakh agency website, not a template:
+- A SHORT BRIEF ("a yoga website", "dentist landing page") is NOT a reason for a short page. Expand it like an expert: invent a believable brand name (unless given), a clear offer, real-sounding details (class timings, 3 pricing plans with what's included, team/instructors with names and roles, 3+ testimonials with names and places, 6+ FAQs, contact details, opening hours). A landing page has 9-12 sections; a website has 4-5 pages, each with 5-8 sections.
+- Every section has: a small eyebrow label (uppercase, letter-spaced, brand-coloured), a strong headline, supporting text and real content — cards, numbers, photos or lists. No empty or 2-line sections.
+- Visual richness: soft gradient or blob shapes behind the hero, an SVG wave / curve / angle divider between some sections, subtle background patterns (dots, grid) on 1-2 sections, overlapping image compositions (a main photo + a smaller floating card with a stat or rating), icon circles on feature cards, a dark high-contrast band for the offer / CTA.
+- Photos everywhere they belong (hero, about, each service card, team, gallery, testimonials avatars) — each with the exact right keywords for that spot.
+- Motion on every page: hero entrance keyframes + data-lb-anim on every section heading, card and image (staggered data-lb-delay) + hover states + 1-2 looping signature effects (floating badge, slow gradient, marquee of logos/testimonials).
+- Navigation: a sticky header; if there are many links, group them in a dropdown built with CSS (li:hover > .dropdown, li:focus-within > .dropdown) so every link inside it is clickable.`;
 export async function aiWebsite(ai, brief, multi, files = []) {
   const sys = multi
     ? `You are a world-class web designer and copywriter. Create a stunning, fully responsive and animated multi-page website with one consistent premium design across all pages. Output ONLY the pages, each one a complete HTML document (<!DOCTYPE html>…</html>) preceded by a line exactly like: ===PAGE Home|index.html=== . First page must be index.html. 3 to 5 pages. Every page has the same header with a <nav data-lb-autonav> containing links to every page file, and the same footer. ${AI_RULES}`
@@ -483,7 +491,10 @@ OUTPUT RULES (the Crecapo builder needs these)
 - Forms: <form data-lb-form="Form name" data-lb-success="Thank-you text"> with a name attribute on every input — keep the reference's fields, labels and button text.
 - Content that the reference reveals with JavaScript (e.g. elements hidden until scrolled into view) must be visible in your copy — give those elements data-lb-anim instead of opacity:0.
 - Write the COMPLETE code for every section — never "…", "rest of the content", "repeat for other items" or TODO comments.
-- No markdown, no explanations before or after the code.`;
+- No markdown, no explanations before or after the code.
+
+MENUS, DROPDOWNS & MEGA MENUS: rebuild every navigation submenu / mega-menu panel that exists in the reference as real HTML inside its menu item (all its columns, headings, icons, descriptions and links), hidden by default and opened with CSS — li:hover > .panel and li:focus-within > .panel (plus .lb-hov > .panel, a class the builder adds on click/tap) — never only a picture of it. Every link inside must be clickable. Mobile: the hamburger opens the same links.
+MOTION: copy every @keyframes, transition and animation-* value of the reference exactly (names, durations, delays, easing, iteration). Rules marked "Crecapo: movement recorded from the original page" are real movements measured in the browser — keep them as they are. Arrows, lines, underlines, badges and icons that move in the original must move the same way in the copy.`;
 /* v165: CLONE A SCREENSHOT — the user pasted / attached a picture of a design and wants that exact page as real HTML/CSS */
 const SHOT_RULES = `You are Crecapo's Screenshot-to-Code engine — a senior front-end engineer who rebuilds a design from screenshots with pixel-level accuracy. The FIRST attached image(s) are screenshots of ONE page, from top to bottom (each about 1440 px wide). Your job is to reproduce exactly what they show as one clean, editable, responsive HTML page. You never redesign, "improve" or modernise it.
 
@@ -498,7 +509,8 @@ WORK IN THIS ORDER (silently — output only the code):
 8. RESPONSIVE: desktop must match the screenshot; below 1024 px and 640 px stack columns sensibly, scale type with clamp(), no horizontal scroll, menu becomes a simple wrap or hamburger (CSS only).
 9. CHECK before you answer: compare your page with the screenshot block by block — position, size, colour, text — and fix anything that differs.
 
-BUILDER RULES: one complete HTML document, all CSS in one <style> in <head>, no JavaScript, no external CSS frameworks (Google Fonts link is fine). Each top-level section gets data-lb-name="<short name>". Any form keeps the visible fields and gets data-lb-form and input names. Use semantic tags and alt text.`;
+BUILDER RULES: one complete HTML document, all CSS in one <style> in <head>, no JavaScript, no external CSS frameworks (Google Fonts link is fine). Each top-level section gets data-lb-name="<short name>". Any form keeps the visible fields and gets data-lb-form and input names. Use semantic tags and alt text.
+MENUS: if the screenshot shows a dropdown / mega-menu, build it as real HTML in its menu item, opened with li:hover / li:focus-within (and .lb-hov) — every link clickable.`;
 export const aiClone = (ai, brief, multi, files = []) => cloneWith(CLONE_RULES, ai, brief, multi, files);
 export const aiShotClone = (ai, brief, files = []) => cloneWith(SHOT_RULES, ai, brief, false, files);
 async function cloneWith(rules, ai, brief, multi, files = []) {
