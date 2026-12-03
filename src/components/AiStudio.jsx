@@ -9,6 +9,8 @@ import { WIDGETS_JS } from "./widgets-js.js";
 const withWidgets = (h) => { const js = "<script>" + WIDGETS_JS + "</" + "script>"; return /<\/body>/i.test(h) ? h.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => js + "</body>") : h + js; };
 import Robot from "./Robot.jsx";
 
+const IDEAS_LP = ["Free live webinar on AI automation for business owners in India — 14 Dec, 8 PM IST, on Zoom, register with name, email and WhatsApp", "₹99 3-day Instagram growth challenge for coaches — starts 20 Dec, 7 PM, bonuses worth ₹4,999, pay by UPI", "1:1 business coaching program for clinic owners — book a free 30-min strategy call", "Free masterclass: how to get 100 leads a month from Meta ads — Hindi + English, this Sunday 11 AM"];
+const IDEAS_WS = ["Website for my dental clinic in Mohali — services, doctors, timings, gallery and appointment booking", "Digital marketing agency website — services, case studies, pricing, team and contact", "School website — academics, admissions, facilities, gallery, events and contact", "Yoga studio website — classes, batch timings, teachers, pricing and trial booking"];
 const IDEAS = [
   "Clone this website exactly: https://",
   "A landing page for my ₹499 astrology workshop on Sunday, with booking form and WhatsApp button",
@@ -168,11 +170,11 @@ function CodeView({ pages, i, setI }) {
 /* ================= v173: live build view for "Prompt to page" — canvas builds up on the left, steps + % on the right ================= */
 const useElapsed = (on) => { const [t, setT] = useState(0); useEffect(() => { if (!on) return undefined; const t0 = Date.now(); const i = setInterval(() => setT((Date.now() - t0) / 1000), 250); return () => clearInterval(i); }, [on]); return t; };
 const B_STEPS = [["Reading your brief", 0], ["Planning sections & content", 6], ["Choosing colours & fonts", 14], ["Writing the page (HTML + CSS)", 22], ["Adding photos & animations", 78], ["Final check", 90]];
-const SEC_PLAN = { landing: ["Header", "Hero", "Benefits", "About", "Services", "How it works", "Testimonials", "Pricing", "FAQ", "Contact / CTA", "Footer"], website: ["Home", "About", "Services", "Pricing", "Contact"] };
+const SEC_PLAN = { landing: ["Top bar + countdown", "Hero + main button", "What they get", "Host / proof", "Bonuses / offer", "Registration form", "FAQ", "Final call-to-action"], site1: ["Header", "Hero", "About", "Services", "Why us", "Testimonials", "Pricing", "FAQ", "Contact", "Footer"], multi: ["Sitemap", "Home", "About", "Services", "Work / proof", "Contact"] };
 function BuildRun({ run, busy }) {
   const t = useElapsed(true), pct = run.done ? 100 : Math.min(97, Math.round(99 * (1 - Math.exp(-t / 38))));
   const step = run.done ? B_STEPS.length : B_STEPS.reduce((k, [, at], i) => (pct >= at ? i : k), 0);
-  const plan = SEC_PLAN[run.type === "website" ? "website" : "landing"], shown = Math.round((Math.max(0, pct - 22) / 70) * plan.length);
+  const plan = SEC_PLAN[run.type] || SEC_PLAN.landing, shown = Math.round((Math.max(0, pct - 22) / 70) * plan.length);
   return (
     <div className="cr br">
       <div className="cr-canvas">
@@ -187,7 +189,7 @@ function BuildRun({ run, busy }) {
         <div className="cr-bar"><i style={{ width: pct + "%" }} /></div>
         <ol className="cr-steps">{B_STEPS.map(([l], k) => { const st = k < step ? "done" : k === step ? "on" : ""; return (
           <li key={l} className={st}><span className="cr-dot">{st === "done" ? "✓" : st === "on" ? <i /> : ""}</span>
-            <div><b>{l}{k === 3 && step >= 3 ? <small> {Math.min(plan.length, shown)}/{plan.length} {run.type === "website" ? "pages" : "sections"}</small> : null}</b>
+            <div><b>{l}{k === 3 && step >= 3 ? <small> {Math.min(plan.length, shown)}/{plan.length} {run.type === "multi" ? "pages" : "sections"}</small> : null}</b>
               {k === 0 && <div className="br-brief">“{(run.brief || "").slice(0, 150)}{(run.brief || "").length > 150 ? "…" : ""}”</div>}
               {k === 1 && step >= 1 && <div className="br-chips">{plan.map((x) => <em key={x}>{x}</em>)}</div>}
               {k === 2 && step >= 2 && <div className="cr-theme">{["#121852", "#f5b301", "#ffffff", "#22c55e"].map((c) => <i key={c} style={{ background: c }} />)}<em>Matching your brand</em></div>}
@@ -205,11 +207,12 @@ function EditRun() {
     <ol>{E_STEPS.map((l, k) => <li key={l} className={k < step ? "done" : k === step ? "on" : ""}><span>{k < step ? "✓" : k === step ? <i /> : ""}</span>{l}</li>)}</ol></div></div>);
 }
 
-export default function AiStudio({ mode = "new", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
+export default function AiStudio({ mode = "new", studio = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
   /* v170: three ways to start — describe it, clone a website link, or rebuild a screenshot */
-  const [tab, setTab] = useState("prompt"), [cUrl, setCUrl] = useState(""), [cHow, setCHow] = useState("exact"), [cNote, setCNote] = useState(""), [run, setRun] = useState(null);
+  const [wPages, setWPages] = useState("multi");
+  const [tab, setTab] = useState(studio === "clone" ? "url" : "prompt"), [cUrl, setCUrl] = useState(""), [cHow, setCHow] = useState("exact"), [cNote, setCNote] = useState(""), [run, setRun] = useState(null);
   const [listen, setListen] = useState(""), [lang, setLang0] = useState(() => { try { return localStorage.getItem("lb_ai_lang") || "en-IN"; } catch { return "en-IN"; } }), [srv, setSrv] = useState(null);
   const setLang = (v) => { setLang0(v); try { localStorage.setItem("lb_ai_lang", v); } catch { /* ignore */ } };
   /* after AI builds: a preview you can keep changing by asking, then Save / Open in editor */
@@ -233,6 +236,11 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const goTab = () => {
     if (mode !== "new" || tab === "prompt") return go();
+    if (tab === "photos") {
+      if (!files.some((f) => f.kind === "image")) return setErr("Add your photos first — logo, your own photo, product or event pictures (button below, drag & drop, or Ctrl+V).");
+      files.forEach((f) => { if (f.kind === "image") { f.use = "use"; f.touched = true; } });
+      return go();
+    }
     if (tab === "url") {
       let u = cUrl.trim(); if (!u) return setErr("Paste the website link first, e.g. https://example.com"); if (!/^https?:\/\//i.test(u)) u = "https://" + u;
       const extra = cNote.trim();
@@ -411,7 +419,8 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         const slugOf = (t, k) => (String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "page" + k) + ".html";
         /* v169: you choose the pages (up to 10) — each is opened in the real browser too, then they're linked to each other */
         if (type === "website" && cap && (cloneRef.pages || []).length) {
-          const picked = await new Promise((done) => setPick({ list: cloneRef.pages.slice(0, 24), sel: cloneRef.pages.slice(0, 4).map((x) => x.url), done }));
+          /* Clone Studio: no questions — every page in the site's menu (up to 10) is copied automatically */
+          const picked = studio === "clone" ? cloneRef.pages.slice(0, 10) : await new Promise((done) => setPick({ list: cloneRef.pages.slice(0, 24), sel: cloneRef.pages.slice(0, 4).map((x) => x.url), done }));
           if (picked.length) {
             try {
               setBusy(`Copying ${picked.length} more page${picked.length > 1 ? "s" : ""}…`);
@@ -466,16 +475,18 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       };
       if (mode === "editor") {
         if (how === "section") { const h = await aiSection(ai || {}, brief, send); onApply({ how: "section", html: useAll([h], true)[0] }); }
-        else { const pages = await aiWebsite(ai || {}, brief, false, send); onApply({ how: "page", html: useAll([pages[0].html])[0] }); }
+        else { const pages = await aiWebsite(ai || {}, brief, false, send, type === "website" ? "site1" : "landing"); onApply({ how: "page", html: useAll([pages[0].html])[0] }); }
       } else {
         if (cap) setCapStage(5);
         if (shot) { setCapList(SHOT_STEPS); setCapStage(0); setTimeout(() => setCapStage((x) => (x === 0 ? 1 : x)), 4000); setTimeout(() => setCapStage((x) => (x === 1 ? 2 : x)), 12000); setTimeout(() => setCapStage((x) => (x === 2 ? 3 : x)), 22000); }
         if (shot) setRun({ kind: "image", shot: refs[0].ref || refs[0].thumb, names: refs.map((f) => f.name).join(", "), step: 1, secs: 10 });
         if (shot || clone) setTimeout(() => R({ step: 2, fast: false }), shot ? 2500 : 0);
         const plainNew = !shot && !clone;
-        if (plainNew) setRun({ kind: "build", type, name: (n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40), brief: prompt.trim() || brief.slice(0, 200) });
+        /* v175: each studio has its own generator — landing = one short campaign page · website = AI-planned pages (or one long page) */
+        const siteMulti = type === "website" && !(studio === "website" && wPages === "single"), genKind = type === "landing" ? "landing" : siteMulti ? "multi" : "site1";
+        if (plainNew) setRun({ kind: "build", type: genKind, name: (n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40), brief: prompt.trim() || brief.slice(0, 200) });
         const sendShot = shot ? [...refs.map((f) => ({ kind: "image", mime: "image/jpeg", b64: (f.ref || f.thumb).split(",")[1], name: f.name })), ...send.slice(refs.length)] : send;
-        const pages = shot ? await aiShotClone(ai || {}, brief + `\n\nSCREENSHOT CLONE: rebuild the design in the first ${refs.length} attached screenshot(s) exactly (they are one page, top to bottom).`, sendShot) : clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, type === "website", send);
+        const pages = shot ? await aiShotClone(ai || {}, brief + `\n\nSCREENSHOT CLONE: rebuild the design in the first ${refs.length} attached screenshot(s) exactly (they are one page, top to bottom).`, sendShot) : clone ? await aiClone(ai || {}, brief, type === "website", send) : await aiWebsite(ai || {}, brief, siteMulti, send, genKind);
         if (plainNew) { R({ done: true }); await new Promise((ok) => setTimeout(ok, 900)); }
         R({ step: 3 });
         const keptAI = clone && cap ? await keepAssets() : {};
@@ -504,16 +515,19 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
       </header>
 
       <main className="ais-main">
-        <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : <>What do you want to <em>create</em>?</>}</h1>
-        <p className="ais-sub">Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after.</p>
+        <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : studio === "landing" ? <>Landing Page <em>Studio</em></> : studio === "website" ? <>Website <em>Studio</em></> : studio === "clone" ? <>Clone <em>Studio</em></> : <>What do you want to <em>create</em>?</>}</h1>
+        <p className="ais-sub">{studio === "landing" ? "One focused, high-converting page — webinar, masterclass, workshop, course, launch or lead form. Just describe your offer; AI picks the layout, images, countdown and animations." : studio === "website" ? "A complete website for your business — AI plans the pages, writes the content and designs everything. Choose multi-page or single-page." : studio === "clone" ? "Paste a website link — no prompt needed. Crecapo opens it in a real browser, copies every page's design, fonts, images and mobile layout, then opens it in your editor." : "Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after."}</p>
 
         <div className={"ais-grid" + (mode === "new" ? " has-tabs" : "")}>
-        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{[["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]].map(([k, ic, l, d]) => (
+        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{(studio === "clone" ? [["url", "🔗", "Clone a URL", "Paste a link — no prompt needed"]] : studio ? [["prompt", "✦", studio === "website" ? "Prompt to website" : "Prompt to page", "Describe it — AI does the rest"], ["photos", "📸", "Prompt + my images", "Your photos go into the page"], ["image", "🪄", "Recreate from image", "Copy a design from a screenshot"]] : [["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]]).map(([k, ic, l, d]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
         <div className="ais-col">
         <div className="ais-opts">
           {mode === "new" ? <>
-            <div className="ais-seg">{[["landing", "✦", "Landing page"], ["website", "🌐", "Website"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)}
+            <div className="ais-seg">{studio === "landing" ? <span className="ais-fixed"><span>✦</span>Landing page · always one page</span>
+              : studio === "website" ? [["multi", "🗂️", "Multi-page"], ["single", "📄", "Single-page"]].map(([k, ic, l]) => <button key={k} className={wPages === k ? "on" : ""} onClick={() => setWPages(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)
+              : studio === "clone" ? [["website", "🌐", "Whole website"], ["landing", "📄", "Only this page"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)
+              : [["landing", "✦", "Landing page"], ["website", "🌐", "Website"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)}
               <label className="ais-name"><span>👤</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" disabled={!!busy} /></label></div>
           </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
         </div>
@@ -525,7 +539,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
               <label className="ais-uin"><span>🔗</span><input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://website-to-copy.com" disabled={!!busy} autoFocus onKeyDown={(e) => { if (e.key === "Enter") goTab(); }} /></label>
               <div className="ais-how">{[["exact", "Exact copy", "The site's own code, as your browser sees it — closest match"], ["ai", "Rebuild with AI", "Clean, easy-to-edit code with the same design"]].map(([k, l, d]) => <button key={k} className={cHow === k ? "on" : ""} onClick={() => setCHow(k)} disabled={!!busy}><i />{l}<small>{d}</small></button>)}</div>
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Changes (optional) — e.g. use my business name “Komal Studio” and a blue colour" disabled={!!busy} />
-              <p className="ais-legal">Only clone websites you own or have permission to copy. Website type above = choose more pages to copy.</p>
+              <p className="ais-legal">{studio === "clone" ? "Whole website = every page in its menu (up to 10) is copied automatically, with its fonts, pictures and mobile layout." : "Website type above = choose more pages to copy."} Only clone websites you own or have permission to copy.</p>
             </div> : mode === "new" && tab === "image" ? <div className="ais-img">
               <div role="button" tabIndex={0} className={"ais-shotz" + (files.some((f) => f.kind === "image") ? " has" : "")} onClick={() => !busy && imgIn.current.click()} onKeyDown={(e) => { if (e.key === "Enter" && !busy) imgIn.current.click(); }}>
                 {files.some((f) => f.kind === "image") ? <span className="ais-shots">{files.map((f, k) => f.kind === "image" && <span key={k}><img src={f.thumb} alt="" />{!busy && <i role="button" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setFiles((x) => x.filter((_, j) => j !== k)); }}>✕</i>}</span>)}</span> : <Ico d={I_IMG} s={34} />}
@@ -536,7 +550,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
 
               <div className="ais-txt"><span className="ais-sp">✦</span>
                 <textarea ref={taRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} onPaste={onPaste} disabled={!!busy} autoFocus
-                  placeholder={listen ? "Listening… speak now" : mode === "editor" ? "e.g. A pricing section with 3 plans: ₹499 basic, ₹999 pro, ₹1,999 premium — with a Book now button" : "Describe your page — what is it, who is it for, what should visitors do (register, call, buy)? Price, city, colours…"}
+                  placeholder={listen ? "Listening… speak now" : mode === "editor" ? "e.g. A pricing section with 3 plans: ₹499 basic, ₹999 pro, ₹1,999 premium — with a Book now button" : tab === "photos" ? "Describe your offer and add your photos (your picture, logo, product, event) with the 🖼 button or Ctrl+V — AI designs the page around them…" : studio === "landing" ? "e.g. Free live webinar on AI automation for business owners in India, 14 Dec 8 PM, register with WhatsApp, host Komal Pathania…" : studio === "website" ? "e.g. Website for my dental clinic in Mohali — services, doctors, timings, gallery, book appointment…" : "Describe your page — what is it, who is it for, what should visitors do (register, call, buy)? Price, city, colours…"}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) go(); }} /></div>
             </div>}
             {files.length > 0 && tab !== "url" && <div className="ais-files">{files.map((f, i) => (
@@ -571,7 +585,7 @@ export default function AiStudio({ mode = "new", type: type0 = "landing", name: 
         {err && <div className="ais-err">{err}{!ready && <button onClick={onSetupAI}>Connect an AI</button>}</div>}
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
-        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{IDEAS.map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{(studio === "landing" ? IDEAS_LP : studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
         </div></div>
         {pick && <div className="pk-ov"><div className="pk-box">
           <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>

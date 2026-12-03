@@ -6863,3 +6863,8 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 .dash .wab-go{display:inline-flex!important;align-items:center;gap:10px;height:54px!important;padding:0 26px!important;margin-top:8px;border-radius:999px!important;border:0!important;background:#16a34a!important;color:#fff!important;font-weight:800!important;font-size:17px!important;cursor:pointer;box-shadow:0 14px 26px -12px rgba(22,163,74,.8)!important;transition:transform .15s}
 .dash .wab-go:hover{transform:translateY(-2px)}.dash .wab-go .wab-wa{background:#fff;color:#16a34a}
 .dash .wab-note{max-width:560px;color:#6b7194;font-size:12.5px;line-height:1.5;margin-top:6px}
+/* v175: Dashboard is a main heading (yellow like the others) that opens the dashboard */
+.dash>nav.sb3 a.sb3-ghl{text-decoration:none;cursor:pointer!important}.dash>nav.sb3 a.sb3-ghl:hover{background:rgba(255,255,255,.05)!important}
+.dash>nav.sb3 a.sb3-ghl.on{background:rgba(245,179,1,.14)!important;border-radius:10px!important}
+/* v175: studios */
+.ais-seg .ais-fixed{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;background:#f5b301;color:#121852;font-weight:800;font-size:14px;white-space:nowrap}

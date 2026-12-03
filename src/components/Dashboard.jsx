@@ -176,8 +176,11 @@ export default function Dashboard({ user, onLogout }) {
   useEffect(() => { const f = () => { if (/^#\/(preview|form|book|tpl|studio)\//.test(location.hash)) return; setView(viewFromUrl()); }; window.addEventListener("popstate", f); return () => window.removeEventListener("popstate", f); }, []);
   useEffect(() => { const g = (e) => { const d = e.detail; if (d && typeof d === "object") { setIgTile(d.card || ""); setView(d.view); } else setView(d); }; window.addEventListener("lb-go", g); return () => window.removeEventListener("lb-go", g); }, []);   /* other screens can jump to a view */
   useEffect(() => { const h = () => { if (/^#\/[\w-]+\/?$/.test(location.hash) && viewFromUrl() !== "pages") setView(viewFromUrl()); }; window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
-  const [studio, setStudio] = useState(() => { if (!/^#\/studio/.test(location.hash)) return null; let o = {}; try { o = JSON.parse(localStorage.getItem("lb_studio_go") || "{}"); localStorage.removeItem("lb_studio_go"); } catch { o = {}; } return { type: o.type || "landing", name: o.name || "", prompt: o.prompt || "", tab: true }; });
-  const studioTab = (o = {}) => { try { localStorage.setItem("lb_studio_go", JSON.stringify(o)); } catch { /* ignore */ } const w = window.open(appUrl() + "#/studio", "_blank"); if (!w) setStudio(o); };
+  const [studio, setStudio] = useState(() => { if (!/^#\/studio/.test(location.hash)) return null; let o = {}; try { o = JSON.parse(localStorage.getItem("lb_studio_go") || "{}"); localStorage.removeItem("lb_studio_go"); } catch { o = {}; } const hs = (location.hash.match(/^#\/studio\/(landing|website|clone)/) || [])[1] || o.studio || "";
+    return { type: hs === "landing" ? "landing" : hs ? "website" : o.type || "landing", studio: hs, name: o.name || "", prompt: o.prompt || "", tab: true }; });
+  const studioTab = (o = {}) => { try { localStorage.setItem("lb_studio_go", JSON.stringify(o)); } catch { /* ignore */ } const w = window.open(appUrl() + "#/studio" + (o.studio ? "/" + o.studio : ""), "_blank"); if (!w) setStudio(o); };
+  /* v175: the AI Studio menu (Landing Page · Website · Clone) opens that studio in its own tab */
+  const navTo = (k) => { if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
   /* the studio finished: save → your projects · editor → opens it (kept in Drafts until saved) · draft → Drafts */
   const studioDone = (n, pages, t, how = "editor") => {
     if (studio && studio.tab) history.replaceState(null, "", location.pathname + location.search);
@@ -463,7 +466,7 @@ export default function Dashboard({ user, onLogout }) {
 
   return (
     <div className={"dash" + (mini && wide ? " mini" : "")} onClick={() => um && setUm(false)}>
-      <Sidebar role={me ? me.role : ""} access={me && Array.isArray(me.access) ? me.access : null} mini={mini && wide} onMini={() => { const v = !mini; setMini(v); localStorage.setItem("lb_nav_mini", v ? "1" : "0"); }} open={navOpen} onClose={() => setNavOpen(false)} view={view} onView={setView} count={listed.length} user={user} onLogout={onLogout} badges={{ leads: leads.filter((l) => l.status === "new").length, followups: leads.filter((l) => l.fu && l.fu.at).length,   /* every follow-up still to do (due now + upcoming) */ forms: forms.length, calendar: cal.length }} />
+      <Sidebar role={me ? me.role : ""} access={me && Array.isArray(me.access) ? me.access : null} mini={mini && wide} onMini={() => { const v = !mini; setMini(v); localStorage.setItem("lb_nav_mini", v ? "1" : "0"); }} open={navOpen} onClose={() => setNavOpen(false)} view={view} onView={navTo} count={listed.length} user={user} onLogout={onLogout} badges={{ leads: leads.filter((l) => l.status === "new").length, followups: leads.filter((l) => l.fu && l.fu.at).length,   /* every follow-up still to do (due now + upcoming) */ forms: forms.length, calendar: cal.length }} />
       {navOpen && <div className="nv-ov" onClick={() => setNavOpen(false)} />}
       <section><Suspense fallback={<div className="lazy-load"><span className="pub-spin" /></div>}>
         <div className="mbar"><button className="mbar-btn" onClick={() => setNavOpen(true)} aria-label="Open menu"><span /><span /><span /></button>

@@ -118,10 +118,12 @@ const NAV = [["pages", "grid", "Dashboard"], ["templates", "card", "Templates"],
 
 /* grouped menu · collapses to an icon-only rail */
 const SHORT = { build: "Build", collect: "Collect", grow: "Grow", reports: "Reports" };
-const MINI = { followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
+const MINI = { "st-landing": "Landing", "st-website": "Website", "st-clone": "Clone", followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
 export const ACCESS_GROUPS = () => GROUPS;
 const GROUPS = [
-  ["build", "layers", "Build & Manage", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
+  /* v175: Dashboard is a main heading (opens the dashboard) with Projects + Templates under it; AI Studio has its 3 studios */
+  ["dash", "grid", "Dashboard", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
+  ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-clone", "copy", "Clone"]]],
   ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
@@ -132,12 +134,12 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
   const HIDE_MINI = ["followups", "analytics", "pixels", "lms"];
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
   /* v150: an account limited by its admin only sees the parts it was given */
-  const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(k))]).filter(([, , , items]) => items.length);
+  const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k))]).filter(([, , , items]) => items.length);
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem("lb_nav_shut") || "[]"); } catch { return []; } }), [fly, setFly] = useState("");
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); localStorage.setItem("lb_nav_shut", JSON.stringify(n)); };
   const go = (k) => { onView(k); onClose(); };
   /* v162: menu items are real links — right-click → "Open link in new tab" (or Ctrl/⌘-click, middle-click) opens that page in a new tab */
-  const lk = (k) => ({ href: urlForView(k), onClick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); go(k); } });
+  const lk = (k) => ({ href: /^st-/.test(k) ? appPath() + "#/studio/" + k.slice(3) : urlForView(k), onClick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); go(k); } });
   const isOn = (k) => view === k || (k === "pages" && view === "import");
   const Item = ({ k, ic, nm, sub }) => (
     <a className={"sb3-item" + (sub && !mini ? " sub" : "") + (isOn(k) ? " on" : "")} {...lk(k)} title={mini ? nm : undefined}>
@@ -157,11 +159,10 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
         {groups.flatMap(([, , , items]) => items).filter(([k]) => !HIDE_MINI.includes(k)).map(([k, ic, nm]) => (
           <a key={k} className={"sb3-m" + (isOn(k) ? " on" : "")} {...lk(k)} title={nm}><Icon n={ic} s={24} /><small>{MINI[k] || nm}</small>{badges[k] ? <i className="sb3-dotb" /> : null}</a>))}
       </div> : <div className="sb3-scroll">
-        {(!Array.isArray(access) || access.includes("projects")) && <Item k="pages" ic="grid" nm="Dashboard" />}
         {groups.map(([g, gic, label, items]) => {
           const closed = false; // groups always stay open
           return <div key={g} className={"sb3-grp" + (closed ? " shut" : "")}>
-            {!mini ? <div className="sb3-gh"><Icon n={gic} s={16} /><span>{label}</span></div> : <div className="sb3-sep" />}
+            {!mini ? (g === "dash" ? <a className={"sb3-gh sb3-ghl" + (isOn("pages") ? " on" : "")} {...lk("pages")}><Icon n={gic} s={16} /><span>{label}</span></a> : <div className="sb3-gh"><Icon n={gic} s={16} /><span>{label}</span></div>) : <div className="sb3-sep" />}
             {!closed && <div className={mini ? "" : "sb3-tree"}>{items.map(([k, ic, nm]) => <Item key={k} k={k} ic={ic} nm={nm} sub />)}</div>}
           </div>;
         })}
