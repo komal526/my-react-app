@@ -207,7 +207,10 @@ function EditRun() {
     <ol>{E_STEPS.map((l, k) => <li key={l} className={k < step ? "done" : k === step ? "on" : ""}><span>{k < step ? "✓" : k === step ? <i /> : ""}</span>{l}</li>)}</ol></div></div>);
 }
 
-export default function AiStudio({ mode = "new", studio = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
+export default function AiStudio({ mode = "new", studio: studio0 = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
+  /* v180: "Create with AI" opens a hub page first — pick Landing Page · Website · Clone, then that studio opens */
+  const [studio, setStudioS] = useState(studio0), fromHub = useRef(!studio0 && !prompt0 && mode === "new");
+  const [adv, setAdv] = useState(false);
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
   /* v170: three ways to start — describe it, clone a website link, or rebuild a screenshot */
@@ -515,39 +518,15 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
   if (res) return <StudioPreview res={res} setRes={setRes} ai={ai} lang={lang} mic={mic} listen={listen} stopMic={stopMic} err={err} setErr={setErr}
     onBack={() => { setRes(null); setErr(""); }} onDone={(how) => onCreate(res.name, res.pages, res.type, how)} />;
 
-  return (
-    <div className="ais" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <i className="ais-blob b1" /><i className="ais-blob b2" /><i className="ais-blob b3" /><i className="ais-dots d1" /><i className="ais-dots d2" />
-      <i className="ais-star s1">✦</i><i className="ais-star s2">✦</i><i className="ais-star s3">✦</i><i className="ais-star s4">✦</i>
-      {/* floating cards on the right: picture · document · code */}
-      <div className="ais-deco" aria-hidden="true"><i className="ais-ring" /><span className="ais-cd c1"><Ico d={I_IMG} s={34} /></span><span className="ais-cd c2"><b /><b /><b /><b /></span><span className="ais-cd c3">&lt;/&gt;</span></div>
-      <header className="ais-top">
-        <button className="ais-back" onClick={onClose} disabled={!!busy}>← Back</button>
-        <span className="ais-brand">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <i className="ais-hex">⬡</i>}{BRAND.product} AI Studio</span>
-        <span className={"ais-ai " + (ready ? "on" : srv === null && !ai ? "" : "off")}>{ready ? <><i />{provName}</> : srv === null ? "Checking AI…" : "No AI connected"}</span>
-      </header>
-
-      <main className="ais-main">
-        <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : studio === "landing" ? <>Landing Page <em>Studio</em></> : studio === "website" ? <>Website <em>Studio</em></> : studio === "clone" ? <>Clone <em>Studio</em></> : <>What do you want to <em>create</em>?</>}</h1>
-        <p className="ais-sub">{studio === "landing" ? "One focused, high-converting page — webinar, masterclass, workshop, course, launch or lead form. Just describe your offer; AI picks the layout, images, countdown and animations." : studio === "website" ? "A complete website for your business — AI plans the pages, writes the content and designs everything. Choose multi-page or single-page." : studio === "clone" ? "Paste a website link — no prompt needed. Crecapo opens it in a real browser, copies every page's design, fonts, images and mobile layout, then opens it in your editor." : "Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after."}</p>
-
-        <div className={"ais-grid" + (mode === "new" && !studio ? " has-tabs" : studio ? " st-one" : "")}>
-        {mode === "new" && !studio && !(run && busy) && <div className="ais-tabs" role="tablist">{(studio === "clone" ? [["url", "🔗", "Clone from a URL", "Paste a link — no prompt needed"], ["image", "🖼️", "Clone from images", "Up to 10 screenshots of one page"]] : studio ? [["prompt", "✦", studio === "website" ? "Prompt to website" : "Prompt to page", "Describe it — AI does the rest"], ["photos", "📸", "Prompt + my images", "Your photos go into the page"], ["image", "🪄", "Recreate from image", "Copy a design from a screenshot"]] : [["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]]).map(([k, ic, l, d]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
-        <div className="ais-col">
-        <div className="ais-opts">
-          {mode === "new" ? <>
-            <div className="ais-seg">{studio === "landing" ? <span className="ais-fixed"><span>✦</span>Landing page · always one page</span>
-              : studio === "website" ? [["multi", "🗂️", "Multi-page"], ["single", "📄", "Single-page"]].map(([k, ic, l]) => <button key={k} className={wPages === k ? "on" : ""} onClick={() => setWPages(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)
-              : studio === "clone" ? (tab !== "url" ? <span className="ais-fixed"><span>🖼️</span>Screenshots → one editable page</span> : [["website", "🌐", "Whole website"], ["landing", "📄", "Only this page"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>))
-              : [["landing", "✦", "Landing page"], ["website", "🌐", "Website"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)}
-              <label className="ais-name"><span>👤</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" disabled={!!busy} /></label></div>
-          </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
-        </div>
-
-        {run && busy ? (run.kind === "build" ? <BuildRun run={run} busy={busy} /> : <CloneRun run={run} busy={busy} />) : <div className="ais-wrap">
-          <div className="ais-walk"><div className="ais-bot2"><Robot mood={busy ? "alert" : "happy"} /></div></div>
-          <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "") + (mode === "new" ? " tab-" + tab : "")}>
+  const pickBox = pick && <div className="pk-ov"><div className="pk-box">
+          <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>
+          <div className="pk-list">{pick.list.map((x) => { const on = pick.sel.includes(x.url); let pth = x.url; try { pth = new URL(x.url).pathname; } catch { /* */ } return (
+            <label key={x.url} className={"pk-row" + (on ? " on" : "")}><input type="checkbox" checked={on} disabled={!on && pick.sel.length >= 10} onChange={() => setPick((p) => ({ ...p, sel: on ? p.sel.filter((u) => u !== x.url) : [...p.sel, x.url] }))} /><span><b>{x.text}</b><small>{pth}</small></span></label>); })}</div>
+          <div className="pk-f"><span>{pick.sel.length} of 10 selected · plus the home page</span><div className="grow" />
+            <button className="pk-g" onClick={() => { pick.done([]); setPick(null); }}>Only the home page</button>
+            <button className="pk-p" onClick={() => { pick.done(pick.list.filter((x) => pick.sel.includes(x.url))); setPick(null); }}>Copy {pick.sel.length + 1} pages →</button></div>
+        </div></div>;
+  const boxInner = (<>
             {mode === "new" && tab === "url" ? <div className="ais-url">
               <label className="ais-uin"><span>🔗</span><input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://website-to-copy.com" disabled={!!busy} autoFocus onKeyDown={(e) => { if (e.key === "Enter") goTab(); }} /></label>
               <div className="ais-how">{[["exact", "Exact copy", "The site's own code, as your browser sees it — closest match"], ["ai", "Rebuild with AI", "Clean, easy-to-edit code with the same design"]].map(([k, l, d]) => <button key={k} className={cHow === k ? "on" : ""} onClick={() => setCHow(k)} disabled={!!busy}><i />{l}<small>{d}</small></button>)}</div>
@@ -581,13 +560,116 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
                 <select className="ais-lang" value={lang} onChange={(e) => setLang(e.target.value)} disabled={!!listen || !!busy}>{LANGS.map(([v, , full]) => <option key={v} value={v}>{full.split("·").reverse().map((x) => x.trim()).join(" · ")}</option>)}</select></label>
               {mode === "new" && <button className="ais-ic talk" title="Talk with AI — it asks you a few questions by voice, then builds" onClick={() => { stopMic(); setTalk(true); }} disabled={!!busy || !ready}><Ico d={I_TALK} /></button>}
             </div>}
-            <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
-            <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
             {listen === "brief" && <div className="ais-listen" onClick={stopMic}><span className="ais-wave"><i /><i /><i /><i /><i /></span><b>Listening… speak in {langName(lang)}</b><small>Tap to stop</small></div>}
             {busy && capStage === null && <div className="ais-busy"><div className="ais-spark">✦</div><b>{busy}</b><span>{STEPS[step]}</span><div className="ais-prog"><i style={{ width: Math.min(95, 12 + step * 16) + "%" }} /></div><small>Usually 20–90 seconds. Keep this window open.</small></div>}
             {busy && capStage !== null && <div className="ais-busy cap"><b>{busy}</b>
               <ol className="cap-steps">{(capList || CAP_STEPS).map((l, k) => <li key={l} className={k < capStage ? "done" : k === capStage ? "on" : ""}><i>{k < capStage ? "✓" : k + 1}</i>{l}</li>)}</ol>
               <div className="ais-prog"><i style={{ width: Math.min(97, 6 + capStage * 13) + "%" }} /></div><small>{capList ? "AI is rebuilding your screenshot as a real page, then a browser checks it. Usually 40–150 seconds — keep this window open." : "A real browser on your server is studying the website. Usually 30–120 seconds — keep this window open."}</small></div>}
+  </>);
+  const segNew = (<div className="ais-seg">{studio === "landing" ? <span className="ais-fixed"><span>✦</span>Landing page · always one page</span>
+              : studio === "website" ? [["multi", "🗂️", "Multi-page"], ["single", "📄", "Single-page"]].map(([k, ic, l]) => <button key={k} className={wPages === k ? "on" : ""} onClick={() => setWPages(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)
+              : studio === "clone" ? (tab !== "url" ? <span className="ais-fixed"><span>🖼️</span>Screenshots → one editable page</span> : [["website", "🌐", "Whole website"], ["landing", "📄", "Only this page"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>))
+              : [["landing", "✦", "Landing page"], ["website", "🌐", "Website"]].map(([k, ic, l]) => <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} disabled={!!busy}><span>{ic}</span>{l}</button>)}
+              <label className="ais-name"><span>👤</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" disabled={!!busy} /></label></div>);
+  const SNAME = { landing: "Landing Page", website: "Website", clone: "Clone" }[studio] || "";
+  const goLabel = mode === "editor" ? (how === "section" ? "Add section" : "Rebuild page") : tab === "url" ? "Clone " + (type === "website" ? "website" : "page") : tab === "image" ? "Build from screenshot" : "Create " + (type === "website" ? "website" : "page");
+  const me = (() => { try { const o = JSON.parse(localStorage.getItem("lb_session") || "{}"); return (o.name || o.email || "").trim(); } catch { return ""; } })();
+  const qaOn = (t) => prompt.toLowerCase().includes(t.toLowerCase());
+  const qaToggle = (t) => setPrompt((p) => (qaOn(t) ? p.split("\n").filter((l) => l.replace(/^[•\-\s]+/, "").trim().toLowerCase() !== t.toLowerCase()).join("\n").trim() : (p.trim() ? p.trim() + "\n• " + t : "• " + t)));
+  const QA = [["🎨", "Brighter colours", "Make your page vibrant", "Use bright, vibrant colours"], [WA_ICON, "WhatsApp button", "Add WhatsApp contact", "Add a floating WhatsApp chat button"], ["⭐", "Customer reviews", "Show happy customers", "Add a customer reviews section"], [<b key="q" className="sv-q">?</b>, "FAQ section", "Answer common questions", "Add an FAQ section"]];
+  const CL_STEPS = [["🔗", "Paste the link", "Or add screenshots of one page"], ["🌐", "A real browser opens it", "On your own server, like a visitor"], ["🎨", "Design is copied", "Fonts, images, animations, mobile layout"], ["✏️", "Opens in your editor", "Change text, colours and photos"]];
+  const pickStudio = (k) => { setStudioS(k); setType(k === "landing" ? "landing" : "website"); setTab(k === "clone" ? "url" : "prompt"); setErr(""); };
+  const shell = (crumb, body) => (
+    <div className="ais sv" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <i className="sv-wave w1" /><i className="sv-wave w2" /><i className="sv-wave w3" />
+      <header className="sv-top">
+        <span className="sv-logo">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#f5b301" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M3 7l9 5 9-5M12 12v10" /></svg>}<span><b>{BRAND.product || "LaunchBuilder"}</b><small>Studio</small></span></span>
+        <nav className="sv-crumb"><button onClick={() => (busy ? null : studio && fromHub.current ? pickStudio("") : onClose())} title={studio && fromHub.current ? "All studios" : "Back"} disabled={!!busy}><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" /></svg></button><i>›</i>{crumb}</nav>
+        <div className="grow" />
+        <span className={"sv-ai " + (ready ? "on" : "off")}>{ready ? <><i />{provName}</> : srv === null ? "Checking AI…" : <button onClick={onSetupAI}>Connect an AI</button>}</span>
+        {me && <span className="sv-me" title={me}>{me[0].toUpperCase()}</span>}
+      </header>
+      {body}
+      <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
+      <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
+      {pickBox}
+      {talk && <VoiceChat ai={ai} integ={integ} lang={lang} onLang={setLang} voiceOn={voiceOn} setVoice={setVoice} onClose={() => setTalk(false)} onBrief={(b) => { setTalk(false); setPrompt(b); go(b); }} />}
+    </div>);
+
+  /* ---- the hub: three studios ---- */
+  if (mode === "new" && !studio && fromHub.current) return shell(<span>AI Studio</span>, (
+    <main className="sv-main sv-hub">
+      <section className="sv-hero"><div className="sv-robot"><Robot mood="happy" /></div><div><h1>What do you want to <em>create</em>?</h1><p>Pick a studio — each one is made for its job.</p></div></section>
+      <div className="sv-hubs">{[["landing", "🚀", "Landing Page Studio", "One focused, high-converting page — webinar, masterclass, course, launch or lead form.", ["Always one page", "Countdown & lead form", "Ready in ~1 minute"]], ["website", "🌐", "Website Studio", "A complete business website — AI plans the pages, writes the content and designs it.", ["Multi-page or single-page", "Shared menu & footer", "Your photos & documents"]], ["clone", "🧬", "Clone Studio", "Copy a website from its link or from screenshots — fonts, images and mobile layout.", ["Whole site (up to 10 pages)", "Or up to 10 screenshots", "Opens in your editor"]]].map(([k, ic, t, d, pts]) => (
+        <button key={k} className={"sv-hubc h-" + k} onClick={() => pickStudio(k)}><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">Open studio <Ico d={I_ARROW} s={16} /></span></button>))}</div>
+      <p className="sv-hubtip">Tip: the 🏠 button inside a studio brings you back here to switch.</p>
+      {!ready && srv === false && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
+    </main>));
+
+  /* ---- a studio (Landing Page · Website · Clone) ---- */
+  if (mode === "new" && studio) return shell(<span>{SNAME} Studio</span>, (
+    <main className="sv-main">
+      <section className="sv-hero"><div className="sv-robot"><Robot mood={busy ? "alert" : "happy"} /></div>
+        <div><h1>{SNAME} <em>Studio</em></h1><p>{studio === "landing" ? "Create stunning, high-converting landing pages with the power of AI" : studio === "website" ? "A complete website for your business — pages, content and design by AI" : "Copy any website you own — from its link or from screenshots"}</p></div>
+        <span className={"sv-stat" + (ready ? "" : " off")}><i />{busy ? "Working…" : ready ? "Ready · " + (studio === "clone" ? "paste a link" : "describe your " + (type === "website" ? "website" : "page")) : "No AI connected"}</span></section>
+      {run && busy ? <div className="sv-run">{run.kind === "build" ? <BuildRun run={run} busy={busy} /> : <CloneRun run={run} busy={busy} />}</div> : <div className="sv-body">
+        <div className="sv-card">
+          <div className="sv-ch"><span className="sv-spark">✦</span><b>{studio === "clone" ? (tab === "image" ? "Clone from screenshots" : "Paste the website link") : studio === "website" ? "Describe your website" : "Describe your landing page"}</b><div className="grow" /><span className="sv-pow">✦ Powered by AI</span></div>
+          <div className={"ais-box v87 sv-box" + (listen ? " rec" : "") + (busy ? " busy" : "") + " tab-" + tab}>{boxInner}</div>
+          {err && <div className="ais-err">{err}{!ready && <button onClick={onSetupAI}>Connect an AI</button>}</div>}
+          {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
+        </div>
+        <aside className="sv-side">
+          <div className="sv-sh"><b><span>⚡</span>{studio === "clone" ? "How it works" : "Quick Actions"}</b><small>{studio === "clone" ? "Four steps, fully automatic" : "Tap to add to your page — tap again to remove"}</small></div>
+          <div className="sv-qas">{studio === "clone" ? CL_STEPS.map(([ic, t, d], k) => <div key={t} className="sv-qa st"><span className="sv-qi">{ic}</span><span><b>{t}</b><small>{d}</small></span><em>{k + 1}</em></div>)
+            : QA.map(([ic, t, d, line]) => <button key={t} className={"sv-qa" + (qaOn(line) ? " on" : "")} onClick={() => qaToggle(line)} disabled={!!busy}><span className="sv-qi">{ic}</span><span><b>{t}</b><small>{d}</small></span><em>{qaOn(line) ? "✓" : <Ico d={I_ARROW} s={15} />}</em></button>)}</div>
+          {studio !== "clone" && <button className="sv-cta" onClick={() => { const L = studio === "website" ? IDEAS_WS : IDEAS_LP; setPrompt(L[Math.floor(Math.random() * L.length)]); }} disabled={!!busy}><span className="sv-rk">🚀</span><span><b>Need an idea?</b><small>Try an example prompt</small></span><em><Ico d={I_ARROW} s={15} /></em></button>}
+        </aside>
+      </div>}
+      {!(run && busy) && <footer className="sv-foot">
+        <div className="sv-pill">
+          <button className={"sv-voice" + (voiceOn ? " on" : "")} onClick={() => setVoice(!voiceOn)} title="The AI's voice in voice chat"><Ico d={voiceOn ? I_SPK : I_MUTE} s={20} />Voice {voiceOn ? "on" : "off"}<i /></button>
+          <span className="sv-sep" />
+          <div className="sv-advw"><button className={"sv-adv" + (adv ? " on" : "")} onClick={() => setAdv(!adv)} disabled={!!busy}><span className="sv-spark">✦</span>Advanced options<i>⌄</i></button>
+            {adv && <div className="sv-advp" onMouseLeave={() => setAdv(false)}><small>{studio === "website" ? "Pages & name" : studio === "clone" ? "What to copy & name" : "Name"}</small>{segNew}</div>}</div>
+        </div>
+        <div className="grow" />
+        <button className="sv-go" onClick={goTab} disabled={!!busy || !ready}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20L15 9M14 4v2M19 9h2M18 5l-1.5 1.5M11 3.5l.5 1.5M20.5 13l-1.5-.5" /></svg>{goLabel.replace(/^Create (page|website)$/, (m, x) => "Create " + (x === "page" ? "Page" : "Website"))}<Ico d={I_ARROW} s={20} /></button>
+      </footer>}
+    </main>));
+
+  return (
+    <div className="ais" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <i className="ais-blob b1" /><i className="ais-blob b2" /><i className="ais-blob b3" /><i className="ais-dots d1" /><i className="ais-dots d2" />
+      <i className="ais-star s1">✦</i><i className="ais-star s2">✦</i><i className="ais-star s3">✦</i><i className="ais-star s4">✦</i>
+      {/* floating cards on the right: picture · document · code */}
+      <div className="ais-deco" aria-hidden="true"><i className="ais-ring" /><span className="ais-cd c1"><Ico d={I_IMG} s={34} /></span><span className="ais-cd c2"><b /><b /><b /><b /></span><span className="ais-cd c3">&lt;/&gt;</span></div>
+      <header className="ais-top">
+        <button className="ais-back" onClick={onClose} disabled={!!busy}>← Back</button>
+        <span className="ais-brand">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <i className="ais-hex">⬡</i>}{BRAND.product} AI Studio</span>
+        <span className={"ais-ai " + (ready ? "on" : srv === null && !ai ? "" : "off")}>{ready ? <><i />{provName}</> : srv === null ? "Checking AI…" : "No AI connected"}</span>
+      </header>
+
+      <main className="ais-main">
+        <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : studio === "landing" ? <>Landing Page <em>Studio</em></> : studio === "website" ? <>Website <em>Studio</em></> : studio === "clone" ? <>Clone <em>Studio</em></> : <>What do you want to <em>create</em>?</>}</h1>
+        <p className="ais-sub">{studio === "landing" ? "One focused, high-converting page — webinar, masterclass, workshop, course, launch or lead form. Just describe your offer; AI picks the layout, images, countdown and animations." : studio === "website" ? "A complete website for your business — AI plans the pages, writes the content and designs everything. Choose multi-page or single-page." : studio === "clone" ? "Paste a website link — no prompt needed. Crecapo opens it in a real browser, copies every page's design, fonts, images and mobile layout, then opens it in your editor." : "Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after."}</p>
+
+        <div className={"ais-grid" + (mode === "new" && !studio ? " has-tabs" : studio ? " st-one" : "")}>
+        {mode === "new" && !studio && !(run && busy) && <div className="ais-tabs" role="tablist">{(studio === "clone" ? [["url", "🔗", "Clone from a URL", "Paste a link — no prompt needed"], ["image", "🖼️", "Clone from images", "Up to 10 screenshots of one page"]] : studio ? [["prompt", "✦", studio === "website" ? "Prompt to website" : "Prompt to page", "Describe it — AI does the rest"], ["photos", "📸", "Prompt + my images", "Your photos go into the page"], ["image", "🪄", "Recreate from image", "Copy a design from a screenshot"]] : [["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]]).map(([k, ic, l, d]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
+        <div className="ais-col">
+        <div className="ais-opts">
+          {mode === "new" ? <>
+            {segNew}
+          </> : <div className="ais-seg">{[["section", "Add a new section"], ["page", "Replace the whole page"]].map(([k, l]) => <button key={k} className={how === k ? "on" : ""} onClick={() => setHow(k)} disabled={!!busy}>{l}</button>)}</div>}
+        </div>
+
+        {run && busy ? (run.kind === "build" ? <BuildRun run={run} busy={busy} /> : <CloneRun run={run} busy={busy} />) : <div className="ais-wrap">
+          <div className="ais-walk"><div className="ais-bot2"><Robot mood={busy ? "alert" : "happy"} /></div></div>
+          <div className={"ais-box v87" + (listen ? " rec" : "") + (busy ? " busy" : "") + (mode === "new" ? " tab-" + tab : "")}>
+            {boxInner}
+            <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
+            <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
           </div>
           <div className="ais-under">
             {mode === "new" && <button className={"ais-voice" + (voiceOn ? " on" : "")} onClick={() => setVoice(!voiceOn)} title="The AI's voice in voice chat"><Ico d={voiceOn ? I_SPK : I_MUTE} s={20} />Voice {voiceOn ? "on" : "off"}<i /></button>}
@@ -601,14 +683,7 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
 
         {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{(studio === "landing" ? IDEAS_LP : studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{!studio && x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
         </div></div>
-        {pick && <div className="pk-ov"><div className="pk-box">
-          <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>
-          <div className="pk-list">{pick.list.map((x) => { const on = pick.sel.includes(x.url); let pth = x.url; try { pth = new URL(x.url).pathname; } catch { /* */ } return (
-            <label key={x.url} className={"pk-row" + (on ? " on" : "")}><input type="checkbox" checked={on} disabled={!on && pick.sel.length >= 10} onChange={() => setPick((p) => ({ ...p, sel: on ? p.sel.filter((u) => u !== x.url) : [...p.sel, x.url] }))} /><span><b>{x.text}</b><small>{pth}</small></span></label>); })}</div>
-          <div className="pk-f"><span>{pick.sel.length} of 10 selected · plus the home page</span><div className="grow" />
-            <button className="pk-g" onClick={() => { pick.done([]); setPick(null); }}>Only the home page</button>
-            <button className="pk-p" onClick={() => { pick.done(pick.list.filter((x) => pick.sel.includes(x.url))); setPick(null); }}>Copy {pick.sel.length + 1} pages →</button></div>
-        </div></div>}
+        {pickBox}
         {talk && <VoiceChat ai={ai} integ={integ} lang={lang} onLang={setLang} voiceOn={voiceOn} setVoice={setVoice} onClose={() => setTalk(false)} onBrief={(b) => { setTalk(false); setPrompt(b); go(b); }} />}
         <p className="ais-foot"><i>⬡</i>Paste a screenshot (Ctrl+V) + “clone this” to copy a design exactly · pictures go into your page · documents give AI your real details (prices, services, dates) · Ctrl+Enter to create</p>
       </main>
@@ -617,6 +692,7 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
 }
 
 /* ---------- the finished page: preview it, keep asking for changes, then Save / Open in editor ---------- */
+const WA_ICON = <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>;
 const QUICK = [["🎨", "Make the colours brighter"], [<svg key="w" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>, "Add a WhatsApp button"], ["⭐", "Add customer reviews"], [<b key="q" className="aip-Q">?</b>, "Add an FAQ section"]];
 const DEV = { desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>, tablet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M11 18h2" /></>, mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" /></> };
 const I_UNDO = <path d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3" />;
