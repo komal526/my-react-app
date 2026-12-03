@@ -7,9 +7,21 @@ const wa = require('./whatsapp');
 const APP_ORIGIN = new URL(APP_URL).origin;
 let win = null, view = null;
 
+// small log file next to the app, so we can see why it closed (Windows hides Electron's console output)
+const fs = require('fs');
+const LOG = path.join(__dirname, 'crecapo-log.txt');
+const log = (m) => { try { fs.appendFileSync(LOG, new Date().toISOString() + '  ' + m + '\n'); } catch { /* read-only folder */ } console.log(m); };
+process.on('uncaughtException', (e) => { log('ERROR: ' + (e && e.stack || e)); try { dialog.showErrorBox('Crecapo could not start', String(e && e.message || e)); } catch { /* not ready */ } });
+log('Crecapo starting (Electron ' + process.versions.electron + ')');
+
 // one Crecapo window only — opening the app again brings the existing window forward
-if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+if (!app.requestSingleInstanceLock()) { log('Crecapo is already running — showing that window instead. (If you see no window, end "Electron" in Task Manager and start again.)'); app.quit(); }
+app.on('second-instance', () => {
+  if (!win) { createMain(); return; }
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+});
 
 /* which Crecapo account is logged in (its email) — each account gets its own WhatsApp login on this computer */
 async function appUser() {

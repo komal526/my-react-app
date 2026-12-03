@@ -6868,3 +6868,4 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 .dash>nav.sb3 a.sb3-ghl.on{background:rgba(245,179,1,.14)!important;border-radius:10px!important}
 /* v175: studios */
 .ais-seg .ais-fixed{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;background:#f5b301;color:#121852;font-weight:800;font-size:14px;white-space:nowrap}
+.ais-col .ais-shotz .ais-shots{max-height:132px;overflow:auto;padding:6px}.ais-col .ais-shotz .ais-shots img{height:56px;max-width:96px}
