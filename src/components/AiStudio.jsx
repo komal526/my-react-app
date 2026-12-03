@@ -599,9 +599,9 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
   /* ---- the hub: three studios ---- */
   if (mode === "new" && !studio && fromHub.current) return shell(<span>AI Studio</span>, (
     <main className="sv-main sv-hub">
-      <section className="sv-hero"><div className="sv-robot"><Robot mood="happy" /></div><div><h1>What do you want to <em>create</em>?</h1><p>Pick a studio — each one is made for its job.</p></div></section>
+      <section className="sv-hero"><div className="sv-robot"><Robot mood="happy" /></div><div><h1>What do you want to <em>create<Swoosh /></em>?</h1><p>Pick a studio — each one is made for its job.</p></div></section>
       <div className="sv-hubs">{[["landing", "🚀", "Landing Page Studio", "One focused, high-converting page — webinar, masterclass, course, launch or lead form.", ["Always one page", "Countdown & lead form", "Ready in ~1 minute"]], ["website", "🌐", "Website Studio", "A complete business website — AI plans the pages, writes the content and designs it.", ["Multi-page or single-page", "Shared menu & footer", "Your photos & documents"]], ["clone", "🧬", "Clone Studio", "Copy a website from its link or from screenshots — fonts, images and mobile layout.", ["Whole site (up to 10 pages)", "Or up to 10 screenshots", "Opens in your editor"]]].map(([k, ic, t, d, pts]) => (
-        <button key={k} className={"sv-hubc h-" + k} onClick={() => pickStudio(k)}><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">Open studio <Ico d={I_ARROW} s={16} /></span></button>))}</div>
+        <button key={k} className={"sv-hubc h-" + k} onClick={() => pickStudio(k)}><HubArt k={k} /><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">Open studio <Ico d={I_ARROW} s={16} /></span></button>))}</div>
       <p className="sv-hubtip">Tip: the 🏠 button inside a studio brings you back here to switch.</p>
       {!ready && srv === false && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
     </main>));
@@ -610,7 +610,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
   if (mode === "new" && studio) return shell(<span>{SNAME} Studio</span>, (
     <main className="sv-main">
       <section className="sv-hero"><div className="sv-robot"><Robot mood={busy ? "alert" : "happy"} /></div>
-        <div><h1>{SNAME} <em>Studio</em></h1><p>{studio === "landing" ? "Create stunning, high-converting landing pages with the power of AI" : studio === "website" ? "A complete website for your business — pages, content and design by AI" : "Copy any website you own — from its link or from screenshots"}</p></div>
+        <div><h1>{SNAME} <em>Studio<Swoosh /></em></h1><p>{studio === "landing" ? "Create stunning, high-converting landing pages with the power of AI" : studio === "website" ? "A complete website for your business — pages, content and design by AI" : "Copy any website you own — from its link or from screenshots"}</p></div>
         <span className={"sv-stat" + (ready ? "" : " off")}><i />{busy ? "Working…" : ready ? "Ready · " + (studio === "clone" ? "paste a link" : "describe your " + (type === "website" ? "website" : "page")) : "No AI connected"}</span></section>
       {run && busy ? <div className="sv-run">{run.kind === "build" ? <BuildRun run={run} busy={busy} /> : <CloneRun run={run} busy={busy} />}</div> : <div className="sv-body">
         <div className="sv-card">
@@ -630,7 +630,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
         <div className="sv-pill">
           <button className={"sv-voice" + (voiceOn ? " on" : "")} onClick={() => setVoice(!voiceOn)} title="The AI's voice in voice chat"><Ico d={voiceOn ? I_SPK : I_MUTE} s={20} />Voice {voiceOn ? "on" : "off"}<i /></button>
           <span className="sv-sep" />
-          <div className="sv-advw"><button className={"sv-adv" + (adv ? " on" : "")} onClick={() => setAdv(!adv)} disabled={!!busy}><span className="sv-spark">✦</span>Advanced options<i>⌄</i></button>
+          <div className="sv-advw"><button className={"sv-adv" + (adv ? " on" : "")} onClick={() => setAdv(!adv)} disabled={!!busy}><span className="sv-spark">✦</span>Advanced options<svg className="sv-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
             {adv && <div className="sv-advp" onMouseLeave={() => setAdv(false)}><small>{studio === "website" ? "Pages & name" : studio === "clone" ? "What to copy & name" : "Name"}</small>{segNew}</div>}</div>
         </div>
         <div className="grow" />
@@ -692,6 +692,14 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
 }
 
 /* ---------- the finished page: preview it, keep asking for changes, then Save / Open in editor ---------- */
+/* v181: hand-drawn swoosh under the yellow word, and small drawings for the three studio cards */
+const Swoosh = () => <svg className="sv-sw" viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13C50 4 120 3 197 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>;
+function HubArt({ k }) {
+  const Win = ({ c = "", children }) => <div className={"ha-win " + c}><i className="ha-bar"><b /><b /><b /></i>{children}</div>;
+  if (k === "landing") return <div className="ha ha-l"><Win c="tall"><i className="ha-hero" /><i className="ha-t w70" /><i className="ha-t w50" /><span className="ha-cd"><b>02</b><b>14</b><b>37</b></span><i className="ha-btn" /><i className="ha-t w60 sm" /><i className="ha-t w40 sm" /></Win></div>;
+  if (k === "website") return <div className="ha ha-w"><Win c="p3"><i className="ha-nav" /><i className="ha-t w60" /></Win><Win c="p2"><i className="ha-nav" /><i className="ha-t w50" /><i className="ha-grid"><b /><b /><b /></i></Win><Win c="p1"><i className="ha-nav" /><i className="ha-hero sm" /><i className="ha-grid"><b /><b /><b /></i><i className="ha-t w70 sm" /></Win></div>;
+  return <div className="ha ha-c"><Win c="src"><i className="ha-hero sm" /><i className="ha-t w60" /><i className="ha-grid"><b /><b /></i></Win><span className="ha-arrow">→</span><Win c="dst"><i className="ha-hero sm" /><i className="ha-t w60" /><i className="ha-grid"><b /><b /></i></Win></div>;
+}
 const WA_ICON = <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>;
 const QUICK = [["🎨", "Make the colours brighter"], [<svg key="w" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>, "Add a WhatsApp button"], ["⭐", "Add customer reviews"], [<b key="q" className="aip-Q">?</b>, "Add an FAQ section"]];
 const DEV = { desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>, tablet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M11 18h2" /></>, mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" /></> };
