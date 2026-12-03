@@ -459,7 +459,16 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
       if (imgs.length) brief += `\n\nThe user attached ${imgs.length} photo(s) to use in the page${refs.length ? ` (the attached pictures after the design screenshot${refs.length > 1 ? "s" : ""})` : ""}, in this order: ${imgs.map((f, i) => `${i + 1}) ${f.name}`).join(", ")}. Look at them for content and colours. These are the user's REAL pictures — you MUST use every one of them in the page instead of stock photos: put each where it fits best (logo in the header, the main photo in the hero, products/services cards, gallery, team, about). Write exactly <img src="lb-img:1">, <img src="lb-img:2"> … (or background-image:url('lb-img:1') in CSS). Do not use any other image URLs for those spots.`;
       /* put YOUR pictures into the page: where the AI placed them (lb-img:N) — and any it forgot replace its stock / placeholder
          pictures in order, or (if there are none) go into a gallery before the footer. So every uploaded picture is used. */
-      const put = (h) => imgs.reduce((x, f, i) => x.split(`lb-img:${i + 1}`).join(f.page), h);
+      /* v179: an <img> with a made-up address (host.jpg, /images/…, lb-img:9 that doesn't exist) gets a real stock photo for its alt text */
+      const fixSrc = (h) => h.replace(/<img\b[^>]*>/gi, (tag) => {
+        const m = tag.match(/\ssrc\s*=\s*(["'])(.*?)\1/i), src = m ? m[2].trim() : "";
+        if (/^(https?:|data:|blob:)/i.test(src) || src.indexOf("/sites/") === 0) return tag;
+        const alt = ((tag.match(/\salt\s*=\s*(["'])(.*?)\1/i) || [])[2] || "").toLowerCase();
+        const kw = (alt.match(/[a-z]{4,}/g) || ["business"]).filter((w) => !/^(photo|image|picture|with|from|your|this|that)$/.test(w)).slice(0, 2).join(",") || "business";
+        const url = `https://loremflickr.com/1000/700/${kw}?lock=${(alt.length * 37 + src.length * 11) % 997 + 1}`;
+        return m ? tag.replace(m[0], ` src="${url}"`) : tag.replace(/<img\b/i, `<img src="${url}"`);
+      });
+      const put = (h) => fixSrc(imgs.reduce((x, f, i) => x.split(`lb-img:${i + 1}`).join(f.page), h));
       const useAll = (htmls, sectionOnly = false) => {
         const left = imgs.filter((f, i) => !htmls.some((h) => h.includes(`lb-img:${i + 1}`)));
         let out = htmls.map(put); if (!left.length) return out;
@@ -590,7 +599,7 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
         {err && <div className="ais-err">{err}{!ready && <button onClick={onSetupAI}>Connect an AI</button>}</div>}
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
-        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{(studio === "landing" ? IDEAS_LP : studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{(studio === "landing" ? IDEAS_LP : studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{!studio && x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
         </div></div>
         {pick && <div className="pk-ov"><div className="pk-box">
           <div className="pk-h"><b>Which pages should be copied?</b><small>Found {pick.list.length} pages on this website · choose up to 10 · they'll be linked to each other</small></div>

@@ -181,6 +181,8 @@ const AI_IDEAS = ["AI ad-creation workshop for beginners, ₹21 registration, Hi
 export function NewModal({ onCreate, onImport, onClose, ai, onSetupAI, kind = "landing", mine = [], onStudio = () => {} }) {
   const [type, setType] = useState(kind), [name, setName] = useState(""), [src, setSrc] = useState("scratch");
   const [brief, setBrief] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [stu, setStu] = useState(kind === "website" ? "website" : "landing"); /* v179: Create with AI → pick the studio (Landing Page · Website · Clone) */
+  useEffect(() => { if (stu !== "clone") setStu(type); }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
   const blank = TEMPLATES.find((x) => x.type === type && /^blank/.test(x.key || "")) || TEMPLATES.find((x) => x.type === type);
   const list = [...TEMPLATES.filter((x) => x.type === type && x.hidden).sort((a, b) => (/^blank/.test(b.key) ? 1 : 0) - (/^blank/.test(a.key) ? 1 : 0)), ...mine.map(asTemplate).filter((x) => x.type === type), ...TEMPLATES.filter((x) => x.type === type && !x.hidden)];
   const prov = AI_PROVIDERS.find((p) => p.id === (ai && ai.provider)) || AI_PROVIDERS[0], hasKey0 = ai && ai.keys && ai.keys[prov.id], [srvAi, setSrvAi] = useState(false), hasKey = hasKey0 || srvAi;
@@ -209,10 +211,12 @@ export function NewModal({ onCreate, onImport, onClose, ai, onSetupAI, kind = "l
           <button key={k} className={"nm-way" + (src === k ? " on" : "")} onClick={() => (k === "import" ? onImport() : setSrc(k))}><span className="nm-wic">{ic}</span><b>{t}</b><small>{d}</small></button>))}
       </div>
       {src === "scratch" ? <p className="mut sm nm-tip">Want a ready design instead? Pick one in <b>Templates</b>.</p>
-        : <div className="nm-ai nm-ai2"><b>✨ AI Studio opens in a full window</b><span className="mut sm">Describe your {type === "website" ? "website" : "page"} by typing or speaking, add pictures (logo, products) and documents (PDF, Word) about your business — AI builds the first draft.</span></div>}
+        : <div className="nm-st"><span className="nm-lbl">Which AI Studio?</span>
+          <div className="nm-sts">{[["landing", "🚀", "Landing Page", "One page — webinar, course, offer, lead form"], ["website", "🌐", "Website", "Multi-page or single-page business website"], ["clone", "🧬", "Clone", "Copy a website from its link or screenshots"]].map(([k, ic, t, d]) => (
+            <button key={k} type="button" className={"nm-sti" + (stu === k ? " on" : "")} onClick={() => { setStu(k); if (k !== "clone") setType(k); }}><span className="nm-stic">{ic}</span><b>{t}</b><small>{d}</small></button>))}</div></div>}
       <div className="mrow"><div className="grow" /><button onClick={onClose}>Cancel</button>
         {src === "scratch" ? <button className="pri" onClick={() => { const n = name.trim() || "Untitled"; onCreate(n, blank.make(n), type); }}>Create {type === "website" ? "website" : "page"}</button>
-          : <button className="pri" onClick={() => onStudio({ type, name: name.trim() })}>✨ Open AI Studio →</button>}</div>
+          : <button className="pri" onClick={() => onStudio({ studio: stu, type: stu === "landing" ? "landing" : "website", name: name.trim() })}>✨ Open {stu === "landing" ? "Landing Page" : stu === "website" ? "Website" : "Clone"} Studio →</button>}</div>
     </Modal>
   );
 }
