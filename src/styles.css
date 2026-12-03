@@ -6869,3 +6869,35 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 /* v175: studios */
 .ais-seg .ais-fixed{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;background:#f5b301;color:#121852;font-weight:800;font-size:14px;white-space:nowrap}
 .ais-col .ais-shotz .ais-shots{max-height:132px;overflow:auto;padding:6px}.ais-col .ais-shotz .ais-shots img{height:56px;max-width:96px}
+/* ===================== v178: studios without option tabs · prompt box never overlaps its buttons · clone link-or-screenshots ===================== */
+.ais-grid.st-one{max-width:980px;margin:0 auto}
+.ais-grid.st-one .ais-col{--ais-bh:300px}
+.ais-col .ais-box>.ais-in{display:flex;flex:1 1 auto;min-height:0;overflow:hidden}
+.ais-col .ais-box .ais-txt{min-height:0;height:100%}
+.ais .ais-col .ais-box.v87 .ais-txt textarea{height:100%!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;resize:none}
+.ais-col .ais-box>.ais-files,.ais-col .ais-box>.ais-bar{flex:none;position:relative;z-index:1}
+.ais-col .ais-box>.ais-files{max-height:64px;overflow:auto}
+.ais-col .ais-box.v87 .ais-bar{margin-top:10px;padding-top:10px;border-top:1px solid #dde1f5;flex-wrap:nowrap}
+.ais-col .ais-box.v87 .ais-hint{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px!important}
+.ais-orshot{display:flex;align-items:center;gap:12px;width:100%;flex:none;padding:10px 14px;border-radius:14px;border:1.5px dashed #b9c1ea;background:#fff;color:#121852;text-align:left;cursor:pointer;font:inherit;transition:border-color .15s,background .15s}
+.ais-orshot:hover:not(:disabled){border-color:#f5b301;background:#fffbea}
+.ais-orshot svg{flex:none;color:#3b4bb0}.ais-orshot b{display:block;font-size:14px}.ais-orshot small{display:block;font-size:12px;color:#5b6386}
+@media (min-width:1100px){.ais-grid.st-one .ais-col .ais-url{gap:8px;padding:12px 16px}.ais-grid.st-one .ais-col .ais-legal{margin:0;font-size:11.5px}}
+/* v178: the robot flies in its rainbow arc ABOVE the options row (never on top of the buttons) */
+@media (min-width:761px){
+  .ais-grid.st-one{position:relative;padding-top:112px}
+  .ais-grid.st-one .ais-wrap{position:static!important;margin-top:0!important}
+  .ais-grid.st-one .ais-walk{left:0!important;right:0!important;top:0!important;bottom:auto!important;width:auto!important;height:0!important;z-index:6}
+  .ais-grid.st-one .ais-bot2{left:0!important;top:-8px;width:118px!important;animation:aisFlyS 18s ease-in-out infinite!important}
+  .ais-grid.st-one .ais-bot2 .rb4{width:118px;animation:aisFlySY 18s infinite}
+  @keyframes aisFlyS{0%,10%{margin-left:0}42%,58%{margin-left:calc(100% - 118px)}90%,100%{margin-left:0}}
+  @keyframes aisFlySY{
+    0%,10%{transform:translateY(0) scaleX(1);animation-timing-function:cubic-bezier(.3,.6,.6,1)}
+    26%{transform:translateY(-34px) scaleX(1);animation-timing-function:cubic-bezier(.4,0,.7,.4)}
+    42%,49%{transform:translateY(0) scaleX(1)}
+    51%,58%{transform:translateY(0) scaleX(-1);animation-timing-function:cubic-bezier(.3,.6,.6,1)}
+    74%{transform:translateY(-34px) scaleX(-1);animation-timing-function:cubic-bezier(.4,0,.7,.4)}
+    90%,97%{transform:translateY(0) scaleX(-1)}
+    100%{transform:translateY(0) scaleX(1)}}
+}
+@media (prefers-reduced-motion:reduce){.ais-grid.st-one .ais-bot2,.ais-grid.st-one .ais-bot2 .rb4{animation:none!important}}

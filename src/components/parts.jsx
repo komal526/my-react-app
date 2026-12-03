@@ -131,7 +131,7 @@ const GROUPS = [
 ];
 export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "", access = null }) {
   /* the collapsed menu stays short: the main pages only */
-  const HIDE_MINI = ["followups", "analytics", "pixels", "lms"];
+  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-clone"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
   /* v150: an account limited by its admin only sees the parts it was given */
   const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k))]).filter(([, , , items]) => items.length);

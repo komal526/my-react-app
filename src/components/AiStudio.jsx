@@ -213,7 +213,10 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
   /* v170: three ways to start — describe it, clone a website link, or rebuild a screenshot */
   const [wPages, setWPages] = useState("multi");
   const [tab, setTab] = useState(studio === "clone" ? "url" : "prompt"), [cUrl, setCUrl] = useState(""), [cHow, setCHow] = useState("exact"), [cNote, setCNote] = useState(""), [run, setRun] = useState(null);
-  const MAX_FILES = tab === "image" ? MAX_SHOTS : MAX_FILES0;
+  const MAX_FILES = tab === "image" || studio ? MAX_SHOTS : MAX_FILES0;
+  /* v178: studios have no option tabs — Clone switches by itself: screenshots added → clone from images, otherwise the link */
+  const hasShots = files.some((f) => f.kind === "image");
+  useEffect(() => { if (studio === "clone") setTab(hasShots ? "image" : "url"); else if (studio && tab !== "prompt") setTab("prompt"); }, [studio, hasShots]); // eslint-disable-line react-hooks/exhaustive-deps
   const [listen, setListen] = useState(""), [lang, setLang0] = useState(() => { try { return localStorage.getItem("lb_ai_lang") || "en-IN"; } catch { return "en-IN"; } }), [srv, setSrv] = useState(null);
   const setLang = (v) => { setLang0(v); try { localStorage.setItem("lb_ai_lang", v); } catch { /* ignore */ } };
   /* after AI builds: a preview you can keep changing by asking, then Save / Open in editor */
@@ -231,7 +234,7 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
   useEffect(() => { if (res) setRun(null); }, [res]);
   /* v170: on the "Image to page" tab, Ctrl+V anywhere adds the screenshot */
   useEffect(() => {
-    if (tab !== "image" || busy || res) return undefined;
+    if ((tab !== "image" && studio !== "clone") || busy || res) return undefined;
     const h = (e) => { if (e.target && /^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !(e.clipboardData && [...e.clipboardData.files].length)) return; onPaste(e); };
     window.addEventListener("paste", h); return () => window.removeEventListener("paste", h);
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -519,8 +522,8 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
         <h1>{mode === "editor" ? <>What should AI <em>build</em> here?</> : studio === "landing" ? <>Landing Page <em>Studio</em></> : studio === "website" ? <>Website <em>Studio</em></> : studio === "clone" ? <>Clone <em>Studio</em></> : <>What do you want to <em>create</em>?</>}</h1>
         <p className="ais-sub">{studio === "landing" ? "One focused, high-converting page — webinar, masterclass, workshop, course, launch or lead form. Just describe your offer; AI picks the layout, images, countdown and animations." : studio === "website" ? "A complete website for your business — AI plans the pages, writes the content and designs everything. Choose multi-page or single-page." : studio === "clone" ? "Paste a website link — no prompt needed. Crecapo opens it in a real browser, copies every page's design, fonts, images and mobile layout, then opens it in your editor." : "Describe it, add pictures or documents about your business, or just speak — AI builds it and you can edit everything after."}</p>
 
-        <div className={"ais-grid" + (mode === "new" ? " has-tabs" : "")}>
-        {mode === "new" && !(run && busy) && <div className="ais-tabs" role="tablist">{(studio === "clone" ? [["url", "🔗", "Clone from a URL", "Paste a link — no prompt needed"], ["image", "🖼️", "Clone from images", "Up to 10 screenshots of one page"]] : studio ? [["prompt", "✦", studio === "website" ? "Prompt to website" : "Prompt to page", "Describe it — AI does the rest"], ["photos", "📸", "Prompt + my images", "Your photos go into the page"], ["image", "🪄", "Recreate from image", "Copy a design from a screenshot"]] : [["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]]).map(([k, ic, l, d]) => (
+        <div className={"ais-grid" + (mode === "new" && !studio ? " has-tabs" : studio ? " st-one" : "")}>
+        {mode === "new" && !studio && !(run && busy) && <div className="ais-tabs" role="tablist">{(studio === "clone" ? [["url", "🔗", "Clone from a URL", "Paste a link — no prompt needed"], ["image", "🖼️", "Clone from images", "Up to 10 screenshots of one page"]] : studio ? [["prompt", "✦", studio === "website" ? "Prompt to website" : "Prompt to page", "Describe it — AI does the rest"], ["photos", "📸", "Prompt + my images", "Your photos go into the page"], ["image", "🪄", "Recreate from image", "Copy a design from a screenshot"]] : [["prompt", "✦", "Prompt to page", "Describe it — AI designs it"], ["url", "🔗", "Clone a URL", "Copy a website from its link"], ["image", "🖼️", "Image to page", "Rebuild a screenshot as a page"]]).map(([k, ic, l, d]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setErr(""); }} disabled={!!busy}><span className="ais-ti">{ic}</span><span><b>{l}</b><small>{d}</small></span></button>))}</div>}
         <div className="ais-col">
         <div className="ais-opts">
@@ -540,12 +543,13 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
               <label className="ais-uin"><span>🔗</span><input value={cUrl} onChange={(e) => setCUrl(e.target.value)} placeholder="https://website-to-copy.com" disabled={!!busy} autoFocus onKeyDown={(e) => { if (e.key === "Enter") goTab(); }} /></label>
               <div className="ais-how">{[["exact", "Exact copy", "The site's own code, as your browser sees it — closest match"], ["ai", "Rebuild with AI", "Clean, easy-to-edit code with the same design"]].map(([k, l, d]) => <button key={k} className={cHow === k ? "on" : ""} onClick={() => setCHow(k)} disabled={!!busy}><i />{l}<small>{d}</small></button>)}</div>
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Changes (optional) — e.g. use my business name “Komal Studio” and a blue colour" disabled={!!busy} />
+              {studio === "clone" && <button type="button" className="ais-orshot" onClick={() => !busy && imgIn.current.click()} disabled={!!busy}><Ico d={I_IMG} s={18} /><span><b>No link? Clone from screenshots instead</b><small>Click, drop or paste (Ctrl+V) up to {MAX_SHOTS} screenshots of one page</small></span></button>}
               <p className="ais-legal">{studio === "clone" ? "Whole website = every page in its menu (up to 10) is copied automatically, with its fonts, pictures and mobile layout." : "Website type above = choose more pages to copy."} Only clone websites you own or have permission to copy.</p>
             </div> : mode === "new" && tab === "image" ? <div className="ais-img">
               <div role="button" tabIndex={0} className={"ais-shotz" + (files.some((f) => f.kind === "image") ? " has" : "")} onClick={() => !busy && imgIn.current.click()} onKeyDown={(e) => { if (e.key === "Enter" && !busy) imgIn.current.click(); }}>
                 {files.some((f) => f.kind === "image") ? <span className="ais-shots">{files.map((f, k) => f.kind === "image" && <span key={k}><img src={f.thumb} alt="" />{!busy && <i role="button" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setFiles((x) => x.filter((_, j) => j !== k)); }}>✕</i>}</span>)}</span> : <Ico d={I_IMG} s={34} />}
                 <b>{files.some((f) => f.kind === "image") ? "Add another screenshot (same page, next part)" : "Paste a screenshot (Ctrl+V), drop it here, or click to choose"}</b>
-                <small>Desktop screenshots, ~1440 px wide work best · up to {MAX_SHOTS} screenshots = one page, top to bottom (in order)</small></div>
+                <small>Desktop screenshots, ~1440 px wide work best · up to {MAX_SHOTS} screenshots = one page, top to bottom (in order){studio === "clone" ? " · remove them all to clone a link instead" : ""}</small></div>
               <input className="ais-note" value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Notes (optional) — e.g. change the brand name to “Komal Studio”" disabled={!!busy} />
             </div> : <div className="ais-in">
 
@@ -567,9 +571,9 @@ export default function AiStudio({ mode = "new", studio = "", type: type0 = "lan
               <label className="ais-langw" title="Speaking language"><span className="ais-flag">{(LANGS.find((x) => x[0] === lang) || LANGS[0])[1]}</span>
                 <select className="ais-lang" value={lang} onChange={(e) => setLang(e.target.value)} disabled={!!listen || !!busy}>{LANGS.map(([v, , full]) => <option key={v} value={v}>{full.split("·").reverse().map((x) => x.trim()).join(" · ")}</option>)}</select></label>
               {mode === "new" && <button className="ais-ic talk" title="Talk with AI — it asks you a few questions by voice, then builds" onClick={() => { stopMic(); setTalk(true); }} disabled={!!busy || !ready}><Ico d={I_TALK} /></button>}
-              <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
-              <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
             </div>}
+            <input ref={imgIn} type="file" hidden multiple accept="image/*" onChange={(e) => { addImages(e.target.files); e.target.value = ""; }} />
+            <input ref={docIn} type="file" hidden multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,text/plain" onChange={(e) => { addDocs(e.target.files); e.target.value = ""; }} />
             {listen === "brief" && <div className="ais-listen" onClick={stopMic}><span className="ais-wave"><i /><i /><i /><i /><i /></span><b>Listening… speak in {langName(lang)}</b><small>Tap to stop</small></div>}
             {busy && capStage === null && <div className="ais-busy"><div className="ais-spark">✦</div><b>{busy}</b><span>{STEPS[step]}</span><div className="ais-prog"><i style={{ width: Math.min(95, 12 + step * 16) + "%" }} /></div><small>Usually 20–90 seconds. Keep this window open.</small></div>}
             {busy && capStage !== null && <div className="ais-busy cap"><b>{busy}</b>
