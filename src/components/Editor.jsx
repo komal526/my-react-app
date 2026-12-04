@@ -382,7 +382,7 @@ export default function Editor({ page, user, forms = [], events = [], integ, onS
     selRef.current = null; setSelEl(null); hydrate(d);
     H.current = { past: [], future: [], cur: snap(), t: 0, dirty: false };
     const on = (ev, fn, cap) => d.addEventListener(ev, fn, cap);
-    freeMove(d);
+    /* v182: free "drag it anywhere" moving is switched off — elements move only in the page structure (drag to a new spot, the blue line shows where) */
     on("click", (e) => {
       if (Date.now() - moved.current < 300) { e.preventDefault(); e.stopPropagation(); return; }   /* the click that ends a drag */
       let t = e.target; const tb = t.closest && t.closest("#lb-tools [data-a]");
@@ -401,7 +401,7 @@ export default function Editor({ page, user, forms = [], events = [], integ, onS
     on("mouseover", (e) => { d.querySelectorAll(".lb-hover").forEach((x) => x.classList.remove("lb-hover")); const t = e.target; if (t.nodeType === 1 && t !== d.body && t.id !== "lb-ind" && !(t.closest && t.closest("#lb-tools"))) t.classList.add("lb-hover"); });
     on("mouseleave", () => d.querySelectorAll(".lb-hover").forEach((x) => x.classList.remove("lb-hover")));
     on("scroll", () => placeTools(), { passive: true });
-    on("dragstart", (e) => { const t = e.target; if (!e.altKey && !SECTIONISH(t) && !drag.current) { e.preventDefault(); return; } if (t === selRef.current && t.tagName !== "BODY" && !t.closest("[data-lb-lock]")) { drag.current = { el: t }; e.dataTransfer.setData("text/plain", "m"); e.dataTransfer.effectAllowed = "move"; } else e.preventDefault(); });
+    on("dragstart", (e) => { const t = e.target; if (t === selRef.current && t.tagName !== "BODY" && !t.closest("[data-lb-lock]")) { drag.current = { el: t }; e.dataTransfer.setData("text/plain", "m"); e.dataTransfer.effectAllowed = "move"; } else e.preventDefault(); });
     on("dragover", (e) => { if (!drag.current) return; e.preventDefault(); const w = where(e); w ? showInd(w) : hideInd(); });
     on("drop", (e) => {
       const dr = drag.current; if (!dr) return; e.preventDefault(); const w = where(e); hideInd(); drag.current = null; if (!w) return;
@@ -419,7 +419,7 @@ export default function Editor({ page, user, forms = [], events = [], integ, onS
     if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && k === "y") { e.preventDefault(); redo(); }
     else if (mod && k === "d" && selRef.current) { e.preventDefault(); dup(); }
-    else if (/^arrow(up|down|left|right)$/.test(k) && !mod && selRef.current && !SECTIONISH(selRef.current) && !selRef.current.closest("[data-lb-lock]")) { e.preventDefault(); const n = e.shiftKey ? 10 : 1; nudge(selRef.current, k === "arrowleft" ? -n : k === "arrowright" ? n : 0, k === "arrowup" ? -n : k === "arrowdown" ? n : 0); }
+    else if (/^arrow(up|down)$/.test(k) && mod === false && e.altKey && selRef.current && selRef.current.tagName !== "BODY" && !selRef.current.closest("[data-lb-lock]")) { e.preventDefault(); A.current.move(k === "arrowup" ? -1 : 1); }   /* v182: Alt + ↑/↓ moves the element up/down in the page (no free positioning) */
     else if (e.key === "Delete" && selRef.current) del();
     else if (e.key === "Escape" && selRef.current) parent();
   };

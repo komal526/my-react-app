@@ -78,7 +78,7 @@ export const iconOf = (el) => ICONS[nameOf(el)] || ICONS[TAGN[el.tagName]] || "s
 /* ---- remove editor-only marks before saving / exporting ---- */
 export const cleanNode = (r, exp) => {
   [r, ...r.querySelectorAll("*")].forEach((n) => {
-    if (n.classList) n.classList.remove("lb-sel", "lb-hover");
+    if (n.classList) n.classList.remove("lb-sel", "lb-hover", "lb-mopen");
     ["draggable", "contenteditable", ...(exp ? ["data-lb-ph"] : [])].forEach((a) => n.removeAttribute(a));
     if (n.hasAttribute("data-lb-asset")) n.removeAttribute("src");
     ["class", "style"].forEach((a) => n.getAttribute(a) === "" && n.removeAttribute(a));
@@ -252,6 +252,10 @@ details.lbw-acc[open]>summary::after{transform:rotate(45deg)}
 .lb-h-dim{transition:opacity .25s}.lb-h-dim:hover{opacity:.75}
 .lb-h-tilt{transition:transform .3s}.lb-h-tilt:hover{transform:rotate(-1.5deg) scale(1.02)}
 html:has(.lbw-header[style*=sticky]) [id]{scroll-margin-top:90px}
+.lbw-stack>*{min-width:0;box-sizing:border-box}
+[data-lb-bicon]{color:var(--lb-bic,currentColor);transition:color .2s,transform .2s}[data-lb-bicon] svg{display:block}
+a:hover>[data-lb-bicon],button:hover>[data-lb-bicon]{color:var(--lb-bich,var(--lb-bic,currentColor))}
+[data-lb-bimove="1"]:hover>[data-lb-bicon]{transform:translateX(3px)}[data-lb-bimove="1"][data-lb-bipos=after]:hover>[data-lb-bicon]{transform:translateX(3px)}[data-lb-bimove="1"][data-lb-bipos=before]:hover>[data-lb-bicon]{transform:translateX(-3px)}
 @media(max-width:767px){.lbw-stack{flex-direction:column!important}.lbw-stack>*{flex-basis:auto!important;width:100%!important}}
 ${AB_CSS}`;
 
@@ -506,6 +510,10 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
     n.setAttribute("src", name); n.removeAttribute("data-lb-asset");
   }
 
+  /* v182: faster pages — pictures and embedded videos further down load only when the visitor scrolls near them; the first ones load at once */
+  [...doc.querySelectorAll("img")].forEach((im, i) => { if (i < 3 || im.closest("header,[data-lb-slider]")) { if (i === 0 && !im.hasAttribute("fetchpriority")) im.setAttribute("fetchpriority", "high"); return; }
+    if (!im.hasAttribute("loading")) im.setAttribute("loading", "lazy"); if (!im.hasAttribute("decoding")) im.setAttribute("decoding", "async"); });
+  doc.querySelectorAll("iframe[src*='youtube'],iframe[src*='vimeo'],iframe[src*='google.com/maps']").forEach((f) => { if (!f.hasAttribute("loading")) f.setAttribute("loading", "lazy"); });
   const body = doc.body;
   if (leadUrl) { const s = doc.createElement("script"); s.textContent = `window.LB_LEAD_URL=${JSON.stringify(leadUrl)};window.LB_SITE=${JSON.stringify(site)};`; body.appendChild(s); }
   if (preview) { const s = doc.createElement("script"); s.textContent = `window.LB_PREVIEW=1;${live ? "window.LB_LIVE=1;" : ""}window.LB_PAGE=${JSON.stringify(page)};window.LB_HASH=${JSON.stringify(hash)};`; body.appendChild(s); }
@@ -588,8 +596,8 @@ export const LIB = [
   ["Layout", [
     ["section", "Section", '<section data-lb-ph style="padding:72px 24px"></section>', "wrapper block"],
     ["container", "Container", '<div data-lb-ph style="max-width:1140px;margin:0 auto;padding:24px"></div>', "boxed inner section"],
-    ["columns", "2 Columns", '<div class="lbw-stack" style="display:flex;gap:28px;flex-wrap:wrap"><div data-lb-ph style="flex:1 1 300px"></div><div data-lb-ph style="flex:1 1 300px"></div></div>', "row inner section"],
-    ["columns3", "3 Columns", '<div class="lbw-stack" style="display:flex;gap:24px;flex-wrap:wrap"><div data-lb-ph style="flex:1 1 220px"></div><div data-lb-ph style="flex:1 1 220px"></div><div data-lb-ph style="flex:1 1 220px"></div></div>', "row"],
+    ["columns", "2 Columns", '<div class="lbw-stack" data-lb-name="Row" style="display:flex;gap:28px;flex-wrap:nowrap;align-items:stretch"><div data-lb-ph data-lb-name="Column 1" style="flex:1 1 0;min-width:0"></div><div data-lb-ph data-lb-name="Column 2" style="flex:1 1 0;min-width:0"></div></div>', "row inner section"],
+    ["columns3", "3 Columns", '<div class="lbw-stack" data-lb-name="Row" style="display:flex;gap:24px;flex-wrap:nowrap;align-items:stretch"><div data-lb-ph data-lb-name="Column 1" style="flex:1 1 0;min-width:0"></div><div data-lb-ph data-lb-name="Column 2" style="flex:1 1 0;min-width:0"></div><div data-lb-ph data-lb-name="Column 3" style="flex:1 1 0;min-width:0"></div></div>', "row"],
     ["grid", "Grid 4", '<div class="lbw-stack" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px"><div data-lb-ph></div><div data-lb-ph></div><div data-lb-ph></div><div data-lb-ph></div></div>', "cards"],
     ["sidebar", "Content + sidebar", `<div class="lbw-stack" style="display:flex;gap:40px;max-width:1140px;margin:0 auto;padding:48px 24px;align-items:flex-start"><main data-lb-ph style="flex:1 1 0"></main><aside data-lb-name="Sidebar" style="flex:0 0 300px;position:sticky;top:90px;display:grid;gap:20px">${card(`<h4 style="margin:0 0 10px;color:${INK}">Search</h4><input placeholder="Search…" style="${INP}">`, "padding:20px")}${card(`<h4 style="margin:0 0 10px;color:${INK}">Categories</h4><a href="#" style="display:block;padding:6px 0;color:${MUTED};text-decoration:none">Design</a><a href="#" style="display:block;padding:6px 0;color:${MUTED};text-decoration:none">Marketing</a><a href="#" style="display:block;padding:6px 0;color:${MUTED};text-decoration:none">Growth</a>`, "padding:20px")}</aside></div>`, "sticky sidebar widgets"],
     ["spacer", "Spacer", '<div data-lb-name="Spacer" style="height:48px"></div>', "gap"],

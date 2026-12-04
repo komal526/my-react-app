@@ -1,10 +1,11 @@
 // LaunchBuilder v42 — Inspector.jsx
 // Customize panel, Canva-style quick toolbar and icons
-import { useState, useLayoutEffect, useRef } from "react";
+import { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { aiEdit } from "../lib.js";
 import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
+import { MenuPanel, findMenu } from "./navmenu.jsx";
 import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite, imgWrap, iconMode, setIconMode, iconStroke, setIconStroke, bubbleOf, IconBg, BRANDV, isBrand, brandHex, brandTip, iconFillable } from "./bgkit.jsx";
 export { Icon };
 
@@ -18,6 +19,102 @@ const Seg = ({ value, opts, onChange }) => (
 const Toggle = ({ on, onChange, label }) => <label className="tg"><input type="checkbox" checked={!!on} onChange={(e) => onChange(e.target.checked)} /><i />{label}</label>;
 const hex = (c) => { const m = (c || "").match(/\d+(\.\d+)?/g); return !m || (m[3] !== undefined && +m[3] === 0) ? "" : "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); };
 const unit = (v) => (/^-?\d*\.?\d+$/.test(String(v).trim()) ? v + "px" : v);
+/* ===== v182: number + unit dropdown (px % vw vh rem em auto) — like Elementor/WordPress. Changing the unit converts the value
+   (e.g. 450px → 90% of the box it sits in), it never just keeps the same number. Typing never turns into "9px0". ===== */
+const UNITS = ["px", "%", "vw", "vh", "rem", "em", "auto"];
+const KEYW = /^(auto|none|normal|initial|inherit|unset|fit-content|max-content|min-content)$/;
+const splitU = (v) => {
+  v = String(v == null ? "" : v).trim(); if (!v) return ["", ""];
+  if (KEYW.test(v)) return ["", v];
+  const m = v.match(/^(-?\d*\.?\d+)\s*([a-z%]*)$/i); return m ? [m[1], (m[2] || "").toLowerCase()] : [v, "custom"];
+};
+const r2 = (x) => String(Math.round(x * 100) / 100);
+export function UnitBox({ value, ph, onChange, conv, units = UNITS, title, unitless = false }) {
+  const [n0, u0] = splitU(value), [pn0, pu] = splitU(ph), pn = pn0 !== "" && !isNaN(parseFloat(pn0)) ? r2(parseFloat(pn0)) : pn0;
+  const [n, setN] = useState(n0), [u, setU] = useState(u0 || (unitless ? "" : pu && pu !== "custom" && !KEYW.test(pu) ? pu : "px"));
+  const focus = useRef(false);
+  useEffect(() => { if (focus.current) return; const [a, b] = splitU(value); setN(a); if (b) setU(b); }, [value]);
+  const kw = KEYW.test(u), custom = u === "custom";
+  const list = [...units]; if (unitless && !list.includes("")) list.unshift(""); if (u && !list.includes(u)) list.push(u);
+  return (
+    <div className={"ubox" + (kw ? " kw" : "")} title={title}>
+      <input inputMode="decimal" value={kw ? "" : n} disabled={kw} placeholder={kw ? u : custom ? "" : pn && !KEYW.test(pu) ? pn : pu || "–"}
+        onFocus={() => { focus.current = true; }} onBlur={() => { focus.current = false; }}
+        onKeyDown={(e) => { if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return; e.preventDefault(); const b = parseFloat(n !== "" ? n : pn) || 0, st = e.shiftKey ? 10 : u === "rem" || u === "em" ? 0.1 : 1, x = r2(b + (e.key === "ArrowUp" ? st : -st)); setN(x); onChange(x + (u || "")); }}
+        onChange={(e) => { const t = e.target.value.replace(",", "."); setN(t);
+          if (t.trim() === "") return onChange("");
+          const m = t.trim().match(/^(-?\d*\.?\d+)\s*([a-z%]+)$/i);   /* typed "50%" or "2rem" directly */
+          if (m) { setN(m[1]); setU(m[2].toLowerCase()); return onChange(m[1] + m[2].toLowerCase()); }
+          if (KEYW.test(t.trim())) { setU(t.trim()); return onChange(t.trim()); }
+          if (/^-?\d*\.?\d+$/.test(t.trim())) onChange(t.trim() + (custom ? "px" : u)); }} />
+      <select value={u} onChange={(e) => { const to = e.target.value; setU(to);
+        if (KEYW.test(to)) return onChange(to);
+        const cur = n !== "" ? n : KEYW.test(u) ? "" : pn; if (cur === "" || cur == null) { setN(""); return; }
+        const nx = conv && !KEYW.test(u) && u !== to ? conv(parseFloat(cur), u || (unitless ? "" : "px"), to) : cur; const v = nx == null || isNaN(nx) ? cur : r2(nx); setN(v); onChange(v + to); }}>
+        {list.map((x) => <option key={x} value={x}>{x === "" ? "×" : x === "custom" ? "…" : x}</option>)}</select>
+    </div>);
+}
+/* four sides (or corners) — 🔗 linked: one value for all · unlinked: each side on its own, each with its own unit */
+export function SideBox({ keys, labels, get, ph, set, conv, units }) {
+  const vals = keys.map((k) => get(k)), same = vals.every((v) => v === vals[0]);
+  const [link, setLink] = useState(same);
+  return (
+    <div className={"sbox" + (link ? " linked" : "")}>
+      {link ? <UnitBox value={vals[0]} ph={ph(keys[0])} conv={(x, f, t) => conv(keys[0], x, f, t)} units={units} onChange={(v) => set(Object.fromEntries(keys.map((k) => [k, v])))} />
+        : <div className="sbox4">{keys.map((k, i) => <label key={k}><UnitBox value={vals[i]} ph={ph(k)} conv={(x, f, t) => conv(k, x, f, t)} units={units} onChange={(v) => set({ [k]: v })} /><span>{labels[i]}</span></label>)}</div>}
+      <button type="button" className={"sbox-l" + (link ? " on" : "")} title={link ? "Linked — one value for all sides. Click to set each side on its own" : "Each side on its own. Click to link (all the same)"} onClick={() => { if (!link) { const v = vals.find((x) => x) || ""; set(Object.fromEntries(keys.map((k) => [k, v]))); } setLink(!link); }}><Icon n="link" s={13} /></button>
+    </div>);
+}
+/* custom shadow: x, y, blur, spread, colour, opacity, inside */
+const parseSh = (v) => { const m = String(v || "").match(/(inset\s+)?(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+(-?[\d.]+)px)?\s+(rgba?\([^)]*\)|#[0-9a-f]{3,8})/i);
+  if (!m) return { x: 0, y: 10, b: 30, s: 0, c: "#000000", o: 0.18, i: false };
+  const c = m[6], rg = c.match(/[\d.]+/g); return { i: !!m[1], x: +m[2], y: +m[3], b: +m[4], s: +(m[5] || 0), c: c[0] === "#" ? c.slice(0, 7) : "#" + rg.slice(0, 3).map((q) => (+q).toString(16).padStart(2, "0")).join(""), o: c[0] === "#" ? 1 : rg[3] !== undefined ? +rg[3] : 1 }; };
+const shCss = ({ x, y, b, s, c, o, i }) => { const h = c.replace("#", ""), n = parseInt(h.length === 3 ? h.split("").map((q) => q + q).join("") : h, 16); return `${i ? "inset " : ""}${x}px ${y}px ${b}px ${s}px rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${o})`; };
+function ShadowEd({ value, onChange }) {
+  const [open, setOpen] = useState(false), v = parseSh(value), up = (o) => onChange(shCss({ ...v, ...o }));
+  const Sl = ({ l, k, min, max, step = 1 }) => <label className="shd-r"><span>{l}</span><input type="range" min={min} max={max} step={step} value={v[k]} onChange={(e) => up({ [k]: +e.target.value })} /><b>{v[k]}{k === "o" ? "" : "px"}</b></label>;
+  return <div className="shd">
+    <button type="button" className="btn sm" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} Edit shadow values</button>
+    {open && <div className="shd-b">
+      {Sl({ l: "Right / left", k: "x", min: -60, max: 60 })}{Sl({ l: "Down / up", k: "y", min: -60, max: 60 })}{Sl({ l: "Blur", k: "b", min: 0, max: 120 })}{Sl({ l: "Spread", k: "s", min: -40, max: 60 })}{Sl({ l: "Strength", k: "o", min: 0, max: 1, step: 0.02 })}
+      <div className="shd-f"><input type="color" value={v.c} onChange={(e) => up({ c: e.target.value })} /><label className="tg"><input type="checkbox" checked={v.i} onChange={(e) => up({ i: e.target.checked })} /><i />Inside (inset)</label><button type="button" className="ib danger" title="Remove the shadow" onClick={() => onChange("none")}><Icon n="x" s={12} /></button></div>
+    </div>}
+  </div>;
+}
+/* v182: icon inside a button — before / after / above / below the text, with size, colours (normal + hover) and spacing */
+function BtnIcon({ el, changed, commit }) {
+  const [, force] = useState(0), [pick, setPick] = useState(false);
+  const doc = el.ownerDocument, sp = el.querySelector(":scope > [data-lb-bicon]"), sv = sp && sp.querySelector("svg");
+  const cur = sv ? sv.getAttribute("data-lb-icon") || "" : "", pos = el.getAttribute("data-lb-bipos") || "before";
+  const done = () => { changed(); commit(); force((x) => x + 1); };
+  const ensure = (name) => {
+    let s0 = el.querySelector(":scope > [data-lb-bicon]");
+    if (!s0) { s0 = doc.createElement("span"); s0.setAttribute("data-lb-bicon", ""); s0.setAttribute("style", "display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0"); s0.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>'; el.prepend(s0);
+      if (!/flex/.test(el.style.display)) el.style.display = "inline-flex"; el.style.alignItems = "center"; el.style.justifyContent = el.style.justifyContent || "center"; if (!el.style.gap) el.style.gap = "10px"; }
+    swapIcon(s0.querySelector("svg"), name); place(pos);
+  };
+  const place = (p) => { el.setAttribute("data-lb-bipos", p); el.style.flexDirection = p === "after" ? "row-reverse" : p === "top" ? "column" : p === "bottom" ? "column-reverse" : "row"; };
+  const setV = (k, v) => { if (!sp) return; v ? sp.style.setProperty(k, v) : sp.style.removeProperty(k); };
+  const size = sv ? parseFloat(sv.getAttribute("width")) || 18 : 18;
+  return <div className="bic">
+    <div className="bic-top">{cur ? <span className="bic-cur" dangerouslySetInnerHTML={{ __html: sv.outerHTML }} /> : <span className="bic-cur none">—</span>}
+      <button type="button" className="btn sm" onClick={() => setPick(!pick)}>{cur ? "Change icon" : "+ Add an icon"}</button>
+      {cur && <button type="button" className="ib danger" title="Remove the icon" onClick={() => { sp.remove(); el.removeAttribute("data-lb-bipos"); el.style.flexDirection = ""; done(); }}><Icon n="x" s={12} /></button>}</div>
+    {pick && <IconPicker current={cur} onPick={(n) => { ensure(n); setPick(false); done(); }} />}
+    {cur && <>
+      <small className="nm-l">Where</small>
+      <div className="nm-sg">{[["before", "⬅ Before text"], ["after", "After text ➡"], ["top", "⬆ Above"], ["bottom", "⬇ Below"]].map(([k, l]) => <button key={k} type="button" className={"nmc" + (pos === k ? " on" : "")} onClick={() => { place(k); done(); }}>{l}</button>)}</div>
+      <label className="nm-rg"><span>Icon size</span><input type="range" min="10" max="48" value={size} onChange={(e) => { sv.setAttribute("width", e.target.value); sv.setAttribute("height", e.target.value); done(); }} /><b>{size}px</b></label>
+      <label className="nm-rg"><span>Space to text</span><input type="range" min="0" max="32" value={parseFloat(el.style.gap) || 10} onChange={(e) => { el.style.gap = e.target.value + "px"; done(); }} /><b>{parseFloat(el.style.gap) || 10}px</b></label>
+      <label className="nm-rg"><span>Line thickness</span><input type="range" min="1" max="3.5" step="0.25" value={iconStroke(sv)} onChange={(e) => { setIconStroke(sv, e.target.value); done(); }} /><b>{iconStroke(sv)}</b></label>
+      <small className="nm-l">Style</small>
+      <div className="nm-sg">{[["line", "Outline"], ["fill", "Filled"]].map(([m, l]) => <button key={m} type="button" className={"nmc" + (iconMode(sv) === m ? " on" : "")} onClick={() => { setIconMode(sv, m); done(); }}>{l}</button>)}</div>
+      <label className="nm-col"><span>Icon colour</span><input type="color" value={/^#/.test(sp.style.getPropertyValue("--lb-bic")) ? sp.style.getPropertyValue("--lb-bic") : "#ffffff"} onChange={(e) => { setV("--lb-bic", e.target.value); done(); }} />{sp.style.getPropertyValue("--lb-bic") && <button type="button" title="Same as the text" onClick={() => { setV("--lb-bic", ""); done(); }}>×</button>}</label>
+      <label className="nm-col"><span>Hover colour</span><input type="color" value={/^#/.test(sp.style.getPropertyValue("--lb-bich")) ? sp.style.getPropertyValue("--lb-bich") : "#ffffff"} onChange={(e) => { setV("--lb-bich", e.target.value); done(); }} />{sp.style.getPropertyValue("--lb-bich") && <button type="button" title="No hover colour" onClick={() => { setV("--lb-bich", ""); done(); }}>×</button>}</label>
+      <label className="tg"><input type="checkbox" checked={el.getAttribute("data-lb-bimove") === "1"} onChange={(e) => { e.target.checked ? el.setAttribute("data-lb-bimove", "1") : el.removeAttribute("data-lb-bimove"); done(); }} /><i />Icon moves a little on hover</label>
+    </>}
+  </div>;
+}
 const ytId = (u) => (u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/) || [])[1];
 const vimeoId = (u) => (u.match(/vimeo\.com\/(?:video\/)?(\d+)/) || [])[1];
 
@@ -78,10 +175,19 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const set = (o) => { if (R) a.resp.set(el, dev, o); else Object.entries(o).forEach(([k, v]) => { s[k] = v; }); changed(); };
   const attrSet = (k, v, node = el) => { v === "" || v === null || v === false ? node.removeAttribute(k) : node.setAttribute(k, v === true ? "" : v); changed(); };
 
-  const Num = ({ l, k, ph }) => <F l={l}><input value={get(k)} placeholder={ph || cs[k] || ""} onChange={(e) => set({ [k]: unit(e.target.value) })} /></F>;
+  /* v182: unit conversion — what the value is in px right now, then into the new unit (% = share of the box it sits in) */
+  const parent = el.parentElement, pcs = parent ? w.getComputedStyle(parent) : null;
+  const pBox = (k) => { if (!parent) return w.innerWidth; const ver = /height|^top|^bottom|Top$|Bottom$/i.test(k) && !/^(padding|margin)/.test(k);
+    return ver ? parent.clientHeight - parseFloat(pcs.paddingTop) - parseFloat(pcs.paddingBottom) : parent.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight); };
+  const rootFs = parseFloat(w.getComputedStyle(doc.documentElement).fontSize) || 16, myFs = parseFloat(cs.fontSize) || 16, parFs = pcs ? parseFloat(pcs.fontSize) || 16 : 16;
+  const toPx = (k, x, u) => u === "px" || u === "" ? x : u === "%" ? (k === "fontSize" ? x / 100 * parFs : k === "lineHeight" ? x / 100 * myFs : x / 100 * pBox(k)) : u === "vw" ? x * w.innerWidth / 100 : u === "vh" ? x * w.innerHeight / 100 : u === "rem" ? x * rootFs : u === "em" ? x * (k === "fontSize" ? parFs : myFs) : x;
+  const conv = (k, x, f, t) => { if (k === "lineHeight" && f === "") x = x * myFs, f = "px"; const px = toPx(k, x, f || "px"); if (t === "px") return px; if (k === "lineHeight" && t === "") return px / myFs;
+    return t === "%" ? (k === "fontSize" ? px / parFs * 100 : k === "lineHeight" ? px / myFs * 100 : px / (pBox(k) || 1) * 100) : t === "vw" ? px / w.innerWidth * 100 : t === "vh" ? px / w.innerHeight * 100 : t === "rem" ? px / rootFs : t === "em" ? px / (k === "fontSize" ? parFs : myFs) : px; };
+  const U = (k, extra) => <UnitBox key={k + dev + (el.getAttribute("data-lb-id") || "")} value={get(k)} ph={cs[k]} conv={(x, f, t) => conv(k, x, f, t)} onChange={(v) => set(v ? { [k]: v, ...(extra ? extra(v) : {}) } : { [k]: "" })} {...(k === "lineHeight" ? { unitless: true, units: ["px", "em", "rem", "%"] } : k === "fontSize" ? { units: ["px", "rem", "em", "%", "vw"] } : {})} />;
+  const Num = ({ l, k }) => <F l={l}>{U(k)}</F>;
   const Txt = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => set({ [k]: e.target.value })} /></F>;
   /* v137: sizes — "90" means 90px, % / rem / auto work too; padding + border stay INSIDE the size (no spilling out of the parent) */
-  const Dim = ({ l, k }) => <F l={l}><input value={get(k)} placeholder={cs[k] || ""} onChange={(e) => { const v = e.target.value.trim(); set(v ? { [k]: unit(v), boxSizing: "border-box", ...(/width/i.test(k) && /%$/.test(v) && cs.display === "inline" ? { display: "inline-block" } : {}) } : { [k]: "" }); }} /></F>;
+  const Dim = ({ l, k }) => <F l={l}>{U(k, (v) => ({ boxSizing: "border-box", ...(/width/i.test(k) && cs.display === "inline" ? { display: "inline-block" } : {}), ...(k === "width" && /%$/.test(v) ? { maxWidth: get("maxWidth") || "100%" } : {}) }))}</F>;
   const Sel = ({ l, k, o }) => <F l={l}><select value={get(k)} onChange={(e) => set({ [k]: e.target.value })}><option value="">Default</option>{o.map((x) => <option key={x}>{x}</option>)}</select></F>;
   /* v139: every colour box works the same — the swatch shows the REAL colour, "Brand" = your brand colour, ✕ = back to the template's own colour */
   const ColRow = ({ v, real, onSet, onClear, onDefault, def, clearTip = "Remove this colour — back to the template's own" }) => (
@@ -95,12 +201,8 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   /* "Default" = what a freshly added element of this kind looks like (a new button: brand colour with white text) */
   const defOf = (k) => isBtnEl ? ({ color: { v: "#ffffff", tip: "Default — white text, like a new button" }, backgroundColor: { v: BRANDV, tip: "Default — your brand colour, like a new button (" + brandHex(doc) + ")" }, borderColor: { v: BRANDV, tip: "Default — your brand colour" } })[k] : null;
   const Col = ({ l, k }) => <F l={l}>{ColRow({ v: get(k), real: cs[k], def: defOf(k), onSet: (v) => set(k === "backgroundColor" ? solidBg(v) : { [k]: v }), onClear: () => set({ [k]: "" }) })}</F>;
-  const Sides = ({ l, p }) => (
-    <F l={l}><div className="sides">{["Top", "Right", "Bottom", "Left"].map((x) => (
-      <label key={x}><input value={get(p + x)} placeholder={parseFloat(cs[p + x]) + ""} onChange={(e) => set({ [p + x]: unit(e.target.value) })} /><span>{x[0]}</span></label>))}
-      <button className="ib" title="Same value on all sides" onClick={() => { const v = get(p + "Top") || cs[p + "Top"]; set({ [p + "Top"]: v, [p + "Right"]: v, [p + "Bottom"]: v, [p + "Left"]: v }); }}><Icon n="link" s={12} /></button>
-    </div></F>
-  );
+  const Sides = ({ l, p }) => <F l={l}><SideBox key={p + dev + (el.getAttribute("data-lb-id") || "")} keys={["Top", "Right", "Bottom", "Left"].map((x) => p + x)} labels={["Top", "Right", "Bottom", "Left"]} get={get} ph={(k) => cs[k]} set={set} conv={conv} /></F>;
+  const Corners = ({ l }) => <F l={l}><SideBox key={"rad" + dev + (el.getAttribute("data-lb-id") || "")} keys={["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"]} labels={["↖", "↗", "↘", "↙"]} get={get} ph={(k) => cs[k]} set={(o) => set({ ...o, borderRadius: "" })} conv={conv} units={["px", "%", "rem", "em"]} /></F>;
 
   /* ---------- context: what kind of widget is this element part of? ---------- */
   const ctx = (attr) => el.closest(`[${attr}]`);
@@ -136,6 +238,10 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
   const fileOf = (u) => u.split("#")[0];
   const kind = pop ? "popup" : !url ? "" : url.startsWith("#") ? "section" : url.startsWith("mailto:") ? "email" : url.startsWith("tel:") ? "phone" : /wa\.me|whatsapp/.test(url) ? "whatsapp" : pages.some((p) => p.file === fileOf(url)) ? "page" : "url";
   const [lkind, setLkind] = useState(kind);
+  const pcs0 = el.parentElement ? w.getComputedStyle(el.parentElement) : null;
+  const inRow = !!pcs0 && /flex/.test(pcs0.display) && pcs0.flexDirection.startsWith("row") && tag !== "BODY";
+  const hasKids = [...el.children].filter((c) => !/^(BR|SCRIPT|STYLE)$/.test(c.tagName)).length > 1 && !/^(P|H[1-6]|A|BUTTON|SPAN|LI|SVG|IMG)$/i.test(tag);
+  const [bSide, setBSide] = useState("all");
   const sections = a.sections();
   const popups = [...doc.querySelectorAll("[data-lb-popup][id]")].map((p) => p.id);
   const otherIds = kind === "page" ? a.idsOf(fileOf(url)) : [];
@@ -214,6 +320,8 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
 
       {/* ===================== CONTENT ===================== */}
       {itab === "content" && <>
+        {isBtnEl && <G t="Icon in the button" open={!!el.querySelector(":scope > [data-lb-bicon]")}><BtnIcon key={"bi" + (el.getAttribute("data-lb-id") || "")} el={el} changed={changed} commit={() => a.commit()} /></G>}
+        {findMenu(el) && <G t="☰ Menu — links or menu button per device" open><MenuPanel key={"mn" + (el.getAttribute("data-lb-id") || "")} el={el} changed={changed} commit={() => a.commit()} /></G>}
         {/* v137: icons — change the icon, its colour and size · icon boxes: icon on top / left / right */}
         {isSvgEl && <G t="Icon" open>
           <IconPicker current={el.getAttribute("data-lb-icon")} onPick={(n) => { swapIcon(el, n); changed(); a.commit(); }} />
@@ -398,9 +506,9 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           <div className="g2">{Sel({ l: "Case", k: "textTransform", o: ["none", "uppercase", "lowercase", "capitalize"] })}{Sel({ l: "Decoration", k: "textDecoration", o: ["none", "underline", "line-through"] })}</div>
           {Sel({ l: "Style", k: "fontStyle", o: ["normal", "italic"] })}
         </G>
-        <G t="Spacing" open>{Sides({ l: "Padding (inside)", p: "padding" })}{Sides({ l: "Margin (outside)", p: "margin" })}<p className="hint">Numbers are px. You can also type 2rem, 5%, auto.</p></G>
+        <G t="Spacing" open>{Sides({ l: "Padding (inside)", p: "padding" })}{Sides({ l: "Margin (outside)", p: "margin" })}<p className="hint">Type a number and pick its unit (px, %, vw, vh, rem, em, auto). 🔗 = all sides the same · click it to set each side on its own.</p></G>
         <G t="Size"><div className="g2">{Dim({ l: "Width", k: "width" })}{Dim({ l: "Max width", k: "maxWidth" })}{Dim({ l: "Height", k: "height" })}{Dim({ l: "Min height", k: "minHeight" })}</div>
-          <p className="hint">Type 300 (px), 90%, 20rem or auto. % is a share of the box it sits in — padding and border are counted inside, so it never spills out.</p></G>
+          <p className="hint">Pick the unit from the list — changing it converts the size (e.g. 450px → 90%). % is a share of the box it sits in; padding and border stay inside, so it never spills out.</p></G>
         <G t="Background" open={!!bgImg || isGrad(get("backgroundImage"))}>
           <p className="hint">Pick a colour, a gradient or a picture — the last one you pick is used.</p>
           <F l="Colour">{ColRow({ v: get("backgroundColor"), real: get("backgroundImage") && get("backgroundImage") !== "none" ? "" : cs.backgroundColor, def: { v: undefined, tip: isBtnEl ? "Default — the background of a new button (your brand colour, no picture, no overlay)" : "Default — the template's own background (no colour, gradient, picture or overlay you added)" }, onSet: (v) => { if (v) ovWrite(el, null); set(v ? solidBg(v) : { backgroundColor: "" }); }, onDefault: () => { ovWrite(el, null); set({ ...(isBtnEl ? solidBg(BRANDV) : { backgroundColor: "", backgroundImage: "" }), backgroundSize: "", backgroundPosition: "", backgroundRepeat: "", backgroundAttachment: "" }); }, onClear: () => set(get("backgroundImage") === "none" ? { backgroundColor: "", backgroundImage: "" } : { backgroundColor: "" }) })}</F>
@@ -421,13 +529,26 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           <p className="hint">Puts a colour over the picture — choose the colour and how strong it is.</p>
         </G>}
         <G t="Border & shadow">
-          <div className="g2">{Num({ l: "Width", k: "borderWidth" })}{Sel({ l: "Style", k: "borderStyle", o: ["solid", "dashed", "dotted", "double", "none"] })}</div>
-          {Col({ l: "Color", k: "borderColor" })}
-          {Num({ l: "Corner radius", k: "borderRadius" })}
-          <F l="Shadow"><select value={Object.keys(SH).find((k) => SH[k] === get("boxShadow")) || (get("boxShadow") ? "Custom" : "None")} onChange={(e) => e.target.value !== "Custom" && set({ boxShadow: SH[e.target.value] })}>{Object.keys(SH).map((k) => <option key={k}>{k}</option>)}<option disabled>Custom</option></select></F>
+          <F l="Border on"><Seg value={bSide} onChange={(v) => setBSide(v || "all")} opts={[["all", "All sides"], ["Top", "Top"], ["Right", "Right"], ["Bottom", "Bottom"], ["Left", "Left"]]} /></F>
+          {(() => { const B = bSide === "all" ? "border" : "border" + bSide, side = (k) => B + k;
+            const setB = (o) => set(bSide === "all" ? Object.fromEntries(Object.entries(o).flatMap(([k, v]) => [[k, v], ...["Top", "Right", "Bottom", "Left"].map((x) => ["border" + x + k.slice(6), ""])])) : o);
+            return <>
+              <div className="g2"><F l="Width"><UnitBox key={B + "w" + dev + (el.getAttribute("data-lb-id") || "")} value={get(side("Width"))} ph={cs[bSide === "all" ? "borderTopWidth" : side("Width")]} units={["px", "rem", "em"]} conv={(x, f, t) => conv("borderWidth", x, f, t)} onChange={(v) => setB({ [side("Width")]: v, ...(v && !(get(side("Style")) || "").trim() && (cs[bSide === "all" ? "borderTopStyle" : side("Style")] === "none") ? { [side("Style")]: "solid" } : {}) })} /></F>
+                <F l="Style"><select value={get(side("Style"))} onChange={(e) => setB({ [side("Style")]: e.target.value })}><option value="">Default</option>{["solid", "dashed", "dotted", "double", "groove", "none"].map((x) => <option key={x}>{x}</option>)}</select></F></div>
+              <F l="Color">{ColRow({ v: get(side("Color")), real: cs[bSide === "all" ? "borderTopColor" : side("Color")], def: defOf("borderColor"), onSet: (v) => setB({ [side("Color")]: v }), onClear: () => setB({ [side("Color")]: "" }) })}</F>
+            </>; })()}
+          {Corners({ l: "Corner radius" })}
+          <F l="Shadow"><select value={Object.keys(SH).find((k) => SH[k] === get("boxShadow")) || (get("boxShadow") ? "Custom" : "None")} onChange={(e) => e.target.value !== "Custom" && set({ boxShadow: SH[e.target.value] })}>{Object.keys(SH).map((k) => <option key={k}>{k}</option>)}<option value="Custom">Custom</option></select></F>
+          <ShadowEd key={"sh" + dev + (el.getAttribute("data-lb-id") || "")} value={get("boxShadow")} onChange={(v) => set({ boxShadow: v })} />
           <F l={`Opacity ${Math.round((parseFloat(get("opacity") || cs.opacity) || 1) * 100)}%`}><input type="range" min="0" max="1" step="0.05" value={get("opacity") || cs.opacity} onChange={(e) => set({ opacity: e.target.value })} /></F>
         </G>
-        <G t="Layout">
+        {inRow && <G t="Column width" open>
+          <F l="Width of this column"><div className="g2c">{U("flexBasis", (v) => ({ flexGrow: "0", flexShrink: "1", width: "", maxWidth: "" }))}</div></F>
+          <div className="qcw">{[["Auto", ""], ["25%", "25%"], ["33%", "33.33%"], ["50%", "50%"], ["66%", "66.66%"], ["75%", "75%"], ["100%", "100%"]].map(([l, v]) => <button key={l} className={(get("flexBasis") || "") === v && (v || !get("flexGrow") || get("flexGrow") === "1") ? "on" : ""} onClick={() => set(v ? { flex: "", flexGrow: "0", flexShrink: "1", flexBasis: v, width: "", maxWidth: "" } : { flex: "1 1 0", flexGrow: "", flexShrink: "", flexBasis: "", minWidth: "0" })}>{l}</button>)}</div>
+          <p className="hint">Auto = columns share the space equally. Columns always stay on one line and shrink to fit (they stack on phones). Set it per device with the Desktop / Tablet / Phone buttons at the top.</p>
+        </G>}
+        <G t="Layout" open={hasKids}>
+          {hasKids && !/grid/.test(get("display") || cs.display) && <F l="Direction — how the things inside are placed"><Seg value={/flex/.test(get("display") || cs.display) ? (get("flexDirection") || cs.flexDirection) : "column-block"} onChange={(v) => v && set({ display: /flex/.test(get("display") || cs.display) ? get("display") || "" : "flex", flexDirection: v, ...(/flex/.test(cs.display) ? {} : { flexWrap: "nowrap", gap: get("gap") || "16px" }) })} opts={[["row", "→ Side by side"], ["column", "↓ Top to bottom"], ["row-reverse", "← Reverse"], ["column-reverse", "↑ Reverse"]]} /></F>}
           <F l="Display"><Seg value={get("display")} onChange={(v) => set({ display: v })} opts={[["block", "Block"], ["flex", "Flex"], ["grid", "Grid"], ["inline-block", "Inline"], ["none", "Hide"]]} /></F>
           {/flex/.test(get("display") || cs.display) && <>
             <F l="Direction"><Seg value={get("flexDirection")} onChange={(v) => set({ flexDirection: v })} opts={[["row", "Row →"], ["column", "Column ↓"], ["row-reverse", "← Row"], ["column-reverse", "↑ Col"]]} /></F>
@@ -437,7 +558,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           {/grid/.test(get("display") || cs.display) && <div className="g2">{Txt({ l: "Columns", k: "gridTemplateColumns" })}{Num({ l: "Gap", k: "gap" })}</div>}
           {el.parentElement && /flex/.test(w.getComputedStyle(el.parentElement).display) && <div className="g2">{Txt({ l: "Flex (grow shrink basis)", k: "flex" })}{Sel({ l: "Align self", k: "alignSelf", o: ["auto", "flex-start", "center", "flex-end", "stretch"] })}</div>}
           <div className="g2">{Sel({ l: "Position", k: "position", o: ["static", "relative", "absolute", "fixed", "sticky"] })}{Txt({ l: "Z-index", k: "zIndex" })}</div>
-          {/absolute|fixed|sticky|relative/.test(get("position")) && <div className="g2">{Txt({ l: "Top", k: "top" })}{Txt({ l: "Right", k: "right" })}{Txt({ l: "Bottom", k: "bottom" })}{Txt({ l: "Left", k: "left" })}</div>}
+          {/absolute|fixed|sticky|relative/.test(get("position")) && <div className="g2">{Num({ l: "Top", k: "top" })}{Num({ l: "Right", k: "right" })}{Num({ l: "Bottom", k: "bottom" })}{Num({ l: "Left", k: "left" })}</div>}
           {Sel({ l: "Overflow", k: "overflow", o: ["visible", "hidden", "auto"] })}
         </G>
       </>}
@@ -508,19 +629,19 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
 
   /* keep the bars glued to the element (also called when the page scrolls) */
   const place = () => {
-    const t = top.current, b = bot.current; if (!t || !ifr || !wrapEl || !el.isConnected) return;
+    const t = top.current; if (!t || !ifr || !wrapEl || !el.isConnected) return;
     const fr = ifr.getBoundingClientRect(), wr = wrapEl.getBoundingClientRect(), r = el.getBoundingClientRect();
     const x = fr.left - wr.left + r.left * sc, y = fr.top - wr.top + r.top * sc, wd = r.width * sc, h = r.height * sc, W = wrapEl.clientWidth, H = wrapEl.clientHeight;
     const off = y + h < 0 || y > H;
-    t.style.display = b.style.display = off ? "none" : "";
+    t.style.display = off ? "none" : "";
     if (off) return;
-    const cx = x + wd / 2, tw = t.offsetWidth, bw = b.offsetWidth;
+    const cx = x + wd / 2, tw = t.offsetWidth;
     if (rz.current) { rz.current.style.left = Math.min(W - 12, x + wd - 8) + "px"; rz.current.style.top = Math.min(H - 12, y + h - 8) + "px"; }
     if (rzs.current) { rzs.current.style.left = Math.min(W - 8, x + wd - 4) + "px"; rzs.current.style.top = (y + h / 2 - 11) + "px"; }
+    /* v182: ONE bar — above the element with a clear gap; no room above → below it; never on top of the element's text */
     t.style.left = Math.max(8, Math.min(W - tw - 8, cx - tw / 2)) + "px";
-    t.style.top = (y - t.offsetHeight - 12 >= 6 ? y - t.offsetHeight - 12 : Math.max(6, Math.min(H - 110, y + 10))) + "px";
-    b.style.left = Math.max(8, Math.min(W - bw - 8, cx - bw / 2)) + "px";
-    b.style.top = Math.max(60, Math.min(H - b.offsetHeight - 8, y + h + 12)) + "px";
+    const th = t.offsetHeight, above = y - th - 18, below = y + h + 18;
+    t.style.top = (above >= 6 ? above : below + th < H - 6 ? below : Math.max(6, Math.min(H - th - 6, y + 10))) + "px";
     /* pop-ups: open upward when there's no room below, and never leave the canvas */
     const pw = t.querySelector(".qb-popwrap");
     if (pw) {
@@ -531,8 +652,10 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
       pw.style.maxHeight = Math.max(160, pw.classList.contains("up") ? roomUp : wr.bottom - p2.top - 10) + "px";
       if (p2.right > wr.right - 8) pw.style.left = Math.round(wr.right - 8 - p2.right) + "px";
     }
-    const mm = b.querySelector(".qb-more");
-    if (mm) { mm.classList.remove("up"); if (mm.getBoundingClientRect().bottom > wr.bottom - 8) mm.classList.add("up"); }
+    /* the ••• menu: opens where there is room (down or up), stays inside the canvas, always on top of the bar */
+    const mm = t.querySelector(".qb-more");
+    if (mm) { mm.classList.remove("up"); mm.style.maxHeight = ""; const tr = t.getBoundingClientRect(), mr = mm.getBoundingClientRect(), roomDn = wr.bottom - tr.bottom - 10, roomUp = tr.top - wr.top - 10;
+      if (mr.height > roomDn && roomUp > roomDn) { mm.classList.add("up"); mm.style.maxHeight = roomUp + "px"; } else mm.style.maxHeight = Math.max(140, roomDn) + "px"; }
   };
   useLayoutEffect(() => { posRef.current = place; place(); return () => { posRef.current = null; }; });
 
@@ -696,24 +819,15 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
   };
 
   return <>
-    <div ref={top} className={"qb" + (locked ? " locked" : "") + (fold ? " folded" : "")} onMouseDown={(e) => e.stopPropagation()}>
-      {fold ? <button className="qb-b qb-unfold" onClick={() => setFold(false)} title="Show the editing tools"><Icon n="pen" s={14} /><span>Edit tools</span><b>›</b></button> : <>
-      {locked ? <><Icon n="lock" s={14} /><span className="qb-lk">Locked — unlock to edit</span><B ic="lock" label="Unlock" onClick={() => a.toggleLock(el)} /></> : bars[kind]}
-      <span className="qb-sep" /><B label="✨ AI" title="Change this with AI" on={pop === "ai"} cls="qb-aib" onClick={() => setPop(pop === "ai" ? "" : "ai")} />
-      <B ic="sparkle" label="Style" title="All style options" onClick={() => onOpen("style")} />
-      <button className="qb-b qb-fold" onClick={() => setFold(true)} title="Fold this bar away">‹</button>
-      {pop && !locked && pops[pop] && <div className="qb-popwrap">{pops[pop]()}</div>}</>}
-    </div>
-    {!locked && el.tagName !== "BODY" && <span ref={rz} className={"qb-rz" + (sect ? " v" : "")} title={sect ? "Drag to change the height" : "Drag to resize"} onPointerDown={(e) => rzDown(e)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
-    {!locked && !sect && (isText || isBtn) && el.tagName !== "BODY" && <span ref={rzs} className="qb-rz side" title="Drag to change the width (the text wraps)" onPointerDown={(e) => rzDown(e, true)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
-    <div ref={bot} className="qb-mini" onMouseDown={(e) => e.stopPropagation()}>
-      <span className="qb-name" title={sect ? "Drag a section to move it up or down" : "Press and drag the element to move it anywhere"}>{!sect && !locked && <em className="qb-grip">✥</em>}{nameOf(el)}</span>
+    <div ref={top} className={"qb qb1" + (locked ? " locked" : "") + (fold ? " folded" : "")} onMouseDown={(e) => e.stopPropagation()}>
+      <span className="qb-core">
+      <span className="qb-name" title="Drag the element to another spot — a blue line shows where it will go">{!locked && <em className="qb-grip">⠿</em>}{nameOf(el)}</span>
       {a.isMoved(el) && <B label="⟲" title="Put it back where it was" onClick={() => a.resetPos(el)} />}
       <B ic="lock" title={locked ? "Unlock" : "Lock (prevents moving and deleting)"} on={locked} onClick={() => a.toggleLock(el)} />
       <B ic="copy" title="Duplicate (Ctrl+D)" onClick={a.dup} />
       <B ic="trash" title="Delete (Del)" cls="del" onClick={a.del} />
       <B label="•••" title="More" on={more} onClick={() => setMore(!more)} />
-      {more && <div className="qb-more">
+      {more && <div className="qb-more" onMouseLeave={() => setMore(false)}>
         <button onMouseDown={keep} onClick={() => { setMore(false); a.parent(); }}><Icon n="parent" s={14} />Select parent</button>
         <button onMouseDown={keep} onClick={() => { setMore(false); a.copyStyle(el); }}><Icon n="wand" s={14} />Copy style</button>
         <button onMouseDown={keep} disabled={!a.hasStyle()} onClick={() => { setMore(false); a.pasteStyle(el); }}><Icon n="sparkle" s={14} />Paste style</button>
@@ -721,6 +835,16 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
         <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("adv"); }}><Icon n="code" s={14} />ID, CSS &amp; code</button>
         <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("layers"); }}><Icon n="layers" s={14} />Show in Layers</button>
       </div>}
+      </span>
+      <span className="qb-sep" />
+      {fold ? <button className="qb-b qb-unfold" onClick={() => setFold(false)} title="Show the editing tools for this element"><Icon n="pen" s={14} /><span>Edit</span><b>›</b></button> : <>
+      <button className="qb-b qb-fold" onClick={() => setFold(true)} title="Close the editing tools (keeps move, copy, delete)">‹</button>
+      {locked ? <><Icon n="lock" s={14} /><span className="qb-lk">Locked — unlock to edit</span><B ic="lock" label="Unlock" onClick={() => a.toggleLock(el)} /></> : bars[kind]}
+      <span className="qb-sep" /><B label="✨ AI" title="Change this with AI" on={pop === "ai"} cls="qb-aib" onClick={() => setPop(pop === "ai" ? "" : "ai")} />
+      <B ic="sparkle" label="Style" title="All style options" onClick={() => onOpen("style")} />
+      {pop && !locked && pops[pop] && <div className="qb-popwrap">{pops[pop]()}</div>}</>}
     </div>
+    {!locked && el.tagName !== "BODY" && <span ref={rz} className={"qb-rz" + (sect ? " v" : "")} title={sect ? "Drag to change the height" : "Drag to resize"} onPointerDown={(e) => rzDown(e)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
+    {!locked && !sect && (isText || isBtn) && el.tagName !== "BODY" && <span ref={rzs} className="qb-rz side" title="Drag to change the width (the text wraps)" onPointerDown={(e) => rzDown(e, true)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
   </>;
 }
