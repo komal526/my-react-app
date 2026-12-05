@@ -7137,3 +7137,13 @@ a.sb3-item:visited,a.sb3-m:visited{color:inherit}
 .app .bic-cur.none{background:#f1f1f6;color:var(--mu)}
 .app .qb1{gap:1px}.app .qb1 .qb-b{padding:0 7px!important;font-size:12px}.app .qb1 .qb-sep{margin:0 3px}
 @media (max-width:1500px){.app .qb1 .qb-b>svg+span{display:none}.app .qb1 .qb-b.qb-aib span,.app .qb1 .qb-unfold span{display:inline}}
+/* v183: WhatsApp page on the website → download the Crecapo app */
+.wab-acts{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:6px}
+a.wab-go{text-decoration:none;display:inline-flex;align-items:center;gap:10px}
+.wab-go.off{opacity:.55;cursor:default;display:inline-flex;align-items:center;gap:10px}
+.wab-alt{background:none;border:0;color:#5b6386;font:inherit;font-weight:600;font-size:14px;text-decoration:underline;cursor:pointer}
+.wab-steps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;list-style:none;counter-reset:w;padding:0;margin:14px 0 4px}
+.wab-steps li{counter-increment:w;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#f1f6f3;border:1px solid #d6eadf;font-size:13.5px;color:#26324d}
+.wab-steps li::before{content:counter(w);width:22px;height:22px;border-radius:50%;background:#1faa59;color:#fff;font-weight:800;font-size:12px;display:grid;place-items:center}
+.wab-body .wab-alt{border:0!important;background:none!important;box-shadow:none!important;padding:4px 8px!important}
+.wab-steps li{display:block}.wab-steps li::before{display:inline-grid;vertical-align:middle;margin-right:8px}

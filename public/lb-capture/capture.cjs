@@ -150,16 +150,17 @@ function extractInPage() {
 /* the CSS the rendered page really uses: every stylesheet (also cross-origin and CSS-in-JS), rules matched against the live DOM */
 function cssInPage(external) {
   const absol = (txt, base) => txt.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (m, q, u) => { if (/^(data:|https?:|#)/i.test(u)) return m; try { return `url("${new URL(u, base).href}")`; } catch { return m; } });
-  const sel = (s) => { const x = s.replace(/::?(before|after|placeholder|selection|marker|first-line|first-letter|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g, "").replace(/:(hover|focus|focus-visible|focus-within|active|visited|target|checked|disabled|enabled|link|placeholder-shown|autofill)(?![\w-])/g, "")
+  const sel = (s) => { const x = s.replace(/(?<!\\)::?(before|after|placeholder|selection|marker|first-line|first-letter|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g, "").replace(/(?<!\\):(hover|focus|focus-visible|focus-within|active|visited|target|checked|disabled|enabled|link|placeholder-shown|autofill)(?![\w\\-])/g, "")
     /* v171: rules for states the site's JavaScript switches on (menu open, tab active, accordion shown…) are kept too */
-    .replace(/\.(open|opened|show|shown|active|is-[\w-]+|has-[\w-]+|w--[\w-]+|expanded|visible|toggled|menu-open|nav-open|collapsed|in|current|selected|hover|focus|aos-animate|animated|sticky|scrolled|fixed)(?![\w-])/g, "")
+    .replace(/\.(open|opened|show|shown|active|is-[\w-]+|has-[\w-]+|w--[\w-]+|expanded|visible|toggled|menu-open|nav-open|collapsed|in|current|selected|hover|focus|aos-animate|animated|sticky|scrolled|fixed)(?![\w\\-])/g, "")
     .replace(/\[aria-(expanded|selected|hidden|current|pressed)[^\]]*\]|\[data-state[^\]]*\]|\[open\]/g, "").trim(); if (!x) return true; try { return !!document.querySelector(x); } catch { return true; } };
   const keep = (rules, base, depth = 0) => {
     let o = "";
     for (const r of rules) {
       try {
-        if (r.selectorText !== undefined && r.style) { const ks = r.selectorText.split(",").filter((s) => sel(s.trim())); if (ks.length) o += ks.join(",") + "{" + r.style.cssText + "}"; }
-        else if (r.type === 7 || r.type === 5 || /Keyframes|FontFace|Property/.test(r.constructor.name)) o += r.cssText;
+        /* v179: nested CSS (Tailwind v4 writes md:/hover: variants as rules INSIDE a rule) — keep the whole body, not just its own declarations */
+        if (r.selectorText !== undefined && r.style) { const ks = r.selectorText.split(",").filter((s) => sel(s.trim())); if (ks.length) { const ct = r.cssRules && r.cssRules.length ? r.cssText : ""; o += ks.join(",") + "{" + (ct ? ct.slice(ct.indexOf("{") + 1, ct.lastIndexOf("}")) : r.style.cssText) + "}"; } }
+        else if (r.type === 7 || r.type === 5 || /Keyframes|FontFace|Property|LayerStatement|FontFeatureValues|CounterStyle/.test(r.constructor.name)) o += r.cssText;
         else if (r.styleSheet) { try { o += keep(r.styleSheet.cssRules, r.styleSheet.href || base, depth + 1); } catch { /* cross-origin @import */ } }
         else if (r.cssRules && depth < 5) { const inner = keep(r.cssRules, base, depth + 1); if (inner) o += r.cssText.slice(0, r.cssText.indexOf("{")).trim() + "{" + inner + "}"; }
       } catch { /* skip a strange rule */ }
