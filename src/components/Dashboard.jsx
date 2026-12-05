@@ -132,7 +132,7 @@ export default function Dashboard({ user, onLogout }) {
   const DK = "lb_drafts_" + E;
   /* v119: drafts are synced like projects (every device of this account shows the same drafts);
      a draft that is already LIVE is a real project → it moves to Projects automatically */
-  const loadDrafts = () => { let d = []; try { d = JSON.parse(localStorage.getItem(DK) || "[]") || []; } catch { d = []; } return d.filter((p) => p && (p.kept || p.host || pagesHash(p.pages) !== p.orig)).map((p) => ({ ...p, recovered: true })); };
+  const loadDrafts = () => { let d = []; try { d = JSON.parse(localStorage.getItem(DK) || "[]") || []; } catch { d = []; } return d.filter((p) => p && (p.kept || p.host || pagesHash(p.pages) !== p.orig || location.hash === "#/canvas/" + p.id)).map((p) => (location.hash === "#/canvas/" + p.id ? p : { ...p, recovered: true })); };   /* v187: the canvas page open right now is never dropped */
   const promoted = useRef(false);
   const combine = (drafts, saved) => {
     const out = [...saved], at = new Map(saved.map((p, i) => [p.id, i])), asSaved = ({ recovered, orig, kept, ...p }) => ({ ...p, unsaved: false });
@@ -197,7 +197,7 @@ export default function Dashboard({ user, onLogout }) {
   const [canvasId, setCanvasId] = useState(() => { const m = location.hash.match(/^#\/canvas\/([\w-]+)/); return m ? m[1] : null; });
   const openCanvas = (pid) => { setCanvasId(pid); try { history.replaceState(null, "", location.pathname + location.search + "#/canvas/" + pid); } catch { /* */ } };
   const closeCanvas = () => { setCanvasId(null); try { history.replaceState(null, "", location.pathname + location.search); } catch { /* */ } setView("projects"); };
-  const toCanvas = (n, pages, t) => { const pg = pages.map((x) => ({ ...x, id: x.id || uid() })); const isFull = projects.filter((p) => !p.unsaved).length >= projLimit(); const p = create(n || "Mobile landing page", pg, t === "website" ? "website" : "landing", undefined, isFull ? { open: false, kept: true } : { save: true, open: false }); openCanvas(p.id); };
+  const toCanvas = (n, pages, t) => { const pg = pages.map((x) => ({ ...x, id: x.id || uid() })); const p = create(n || "Mobile landing page", pg, t === "website" ? "website" : "landing", undefined, { open: false, ask: false }); openCanvas(p.id); };   /* v187: not in Projects until you press Save to projects / Save draft */
   const closeStudio = () => { if (studio && studio.tab) { history.replaceState(null, "", location.pathname + location.search); if (window.opener) { window.close(); } } setStudio(null); };
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
@@ -220,7 +220,7 @@ export default function Dashboard({ user, onLogout }) {
   useEffect(() => {
     const f = (e) => {
       const k = e.detail || [], all = k.includes("all"), has = (x) => all || k.includes(x);
-      if ((has("lb_pages_") || has("lb_drafts_")) && !openRef.current) setProjects(() => combine(loadDrafts(), loadProjects(E)));
+      if ((has("lb_pages_") || has("lb_drafts_")) && !openRef.current && !/^#\/canvas\//.test(location.hash)) setProjects(() => combine(loadDrafts(), loadProjects(E)));
       if (has("lb_forms_")) setForms(loadForms(E));
       if (has("lb_leads_")) setLeads(loadLeads(E));
       if (has("lb_events_")) setEvents(loadEvents(E));
@@ -436,7 +436,9 @@ export default function Dashboard({ user, onLogout }) {
   const cvp = canvasId && projects.find((p) => p.id === canvasId);
   if (cvp) return (
     <Suspense fallback={<div className="lbc-boot"><span className="pub-spin" /><b>Opening the canvas…</b></div>}>
-      <CanvasStudio key={cvp.id} page={cvp} onSave={(h) => setProjects((ps) => ps.map((p) => (p.id === cvp.id ? { ...p, updated: Date.now(), pages: p.pages.map((x, k) => (k === 0 ? { ...x, html: h } : x)) } : p)))} onBack={closeCanvas} onPreview={() => openPreview(cvp, "mobile")} />
+      <CanvasStudio key={cvp.id} page={cvp} unsaved={!!cvp.unsaved} kept={!!cvp.kept}
+        onSaveProject={() => { if (saveDraft(cvp.id)) setToast("✓ “" + cvp.name + "” saved to your projects"); }} onSaveDraft={() => keepDraft(cvp.id)} onDiscard={() => { discardDraft(cvp.id); closeCanvas(); }}
+        onSave={(h) => setProjects((ps) => ps.map((p) => (p.id === cvp.id ? { ...p, updated: Date.now(), pages: p.pages.map((x, k) => (k === 0 ? { ...x, html: h } : x)) } : p)))} onBack={closeCanvas} onPreview={() => openPreview(cvp, "mobile")} />
       {toast && <div className="dash-toast">{toast}</div>}
     </Suspense>);
 

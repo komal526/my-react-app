@@ -581,8 +581,8 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
   const QA = [["🎨", "Brighter colours", "Make your page vibrant", "Use bright, vibrant colours"], [WA_ICON, "WhatsApp button", "Add WhatsApp contact", "Add a floating WhatsApp chat button"], ["⭐", "Customer reviews", "Show happy customers", "Add a customer reviews section"], [<b key="q" className="sv-q">?</b>, "FAQ section", "Answer common questions", "Add an FAQ section"]];
   const CL_STEPS = [["🔗", "Paste the link", "Or add screenshots of one page"], ["🌐", "A real browser opens it", "On your own server, like a visitor"], ["🎨", "Design is copied", "Fonts, images, animations, mobile layout"], ["✏️", "Opens in your editor", "Change text, colours and photos"]];
   const pickStudio = (k) => { setStudioS(k); setType(k === "landing" ? "landing" : "website"); setTab(k === "clone" ? "url" : "prompt"); setErr(""); };
-  const shell = (crumb, body) => (
-    <div className="ais sv" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+  const shell = (crumb, body, cls = "") => (
+    <div className={"ais sv" + cls} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <i className="sv-wave w1" /><i className="sv-wave w2" /><i className="sv-wave w3" />
       <header className="sv-top">
         <span className="sv-logo">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#f5b301" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M3 7l9 5 9-5M12 12v10" /></svg>}<span><b>{BRAND.product || "LaunchBuilder"}</b><small>Studio</small></span></span>
@@ -599,14 +599,22 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
     </div>);
 
   /* ---- the hub: three studios ---- */
+  /* v187: light, airy chooser (reference design) — robot on the left with room to breathe, 4 cards with a coloured arrow each */
   if (mode === "new" && !studio && fromHub.current) return shell(<span>AI Studio</span>, (
     <main className="sv-main sv-hub">
-      <section className="sv-hero"><div className="sv-robot"><Robot mood="happy" /></div><div><h1>What do you want to <em>create<Swoosh /></em>?</h1><p>Pick a studio — each one is made for its job.</p></div></section>
-      <div className="sv-hubs">{[["landing", "🚀", "Landing Page Studio", "One focused, high-converting page — webinar, masterclass, course, launch or lead form.", ["Always one page", "Countdown & lead form", "Ready in ~1 minute"]], ["website", "🌐", "Website Studio", "A complete business website — AI plans the pages, writes the content and designs it.", ["Multi-page or single-page", "Shared menu & footer", "Your photos & documents"]], ["clone", "🧬", "Clone Studio", "Copy a website from its link or from screenshots — fonts, images and mobile layout.", ["Whole site (up to 10 pages)", "Or up to 10 screenshots", "Opens in your editor"]], ["canvas", "🎨", "Canvas Studio", "Design a mobile landing page yourself — drag, resize and style anything, like Canva.", ["Made for phones", "Drag & drop anything", "Lead form included"]]].map(([k, ic, t, d, pts]) => (
-        <button key={k} className={"sv-hubc h-" + k} onClick={() => (k === "canvas" ? (onCanvas ? onCanvas({ name: name.trim() || "Mobile landing page", pages: [{ name: "Home", file: "index.html", html: "" }], type: "landing" }) : null) : pickStudio(k))} style={{ "--i": ["landing", "website", "clone", "canvas"].indexOf(k) }}><HubArt k={k} /><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">{k === "canvas" ? "Open canvas" : "Open studio"} <Ico d={I_ARROW} s={16} /></span></button>))}</div>
-      <p className="sv-hubtip">Tip: the 🏠 button inside a studio brings you back here to switch.</p>
+      <section className="sh-hero">
+        <div className="sh-bot"><span className="sh-spark s1" /><span className="sh-spark s2" /><Robot mood="happy" /></div>
+        <div className="sh-tt"><h1>What do you want to<br /><em>create?<Swoosh /></em></h1><p>Choose an option and let AI bring your idea to life <span>✨</span></p></div>
+        <div className="sh-deco" aria-hidden="true"><i className="sh-orbit" /><div className="sh-win"><i className="ha-bar"><b /><b /><b /></i><img src="/templates/thumbs/kashmir-journeys.webp" alt="" /></div><span className="sh-chip c1">🖼️</span><span className="sh-chip c2">Aa</span></div>
+      </section>
+      <div className="sh-cards">{[["landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "🌐", "Website", "Build a complete website"], ["clone", "🧬", "Clone", "Copy from any URL or screenshots"], ["canvas", "🎨", "Canvas", "Design anything, like Canva"]].map(([k, ic, t, d], n) => (
+        <button key={k} className={"sh-card h-" + k} style={{ "--i": n }} onClick={() => (k === "canvas" ? (onCanvas ? onCanvas({ name: name.trim() || "Mobile landing page", pages: [{ name: "Home", file: "index.html", html: "" }], type: "landing" }) : null) : pickStudio(k))}>
+          <div className="sh-art"><HubArt k={k} /><span className="sh-badge">{ic}</span></div>
+          <div className="sh-foot"><span className="sh-ic">{ic}</span><span className="sh-txt"><b>{t}</b><small>{d}</small></span><span className="sh-go"><Ico d={I_ARROW} s={18} /></span></div>
+        </button>))}</div>
+      <p className="sh-tip"><span>💡</span>Tip: the 🏠 button inside a studio brings you back here <Ico d={I_ARROW} s={14} /></p>
       {!ready && srv === false && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
-    </main>));
+    </main>), " sv-light");
 
   /* ---- a studio (Landing Page · Website · Clone) ---- */
   if (mode === "new" && studio) return shell(<span>{SNAME} Studio</span>, (
@@ -835,7 +843,7 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
               <input className="aps-name" value={res.name} onChange={(e) => setRes((r) => ({ ...r, name: e.target.value }))} title="Name — click to change" aria-label="Name" /></div>
             <button className="aps-x" onClick={onBack} disabled={busy} title={backTitle} aria-label={backTitle}><Ico d={I_CLOSE} s={16} /></button>
           </div>
-          <div className="aps-srow"><span className={"aps-status " + (busy ? "saving" : "ok")}><i />{busy ? "Updating…" : badge || <>{res.type === "website" ? "Website" : "Page"} ready · not saved yet</>}</span>
+          <div className="aps-srow">{busy && <span className="aps-status saving"><i />Updating…</span>}
             {res.cap && <button className="aps-rep" onClick={() => setRep(true)} title="What the browser measured: screenshots, design tokens, DESIGN.md">📐 Clone report{res.cap.cmp && res.cap.cmp.score != null ? <em>{res.cap.cmp.score}%</em> : null}</button>}</div>
         </div>
         <div className="aps-chat" ref={chatRef}>

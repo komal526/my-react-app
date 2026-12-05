@@ -187,7 +187,8 @@ const ANIMS = [["", "None"], ["fade-up", "Rise"], ["fade-down", "Drop"], ["fade-
 const GRADS = ["linear-gradient(135deg,#6366f1,#ec4899)", "linear-gradient(160deg,#1e1b4b,#4338ca)", "linear-gradient(135deg,#f59e0b,#ef4444)", "linear-gradient(135deg,#10b981,#06b6d4)", "linear-gradient(180deg,#fff7ed,#ffedd5)", "linear-gradient(135deg,#0f172a,#334155)", "radial-gradient(circle at 30% 20%,#fde68a,#f59e0b)", "linear-gradient(135deg,#a78bfa,#f0abfc)"];
 const SWATCH = ["#111827", "#ffffff", "#6366f1", "#4338ca", "#ec4899", "#ef4444", "#f59e0b", "#f5b301", "#10b981", "#06b6d4", "#0ea5e9", "#64748b", "#fef3c7", "#eef2ff", "#fdf2f8", "transparent"];
 
-export default function CanvasStudio({ page, onSave, onBack, onPreview }) {
+export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved = false, kept = false, onSaveProject, onSaveDraft, onDiscard }) {
+  const [ask, setAsk] = useState(false);
   const first = (page.pages && page.pages[0]) || { html: "" };
   const [doc, setDoc0] = useState(() => readCanvasDoc(first.html));
   const [conv, setConv] = useState(!doc);
@@ -314,7 +315,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview }) {
   return (
     <div className="lbc-app" onDragOver={(e) => e.preventDefault()}>
       <header className="lbc-top">
-        <button className="lbc-back" onClick={() => { if (saved === "dirty") onSave(canvasHtml(docRef.current, page.name)); onBack(); }} title="Back to projects"><Icon n="back" s={16} /></button>
+        <button className="lbc-back" onClick={() => { if (saved === "dirty") onSave(canvasHtml(docRef.current, page.name)); if (unsaved && !kept) setAsk(true); else onBack(); }} title="Back to projects"><Icon n="back" s={16} /></button>
         <div className="lbc-name"><b>{page.name}</b><small>Canvas · mobile landing page</small></div>
         <div className="lbc-tsep" />
         <button className="lbc-tb" onClick={doUndo} disabled={!undo.current.length} title="Undo (Ctrl+Z)">↶</button>
@@ -323,9 +324,12 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview }) {
         <button className="lbc-mob" onClick={() => setNote(!note)} title="About other screen sizes">📱 Made for phones</button>
         {note && <div className="lbc-note" onMouseLeave={() => setNote(false)}><b>Canvas pages are made for mobile only.</b> On tablets and computers the page shows as a centred phone-width column. We are not responsible for how it looks on tablet or desktop — for a page that adapts to every screen, use the normal editor.</div>}
         <div className="grow" />
-        <span className={"lbc-saved " + saved}>{saved === "saved" ? "✓ Saved" : saved === "saving" ? "Saving…" : "● Unsaved changes"}</span>
+        <span className={"lbc-saved " + saved}>{unsaved && !kept ? "Not saved to projects yet" : saved === "saved" ? (kept && unsaved ? "✓ Saved in Drafts" : "✓ Saved") : saved === "saving" ? "Saving…" : "● Saving soon…"}</span>
         <button className="lbc-btn ghost" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); onPreview && setTimeout(onPreview, 250); }}>👁 Preview</button>
-        <button className="lbc-btn" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); setToast("✓ Saved"); }}>💾 Save</button>
+        {unsaved ? <>
+          {!kept && <button className="lbc-btn ghost" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); onSaveDraft(); }}>📝 Save draft</button>}
+          <button className="lbc-btn" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); onSaveProject(); }}>💾 Save to projects</button></>
+          : <button className="lbc-btn" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); setToast("✓ Saved"); }}>💾 Save</button>}
       </header>
       <div className="lbc-body">
         <nav className="lbc-rail">{SIDE.map(([k, l, ic]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={20} /><small>{l}</small></button>)}</nav>
@@ -459,6 +463,12 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview }) {
         </aside>
       </div>
       {toast && <div className="lbc-toast">{toast}</div>}
+      {ask && <div className="uv-ov"><div className="uv-box"><span className="uv-ic">💾</span><h3>Save “{page.name}”?</h3>
+        <p>This canvas page isn't saved yet. Save it to your projects, keep it in Drafts, or leave without saving.</p>
+        <div className="uv-row"><button className="uv-save" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); onSaveProject(); setAsk(false); onBack(); }}>💾 Save to projects</button>
+          <button className="uv-keep" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); onSaveDraft(); setAsk(false); onBack(); }}>📝 Save draft</button>
+          <button className="uv-no" onClick={() => { setAsk(false); onDiscard(); }}>Don't save</button>
+          <button className="uv-keep" onClick={() => setAsk(false)}>Keep editing</button></div></div></div>}
     </div>
   );
 }
