@@ -38,9 +38,10 @@ function WebView() {
         <h2>WhatsApp inside Crecapo</h2>
         <p>Install the <b>Crecapo app</b> once — then WhatsApp opens right in this space: scan the QR code here with your phone and chat next to your leads. No extra window.</p>
         <div className="wab-acts">
-          {has ? <a className="wab-go" href={DL} download><span aria-hidden="true">⬇</span>Download Crecapo for Windows</a>
-            : <span className="wab-go off" title="The installer isn't on the server yet">{has === null ? "Checking…" : "⬇ Download — coming soon"}</span>}
-          <button className="wab-alt" onClick={() => openWhatsApp("")}>Open WhatsApp in a window instead</button>
+          {/* v184: no installer on the server yet → the main button simply opens WhatsApp over this area (no dead "coming soon" button) */}
+          {has ? <><a className="wab-go" href={DL} download><span aria-hidden="true">⬇</span>Download Crecapo for Windows</a>
+            <button className="wab-alt" onClick={() => openWhatsApp("")}>Open WhatsApp in a window instead</button></>
+            : <button className="wab-go" onClick={() => openWhatsApp("")}><i className="wab-wa">✆</i>Open WhatsApp here</button>}
         </div>
         <ol className="wab-steps"><li><b>Download</b> and open the installer{win ? "" : " (Windows PC)"}</li><li><b>Log in</b> to Crecapo in the app</li><li>Click <b>WhatsApp</b> in the menu and <b>scan the QR code</b> once</li></ol>
         <small className="wab-note">Why an app? WhatsApp doesn't allow itself to be shown inside another website in Chrome, Edge or any browser. The Crecapo app is not a website, so WhatsApp works fully inside it — and it always shows your live Crecapo.</small>
