@@ -28,7 +28,8 @@
       "output": "dist"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
@@ -36,5 +37,6 @@
       "createDesktopShortcut": true,
       "shortcutName": "Crecapo"
     }
-  }
+  },
+  "author": "Crecapo"
 }
