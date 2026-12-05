@@ -143,8 +143,9 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
               <div onClick={() => setOpen(f.id)}>Edit</div>
               <div onClick={() => { copy(formUrl(f.id)); setMenu(null); }}>Copy share link</div>
               <div onClick={() => { window.open(formUrl(f.id), "_blank"); setMenu(null); }}>Open form</div>
+              <div onClick={() => { window.open(formUrl(f.id) + "?test=1", "_blank"); setMenu(null); }}>🧪 Test this form</div>
               <div onClick={() => { put({ ...f, id: "f" + uid(), name: f.name + " copy", created: Date.now(), updated: Date.now() }); setMenu(null); }}>Duplicate</div>
-              <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) onSave(forms.filter((x) => x.id !== f.id)); setMenu(null); }}>Delete</div>
+              <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) { window.lbDeleted && window.lbDeleted(f.id); onSave(forms.filter((x) => x.id !== f.id)); } setMenu(null); }}>Delete</div>
             </div>}
           </div>))}</div>
       )}

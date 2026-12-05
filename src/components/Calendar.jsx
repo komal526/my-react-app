@@ -220,7 +220,7 @@ export default function Calendar({ events, onSave, leads, projects, integ, onInt
             <div className="ce-mw" onClick={(x) => x.stopPropagation()}><button onClick={() => setMenu(menu === "ln" + e.id ? "" : "ln" + e.id)}><Icon n="link" s={14} /> Link ▾</button>
               {menu === "ln" + e.id && <div className="menu"><div onClick={() => { copy(eventUrl(e, integ)); flash("Link copied"); setMenu(""); }}>{e.host ? "Copy public link" : "Copy link (this browser only)"}</div><div onClick={() => { setMenu(""); publish(e); }}>{e.host ? "Update public link" : "Publish public link"}</div></div>}</div>
             <div className="ce-mw" onClick={(x) => x.stopPropagation()}><button className="ib2" onClick={() => setMenu(menu === "mo" + e.id ? "" : "mo" + e.id)}>⋮</button>
-              {menu === "mo" + e.id && <div className="menu"><div onClick={() => put({ ...e, id: "ev" + uid(), name: e.name + " copy", host: null, slug: "", created: Date.now() })}>Duplicate</div><div className="red" onClick={() => { if (window.confirm(`Delete "${e.name}"? Existing bookings stay in Meetings.`)) onSave(events.filter((x) => x.id !== e.id)); setMenu(""); }}>Delete</div></div>}</div>
+              {menu === "mo" + e.id && <div className="menu"><div onClick={() => put({ ...e, id: "ev" + uid(), name: e.name + " copy", host: null, slug: "", created: Date.now() })}>Duplicate</div><div className="red" onClick={() => { if (window.confirm(`Delete "${e.name}"? Existing bookings stay in Meetings.`)) { window.lbDeleted && window.lbDeleted(e.id); onSave(events.filter((x) => x.id !== e.id)); } setMenu(""); }}>Delete</div></div>}</div>
           </div>))}</div>)
       : <>
         <div className="lfilters">

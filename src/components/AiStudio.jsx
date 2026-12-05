@@ -207,10 +207,10 @@ function EditRun() {
     <ol>{E_STEPS.map((l, k) => <li key={l} className={k < step ? "done" : k === step ? "on" : ""}><span>{k < step ? "✓" : k === step ? <i /> : ""}</span>{l}</li>)}</ol></div></div>);
 }
 
-export default function AiStudio({ mode = "new", studio: studio0 = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI }) {
+export default function AiStudio({ mode = "new", studio: studio0 = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI, onCanvas }) {
   /* v180: "Create with AI" opens a hub page first — pick Landing Page · Website · Clone, then that studio opens */
   const [studio, setStudioS] = useState(studio0), fromHub = useRef(!studio0 && !prompt0 && mode === "new");
-  const [adv, setAdv] = useState(false);
+  const [adv, setAdv] = useState(false), [pageLang, setPageLang] = useState("English");
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
   /* v170: three ways to start — describe it, clone a website link, or rebuild a screenshot */
@@ -321,6 +321,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
       const hostIn = (prompt.match(/\b(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i) || [])[1];
       const n = name.trim() || (bn && bn.trim()) || (/^clone this screenshot/i.test(prompt) ? "Page from screenshot" : "") || (hostIn && /^\s*(\S+\s+){0,4}(https?:\/\/|www\.)/i.test(prompt) && /^\s*(https?:\/\/|www\.|clone|copy)/i.test(prompt) ? "Copy of " + hostIn : "") || prompt.trim().split(/[,.:\n]/)[0].slice(0, 40) || (docs[0] && docs[0].name.replace(/\.\w+$/, "")) || "AI page";
       let brief = (mode === "new" ? `Business / page name: ${n}\n` : "") + `Brief: ${prompt.trim() || "Use the attached information."}`;
+      if (pageLang && pageLang !== "English") brief += `\n\nLANGUAGE: write ALL visible text on the page (headings, buttons, form labels, FAQ, footer) in ${pageLang}. Keep brand names, prices and numbers as they are.`;
       /* v122: website links in the request → read them, and give their HTML / CSS to the AI */
       const urls = [...new Set((prompt.match(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi) || []).map((u) => u.replace(/[.,;]+$/, "")))].slice(0, 2);
       /* v154: CLONE mode — "clone / copy this website / exact replica", or just a link → a faithful copy of that site */
@@ -515,7 +516,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
     } catch (e) { setErr(e.message === "NO_AI_KEY" ? "Connect an AI first." : e.message); setBusy(""); setCapStage(null); setCapList(null); setRun(null); }
   };
 
-  if (res) return <StudioPreview res={res} setRes={setRes} ai={ai} lang={lang} mic={mic} listen={listen} stopMic={stopMic} err={err} setErr={setErr}
+  if (res) return <StudioPreview onCanvas={onCanvas ? (r) => onCanvas(r) : null} res={res} setRes={setRes} ai={ai} lang={lang} mic={mic} listen={listen} stopMic={stopMic} err={err} setErr={setErr}
     onBack={() => { setRes(null); setErr(""); }} onDone={(how) => onCreate(res.name, res.pages, res.type, how)} />;
 
   const pickBox = pick && <div className="pk-ov"><div className="pk-box">
@@ -558,7 +559,8 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
               <button className={"ais-ic mic" + (listen === "brief" ? " on" : "")} title={listen ? "Stop" : "Speak"} onClick={() => mic("brief")} disabled={!!busy}><Ico d={listen === "brief" ? I_STOP : I_MIC} /></button>
               <label className="ais-langw" title="Speaking language"><span className="ais-flag">{(LANGS.find((x) => x[0] === lang) || LANGS[0])[1]}</span>
                 <select className="ais-lang" value={lang} onChange={(e) => setLang(e.target.value)} disabled={!!listen || !!busy}>{LANGS.map(([v, , full]) => <option key={v} value={v}>{full.split("·").reverse().map((x) => x.trim()).join(" · ")}</option>)}</select></label>
-              {mode === "new" && <button className="ais-ic talk" title="Talk with AI — it asks you a few questions by voice, then builds" onClick={() => { stopMic(); setTalk(true); }} disabled={!!busy || !ready}><Ico d={I_TALK} /></button>}
+              {studio && mode === "new" && <button className="sv-go sv-go-in" onClick={goTab} disabled={!!busy || !ready}>{studio === "clone" ? "Clone" : "Create " + (type === "website" ? "Website" : "Page")}<Ico d={I_ARROW} s={18} /></button>}
+              {mode === "new" && !studio && <button className="ais-ic talk" title="Talk with AI — it asks you a few questions by voice, then builds" onClick={() => { stopMic(); setTalk(true); }} disabled={!!busy || !ready}><Ico d={I_TALK} /></button>}
             </div>}
             {listen === "brief" && <div className="ais-listen" onClick={stopMic}><span className="ais-wave"><i /><i /><i /><i /><i /></span><b>Listening… speak in {langName(lang)}</b><small>Tap to stop</small></div>}
             {busy && capStage === null && <div className="ais-busy"><div className="ais-spark">✦</div><b>{busy}</b><span>{STEPS[step]}</span><div className="ais-prog"><i style={{ width: Math.min(95, 12 + step * 16) + "%" }} /></div><small>Usually 20–90 seconds. Keep this window open.</small></div>}
@@ -600,8 +602,8 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
   if (mode === "new" && !studio && fromHub.current) return shell(<span>AI Studio</span>, (
     <main className="sv-main sv-hub">
       <section className="sv-hero"><div className="sv-robot"><Robot mood="happy" /></div><div><h1>What do you want to <em>create<Swoosh /></em>?</h1><p>Pick a studio — each one is made for its job.</p></div></section>
-      <div className="sv-hubs">{[["landing", "🚀", "Landing Page Studio", "One focused, high-converting page — webinar, masterclass, course, launch or lead form.", ["Always one page", "Countdown & lead form", "Ready in ~1 minute"]], ["website", "🌐", "Website Studio", "A complete business website — AI plans the pages, writes the content and designs it.", ["Multi-page or single-page", "Shared menu & footer", "Your photos & documents"]], ["clone", "🧬", "Clone Studio", "Copy a website from its link or from screenshots — fonts, images and mobile layout.", ["Whole site (up to 10 pages)", "Or up to 10 screenshots", "Opens in your editor"]]].map(([k, ic, t, d, pts]) => (
-        <button key={k} className={"sv-hubc h-" + k} onClick={() => pickStudio(k)}><HubArt k={k} /><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">Open studio <Ico d={I_ARROW} s={16} /></span></button>))}</div>
+      <div className="sv-hubs">{[["landing", "🚀", "Landing Page Studio", "One focused, high-converting page — webinar, masterclass, course, launch or lead form.", ["Always one page", "Countdown & lead form", "Ready in ~1 minute"]], ["website", "🌐", "Website Studio", "A complete business website — AI plans the pages, writes the content and designs it.", ["Multi-page or single-page", "Shared menu & footer", "Your photos & documents"]], ["clone", "🧬", "Clone Studio", "Copy a website from its link or from screenshots — fonts, images and mobile layout.", ["Whole site (up to 10 pages)", "Or up to 10 screenshots", "Opens in your editor"]], ["canvas", "🎨", "Canvas Studio", "Design a mobile landing page yourself — drag, resize and style anything, like Canva.", ["Made for phones", "Drag & drop anything", "Lead form included"]]].map(([k, ic, t, d, pts]) => (
+        <button key={k} className={"sv-hubc h-" + k} onClick={() => (k === "canvas" ? (onCanvas ? onCanvas({ name: name.trim() || "Mobile landing page", pages: [{ name: "Home", file: "index.html", html: "" }], type: "landing" }) : null) : pickStudio(k))} style={{ "--i": ["landing", "website", "clone", "canvas"].indexOf(k) }}><HubArt k={k} /><span className="sv-hubi">{ic}</span><b>{t}</b><span className="sv-hubd">{d}</span><ul>{pts.map((x) => <li key={x}>{x}</li>)}</ul><span className="sv-hubgo">{k === "canvas" ? "Open canvas" : "Open studio"} <Ico d={I_ARROW} s={16} /></span></button>))}</div>
       <p className="sv-hubtip">Tip: the 🏠 button inside a studio brings you back here to switch.</p>
       {!ready && srv === false && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
     </main>));
@@ -628,13 +630,11 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
       </div>}
       {!(run && busy) && <footer className="sv-foot">
         <div className="sv-pill">
-          <button className={"sv-voice" + (voiceOn ? " on" : "")} onClick={() => setVoice(!voiceOn)} title="The AI's voice in voice chat"><Ico d={voiceOn ? I_SPK : I_MUTE} s={20} />Voice {voiceOn ? "on" : "off"}<i /></button>
-          <span className="sv-sep" />
           <div className="sv-advw"><button className={"sv-adv" + (adv ? " on" : "")} onClick={() => setAdv(!adv)} disabled={!!busy}><span className="sv-spark">✦</span>Advanced options<svg className="sv-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
             {adv && <div className="sv-advp" onMouseLeave={() => setAdv(false)}><small>{studio === "website" ? "Pages & name" : studio === "clone" ? "What to copy & name" : "Name"}</small>{segNew}</div>}</div>
+          {studio !== "clone" && <><span className="sv-sep" /><label className="sv-plang" title="The language the page is written in"><span>🌐 Page language</span><select value={pageLang} onChange={(e) => setPageLang(e.target.value)} disabled={!!busy}>{PAGE_LANGS.map((x) => <option key={x}>{x}</option>)}</select></label></>}
         </div>
-        <div className="grow" />
-        <button className="sv-go" onClick={goTab} disabled={!!busy || !ready}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20L15 9M14 4v2M19 9h2M18 5l-1.5 1.5M11 3.5l.5 1.5M20.5 13l-1.5-.5" /></svg>{goLabel.replace(/^Create (page|website)$/, (m, x) => "Create " + (x === "page" ? "Page" : "Website"))}<Ico d={I_ARROW} s={20} /></button>
+        {studio === "clone" && tab === "url" && <><div className="grow" /><button className="sv-go" onClick={goTab} disabled={!!busy || !ready}>{goLabel}<Ico d={I_ARROW} s={20} /></button></>}
       </footer>}
     </main>));
 
@@ -695,11 +695,14 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
 /* v181: hand-drawn swoosh under the yellow word, and small drawings for the three studio cards */
 const Swoosh = () => <svg className="sv-sw" viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13C50 4 120 3 197 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>;
 function HubArt({ k }) {
-  const Win = ({ c = "", children }) => <div className={"ha-win " + c}><i className="ha-bar"><b /><b /><b /></i>{children}</div>;
-  if (k === "landing") return <div className="ha ha-l"><Win c="tall"><i className="ha-hero" /><i className="ha-t w70" /><i className="ha-t w50" /><span className="ha-cd"><b>02</b><b>14</b><b>37</b></span><i className="ha-btn" /><i className="ha-t w60 sm" /><i className="ha-t w40 sm" /></Win></div>;
-  if (k === "website") return <div className="ha ha-w"><Win c="p3"><i className="ha-nav" /><i className="ha-t w60" /></Win><Win c="p2"><i className="ha-nav" /><i className="ha-t w50" /><i className="ha-grid"><b /><b /><b /></i></Win><Win c="p1"><i className="ha-nav" /><i className="ha-hero sm" /><i className="ha-grid"><b /><b /><b /></i><i className="ha-t w70 sm" /></Win></div>;
-  return <div className="ha ha-c"><Win c="src"><i className="ha-hero sm" /><i className="ha-t w60" /><i className="ha-grid"><b /><b /></i></Win><span className="ha-arrow">→</span><Win c="dst"><i className="ha-hero sm" /><i className="ha-t w60" /><i className="ha-grid"><b /><b /></i></Win></div>;
+  const T = (n) => "/templates/thumbs/" + n + ".webp";
+  const Win = ({ c = "", src }) => <div className={"ha-win " + c}><i className="ha-bar"><b /><b /><b /></i><img src={src} alt="" loading="lazy" /></div>;
+  if (k === "landing") return <div className="ha ha-l"><Win c="tall" src={T("scaleflow-ai-masterclass")} /></div>;
+  if (k === "website") return <div className="ha ha-w"><Win c="p3" src={T("brew-and-co")} /><Win c="p2" src={T("aurum-estates")} /><Win c="p1" src={T("vitacare-clinic")} /></div>;
+  if (k === "canvas") return <div className="ha ha-cv"><div className="ha-ph"><img src="/lb-assets/studio/canvas-phone.webp" alt="" loading="lazy" /><i className="ha-sel"><b /><b /><b /><b /></i></div><span className="ha-chip c1">T</span><span className="ha-chip c2">■</span><span className="ha-chip c3">★</span></div>;
+  return <div className="ha ha-c"><Win c="src" src={T("prana-flow-yoga")} /><span className="ha-arrow">→</span><Win c="dst" src={T("prana-flow-yoga")} /></div>;
 }
+const PAGE_LANGS = ["English", "Hindi", "Hinglish (Hindi in English letters)", "Punjabi", "Marathi", "Gujarati", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Urdu", "Arabic", "Spanish", "French", "German", "Portuguese"];
 const WA_ICON = <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>;
 const QUICK = [["🎨", "Make the colours brighter"], [<svg key="w" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366" /><path d="M7.2 17.6l.8-2.8a5.6 5.6 0 112.1 2.1zM10 8.6c-.3 0-.6.1-.8.4-.5.6-.5 1.5.2 2.6.8 1.2 2 2.2 3.3 2.6.8.2 1.5 0 1.8-.6l.1-.6-1.3-.6-.6.7c-.8-.3-1.5-1-1.9-1.8l.6-.6-.6-1.3z" fill="#fff" /></svg>, "Add a WhatsApp button"], ["⭐", "Add customer reviews"], [<b key="q" className="aip-Q">?</b>, "Add an FAQ section"]];
 const DEV = { desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>, tablet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M11 18h2" /></>, mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" /></> };
@@ -760,7 +763,7 @@ function CloneReport({ cap, onClose }) {
   );
 }
 /* acts: [[how, icon, label, cls]] — the buttons at the bottom · badge: the green line at the top */
-function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setErr, onBack, onDone, acts, badge, backTitle = "Back to the brief" }) {
+function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setErr, onBack, onDone, acts, badge, backTitle = "Back to the brief", onCanvas }) {
   const [view, setView] = useState("design");
   /* v171: the page full size in a new browser tab — links between your pages work there too */
   const tabWin = useRef(null);
@@ -810,7 +813,15 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
     <div className="aip">
       <div className="aip-stage">
         <div className="aip-tb"><div className="aip-vt" role="tablist"><button className={view === "design" ? "on" : ""} onClick={() => setView("design")}>🎨 Design</button><button className={view === "code" ? "on" : ""} onClick={() => setView("code")}>&lt;/&gt; Code</button></div>
-          <button className="aip-open" onClick={() => openTab(Math.min(i, res.pages.length - 1))} title="See it full size in a new browser tab">↗ Preview in new tab</button></div>
+          {/* v186: everything for the page sits in this one top bar — page, device, save / editor / draft */}
+          {res.pages.length > 1 && <select className="aps-pg aip-pg" value={i} onChange={(e) => setI(+e.target.value)} aria-label="Page" title="Which page">{res.pages.map((x, k) => <option key={k} value={k}>{x.name}</option>)}</select>}
+          <div className="aps-dev aip-dev">{[["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]].map(([d, l]) => <button key={d} className={dev === d ? "on" : ""} onClick={() => setDev(d)} title={l} aria-label={l}><Ico d={DEV[d]} s={17} /></button>)}</div>
+          <div className="grow" />
+          <button className="aip-open" onClick={() => openTab(Math.min(i, res.pages.length - 1))} title="See it full size in a new browser tab">↗ Preview</button>
+          <div className="aps-acts aip-acts">
+            {(acts || [["save", "💾", "Save to projects", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ...(res.type !== "website" && onCanvas ? [["canvas", "🎨", "Open in canvas", "aip-canvas"]] : []), ["draft", "📝", "Keep as draft", "aip-draft"]]).map(([how, , l, cls], k) => (
+              <button key={how} className={"aps-act" + (k === 0 ? " pri" : "") + " " + cls} onClick={() => (how === "canvas" ? onCanvas(res) : onDone(how, res))} disabled={busy} title={l}>{how === "canvas" ? <span aria-hidden="true">🎨</span> : <Ico d={ACT_IC[how] || ACT_IC.save} s={15} />}<span>{SHORT[l] || l}</span></button>))}
+          </div></div>
         {view === "code" ? <CodeView pages={res.pages} i={Math.min(i, res.pages.length - 1)} setI={setI} /> : <div className={"aip-frame " + dev}>
         <iframe title="Preview" srcDoc={withWidgets(page.html)} sandbox="allow-scripts allow-forms" />
         {busy && <div className="aip-busy"><div className="ais-spark">✦</div><b>Updating your {res.type === "website" ? "page" : "page"}…</b><small>Usually 20–60 seconds</small></div>}
@@ -826,14 +837,6 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
           </div>
           <div className="aps-srow"><span className={"aps-status " + (busy ? "saving" : "ok")}><i />{busy ? "Updating…" : badge || <>{res.type === "website" ? "Website" : "Page"} ready · not saved yet</>}</span>
             {res.cap && <button className="aps-rep" onClick={() => setRep(true)} title="What the browser measured: screenshots, design tokens, DESIGN.md">📐 Clone report{res.cap.cmp && res.cap.cmp.score != null ? <em>{res.cap.cmp.score}%</em> : null}</button>}</div>
-          <div className="aps-acts">
-            {(acts || [["save", "💾", "Save to projects", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["draft", "📝", "Keep as draft", "aip-draft"]]).map(([how, , l, cls], k) => (
-              <button key={how} className={"aps-act" + (k === 0 ? " pri" : "") + " " + cls} onClick={() => onDone(how, res)} disabled={busy} title={l}><Ico d={ACT_IC[how] || ACT_IC.save} s={15} /><span>{SHORT[l] || l}</span></button>))}
-          </div>
-        </div>
-        <div className="aps-view">
-          {res.pages.length > 1 && <select className="aps-pg" value={i} onChange={(e) => setI(+e.target.value)} aria-label="Page">{res.pages.map((x, k) => <option key={k} value={k}>{x.name}</option>)}</select>}
-          <div className="aps-dev">{[["desktop", "Desktop"], ["tablet", "Tablet"], ["mobile", "Mobile"]].map(([d, l]) => <button key={d} className={dev === d ? "on" : ""} onClick={() => setDev(d)} title={l} aria-label={l}><Ico d={DEV[d]} s={17} /></button>)}</div>
         </div>
         <div className="aps-chat" ref={chatRef}>
           <div className="aps-msg ai first"><span className="aps-av bot"><Robot mood="happy" /></span><p>{res.note || <>Your {res.type === "website" ? "website" : "page"} is ready. Tell me what to change — colours, text, prices, sections — and I'll update it.</>}</p></div>
@@ -841,8 +844,6 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
           {busy && <EditRun />}
           {err && <div className="aps-err">{err}</div>}
         </div>
-        <div className="aps-qh"><span>⚡</span>Quick actions<i /></div>
-        <div className="aps-quick">{QUICK.map(([ic, q]) => <button key={q} onClick={() => apply(q)} disabled={busy} title={q}><span className="aps-qi">{ic}</span><span>{QSHORT[q] || q}</span><b className="aps-chev">›</b></button>)}</div>
         <div className={"aps-comp" + (listen === "edit" ? " rec" : "")}>
           {pics.length > 0 && <div className="aps-pics">{pics.map((x, k) => <span key={k}><img src={x.thumb} alt="" /><button onClick={() => setPics((l) => l.filter((_, j) => j !== k))} aria-label="Remove">✕</button></span>)}<small>Screenshot added — say which part should look like it, or just send.</small></div>}
           <textarea value={ask} onChange={(e) => setAsk(e.target.value)} onPaste={onPaste} disabled={busy} rows={2} placeholder={listen === "edit" ? "Listening… speak now" : "Describe a change… or paste a screenshot (Ctrl+V)"}
@@ -858,6 +859,8 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
             <button className="aps-send" onClick={apply} disabled={busy || (!ask.trim() && !pics.length)} title="Apply change" aria-label="Apply change"><Ico d={I_ARROW} s={17} /></button>
           </div>
         </div>
+        <div className="aps-qh"><span>⚡</span>Quick actions<i /></div>
+        <div className="aps-quick">{QUICK.map(([ic, q]) => <button key={q} onClick={() => apply(q)} disabled={busy} title={q}><span className="aps-qi">{ic}</span><span>{QSHORT[q] || q}</span><b className="aps-chev">›</b></button>)}</div>
       </aside>
       {rep && res.cap && <CloneReport cap={res.cap} onClose={() => setRep(false)} />}
     </div>

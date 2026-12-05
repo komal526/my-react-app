@@ -28,6 +28,7 @@ const Consultant = lazy(() => import("./Consultant.jsx"));
 /* AI Studio: one loader for both screens · opened as #/studio in a new tab → start loading it right away (no dashboard flash) */
 const loadStudio = () => import("./AiStudio.jsx");
 const AiStudio = lazy(loadStudio);
+const CanvasStudio = lazy(() => import("./CanvasStudio.jsx"));
 const AdminPanel = lazy(() => import("./Admin.jsx"));
 const LeadFinder = lazy(() => import("./LeadFinder.jsx"));
 const AiEditor = lazy(() => loadStudio().then((m) => ({ default: m.AiEditor })));
@@ -189,8 +190,14 @@ export default function Dashboard({ user, onLogout }) {
     if (how === "save" && projects.filter((p) => !p.unsaved).length >= projLimit()) { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast(`Your plan allows ${limitText()} projects — “${n}” is kept in Drafts. Delete a project, then save it.`); return; }
     if (how === "save") { create(n, pages, t, undefined, { save: true, open: false }); setView("projects"); setPjKind({ k: "all" }); setToast("✓ “" + n + "” saved to your projects"); }
     else if (how === "draft") { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast("📝 “" + n + "” kept in Drafts"); }
+    else if (how === "canvas") toCanvas(n, pages, t);
     else create(n, pages, t, undefined, { ask: false, kept: true });
   };
+  /* v186: Canvas Studio — a phone-width, Canva-style canvas for landing pages */
+  const [canvasId, setCanvasId] = useState(() => { const m = location.hash.match(/^#\/canvas\/([\w-]+)/); return m ? m[1] : null; });
+  const openCanvas = (pid) => { setCanvasId(pid); try { history.replaceState(null, "", location.pathname + location.search + "#/canvas/" + pid); } catch { /* */ } };
+  const closeCanvas = () => { setCanvasId(null); try { history.replaceState(null, "", location.pathname + location.search); } catch { /* */ } setView("projects"); };
+  const toCanvas = (n, pages, t) => { const pg = pages.map((x) => ({ ...x, id: x.id || uid() })); const isFull = projects.filter((p) => !p.unsaved).length >= projLimit(); const p = create(n || "Mobile landing page", pg, t === "website" ? "website" : "landing", undefined, isFull ? { open: false, kept: true } : { save: true, open: false }); openCanvas(p.id); };
   const closeStudio = () => { if (studio && studio.tab) { history.replaceState(null, "", location.pathname + location.search); if (window.opener) { window.close(); } } setStudio(null); };
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
@@ -426,6 +433,13 @@ export default function Dashboard({ user, onLogout }) {
   const goView = (v, tile = "") => { setModal(null); setOpenId(null); setIgTile(tile); setView(v); };
   const pubModal = pub && <PublishModal page={pub} projects={projects} integ={integ} onInteg={onInteg} onClose={() => setModal(null)} onDone={(o, keep) => { const wasDraft = (projRef.current.find((x) => x.id === pub.id) || {}).unsaved; patch(pub.id, wasDraft && o && o.status === "published" ? { ...o, unsaved: false, orig: undefined, kept: undefined, recovered: undefined } : o); if (wasDraft && o && o.status === "published") setToast("✓ Live — and saved to your projects"); if (!keep) setModal(null); }} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onDomains={() => goView("domains")} />;
 
+  const cvp = canvasId && projects.find((p) => p.id === canvasId);
+  if (cvp) return (
+    <Suspense fallback={<div className="lbc-boot"><span className="pub-spin" /><b>Opening the canvas…</b></div>}>
+      <CanvasStudio key={cvp.id} page={cvp} onSave={(h) => setProjects((ps) => ps.map((p) => (p.id === cvp.id ? { ...p, updated: Date.now(), pages: p.pages.map((x, k) => (k === 0 ? { ...x, html: h } : x)) } : p)))} onBack={closeCanvas} onPreview={() => openPreview(cvp, "mobile")} />
+      {toast && <div className="dash-toast">{toast}</div>}
+    </Suspense>);
+
   if (open) return (
     <Suspense fallback={<div className="boot"><span className="pub-spin" />Opening the editor…</div>}>
       <Editor key={open.id} page={open} user={user} forms={forms} events={cal} integ={integ} onSave={(pid, h) => patchHtml(open.id, pid, h)} onPages={(fn) => patchPages(open.id, fn)} onType={(t) => patch(open.id, { type: t })}
@@ -451,7 +465,7 @@ export default function Dashboard({ user, onLogout }) {
   /* AI Studio in its own browser tab: only the studio, nothing else first */
   if (studio && studio.tab) return (
     <Suspense fallback={<div className="ais-boot"><span className="pub-spin" /></div>}>
-      <AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} />
+      <AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} onCanvas={(r) => studioDone(r.name, r.pages, r.type, "canvas")} />
       {toast && <div className="dash-toast">{toast}</div>}
     </Suspense>
   );
@@ -476,7 +490,7 @@ export default function Dashboard({ user, onLogout }) {
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
         {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
-          onOpen={setOpenId} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
+          onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
         {view === "import" && <ImportPage onBack={() => setView("pages")} onFile={importFile} />}
@@ -506,7 +520,7 @@ export default function Dashboard({ user, onLogout }) {
         acts={aiEdit.kind === "project" ? [["save", "💾", "Save changes", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["copy", "📄", "Save as a new copy", "aip-draft"]] : undefined} /></Suspense>}
       {shareOpen && <ShareModal meEmail={me ? me.email : ""} pre={typeof shareOpen === "string" ? shareOpen : ""} projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
       {toast && <div className="dash-toast">{toast}</div>}
-      {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} /></Suspense>}
+      {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} onCanvas={(r) => studioDone(r.name, r.pages, r.type, "canvas")} /></Suspense>}
     </div>
   );
 }

@@ -341,7 +341,7 @@ function MobilePop({ p, subs, onClose, onTab }) {
   </div>, document.body);
 }
 
-export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, sharedBlock = null }) {
+export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, sharedBlock = null }) {
   /* free subdomains (slug → name.crecapo.tech) so each card shows its real live address */
   const [subs, setSubs] = useState(subsCache);
   useEffect(() => {
@@ -429,7 +429,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onNew, onImport, 
             {menu === p.id && createPortal(
               /* v159: the menu floats above everything (it used to be cut off inside the card) */
               <div className="pj-menu" ref={menuRef} style={menuPos(menuAt)} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
-                <div onClick={() => onOpen(p.id)}>Edit</div>{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
+                <div onClick={() => onOpen(p.id)}>Edit</div>{onCanvas && p.type !== "website" && <div onClick={() => { setMenu(null); onCanvas(p); }}>🎨 Open in canvas (mobile)</div>}{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
                 <div onClick={act(onPublish, p)}>{p.status === "published" ? "Change address / republish" : "Publish"}</div>
                 {onDomain && p.status === "published" && <div onClick={act(onDomain, p)}>🌐 Connect domain</div>}
                 {p.status === "published" && <div onClick={act(onUnpublish, p)}>Unpublish</div>}

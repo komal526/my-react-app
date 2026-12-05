@@ -14,7 +14,7 @@ import { TplView } from "./components/Rail.jsx";
 // Hash routes: "#/preview/<token>/<page.html>" = temporary preview link, "#/form/<id>" = form share link; everything else is the app.
 const route = () => {
   if (/^#\/partner\/?$/.test(location.hash)) return { partner: 1 };
-  const f = location.hash.match(/^#\/form\/([\w-]+)/); if (f) return { form: f[1] };
+  const f = location.hash.match(/^#\/form\/([\w-]+)(\?test=1)?/); if (f) return { form: f[1], test: !!f[2] };
   const tp = location.hash.match(/^#\/tpl\/([\w%.-]+)/); if (tp) return { tpl: decodeURIComponent(tp[1]) };
   const bk = location.hash.match(/^#\/book\/([\w-]+)/); if (bk) return { book: bk[1] };
   const lr = location.hash.match(/^#\/learn\/([\w-]+)/); if (lr) return { learn: lr[1] };
@@ -50,7 +50,7 @@ export default function App() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (pv && pv.partner) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><Partner /></Suspense>;
   if (asT) return <div className="boot"><span className="pub-spin" />Opening the account…</div>;
-  if (pv && pv.form) return <FormPage key={pv.form} id={pv.form} />;
+  if (pv && pv.form) return <FormPage key={pv.form} id={pv.form} test={pv.test} />;
   if (pv && pv.tpl) return <TplView key={pv.tpl} k={pv.tpl} />;
   if (pv && pv.book) return <BookPage key={pv.book} id={pv.book} />;
   if (pv && pv.learn) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><Learn key={pv.learn} cid={pv.learn} /></Suspense>;

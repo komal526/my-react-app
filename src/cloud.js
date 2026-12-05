@@ -219,10 +219,17 @@ function see(ck, v) {
   const a = parse(v); if (!Array.isArray(a)) return; let st = seen.get(ck); if (!st) seen.set(ck, (st = new Set()));
   a.forEach((x) => { const id = idOf(x); if (id) st.add(id); });
 }
+/* v186: forms and calendars are removed ONLY when you press Delete. A list saved without one of them (an old screen, a slow
+   sync, another tab) can never make it disappear — it stays in your list, today, tomorrow and on every device. */
+const STRICT = ["lb_forms_", "lb_cal_"];
+const asked = new Set();
+if (typeof window !== "undefined") window.lbDeleted = (id) => { if (id) asked.add(id); };
 function keepUnseen(ck, ov, v) {
   if (!UNION.includes(ck) || ov == null || ov === v) return v;
   const o = parse(ov), n = parse(v), st = seen.get(ck) || new Set(); if (!Array.isArray(o) || !Array.isArray(n)) return v;
-  const have = new Set(n.map(idOf)), extra = o.filter((x) => { const id = idOf(x); return id && !have.has(id) && !st.has(id); });
+  const strict = STRICT.includes(ck);
+  const have = new Set(n.map(idOf)), extra = o.filter((x) => { const id = idOf(x); return id && !have.has(id) && (strict ? !asked.has(id) : !st.has(id)); });
+  if (strict) o.forEach((x) => { const id = idOf(x); if (id && !have.has(id)) asked.delete(id); });
   return extra.length ? JSON.stringify([...n, ...extra]) : v;
 }
 function patch() {

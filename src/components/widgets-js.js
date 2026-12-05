@@ -67,6 +67,32 @@ all('[role=tab],[data-bs-toggle=tab],[data-toggle=tab],.w-tab-link').slice(0,80)
   var sib=p.parentElement?Array.prototype.slice.call(p.parentElement.children):[];sib.forEach(function(s){s.classList.remove('active','show','w--tab-active','lb-force');if(s!==p&&s.getAttribute('role')==='tabpanel')s.setAttribute('hidden','')});
   p.removeAttribute('hidden');p.classList.add('active','show','w--tab-active');setTimeout(function(){if(!shown(p))p.classList.add('lb-force')},40)})});
 })();
+/* v186: forms that came with the page (AI pages, imported HTML, clones) send their entries to Leads too.
+   A form with no action of its own is handled fully by LaunchBuilder; a form that posts somewhere else keeps working
+   and a copy of the entry is saved in Leads. Add data-lb-noleads to a form to leave it alone. */
+(function(){
+var d=document,W=window;if(W.__lbAdopt)return;W.__lbAdopt=1;
+function nm(f){var h=f.querySelector('h1,h2,h3,h4,legend'),p=f.previousElementSibling,i=0;
+ while(!h&&p&&i<4){if(/^H[1-4]$/.test(p.tagName))h=p;else if(p.querySelector)h=p.querySelector('h1,h2,h3,h4');p=p.previousElementSibling;i++}
+ if(!h&&f.parentElement)h=f.parentElement.querySelector('h1,h2,h3,h4');
+ var t=(h&&h.textContent||'').replace(/\\s+/g,' ').trim().slice(0,40);return t||((d.title||'Website').slice(0,30)+' form')}
+function fields(f){return f.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]),textarea,select')}
+function adopt(f){
+ if(!f||f.tagName!=='FORM'||f.hasAttribute('data-lb-form')||f.hasAttribute('data-lb-noleads')||f.hasAttribute('data-lb-copy'))return;
+ var l=fields(f);if(!l.length||f.getAttribute('role')==='search'||(l.length===1&&(l[0].type==='search'||/search|q$/i.test(l[0].name||''))))return;
+ var a=(f.getAttribute('action')||'').trim();
+ if(a&&!/^#/.test(a)&&!/^javascript:/i.test(a)&&!/^mailto:/i.test(a)&&a!==location.pathname){f.setAttribute('data-lb-copy',nm(f));return}
+ f.setAttribute('data-lb-form',nm(f));f.setAttribute('data-lb-auto','1');
+ if(!f.querySelector('[type=submit]')){var b=f.querySelector('button:not([type])');if(b)b.type='submit'}}
+function all(){var l=d.querySelectorAll('form');for(var i=0;i<l.length;i++)adopt(l[i])}
+if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',all);else all();
+W.addEventListener('submit',function(e){var f=e.target;adopt(f);
+ if(!f.hasAttribute||!f.hasAttribute('data-lb-copy'))return;
+ var data={},l=fields(f);for(var i=0;i<l.length;i++){var el=l[i],k=el.name||el.id||el.placeholder||('field'+(i+1));if((el.type==='checkbox'||el.type==='radio')&&!el.checked)continue;if(el.value!=='')data[k]=el.value}
+ var lead={lid:'L'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),form:f.getAttribute('data-lb-copy'),formId:'',page:W.LB_PAGE||location.pathname,url:location.href,data:data,ts:Date.now()};
+ try{if(W.LB_PREVIEW&&W.parent!==W)parent.postMessage({lb:'lead',lead:lead},'*');
+  if(W.LB_LEAD_URL&&W.fetch)fetch(W.LB_LEAD_URL,{method:'POST',keepalive:true,body:JSON.stringify({action:'lead',lead:Object.assign({site:W.LB_SITE||''},lead)})})}catch(_){}},true);
+})();
 /* v182: navbar menu button (set per device in the builder) — open / close, close on link click, outside click or Esc */
 (function(){
 var d=document;if(window.__lbMenu)return;window.__lbMenu=1;
@@ -88,7 +114,7 @@ function svg(im,person){
  var r=im.getBoundingClientRect(),w=Math.round(r.width||+im.getAttribute('width')||800),h=Math.round(r.height||+im.getAttribute('height')||(person?w:w*0.62));
  if(w<40)w=800;if(h<40)h=person?w:Math.round(w*0.62);
  var alt=(im.getAttribute('alt')||'').trim(),c=PAL[hash(alt||'x')%PAL.length],m=Math.min(w,h);
- var words=alt.replace(/[^A-Za-zऀ-ॿ ]/g,' ').split(/\\s+/).filter(function(x){return x.length>1&&!/^(photo|image|picture|of|the|and|with|for)$/i.test(x)});
+ var words=alt.replace(/[^A-Za-z\\u0900-\\u097F ]/g,' ').split(/\\s+/).filter(function(x){return x.length>1&&!/^(photo|image|picture|of|the|and|with|for)$/i.test(x)});
  var ini=words.length?(words[0][0]+(words.length>1?words[words.length-1][0]:'')).toUpperCase():'';
  var body=person&&ini?
   '<circle cx="'+w/2+'" cy="'+(h/2-m*0.04)+'" r="'+m*0.27+'" fill="rgba(255,255,255,.18)"/><text x="50%" y="'+(h/2+m*0.06)+'" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="'+m*0.2+'" fill="#fff">'+esc(ini)+'</text>'+(alt&&h>220?'<text x="50%" y="'+(h/2+m*0.4)+'" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="700" font-size="'+Math.max(13,m*0.065)+'" fill="rgba(255,255,255,.92)">'+esc(alt.slice(0,40))+'</text>':'')

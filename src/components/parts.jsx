@@ -11,7 +11,9 @@ import { BRAND } from "../brand.js";
 /* small "saved to cloud" indicator in the sidebar */
 function CloudStatus() {
   const [st, setSt] = useState(lastStatus.s), [why, setWhy] = useState(lastStatus.why);
-  useEffect(() => { const f = (e) => { setSt(e.detail); setWhy(lastStatus.why || ""); }; window.addEventListener("lb-cloud", f); return () => window.removeEventListener("lb-cloud", f); }, []);
+  /* v186: saving happens quietly in the background — "Saving…" only shows if it takes longer than 4 seconds */
+  useEffect(() => { let t = 0; const f = (e) => { clearTimeout(t); setWhy(lastStatus.why || ""); if (e.detail === "saving" || e.detail === "loading") t = setTimeout(() => setSt(e.detail), 4000); else setSt(e.detail); };
+    window.addEventListener("lb-cloud", f); return () => { clearTimeout(t); window.removeEventListener("lb-cloud", f); }; }, []);
   if (!cloudOn()) return null;
   const M = { saved: ["☁", "Saved to cloud"], saving: ["⟳", "Saving…"], loading: ["⟳", "Loading…"], offline: ["⚠", "Not saved to cloud"] }[st] || ["☁", "Saved to cloud"];
   return <div className={"cloud-st " + st}><div><span>{M[0]}</span> {M[1]}</div>{st === "offline" && why && <small>{why}</small>}</div>;
@@ -442,7 +444,20 @@ export function Preview({ token, file: initFile, dev: initDev }) {
 
 
 /* ==================== Form share link: #/form/<id> ==================== */
-export function FormPage({ id }) {
+/* v186: test mode (#/form/<id>?test=1) — sample details are filled in; the entry goes through the real pipeline
+   (Leads, Google Sheet, WhatsApp / email automations) and is marked TEST so you can see exactly where it went */
+const SAMPLE_V = (el) => { const n = ((el.name || "") + " " + (el.placeholder || "") + " " + (el.type || "")).toLowerCase();
+  if (el.type === "email" || /mail/.test(n)) return "test@example.com"; if (el.type === "tel" || /phone|whats|mobile/.test(n)) return "9876543210";
+  if (el.type === "number") return "1"; if (el.type === "date") return new Date(Date.now() + 864e5).toISOString().slice(0, 10); if (el.type === "time") return "11:00"; if (el.type === "url" || /website|url/.test(n)) return "https://example.com";
+  if (/name/.test(n)) return "Test Lead"; if (/city|location/.test(n)) return "Mohali"; return el.tagName === "TEXTAREA" ? "This is a test entry from LaunchBuilder." : "Test"; };
+function fillSample(doc) {
+  doc.querySelectorAll("input,textarea,select").forEach((el) => { if (/^(hidden|submit|button|file|password)$/.test(el.type) || el.hasAttribute("data-lb-cc")) return;
+    if (el.tagName === "SELECT") { const o = [...el.options].find((x) => x.value && !x.disabled); if (o) el.value = o.value; }
+    else if (el.type === "checkbox" || el.type === "radio") { if (el.required || !doc.querySelector(`[name="${el.name}"]:checked`)) el.checked = true; }
+    else if (!el.value) el.value = SAMPLE_V(el);
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); });
+}
+export function FormPage({ id, test = false }) {
   /* v114: in the owner's browser the latest form is used; anyone else gets the copy kept on the server.
      Either way every submission goes to the server → Google Sheet, WhatsApp and email automations run. */
   const found = useMemo(() => findForm(id), [id]);
@@ -456,17 +471,22 @@ export function FormPage({ id }) {
   useEffect(() => {
     const f = (e) => {
       if (!ifr.current || e.source !== ifr.current.contentWindow || !e.data) return;
-      if (e.data.lb === "lead") { if (found) { addLead(found.email, { ...e.data.lead, formId: id, projectId: "", projectName: "Form link", page: "share link", source: "form-link" }); addEvent(found.email, { t: "lead", formId: id, form: found.form.name }); } setDone(true); }
+      if (e.data.lb === "lead") { if (found) { addLead(found.email, { ...e.data.lead, ...(test ? { form: "🧪 TEST · " + (e.data.lead.form || found.form.name), test: true } : {}), formId: id, projectId: "", projectName: test ? "Form test" : "Form link", page: test ? "test" : "share link", source: "form-link" }); addEvent(found.email, { t: "lead", formId: id, form: found.form.name }); } setDone(true); }
       if (e.data.lb === "lead-pay" && found) payLead(found.email, e.data.lid, e.data.payment);
       if (e.data.lb === "nav" && /^https?:/.test(e.data.href)) location.href = e.data.href;
     };
     window.addEventListener("message", f); return () => window.removeEventListener("message", f);
-  }, [found, id]);
+  }, [found, id, test]);
   if (miss) return <div className="pv-dead"><div><h2>This form isn't available</h2><p>The link may be wrong, or the form was deleted. (Form owner: open the form in the builder once, so its link is saved on the server.)</p></div></div>;
   if (!html) return <div className="lazy-load"><span className="pub-spin" /></div>;
   /* someone else's form runs sandboxed (no access to this site's storage) */
   const sb = found ? "allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" : "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals";
-  return <div className="fpage"><iframe ref={ifr} title="Form" srcDoc={html} sandbox={sb} allow="payment" />{done && <div className="toast pv-toast">✓ Submission saved{found ? " to Leads" : ""}</div>}</div>;
+  const wa = found && found.form.settings && found.form.settings.wa && found.form.settings.wa.enabled;
+  return <div className={"fpage" + (test ? " ftest" : "")}>
+    {test && <div className="ft-bar">{!done ? <><b>🧪 Test mode</b><span>Sample details are filled in — press the form's button to send a test entry. It goes exactly where real entries go, marked <em>TEST</em>.</span><button onClick={() => { try { fillSample(ifr.current.contentDocument); } catch { /* other owner's form */ } }}>Fill sample again</button></>
+      : <><b>✓ Test entry sent</b><span>{found ? <>Saved in <a href="#/leads" onClick={(e) => { e.preventDefault(); window.open(location.pathname + "#/leads", "_blank"); }}>Leads</a> as “🧪 TEST · {found.form.name}”. {found.form.settings && found.form.settings.webhook ? "Your Google Sheet / webhook got it too. " : ""}{wa ? "Check WhatsApp for the auto-message. " : ""}Delete it in Leads when you're done.</> : "Sent to the form owner."}</span><button onClick={() => location.reload()}>Test again</button></>}</div>}
+    <iframe ref={ifr} title="Form" srcDoc={html} sandbox={sb} allow="payment" onLoad={() => { if (test) try { fillSample(ifr.current.contentDocument); } catch { /* sandboxed */ } }} />
+    {done && !test && <div className="toast pv-toast">✓ Submission saved{found ? " to Leads" : ""}</div>}</div>;
 }
 
 
