@@ -171,6 +171,19 @@ if ($act === 'font') {
   header('Content-Type: ' . $mt[$m[3]]); header('Cache-Control: public, max-age=31536000, immutable'); header('Access-Control-Allow-Origin: *');
   header('Content-Length: ' . filesize($SITES . '/_u/' . $f)); readfile($SITES . '/_u/' . $f); exit;
 }
+/* v193: SITE TEMPLATES — imported by the super admin, shown to every account in Templates (anyone can read, only the admin can add) */
+function gtpl_dir($DATA) { $d = $DATA . '/gtpl'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
+function gtpl_key($k) { $k = (string)$k; return preg_match('/^g-[a-z0-9-]{3,70}$/', $k) ? $k : ''; }
+if ($act === 'gtpl_list') { header('Cache-Control: no-cache'); out(array('ok' => true, 'list' => jread(gtpl_dir($DATA) . '/index.json', array()))); }
+if ($act === 'gtpl_file') {
+  $k = gtpl_key(isset($_GET['k']) ? $_GET['k'] : ''); $p = isset($_GET['p']) ? (string)$_GET['p'] : 'html'; $dir = gtpl_dir($DATA);
+  if ($k === '') { http_response_code(404); exit; }
+  while (ob_get_level()) ob_end_clean();
+  if ($p === 'html') { $f = $dir . '/' . $k . '.html'; if (!is_file($f)) { http_response_code(404); exit; } header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: public, max-age=300'); readfile($f); exit; }
+  $f = $dir . '/' . $k . '.img'; if (!is_file($f)) { http_response_code(404); exit; }
+  $m = jread($dir . '/' . $k . '.meta.json', array('mime' => 'image/jpeg'));
+  header('Content-Type: ' . (preg_match('#^image/(jpeg|png|webp)$#', $m['mime']) ? $m['mime'] : 'image/jpeg')); header('Cache-Control: public, max-age=300'); readfile($f); exit;
+}
 if ($act === 'info') out(array('ok' => true, 'app' => 'launchbuilder', 'version' => 20, 'accounts' => (bool)lb_saas(), 'http' => extension_loaded('curl') ? 'curl' : 'php', 'configured' => !empty($cfg['key']), 'sitesDomain' => isset($cfg['sites_domain']) ? $cfg['sites_domain'] : '') + vps_info());
 
 /* ---------- Google Sheets + email alerts (one Apps Script web app per account) ---------- */
@@ -1235,6 +1248,39 @@ if ($act === 'subdel') {
 function lb_remember_forms($ME, $DATA, $ids) {
   if (!$ids) return; $uid = $ME['uid'];
   jmutate($DATA . '/formowners.json', array(), function (&$fo) use ($ids, $uid) { foreach (array_slice($ids, 0, 2000) as $fid) if (is_string($fid) && preg_match('/^[\w-]{3,40}$/', $fid) && !isset($fo[$fid])) $fo[$fid] = $uid; });
+}
+if ($act === 'gtpl_save') {
+  if (!$IS_ADMIN) fail('Only the super admin can add templates.');
+  $dir = gtpl_dir($DATA); $list = jread($dir . '/index.json', array());
+  $name = trim(clean_str(isset($d['name']) ? $d['name'] : '', 80)); if ($name === '') fail('Give the template a name.');
+  $type = (isset($d['type']) && $d['type'] === 'website') ? 'website' : 'landing';
+  $k = gtpl_key(isset($d['tkey']) ? $d['tkey'] : ''); $at = -1;
+  if ($k !== '') { foreach ($list as $i => $t) if ($t['key'] === $k) $at = $i; if ($at < 0) fail('That template no longer exists.'); }
+  else { $sl = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-'); $k = 'g-' . substr($sl !== '' ? $sl : 'template', 0, 50) . '-' . bin2hex(random_bytes(2)); }
+  $html = isset($d['html']) ? (string)$d['html'] : '';
+  if ($html !== '') { if (strlen($html) > 12000000) fail('The page is too big (over 12 MB) — move big pictures out of the page first.'); file_put_contents($dir . '/' . $k . '.html', $html); }
+  elseif ($at < 0) fail('Add the page (HTML) of the template.');
+  $hasImg = $at >= 0 && !empty($list[$at]['thumb']);
+  if (!empty($d['imgClear'])) { @unlink($dir . '/' . $k . '.img'); $hasImg = false; }
+  if (!empty($d['img']) && preg_match('#^data:(image/(?:jpeg|png|webp));base64,(.+)$#s', (string)$d['img'], $m)) {
+    $bin = base64_decode($m[2]); if ($bin === false || strlen($bin) > 9000000) fail('The preview picture is too big (max 9 MB).');
+    file_put_contents($dir . '/' . $k . '.img', $bin); jwrite($dir . '/' . $k . '.meta.json', array('mime' => $m[1])); $hasImg = true;
+  }
+  $v = time(); $q = 'lb-server.php?action=gtpl_file&k=' . $k;
+  $t = array('key' => $k, 'site' => true, 'name' => $name, 'type' => $type, 'cat' => trim(clean_str(isset($d['cat']) ? $d['cat'] : '', 60)) ?: 'More templates',
+    'note' => clean_str(isset($d['note']) ? $d['note'] : '', 200), 'accent' => preg_match('/^#[0-9a-fA-F]{6}$/', isset($d['accent']) ? (string)$d['accent'] : '') ? $d['accent'] : '#6366f1',
+    'file' => $q . '&p=html&v=' . $v, 'v' => $v, 't' => $at >= 0 && isset($list[$at]['t']) ? $list[$at]['t'] : $v);
+  if ($hasImg) $t['thumb'] = $q . '&v=' . $v . '&p=/thumbs/';   /* the gallery reads "/long/" for the scrolling picture — both give the same picture */
+  if ($at >= 0) $list[$at] = $t; else array_unshift($list, $t);
+  jwrite($dir . '/index.json', array_values($list));
+  out(array('ok' => true, 'template' => $t, 'list' => $list));
+}
+if ($act === 'gtpl_del') {
+  if (!$IS_ADMIN) fail('Only the super admin can remove templates.');
+  $dir = gtpl_dir($DATA); $k = gtpl_key(isset($d['tkey']) ? $d['tkey'] : ''); if ($k === '') fail('Bad template');
+  $list = array_values(array_filter(jread($dir . '/index.json', array()), function ($t) use ($k) { return $t['key'] !== $k; }));
+  jwrite($dir . '/index.json', $list); foreach (array('.html', '.img', '.meta.json') as $x) @unlink($dir . '/' . $k . $x);
+  out(array('ok' => true, 'list' => $list));
 }
 if ($act === 'form_pub') {
   $fid = isset($d['fid']) ? (string)$d['fid'] : ''; if (!preg_match('/^[\w-]{3,40}$/', $fid)) fail('Bad form');

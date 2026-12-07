@@ -10,6 +10,11 @@ const CertPage = lazy(() => import("./components/Learn.jsx").then((m) => ({ defa
 import Dashboard from "./components/Dashboard.jsx";
 import { Preview, FormPage, BookPage } from "./components/parts.jsx";
 import { TplView } from "./components/Rail.jsx";
+import { formHtml } from "./components/tools.js";
+import { findForm, loadInteg } from "./lib.js";
+/* v192: a form saved from a page keeps its own design there — when the page is published or previewed, the saved form's
+   automations (WhatsApp, email, payment, webhook) are attached to it, exactly like a form made in the builder */
+window.lbFormLookup = (id) => { try { const r = findForm(id); return r ? formHtml(r.form, loadInteg(r.email)) : ""; } catch { return ""; } };
 
 // Hash routes: "#/preview/<token>/<page.html>" = temporary preview link, "#/form/<id>" = form share link; everything else is the app.
 const route = () => {

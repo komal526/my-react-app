@@ -6,6 +6,7 @@ import Builder from "./FormBuilder.jsx";
 import { FORM_TEMPLATES as FT0, FORM_DEF, newForm, uid, ago, formUrl, kvHist, formsOnServer } from "../lib.js";
 import { formPageHtml } from "./tools.js";
 import { isDeleted } from "../cloud.js";
+import JourneyTest from "./JourneyTest.jsx";
 
 /* ================= Forms: templates, drag & drop builder, share link, embed, add to page ================= */
 const copy = async (t, done) => { try { await navigator.clipboard.writeText(t); done && done(); } catch { window.prompt("Copy this:", t); } };
@@ -119,7 +120,7 @@ function Gallery({ onPick, onClose, integ, initial = null }) {
 }
 
 export default function Forms({ forms, onSave, projects, leads, onAddToPage, onLeads, integ, onIntegrations, onLive, onUsePage }) {
-  const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false), [healed, setHealed] = useState(0);
+  const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false), [healed, setHealed] = useState(0), [jt, setJt] = useState(null);
   /* v191: every form you made stays in this list until YOU delete it. If one is missing here but your server still has it
      (it is saved there whenever a form is created or published), it is put back automatically — no need for Recover forms. */
   const formsRef = useRef(forms); formsRef.current = forms;
@@ -136,6 +137,7 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
   return (
     <div onClick={() => setMenu(null)}>
       <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><button className="fm-recb" onClick={() => setRec(true)} title="Bring back forms that went missing">↺ Recover forms</button><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
+      {jt && <JourneyTest html={formPageHtml(jt, integ)} form={jt} title={jt.name} onClose={() => setJt(null)} />}
       {healed > 0 && <p className="fm-healed">✓ {healed} form{healed === 1 ? " was" : "s were"} missing from this list and {healed === 1 ? "has" : "have"} been put back automatically.<button onClick={() => setHealed(0)}>✕</button></p>}
       {rec && <Recover forms={forms} projects={projects} onClose={() => setRec(false)} onAdd={(list) => { onSave([...list, ...forms.filter((f) => !list.some((x) => x.id === f.id))]); setRec(false); window.alert(list.length + " form" + (list.length === 1 ? "" : "s") + " brought back."); }} />}
       {!forms.length ? (
@@ -153,7 +155,7 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
               <div onClick={() => setOpen(f.id)}>Edit</div>
               <div onClick={() => { copy(formUrl(f.id)); setMenu(null); }}>Copy share link</div>
               <div onClick={() => { window.open(formUrl(f.id), "_blank"); setMenu(null); }}>Open form</div>
-              <div onClick={() => { window.open(formUrl(f.id) + "?test=1", "_blank"); setMenu(null); }}>🧪 Test this form</div>
+              <div onClick={() => { setJt(f); setMenu(null); }}>🧪 Test the journey (3 phones)</div><div onClick={() => { window.open(formUrl(f.id) + "?test=1", "_blank"); setMenu(null); }}>🔗 Test the form link</div>
               <div onClick={() => { put({ ...f, id: "f" + uid(), name: f.name + " copy", created: Date.now(), updated: Date.now() }); setMenu(null); }}>Duplicate</div>
               <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) { window.lbDeleted && window.lbDeleted(f.id); onSave(forms.filter((x) => x.id !== f.id)); } setMenu(null); }}>Delete</div>
             </div>}

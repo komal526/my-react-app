@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export default function ImportPage({ onBack, onFile }) {
+export default function ImportPage({ onBack, onFile, admin = false, onTemplate }) {
   const [err, setErr] = useState("");
   const go = async (f) => setErr((await onFile(f)) || "");
   return (
@@ -15,6 +15,7 @@ export default function ImportPage({ onBack, onFile }) {
           {err && <span className="red">{err}</span>}
         </div>
       </div>
+      {admin && onTemplate && <div className="panel imp-tpl"><b>⬆ Import as a template (super admin)</b><p className="mut">Add a page to <b>Templates</b> for every account — with its name, type and category. Go to Templates and press <b>Import template</b>.</p><button className="btn" onClick={() => { onTemplate(); setTimeout(() => { const b = document.querySelector(".tg-imp"); if (b) b.click(); }, 400); }}>Import a template →</button></div>}
     </div>
   );
 }

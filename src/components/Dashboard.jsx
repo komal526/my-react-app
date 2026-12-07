@@ -8,6 +8,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
+import { allFileTemplates } from "../lib.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
 import { resolveEvents } from "./insights.js";
@@ -431,7 +432,7 @@ export default function Dashboard({ user, onLogout }) {
   /* "Use" / "Edit with AI" pressed in a template or preview opened in its own tab */
   useEffect(() => {
     let k = "", ai = "", pid = ""; try { k = localStorage.getItem("lb_tpl_go") || ""; ai = localStorage.getItem("lb_tpl_ai") || ""; pid = localStorage.getItem("lb_ai_go") || ""; ["lb_tpl_go", "lb_tpl_ai", "lb_ai_go"].forEach((x) => localStorage.removeItem(x)); } catch { /* ignore */ }
-    const t = k && FILE_TEMPLATES.find((x) => x.key === k); if (t) { if (ai) aiTpl(t); else if (!full()) applyTpl(t); }
+    const t = k && allFileTemplates().find((x) => x.key === k); if (t) { if (ai) aiTpl(t); else if (!full()) applyTpl(t); }
     const p = pid && projects.find((x) => x.id === pid); if (p) aiProject(p);
     /* "Edit" pressed in a project preview opened in its own tab */
     let eg = ""; try { eg = localStorage.getItem("lb_edit_go") || ""; localStorage.removeItem("lb_edit_go"); } catch { /* ignore */ }
@@ -506,8 +507,8 @@ export default function Dashboard({ user, onLogout }) {
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
-        {view === "import" && <ImportPage onBack={() => setView("pages")} onFile={importFile} />}
-        {view === "templates" && <Templates mine={myTpl} onDeleteMine={(id) => putTpl(myTpl.filter((x) => x.id !== id))} onUse={(t) => applyTpl(t)} onSave={(t) => applyTpl(t, true)} />}
+        {view === "import" && <ImportPage admin={!!(me && me.role === "admin")} onTemplate={() => setView("templates")} onBack={() => setView("pages")} onFile={importFile} />}
+        {view === "templates" && <Templates admin={!!(me && me.role === "admin")} projects={listed} mine={myTpl} onDeleteMine={(id) => putTpl(myTpl.filter((x) => x.id !== id))} onUse={(t) => applyTpl(t)} onSave={(t) => applyTpl(t, true)} />}
         {view === "forms" && <Forms forms={forms} onUsePage={useFormOnPages} onSave={onSaveForms} onLive={onLiveForm} projects={listed} leads={leads} onAddToPage={addFormToPage} onLeads={() => setView("leads")} integ={integ} onIntegrations={() => setView("integrations")} />}
         {view === "calendar" && <Calendar events={cal} onSave={onSaveCal} leads={leads} projects={listed} integ={integ} onInteg={onInteg} onAddToPage={addHtmlToPage} onPatchLead={patchLead} onDeleteLead={deleteLead} />}
         {view === "integrations" && <Integrations key={igTile} initial={igTile} integ={integ} onChange={onInteg} />}

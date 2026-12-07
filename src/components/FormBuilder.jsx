@@ -2,6 +2,7 @@
 // Drag & drop form builder: element panel · live canvas (the real form) · Styles & Options (Customize · Themes · Advanced)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
+import JourneyTest from "./JourneyTest.jsx";
 import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI } from "../lib.js";
 import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
@@ -63,6 +64,7 @@ const Seg = ({ value, opts, onChange }) => <div className="fb2-seg">{opts.map(([
 const Range = ({ label, value, min, max, step = 1, unit = "px", onChange }) => <label className="fb2-range"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} /></label>;
 
 export default function Builder({ form, onChange, onBack, projects, onAddToPage, usedOn, leads = [], integ, onIntegrations, onLeads, onLive, onUsePage }) {
+  const [jt, setJt] = useState(false);
   const [sel, setSel] = useState(null), [side, setSide] = useState("customize"), [main, setMain] = useState("build"), [dev, setDev] = useState("desktop");
   const [note, setNote] = useState(""), [prev, setPrev] = useState(false), [q, setQ] = useState("");
   const [drop, setDrop] = useState(null), [tb, setTb] = useState(null), [target, setTarget] = useState({ pid: "", page: "" });
@@ -363,6 +365,7 @@ Rules: keep the id and name of every existing field you keep (they are data colu
 
   return (
     <div className="fb2">
+      {jt && <JourneyTest html={formPageHtml(form, integ)} form={form} title={form.name} onClose={() => setJt(false)} />}
       {/* ---------- top bar ---------- */}
       <header className="fb2-top">
         <button className="fb2-ib" onClick={onBack} title="Back to Forms"><Icon n="back" s={18} /></button>
@@ -374,6 +377,7 @@ Rules: keep the id and name of every existing field you keep (they are data colu
         {main === "build" && <div className="fb2-dev">{[["desktop", "desktop"], ["mobile", "mobile"]].map(([k, ic]) => <button key={k} className={dev === k ? "on" : ""} title={k} onClick={() => setDev(k)}><Icon n={ic} s={16} /></button>)}</div>}
         <button className="fb2-ib" title="Undo (Ctrl+Z)" disabled={!hist.current.past.length} onClick={undo}><Icon n="undo" s={16} /></button>
         <button className="fb2-ib" title="Redo (Ctrl+Y)" disabled={!hist.current.future.length} onClick={redo}><Icon n="redo" s={16} /></button>
+        <button className="fb2-btn jt-open" onClick={() => setJt(true)} title="See the visitor journey on 3 phones and send one test entry">🧪 Test</button>
         <button className="fb2-btn" onClick={() => setPrev(true)}><Icon n="eye" s={15} /> Preview</button>
         <button className="fb2-btn" onClick={() => copy(embed, () => flash("Embed code copied"))}><Icon n="code" s={15} /><span className="fb2-hide">Embed</span></button>
         <button className="fb2-btn y" onClick={() => { if (!form.live) goLive(); copy(formUrl(form.id), () => flash("Share link copied")); }}><Icon n="link" s={15} /> Copy link</button>

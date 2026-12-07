@@ -6,6 +6,7 @@ import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, na
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
 import { MenuPanel, findMenu } from "./navmenu.jsx";
+import JourneyTest from "./JourneyTest.jsx";
 import { GRADS, isGrad, solidBg, gradBg, imgBg, GradMaker, Overlay, BgPos, IconPicker, swapIcon, colorIcon, iconColor, iconBoxOf, iconBoxDir, setIconBoxDir, ovWrite, imgWrap, iconMode, setIconMode, iconStroke, setIconStroke, bubbleOf, IconBg, BRANDV, isBrand, brandHex, brandTip, iconFillable } from "./bgkit.jsx";
 export { Icon };
 
@@ -378,6 +379,7 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
           {form.hasAttribute("data-lb-form-id") ? (form.closest("[data-lb-formbox]") ? <p className="hint" style={{ marginBottom: 8 }}>🔗 This form is linked to <b>Dashboard → Forms</b>. Edit it there to update it on every page (changes made here are replaced on the next update).</p>
             : <p className="hint ok" style={{ marginBottom: 8 }}>🔗 Saved in <b>Dashboard → Forms</b> as “{((a.forms || []).find((x) => x.id === form.getAttribute("data-lb-form-id")) || {}).name || form.getAttribute("data-lb-form")}”. Entries go to Leads under that form, and its automations (email, WhatsApp, Google Sheet) run. The design here stays as you made it.</p>)
             : <LinkForm form={form} a={a} changed={changed} />}
+          <JourneyBtn form={form} a={a} />
           <Toggle on={form.hasAttribute("data-lb-form")} label="Save submissions to Leads" onChange={(v) => attrSet("data-lb-form", v ? form.getAttribute("data-lb-form") || "Form" : "", form)} />
           {form.hasAttribute("data-lb-form") && <>
             <F l="Form name (shown in Leads)"><input value={form.getAttribute("data-lb-form")} onChange={(e) => attrSet("data-lb-form", e.target.value || "Form", form)} /></F>
@@ -897,4 +899,14 @@ function LinkForm({ form, a, changed }) {
     <div className="lf-row"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Website enquiry form" onKeyDown={(e) => e.key === "Enter" && save()} /><button className="btn primary sm" onClick={save}>Save</button></div>
     {done && <p className="hint" style={{ marginTop: 6 }}>{done}</p>}
   </div>;
+}
+
+/* v192: test this page form on 3 phones — sees it · fills it · thank-you (one real test entry) */
+function JourneyBtn({ form, a }) {
+  const [open, setOpen] = useState(null);
+  const d = form.ownerDocument, idx = [...d.querySelectorAll("form")].indexOf(form), fid = form.getAttribute("data-lb-form-id"), saved = fid && (a.forms || []).find((x) => x.id === fid);
+  return <>
+    <button className="btn sm jt-open" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => setOpen("<!DOCTYPE html>\n" + d.documentElement.outerHTML)}>🧪 Test the journey (3 phones)</button>
+    {open && <JourneyTest html={open} formIndex={Math.max(0, idx)} form={saved} title={form.getAttribute("data-lb-form") || "Form"} onClose={() => setOpen(null)} />}
+  </>;
 }

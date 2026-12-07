@@ -6,6 +6,7 @@ import { offloadImages, serverAiReady, LIMIT, projLimit, limitText, slugify, TEM
 import { finalize, formPageHtml, buildSite, makeZip, bookingPageHtml } from "./tools.js";
 import { cloudOn, lastStatus } from "../cloud.js";
 import { Icon } from "./icons.jsx";
+import { fillSample } from "./JourneyTest.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 /* small "saved to cloud" indicator in the sidebar */
@@ -393,7 +394,9 @@ export function Preview({ token, file: initFile, dev: initDev }) {
   useEffect(() => {
     if (!proj) return; let gone = false;
     if (!pg) { setHtml(notFound(file, proj.pages)); return; }
-    finalize(pg.html, { mode: "blob", preview: true, page: file, hash }).then((r) => !gone && setHtml(r.html));
+    /* v192: entries from Preview also go to your server, so Google Sheet, webhook, email and WhatsApp automations run exactly like on the live site */
+    let ig = {}; try { ig = loadInteg(info.email) || {}; } catch { ig = {}; }
+    finalize(pg.html, { mode: "blob", preview: true, live: true, page: file, hash, leadUrl: (ig.server && ig.server.url) || defaultServerUrl(), site: (proj.host && proj.host.slug) || "" }).then((r) => !gone && setHtml(r.html));
     return () => { gone = true; };
   }, [proj, pg, file, hash]);
   useEffect(() => { document.title = proj ? `Preview · ${proj.name}` : "Preview"; }, [proj]);
@@ -446,17 +449,6 @@ export function Preview({ token, file: initFile, dev: initDev }) {
 /* ==================== Form share link: #/form/<id> ==================== */
 /* v186: test mode (#/form/<id>?test=1) — sample details are filled in; the entry goes through the real pipeline
    (Leads, Google Sheet, WhatsApp / email automations) and is marked TEST so you can see exactly where it went */
-const SAMPLE_V = (el) => { const n = ((el.name || "") + " " + (el.placeholder || "") + " " + (el.type || "")).toLowerCase();
-  if (el.type === "email" || /mail/.test(n)) return "test@example.com"; if (el.type === "tel" || /phone|whats|mobile/.test(n)) return "9876543210";
-  if (el.type === "number") return "1"; if (el.type === "date") return new Date(Date.now() + 864e5).toISOString().slice(0, 10); if (el.type === "time") return "11:00"; if (el.type === "url" || /website|url/.test(n)) return "https://example.com";
-  if (/name/.test(n)) return "Test Lead"; if (/city|location/.test(n)) return "Mohali"; return el.tagName === "TEXTAREA" ? "This is a test entry from LaunchBuilder." : "Test"; };
-function fillSample(doc) {
-  doc.querySelectorAll("input,textarea,select").forEach((el) => { if (/^(hidden|submit|button|file|password)$/.test(el.type) || el.hasAttribute("data-lb-cc")) return;
-    if (el.tagName === "SELECT") { const o = [...el.options].find((x) => x.value && !x.disabled); if (o) el.value = o.value; }
-    else if (el.type === "checkbox" || el.type === "radio") { if (el.required || !doc.querySelector(`[name="${el.name}"]:checked`)) el.checked = true; }
-    else if (!el.value) el.value = SAMPLE_V(el);
-    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); });
-}
 export function FormPage({ id, test = false }) {
   /* v114: in the owner's browser the latest form is used; anyone else gets the copy kept on the server.
      Either way every submission goes to the server → Google Sheet, WhatsApp and email automations run. */
