@@ -9,6 +9,7 @@ import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
 import { allFileTemplates } from "../lib.js";
+import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
 import { resolveEvents } from "./insights.js";
@@ -359,7 +360,19 @@ export default function Dashboard({ user, onLogout }) {
     if (!/\.html?$/i.test(f.name)) return "Please choose a .html file.";
     if (f.size > 20 * 1024 * 1024) return "File is larger than 20 MB.";
     if (full()) return "Free plan limit reached.";
-    create(f.name.replace(/\.html?$/i, ""), [pg("Home", "index.html", await f.text())], "landing");
+    const nm = f.name.replace(/\.html?$/i, "");
+    /* v197: the page's own forms are saved in Forms straight away (keeping their design), so leads + automations work */
+    const { html, defs } = await adoptPageForms(await f.text(), nm);
+    create(nm, [pg("Home", "index.html", html)], "landing");
+    if (defs.length) keepForms(defs);
+  };
+  const keepForms = (defs) => { onSaveForms([...defs, ...loadForms(E).filter((x) => !defs.some((d) => d.id === x.id))]); defs.forEach((d) => formPublish(d, formPageHtml(d, integ)).catch(() => {})); setToast(`✓ ${defs.length} form${defs.length > 1 ? "s" : ""} from this page saved in Forms — leads and automations work for ${defs.length > 1 ? "them" : "it"}`); };
+  /* project ⋯ → "Save its forms in Forms" */
+  const adoptProjectForms = async (p) => {
+    let all = [], changed = false; const pages = [];
+    for (const x of p.pages) { const r = await adoptPageForms(x.html, p.name); all = all.concat(r.defs); if (r.defs.length) changed = true; pages.push(r.defs.length ? { ...x, html: r.html } : x); }
+    if (!changed) { setToast("All forms on this project are already saved in Forms ✓"); return; }
+    setProjects((ps) => ps.map((q) => (q.id === p.id ? { ...q, pages, updated: Date.now() } : q))); keepForms(all);
   };
 
   /* ---- forms: save + keep every page that uses a form up to date ---- */
@@ -505,7 +518,7 @@ export default function Dashboard({ user, onLogout }) {
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
         {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
-          onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl}
+          onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl} onSaveForms={adoptProjectForms}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
         {view === "import" && <ImportPage admin={!!(me && me.role === "admin")} onTemplate={() => setView("templates")} onBack={() => setView("pages")} onFile={importFile} />}
         {view === "templates" && <Templates admin={!!(me && me.role === "admin")} projects={listed} mine={myTpl} onDeleteMine={(id) => putTpl(myTpl.filter((x) => x.id !== id))} onUse={(t) => applyTpl(t)} onSave={(t) => applyTpl(t, true)} />}

@@ -1,11 +1,10 @@
-
 // LaunchBuilder v190 — CanvasPanels.jsx
 // Panels for the mobile Canvas Studio:
 //   • page structure (Layers) — the page as sections → boxes → items, like the website editor
 //   • the right-hand settings panel — every option for the selected item (fill, gradient, picture, video,
 //     overlay, border, corners, shadow, blur, blend, typography, button hover, form style, animation …)
 //   • the AI helper — create a page, add a section, or change the selected items / a section / the whole page
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { askAI } from "../lib.js";
 
@@ -113,7 +112,7 @@ Answer with ONLY one JSON object, no markdown, no explanation: {"els":[ … ], "
 Rules: keep the "id" of every item you keep; new items get ids "new1", "new2", …; items you leave out are deleted. Keep everything between x 0 and 390. Section backgrounds are shapes with x 0 and w 390. Text items need w; their height is measured automatically. Use 20-30 px side margins, readable sizes (body 14-17, headings 24-40), strong contrast, consistent spacing, a clear look. For new pictures use https://picsum.photos/seed/<one-word>/800/600. Keep the language of the page text unless asked.`;
 const TYPES = ["text", "button", "shape", "image", "form", "countdown", "icon", "line", "video", "svg"];
 
-export function AiPanel({ api }) {
+export function AiPanel({ api, mini = false, onClose }) {
   const { doc, S, sel, W } = api;
   const gs = deriveGroups(doc, W), secOf = S.length ? gs.find((g) => S.every((e) => g.ids.includes(e.id))) : null;
   const [q, setQ] = useState(""), [scope, setScope] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
@@ -152,6 +151,13 @@ export function AiPanel({ api }) {
       api.setSel(sc === "page" ? [] : ids); setMsg("✓ " + (j.note || "Done") + " — Ctrl+Z to undo"); setQ("");
     } catch (e) { setMsg(/NO_AI_KEY/.test(e.message) ? "Connect an AI first: Dashboard → Integrations → AI builders (a free Gemini key works)." : "⚠ " + e.message); }
     setBusy(false); };
+  if (mini) return <div className="lai mini">
+    <div className="lai-mh"><b>✨ Change with AI</b><small>{sc === "section" ? "this section" : `${S.length} selected item${S.length === 1 ? "" : "s"}`}</small><button onClick={onClose} title="Close">✕</button></div>
+    <textarea rows={2} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. make it bigger, gold gradient, more exciting text" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(); } }} />
+    <div className="lai-ideas row">{IDEAS[sc === "section" ? "section" : "sel"].slice(0, 3).map((t) => <button key={t} disabled={busy} onClick={() => { setQ(t); run(t); }}>{t}</button>)}</div>
+    <button className="lbc-btn lai-go" disabled={busy || !q.trim()} onClick={() => run()}>{busy ? <><span className="pub-spin" /> Working…</> : "✨ Apply"}</button>
+    {msg && <p className={"lai-msg" + (/^✓/.test(msg) ? " ok" : "")}>{msg}</p>}
+  </div>;
   const SC = [["sel", `Selected (${S.length})`, !S.length], ["section", secOf ? `Section: ${secOf.name.slice(0, 18)}` : "Section", !secOf], ["page", "Whole page", false], ["add", "Add a new section", false]];
   return <div className="lai">
     <h4>✨ AI helper</h4>
@@ -308,4 +314,57 @@ export function PropsPanel({ api }) {
     {Effects()}
     {Anim()}
   </div></>;
+}
+
+/* ============================== landing page anatomy ============================== */
+/* v197: "Page structure" — the parts of a high-converting landing page, in order, shown on an animated phone. Add any part, or all. */
+export const ANATOMY = [
+  ["nav", "Navigation bar", "Logo and one clear button. Keep it simple so visitors don't wander off."],
+  ["hero", "Hero section", "Capture attention: a big promise, who it is for and one main button."],
+  ["stats", "Trust numbers", "Quick proof — customers, rating, years of experience."],
+  ["problem", "Problem statement", "Name the pain your visitor feels, so they think “that's me”."],
+  ["features", "Products & features", "Explain what they get — three clear points with icons."],
+  ["benefits", "Benefits", "Show the result they will get, with a picture."],
+  ["reviews", "Testimonials", "Real reviews from real people build confidence."],
+  ["pricing", "Offer & price", "The price, what's included and a strong button."],
+  ["form", "Lead form", "Collect name and phone — every entry goes to Leads."],
+  ["faq", "FAQ", "Answer the doubts that stop people from saying yes."],
+  ["cta", "Final call to action", "One last push — a little urgency and the button again."],
+  ["footer", "Footer", "Contact details, links and copyright."],
+];
+const WF = {
+  nav: <div className="wf-nav"><i className="lg" /><i className="bt" /></div>,
+  hero: <div className="wf-hero"><i className="t1" /><i className="t2" /><i className="t3" /><i className="bt" /><i className="im" /></div>,
+  stats: <div className="wf-cols"><i /><i /><i /></div>,
+  problem: <div className="wf-prob"><i className="h" /><div className="wf-cols"><i /><i /><i /></div></div>,
+  features: <div className="wf-feat">{[0, 1, 2].map((k) => <div key={k}><i className="dot" /><i className="ln" /></div>)}</div>,
+  benefits: <div className="wf-ben"><div><i /><i /><i /></div><i className="im" /></div>,
+  reviews: <div className="wf-cols rv"><i>★★★★★</i><i>★★★★★</i><i>★★★★★</i></div>,
+  pricing: <div className="wf-price"><i className="p" /><i className="l" /><i className="l" /><i className="bt" /></div>,
+  form: <div className="wf-form"><i /><i /><i className="bt" /></div>,
+  faq: <div className="wf-faq"><i /><i /><i /></div>,
+  cta: <div className="wf-cta"><i className="l" /><i className="bt" /></div>,
+  footer: <div className="wf-foot"><i /><i /></div>,
+};
+export function Anatomy({ onClose, onAdd, onAll }) {
+  const [on, setOn] = useState(0), [auto, setAuto] = useState(true), [added, setAdded] = useState(() => new Set());
+  useEffect(() => { if (!auto) return undefined; const t = setInterval(() => setOn((x) => (x + 1) % ANATOMY.length), 1800); return () => clearInterval(t); }, [auto]);
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  useEffect(() => { const el = document.querySelector(".an-wf .on"); if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); const li = document.querySelector(".an-list .on"); if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [on]);
+  const pick = (k) => { setAuto(false); setOn(k); };
+  return <div className="an-ov" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="an-box">
+      <header><div><b>🧩 The perfect landing page</b><small>Every section has a purpose — together they take a visitor from “who are you?” to “sign me up”.</small></div><button className="an-x" onClick={onClose}>✕</button></header>
+      <div className="an-main">
+        <div className="an-phone"><div className="an-wf">{ANATOMY.map(([k, l], i) => <div key={k} className={"an-blk b-" + k + (i === on ? " on" : "")} style={{ animationDelay: i * 70 + "ms" }} onClick={() => pick(i)}>{WF[k]}<span className="an-tag">{String(i + 1).padStart(2, "0")} · {l}</span></div>)}</div></div>
+        <div className="an-side">
+          <div className="an-now" key={on}><span>{String(on + 1).padStart(2, "0")} / {ANATOMY.length}</span><b>{ANATOMY[on][1]}</b><p>{ANATOMY[on][2]}</p>
+            <button className="an-add big" onClick={() => { onAdd(ANATOMY[on][0]); setAdded((s) => new Set(s).add(on)); }}>{added.has(on) ? "✓ Added — add again" : "+ Add this section to my page"}</button></div>
+          <ol className="an-list">{ANATOMY.map(([k, l, d], i) => <li key={k} className={i === on ? "on" : ""} onClick={() => pick(i)}><em>{String(i + 1).padStart(2, "0")}</em><div><b>{l}</b><small>{d}</small></div>
+            <button className="an-add" onClick={(e) => { e.stopPropagation(); onAdd(k); setAdded((s) => new Set(s).add(i)); }} title="Add to the end of my page">{added.has(i) ? "✓" : "+"}</button></li>)}</ol>
+        </div>
+      </div>
+      <footer><button className={"an-play" + (auto ? " on" : "")} onClick={() => setAuto(!auto)}>{auto ? "❚❚ Pause" : "▶ Play"}</button><span className="grow" /><button className="an-ghost" onClick={onClose}>Close</button><button className="an-all" onClick={() => onAll(ANATOMY.map((x) => x[0]))}>⚡ Build the whole structure</button></footer>
+    </div>
+  </div>;
 }

@@ -1269,7 +1269,7 @@ if ($act === 'gtpl_save') {
   $v = time(); $q = 'lb-server.php?action=gtpl_file&k=' . $k;
   $t = array('key' => $k, 'site' => true, 'name' => $name, 'type' => $type, 'cat' => trim(clean_str(isset($d['cat']) ? $d['cat'] : '', 60)) ?: 'More templates',
     'note' => clean_str(isset($d['note']) ? $d['note'] : '', 200), 'accent' => preg_match('/^#[0-9a-fA-F]{6}$/', isset($d['accent']) ? (string)$d['accent'] : '') ? $d['accent'] : '#6366f1',
-    'file' => $q . '&p=html&v=' . $v, 'v' => $v, 't' => $at >= 0 && isset($list[$at]['t']) ? $list[$at]['t'] : $v);
+    'prompt' => clean_str(isset($d['prompt']) ? $d['prompt'] : ($at >= 0 && isset($list[$at]['prompt']) ? $list[$at]['prompt'] : ''), 8000), 'file' => $q . '&p=html&v=' . $v, 'v' => $v, 't' => $at >= 0 && isset($list[$at]['t']) ? $list[$at]['t'] : $v);
   if ($hasImg) $t['thumb'] = $q . '&v=' . $v . '&p=/thumbs/';   /* the gallery reads "/long/" for the scrolling picture — both give the same picture */
   if ($at >= 0) $list[$at] = $t; else array_unshift($list, $t);
   jwrite($dir . '/index.json', array_values($list));

@@ -61,7 +61,8 @@ export function placeOf(l) {
     const at = STATE_LL[t.st];
     return { state: t.st, city: t.city, country: t.st ? "India" : "", lat: at ? at[0] : null, lon: at ? at[1] : null, how: "form", rough: true, look: t.city && hit !== null ? gq(t.city, t.st) : "", q: t.city ? (t.st ? `${t.city}, ${t.st}` : t.city) : "" };
   }
-  if (g.city || g.region) return { state: canon(g.region || ""), city: g.city || "", country: g.country || "", lat: g.lat, lon: g.lon, how: "ip" };
+  /* v197: an internet connection only tells the STATE reliably (the city is usually the network's hub city) — so only the state is used */
+  if (g.city || g.region) { const st = canon(g.region || ""), at = STATE_LL[st]; return { state: st, city: "", country: g.country || "", lat: at ? at[0] : g.lat, lon: at ? at[1] : g.lon, how: "ip", rough: true }; }
   return { state: "", city: "", country: "", lat: null, lon: null, how: "" };
 }
 
@@ -143,7 +144,7 @@ export default function LeadMap({ leads, range }) {
 
   return (
     <div className="panel lm">
-      <div className="lm-head"><div><b>📍 Leads by location</b><small>Where your form was filled from — from the form's city / state / PIN, or else from the visitor's internet connection, so name + phone forms are placed too{rows.length > total ? ` (${rows.length - total} test or preview entr${rows.length - total === 1 ? "y has" : "ies have"} no location)` : ""}</small></div>
+      <div className="lm-head"><div><b>📍 Leads by location</b><small>By state. Exact when the form has a <b>State</b> or <b>PIN code</b> field; otherwise approximate, from the visitor's internet connection (mobile networks can show a nearby state){rows.length > total ? ` · ${rows.length - total} test or preview entr${rows.length - total === 1 ? "y has" : "ies have"} no location` : ""}</small></div>
         <div className="lm-kpis"><span><b>{total}</b>of {rows.length} leads placed</span><span><b>{nStates}</b>state{nStates === 1 ? "" : "s"}</span><span><b>{spots.filter((s) => !s.rough).length}</b>cities</span><span className="lm-rng">Last {range} days</span></div></div>
       <div className="lm-grid">
         <div className="lm-mapw">{mapErr ? <div className="lm-nomap">The map couldn't load (no internet?) — the list on the right still works.</div> : <div ref={box} className="lm-map" />}

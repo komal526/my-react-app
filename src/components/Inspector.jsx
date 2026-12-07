@@ -1,7 +1,8 @@
 // LaunchBuilder v42 — Inspector.jsx
 // Customize panel, Canva-style quick toolbar and icons
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
-import { aiEdit, newField, uid, FORM_DEF } from "../lib.js";
+import { aiEdit } from "../lib.js";
+import { formDefFrom } from "./formFromPage.js";
 import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
@@ -859,45 +860,6 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
 /* v189: a form that came with the page (AI / imported / cloned) → save it under a name in Dashboard → Forms,
    so it shows up there and the form's automations (email, WhatsApp, webhook, Google Sheet) run for its entries.
    Only the link is added (data-lb-form-id) — the form keeps its own design on the page. */
-const FTYPES = ["email", "tel", "number", "date", "time", "url", "textarea"];
-export function formDefFrom(form, name) {
-  const fields = [], seen = new Set(); let k = 0;
-  const lbTxt = (lb) => { if (!lb) return ""; const c = lb.cloneNode(true); c.querySelectorAll("input,select,textarea,option,button").forEach((x) => x.remove()); return c.textContent; };
-  const labelOf = (i) => { const l = (i.labels && i.labels[0] && lbTxt(i.labels[0])) || i.getAttribute("aria-label") || i.placeholder || (i.tagName === "SELECT" && i.options[0] && i.options[0].value === "" ? i.options[0].textContent : "") || i.name || ""; return l.replace(/\s+/g, " ").replace(/\*$/, "").trim(); };
-  [...form.querySelectorAll("input,textarea,select")].forEach((i) => {
-    const t = (i.getAttribute("type") || (i.tagName === "TEXTAREA" ? "textarea" : i.tagName === "SELECT" ? "select" : "text")).toLowerCase();
-    if (/^(hidden|submit|button|reset|image|file|password)$/.test(t)) return;
-    if (!i.name) i.setAttribute("name", "field" + (++k));
-    if (seen.has(i.name)) return; seen.add(i.name);
-    const group = t === "radio" || t === "checkbox" ? [...form.querySelectorAll(`input[name="${(window.CSS && CSS.escape ? CSS.escape(i.name) : i.name)}"]`)] : null;
-    const type = t === "radio" ? "radio" : t === "checkbox" ? (group.length > 1 ? "checkboxes" : "consent") : i.tagName === "SELECT" ? "select" : FTYPES.includes(t) ? t : "text";
-    const grpLabel = group && group.length > 1 ? ((i.closest("fieldset") && i.closest("fieldset").querySelector("legend")) || {}).textContent : "";
-    const f = newField(type);
-    f.label = (grpLabel || (group && group.length > 1 ? "" : labelOf(i)) || i.name).replace(/\s+/g, " ").trim().slice(0, 80) || "Field";
-    f.name = i.name; f.required = !!i.required; f.placeholder = i.placeholder || "";
-    f.options = type === "select" ? [...i.options].filter((o) => o.value !== "").map((o) => o.textContent.trim()) : group && group.length > 1 ? group.map((g) => labelOf(g) || g.value) : [];
-    fields.push(f);
-  });
-  const btn = form.querySelector("button:not([type=button]),input[type=submit]");
-  /* keep the page form's colours in the builder copy */
-  const w = form.ownerDocument.defaultView, hx = (c) => { const m = String(c || "").match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/); return m && (m[4] === undefined || +m[4] > 0.5) ? "#" + [m[1], m[2], m[3]].map((v) => Math.round(+v).toString(16).padStart(2, "0")).join("") : ""; };
-  const look = {}; try { const fs = w.getComputedStyle(form), bs = btn ? w.getComputedStyle(btn) : null, inp = form.querySelector("input,textarea,select"), is = inp ? w.getComputedStyle(inp) : null;
-    if (bs && hx(bs.backgroundColor)) look.color = hx(bs.backgroundColor); if (hx(fs.backgroundColor)) look.cardBg = hx(fs.backgroundColor); if (hx(fs.color)) look.text = hx(fs.color);
-    if (is) { if (hx(is.backgroundColor)) look.inputBg = hx(is.backgroundColor); if (hx(is.color)) look.inputText = hx(is.color); if (hx(is.borderTopColor)) look.inputBorder = hx(is.borderTopColor); }
-    if (bs && hx(bs.color)) look.btn = { fg: hx(bs.color) };
-    /* v195: a dark page form usually gets its colour from the box / section around it — use that for the card, and the page behind for the page */
-    let n = form, card = "", page = ""; while (n && n.nodeType === 1) { const b = hx(w.getComputedStyle(n).backgroundColor); if (b) { if (!card) card = b; else if (!page && n !== form) page = b; } n = n.parentElement; }
-    const bodyBg = hx(w.getComputedStyle(form.ownerDocument.body).backgroundColor) || hx(w.getComputedStyle(form.ownerDocument.documentElement).backgroundColor);
-    if (card) look.cardBg = card; if (page || bodyBg) look.pageBg = page || bodyBg;
-    const lb = form.querySelector("label"), ls = lb ? w.getComputedStyle(lb) : null, fx = {};
-    if (ls && hx(ls.color)) { fx.labelColor = hx(ls.color); if (!look.text) look.text = hx(ls.color); if (ls.textTransform === "uppercase") fx.labelUpper = true; }
-    const ph = form.querySelector("[placeholder]"); if (ph) { try { const pc = hx(w.getComputedStyle(ph, "::placeholder").color); if (pc) fx.placeholder = pc; } catch { /* */ } }
-    if (is) { const r = parseFloat(is.borderTopLeftRadius); if (r >= 0) fx.inputRadius = Math.round(r); }
-    if (bs) { const r = parseFloat(bs.borderTopLeftRadius); if (r >= 0) fx.btnRadius = Math.round(Math.min(40, r)); if (/gradient/.test(bs.backgroundImage)) { const cs2 = bs.backgroundImage.match(/rgba?\([^)]*\)|#[0-9a-f]{3,6}/gi) || []; if (cs2.length > 1) look.btn = { ...(look.btn || {}), bg: hx(cs2[0]) || cs2[0], grad: hx(cs2[cs2.length - 1]) || cs2[cs2.length - 1] }; } }
-    const fst = w.getComputedStyle(form); const fam = (fst.fontFamily || "").split(",")[0].replace(/["']/g, "").trim(); if (fam) look.font = ["Inter", "Poppins", "DM Sans", "Montserrat", "Lora", "Playfair Display"].includes(fam) ? fam : "";
-    look.fx = fx; look.style = "card"; look.shadow = false; } catch { /* keep the defaults */ }
-  return { id: "f" + uid(), name, template: "page", fields, settings: { ...FORM_DEF, ...look, title: name, submit: btn ? (btn.value || btn.textContent || "Submit").trim().slice(0, 40) : "Submit", success: form.getAttribute("data-lb-success") || FORM_DEF.success }, fromPage: true, created: Date.now(), updated: Date.now() };
-}
 function LinkForm({ form, a, changed }) {
   const [name, setName] = useState(form.getAttribute("data-lb-form") || "Website form"), [done, setDone] = useState("");
   if (!a.addForm) return null;

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
 import JourneyTest from "./JourneyTest.jsx";
 import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI } from "../lib.js";
-import { pageBgCss } from "./tools.js";
+import { pageBgCss, TY_JS, tyCfg } from "./tools.js";
 import { imgPut } from "../lib.js";
 import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
@@ -76,6 +76,27 @@ function PicField({ label, value, onChange }) {
     <input className="fb2-picurl" value={/^data:/.test(value || "") ? "" : value || ""} placeholder="…or paste a picture link (https://…)" onChange={(e) => onChange(e.target.value.trim())} /></div>;
 }
 const GTYPES = [["solid", "Solid"], ["linear", "Gradient"], ["radial", "Radial"]];
+/* v197: design the thank-you pop-up / page — with a live preview */
+function TyDesign({ s, setS, mode }) {
+  const ty = s.ty || {}, up = (o) => setS({ ty: { ...ty, ...o } });
+  const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;min-height:100vh;background:#eef0f7;font-family:system-ui,sans-serif"><div style="padding:28px 22px;opacity:.35"><div style="height:24px;width:60%;background:#c9cde0;border-radius:6px;margin-bottom:14px"></div><div style="height:12px;background:#d6d9e8;border-radius:6px;margin-bottom:8px"></div><div style="height:12px;width:80%;background:#d6d9e8;border-radius:6px;margin-bottom:22px"></div><div style="height:160px;background:#d6d9e8;border-radius:14px"></div></div><script>(function(){var d=document,W=window;${TY_JS};W.lbTy(${JSON.stringify(tyCfg(s)).replace(/</g, "\\u003c")},${JSON.stringify(mode)},{name:"Priya",email:"priya@example.com"})})()<\/script></body></html>`;
+  return <div className="fb2-ty">
+    <div className="fb2-typv"><iframe title="Thank-you preview" srcDoc={html} sandbox="allow-scripts" /></div>
+    <div className="fb2-row2"><label>Emoji<input value={ty.emoji ?? "🎉"} onChange={(e) => up({ emoji: e.target.value })} style={{ fontSize: 18, textAlign: "center" }} /></label><div className="fb2-emo">{["🎉", "✅", "🙏", "💌", "✨", "🌟", "📅", "🎁"].map((x) => <button key={x} onClick={() => up({ emoji: x })}>{x}</button>)}</div></div>
+    <PicField label="Picture instead of emoji (optional)" value={ty.img} onChange={(v) => up({ img: v })} />
+    <label>Title<input value={ty.title ?? ""} placeholder="Thank you, {{name}}!" onChange={(e) => up({ title: e.target.value })} /></label>
+    <label>Message<textarea rows={3} value={ty.text ?? ""} placeholder={s.success || "We will be in touch soon."} onChange={(e) => up({ text: e.target.value })} /></label>
+    <p className="fb2-help">Use <b>{"{{name}}"}</b> or any field name to show what the visitor typed.</p>
+    <div className="fb2-row2"><label>Button text <small>(optional)</small><input value={ty.btn || ""} placeholder="Join our WhatsApp group" onChange={(e) => up({ btn: e.target.value })} /></label><label>Button link<input value={ty.link || ""} placeholder="https://… (empty = close)" onChange={(e) => up({ link: e.target.value.trim() })} /></label></div>
+    <span className="fb2-lab">Background</span>
+    <Color label={ty.bg2 ? "From" : "Colour"} value={ty.bg || "#ffffff"} def="#ffffff" onChange={(v) => up({ bg: v })} />
+    <ColorOpt label="Gradient to (optional)" value={ty.bg2} onChange={(v) => up({ bg2: v })} />
+    <div className="fb2-sw2">{[["#ffffff", ""], ["#0f172a", "#312e81"], ["#4f46e5", "#ec4899"], ["#065f46", "#10b981"], ["#fff7ed", "#fde68a"], ["#1e1b4b", "#7c3aed"]].map(([a, b]) => <button key={a + b} style={{ background: b ? `linear-gradient(135deg,${a},${b})` : a }} onClick={() => up({ bg: a, bg2: b, color: /^#(ff|fe|fd)/i.test(a) ? "#16142b" : "#ffffff" })} />)}</div>
+    <Color label="Text colour" value={ty.color || "#16142b"} def="#16142b" onChange={(v) => up({ color: v })} />
+    <div className="fb2-row2"><Color label="Button" value={ty.accent || s.color} def={s.color} onChange={(v) => up({ accent: v })} /><Color label="Button text" value={ty.btnColor || "#ffffff"} def="#ffffff" onChange={(v) => up({ btnColor: v })} /></div>
+    {mode === "popup" && <Range label="Corners" value={ty.radius ?? 22} min={0} max={40} onChange={(v) => up({ radius: v })} />}
+  </div>;
+}
 const Seg = ({ value, opts, onChange }) => <div className="fb2-seg">{opts.map(([v, l]) => <button key={String(v)} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l}</button>)}</div>;
 const Range = ({ label, value, min, max, step = 1, unit = "px", onChange }) => <label className="fb2-range"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} /></label>;
 
@@ -357,8 +378,11 @@ Rules: keep the id and name of every existing field you keep (they are data colu
 
   const advanced = <div className="fb2-pane fb2-styles">
     <Sec title="After submit">
-      <label>Thank-you message<textarea rows={2} value={s.success} onChange={(e) => setS({ success: e.target.value })} /></label>
-      <label>Redirect to <small>(optional, e.g. thank-you.html)</small><input value={s.redirect} onChange={(e) => setS({ redirect: e.target.value.trim() })} /></label>
+      <span className="fb2-lab">What the visitor sees</span>
+      <div className="fb2-after">{[["message", "💬", "Message", "Under the form"], ["popup", "🪟", "Pop-up", "A designed box"], ["page", "🎉", "Thank-you page", "Full screen"], ["link", "↗", "Go to a link", "A page or URL"]].map(([k, ic, l, d]) => <button key={k} className={(s.after || (s.redirect ? "link" : "message")) === k ? "on" : ""} onClick={() => setS({ after: k })}><i>{ic}</i><b>{l}</b><small>{d}</small></button>)}</div>
+      {(s.after || (s.redirect ? "link" : "message")) === "message" && <label>Thank-you message<textarea rows={2} value={s.success} onChange={(e) => setS({ success: e.target.value })} /></label>}
+      {(s.after || (s.redirect ? "link" : "message")) === "link" && <><label>Go to <small>(a page of your site like thank-you.html, or any link https://…)</small><input value={s.redirect} placeholder="https://… or thank-you.html" onChange={(e) => setS({ redirect: e.target.value.trim() })} /></label><p className="fb2-help">Tip: make a thank-you page in your project and put its file name here.</p></>}
+      {(s.after === "popup" || s.after === "page") && <TyDesign s={s} setS={setS} mode={s.after} />}
       <label>Send to webhook / CRM <small>(optional)</small><input value={s.webhook} placeholder="https://hooks.zapier.com/…" onChange={(e) => setS({ webhook: e.target.value.trim() })} /></label>
       <p className="fb2-help">Every submission is always saved in <b>Leads</b>. The webhook also sends it to Google Sheets, Zapier, Make, Pabbly or another CRM.</p>
     </Sec>
@@ -418,10 +442,10 @@ Rules: keep the id and name of every existing field you keep (they are data colu
         {main === "build" && <div className="fb2-dev">{[["desktop", "desktop"], ["mobile", "mobile"]].map(([k, ic]) => <button key={k} className={dev === k ? "on" : ""} title={k} onClick={() => setDev(k)}><Icon n={ic} s={16} /></button>)}</div>}
         <button className="fb2-ib" title="Undo (Ctrl+Z)" disabled={!hist.current.past.length} onClick={undo}><Icon n="undo" s={16} /></button>
         <button className="fb2-ib" title="Redo (Ctrl+Y)" disabled={!hist.current.future.length} onClick={redo}><Icon n="redo" s={16} /></button>
-        <button className="fb2-btn jt-open" onClick={() => setJt(true)} title="See the visitor journey on 3 phones and send one test entry">🧪 Test</button>
-        <button className="fb2-btn" onClick={() => setPrev(true)}><Icon n="eye" s={15} /> Preview</button>
+        <button className="fb2-btn jt-open" onClick={() => setJt(true)} title="Test this form like a visitor">🧪<span className="fb2-hide2"> Test</span></button>
+        <button className="fb2-btn" onClick={() => setPrev(true)} title="Preview"><Icon n="eye" s={15} /><span className="fb2-hide2">Preview</span></button>
         <button className="fb2-btn" onClick={() => copy(embed, () => flash("Embed code copied"))}><Icon n="code" s={15} /><span className="fb2-hide">Embed</span></button>
-        <button className="fb2-btn y" onClick={() => { if (!form.live) goLive(); copy(formUrl(form.id), () => flash("Share link copied")); }}><Icon n="link" s={15} /> Copy link</button>
+        <button className="fb2-btn y" onClick={() => { if (!form.live) goLive(); copy(formUrl(form.id), () => flash("Share link copied")); }}><Icon n="link" s={15} /><span className="fb2-hide2">Copy link</span></button>
       </header>
       {form.fromPage && <div className="fb2-frompage"><b>📄 This form came from your page.</b><span>Edit it here like any form — fields, colours, button, automations. On {usedOn ? `the page${usedOn > 1 ? "s" : ""} it is on` : "its page"} it still shows the page's own design{usedOn ? "" : " (the page doesn't use it right now)"}.</span>
         {usedOn > 0 && onUsePage && <button className="fb2-btn y" onClick={() => { if (window.confirm("Show this builder version of the form on the page" + (usedOn > 1 ? "s" : "") + "? The page's own form design is replaced (you can go back with the page's version history). After this, every change you make here updates the page too.")) { onUsePage(form); flash("The page now uses this form — changes here update it"); } }}>Use this design on the page</button>}</div>}

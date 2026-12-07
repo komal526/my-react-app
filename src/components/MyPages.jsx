@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Thumb } from "./parts.jsx";
 import { tplTabUrl, PhoneFrame } from "./Rail.jsx";
 import { createPortal } from "react-dom";
+import JourneyTest from "./JourneyTest.jsx";
 import { finalize } from "./tools.js";
 import Robot from "./Robot.jsx";
 import { Icon } from "./icons.jsx";
@@ -328,20 +329,25 @@ function MobilePop({ p, subs, onClose, onTab }) {
   useEffect(() => { let gone = false; setHtml(""); finalize(pg.html, { mode: "blob", preview: true, page: pg.file }).then((r) => !gone && setHtml(r.html)).catch(() => !gone && setHtml(pg.html)); return () => { gone = true; }; }, [pg]);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); document.body.style.overflow = "hidden"; return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; }; }, [onClose]);
   const live = p.status === "published" ? liveAddr(p, subs) : "";
+  const [jt, setJt] = useState(null);
+  const hasForm = /<form[\s>]/i.test(pg.html || "") || p.pages.some((x) => /<form[\s>]/i.test(x.html || ""));
+  const testPg = /<form[\s>]/i.test(pg.html || "") ? pg : p.pages.find((x) => /<form[\s>]/i.test(x.html || ""));
+  /* v197: no bar on top — the phone is taller, and a small set of round buttons sits on its right */
   return createPortal(<div className="mpop" onClick={onClose}>
-    <div className="mpop-in" onClick={(e) => e.stopPropagation()}>
-      <div className="mpop-h">
-        <div><b>{p.name}</b><small>{live ? <><i className="on" />Live · {live.replace(/^https?:\/\//, "").replace(/\/$/, "")}</> : <><i />Not live yet</>}</small></div>
-        {p.pages.length > 1 && <select value={pi} onChange={(e) => setPi(+e.target.value)}>{p.pages.map((x, i) => <option key={x.id} value={i}>{x.name}</option>)}</select>}
-        {onTab && <button className="mpop-tab" onClick={() => onTab(p)} title="Open the mobile view in a new tab">↗</button>}
-        <button className="mpop-x" onClick={onClose} aria-label="Close" title="Close (Esc)">✕</button>
-      </div>
+    <div className="mpop-in mpop2" onClick={(e) => e.stopPropagation()}>
       <PhoneFrame url={live || (p.slug || "yourpage") + ".crecapo.tech"}>{html ? <iframe title="Mobile view" srcDoc={html} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /> : <div className="mpop-load"><span className="pub-spin" /></div>}</PhoneFrame>
+      <div className="mpop-side">
+        <button className="mpop-x" onClick={onClose} aria-label="Close" title="Close (Esc)">✕</button>
+        {onTab && <button className="mpop-tab" onClick={() => onTab(p)} title="Open in a new tab">↗</button>}
+        {hasForm && <button className="mpop-tab mpop-test" onClick={() => setJt(testPg)} title="Test the form on this page">🧪</button>}
+        {p.pages.length > 1 && <select value={pi} onChange={(e) => setPi(+e.target.value)} title="Page">{p.pages.map((x, i) => <option key={x.id} value={i}>{x.name}</option>)}</select>}
+      </div>
     </div>
+    {jt && <div onClick={(e) => e.stopPropagation()}><JourneyTest html={jt.html} title={p.name} onClose={() => setJt(null)} /></div>}
   </div>, document.body);
 }
 
-export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, sharedBlock = null }) {
+export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, sharedBlock = null }) {
   /* free subdomains (slug → name.crecapo.tech) so each card shows its real live address */
   const [subs, setSubs] = useState(subsCache);
   useEffect(() => {
@@ -429,7 +435,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
             {menu === p.id && createPortal(
               /* v159: the menu floats above everything (it used to be cut off inside the card) */
               <div className="pj-menu" ref={menuRef} style={menuPos(menuAt)} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
-                <div onClick={() => onOpen(p.id)}>Edit</div>{onCanvas && p.type !== "website" && <div onClick={() => { setMenu(null); onCanvas(p); }}>🎨 Open in canvas (mobile)</div>}{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
+                <div onClick={() => onOpen(p.id)}>Edit</div>{onCanvas && p.type !== "website" && <div onClick={() => { setMenu(null); onCanvas(p); }}>🎨 Open in canvas (mobile)</div>}{onSaveForms && p.pages.some((x) => /<form[\s>]/i.test(x.html || "")) && <div onClick={act(onSaveForms, p)}>📋 Save its forms in Forms</div>}{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
                 <div onClick={act(onPublish, p)}>{p.status === "published" ? "Change address / republish" : "Publish"}</div>
                 {onDomain && p.status === "published" && <div onClick={act(onDomain, p)}>🌐 Connect domain</div>}
                 {p.status === "published" && <div onClick={act(onUnpublish, p)}>Unpublish</div>}

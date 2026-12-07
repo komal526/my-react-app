@@ -1,5 +1,6 @@
 // LaunchBuilder v42 — Templates.jsx (fast: image previews, live page only on hover)
 import { useEffect, useMemo, useState } from "react";
+import { promptPdf } from "./promptPdf.js";
 import { FILE_TEMPLATES, asTemplate, tplUrl, siteTemplates, loadSiteTemplates, siteTplSave, siteTplDel, siteTplHide, shownFileTemplates, hiddenTemplates } from "../lib.js";
 import { RailView, RI, tplTabUrl } from "./Rail.jsx";
 import { Icon } from "./icons.jsx";
@@ -65,7 +66,7 @@ const shrink = (file) => new Promise((res, rej) => { const fr = new FileReader()
 
 /* v193: super admin only — add a template that every account sees in Templates */
 function SiteTplModal({ t, cats, projects = [], onClose }) {
-  const [f, setF] = useState(() => ({ name: t ? t.name : "", type: t ? t.type : "landing", cat: t ? t.cat : cats[0] || "", note: t ? t.note : "", accent: t ? t.accent : "#6366f1" }));
+  const [f, setF] = useState(() => ({ name: t ? t.name : "", type: t ? t.type : "landing", cat: t ? t.cat : cats[0] || "", note: t ? t.note : "", accent: t ? t.accent : "#6366f1", prompt: t ? t.prompt || "" : "" }));
   const [src, setSrc] = useState(t ? "keep" : "file"), [html, setHtml] = useState(""), [fname, setFname] = useState(""), [pid, setPid] = useState(""), [pgId, setPgId] = useState("");
   const [img, setImg] = useState(""), [clear, setClear] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [newCat, setNewCat] = useState(false);
   const up = (o) => setF((x) => ({ ...x, ...o }));
@@ -97,6 +98,7 @@ function SiteTplModal({ t, cats, projects = [], onClose }) {
         {src === "proj" && <div className="stp-2"><select value={pid} onChange={(e) => { setPid(e.target.value); setPgId(""); const p = projects.find((x) => x.id === e.target.value); if (p && !f.name) up({ name: p.name, type: p.type === "website" ? "website" : "landing" }); }}><option value="">Choose a project…</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           {proj && proj.pages.length > 1 && <select value={pgId} onChange={(e) => setPgId(e.target.value)}>{proj.pages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.file}</option>)}</select>}</div>}
       </div>
+      <label className="stp-f"><span>AI prompt <em>(optional — leave empty and it is written from the page)</em></span><textarea rows={4} value={f.prompt} onChange={(e) => up({ prompt: e.target.value })} placeholder="Create a landing page for… Sections: 1. Hero… 2. …" style={{ fontFamily: "Inter, sans-serif" }} /></label>
       <div className="stp-f"><span>Preview picture <em>(optional)</em></span>
         <div className="stp-img">{img ? <img src={img} alt="" /> : t && t.thumb && !clear ? <img src={tplUrl({ file: t.thumb })} alt="" /> : <i>No picture — the card shows the live page, scrolling by itself.</i>}
           <div><label className="btn sm">Upload a full-page screenshot<input hidden type="file" accept="image/*" onChange={async (e) => { const fl = e.target.files[0]; e.target.value = ""; if (fl) try { setImg(await shrink(fl)); setClear(false); } catch { setErr("That picture couldn't be read."); } }} /></label>
@@ -109,6 +111,8 @@ function SiteTplModal({ t, cats, projects = [], onClose }) {
 }
 export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDeleteMine = () => {}, admin = false, projects = [] }) {
   const [site, setSite] = useState(siteTemplates), [imp, setImp] = useState(null);
+  /* every template opens in a NEW tab — saved ("mine") ones too */
+  const openTab = (t, pgs) => { if (t.file) { window.open(tplTabUrl(t), "_blank"); return; } const pg = (pgs || t.pages || [])[0]; if (!pg) return; const u = URL.createObjectURL(new Blob([pg.html], { type: "text/html" })); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); };
   useEffect(() => { const f = () => setSite(siteTemplates()); window.addEventListener("lb-gtpl", f); loadSiteTemplates(); return () => window.removeEventListener("lb-gtpl", f); }, []);
   const [live, setLive] = useState(""); /* only the card under the mouse loads its live page */
   const [type, setType] = useState("all"), [cat, setCat] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState(null);
@@ -130,16 +134,17 @@ export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDe
         : <div className="empty"><b>No templates match</b><p className="mut">Try another word or clear the filters.</p></div>)}
       <div className="tg-grid">{list.map((t, i) => { const pages = thumbs[t.key] || [{ html: "" }]; return (
         <div key={t.key || t.name} className="tg-card" onMouseEnter={(e) => { setLive(t.key); const c = e.currentTarget; requestAnimationFrame(() => glide(c, true)); }} onMouseLeave={(e) => glide(e.currentTarget, false)}>
-          {admin && !t.mine && <button className="tg-x" title="Super admin: remove this template for every account" onClick={async () => { if (window.confirm(`Delete the template "${t.name}" for every account? Projects already made from it stay.${t.site ? "" : " (You can bring built-in templates back later.)"}`)) { try { if (t.site) await siteTplDel(t.key); else await siteTplHide(t.key); } catch (e) { window.alert(e.message); } } }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" /></svg></button>}{t.mine && <button className="tg-x" title="Delete this saved template" onClick={() => { if (window.confirm(`Delete the template "${t.name}"? Your original project stays.`)) onDeleteMine(t.id); }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" /></svg></button>}
-          <a className="tg-shot" href={t.file ? tplTabUrl(t) : undefined} target="_blank" rel="noopener" onClick={(e) => { e.preventDefault(); if (t.file) window.open(tplTabUrl(t), "_blank"); else setOpen(t); }}>
+          <a className="tg-shot" href={t.file ? tplTabUrl(t) : undefined} target="_blank" rel="noopener" onClick={(e) => { e.preventDefault(); openTab(t, pages); }}>
             <div className="tg-chrome"><i /><i /><i /><span>{t.file ? (t.type === "website" ? "Website" : "Landing page") : pages.length > 1 ? `${pages.length} pages` : "1 page"}</span></div>
             <div className="tg-frame">{t.file && !t.thumb && t.site ? <iframe title={t.name} src={tplUrl(t)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" loading="lazy" data-auto="1" onLoad={(e) => { const fr = e.currentTarget; fr.classList.add("on"); autoReel(fr); }} /> : t.file ? <>{t.thumb && <div className="tg-reel" style={{ "--i": i }}><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.parentNode.classList.add("short"); e.currentTarget.src = tplUrl({ file: t.thumb }); }} /><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" /></div>}{live === t.key && <iframe title={t.name} src={tplUrl(t)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</> : <iframe title={t.name} srcDoc={pages[0].html} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</div>
-            <div className="tg-hover"><button className="tg-tab" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (t.file) window.open(tplTabUrl(t), "_blank"); else setOpen(t); }} title="Opens in a new tab">👁 Preview</button><button className="pri" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onUse(t); }} title="Open it in the editor">✏️ Use</button></div>
+            <div className="tg-hover"><button className="tg-tab" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openTab(t, pages); }} title="Opens in a new tab">👁 Preview</button><button className="pri" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onUse(t); }} title="Open it in the editor">✏️ Use</button></div>
           </a>
           <div className="tg-info">
             <div className="tg-row"><b>{t.name}</b>{t.mine && <span className="tg-mine">★ Mine</span>}{t.site && <span className="tg-new">New</span>}<span className={"tg-type " + t.type}>{t.type === "website" ? "Website" : "Landing"}</span></div>
             <p>{t.note}</p>
-            <div className="tg-meta"><i style={{ background: t.accent || "#9aa3b8" }} />{t.cat}</div>
+            <div className="tg-meta"><i style={{ background: t.accent || "#9aa3b8" }} /><span className="tg-cat">{t.cat}</span>
+              <span className="tg-acts">{!t.mine && <button className="tg-pdf" onClick={() => promptPdf(t)} title="Download the AI prompt for this template (PDF)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5" /><path d="M12 12v6M9.5 15.5L12 18l2.5-2.5" /></svg>Prompt</button>}
+                {((admin && !t.mine) || t.mine) && <button className="tg-bin" title={t.mine ? "Delete this saved template" : "Super admin: delete this template for every account"} onClick={async () => { if (t.mine) { if (window.confirm(`Delete the template "${t.name}"? Your original project stays.`)) onDeleteMine(t.id); return; } if (window.confirm(`Delete the template "${t.name}" for every account? Projects already made from it stay.${t.site ? "" : " (You can bring built-in templates back later.)"}`)) { try { if (t.site) await siteTplDel(t.key); else await siteTplHide(t.key); } catch (e) { window.alert(e.message); } } }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3" /></svg></button>}</span></div>
           </div>
         </div>); })}</div>
       {imp && <SiteTplModal t={imp === "new" ? null : imp} projects={projects} cats={[...new Set([...site, ...FILE_TEMPLATES].map((x) => x.cat).filter(Boolean))]} onClose={() => setImp(null)} />}

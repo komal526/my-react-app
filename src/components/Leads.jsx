@@ -78,7 +78,7 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
                 <td><div className="lname"><div className="lav">{String(nameOf(l))[0].toUpperCase()}</div><b>{nameOf(l)}</b></div></td>
                 <td><div>{hide(mailOf(l))}</div><div className="mut">{hide(phoneOf(l))}</div></td>
                 <td><div>{l.form}</div><div className="mut">{l.projectName}{l.page ? " · " + l.page : ""}</div></td>
-                <td>{(() => { const p = placeOf(l); return p.state || p.city ? <div className="ld-loc"><i>📍</i><div><b>{p.city || p.state}</b>{p.city && p.state && p.city !== p.state ? <small>{p.state}</small> : p.country && p.country !== "India" ? <small>{p.country}</small> : null}</div></div> : <span className="mut">—</span>; })()}</td>
+                <td>{(() => { const p = placeOf(l); return p.state || p.country ? <div className="ld-loc" title={p.how === "form" ? "From what the visitor typed in the form (exact)" : "From the visitor's internet connection — the state is usually right, the city often is not"}><i>📍</i><div><b>{p.state || p.country}</b><small>{p.how === "form" ? "from the form" : "approx. · internet"}</small></div></div> : <span className="mut">—</span>; })()}</td>
                 <td><PayTag l={l} /></td>
                 <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
                 <td className="mut">{ago(l.ts)}</td>

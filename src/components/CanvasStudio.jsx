@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon, ICON_PATHS } from "./icons.jsx";
 import { imgPut } from "../lib.js";
-import { LayersTree, AiPanel, PropsPanel } from "./CanvasPanels.jsx";
+import { LayersTree, AiPanel, PropsPanel, Anatomy } from "./CanvasPanels.jsx";
 
 const W = 390;
 const id_ = () => "e" + Math.random().toString(36).slice(2, 9);
@@ -58,6 +58,19 @@ const BLANK = () => {
 const SV = { check: '<path d="M20 6L9 17l-5-5"/>', bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', heart: '<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>', star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>' };
 const SH = (o) => ({ type: "shape", radius: 0, ...o });
 const SECTIONS = {
+  nav: { name: "Navigation bar", h: 72, els: () => [SH({ name: "Nav background", x: 0, y: 0, w: 390, h: 72, fill: "#ffffff", bshadow: "0 4px 18px rgba(17,24,39,.06)" }),
+    T({ name: "Logo", x: 24, y: 22, w: 180, html: "Your<b style=\"color:#4f46e5\">Brand</b>", font: "Poppins", size: 21, weight: 700 }),
+    { ...PRESETS.button(), name: "Nav button", x: 246, y: 15, w: 120, h: 42, text: "Book now", size: 14, fill: "#111827", color: "#ffffff" }] },
+  problem: { name: "Problem statement", h: 540, els: () => [SH({ name: "Problem background", x: 0, y: 0, w: 390, h: 540, fill: "#fff7ed" }),
+    { ...PRESETS.small(), x: 30, y: 44, w: 330, align: "center", color: "#c2410c", html: "SOUND FAMILIAR?" }, { ...PRESETS.h2(), x: 30, y: 70, w: 330, align: "center", html: "Tired of trying things that don't work?" },
+    ...[["You watch videos for hours", "…but still don't know where to start."], ["You've spent money before", "…and got nothing you could actually use."], ["You have no time to figure it out", "…between work, home and everything else."]].flatMap(([a1, b1], k) => [
+      SH({ name: "Problem card", x: 24, y: 170 + k * 116, w: 342, h: 100, fill: "#ffffff", radius: 16, bshadow: "0 8px 22px rgba(194,65,12,.08)" }),
+      T({ name: "Pain", x: 44, y: 186 + k * 116, w: 302, html: "✗ " + a1, font: "Poppins", size: 16, weight: 700 }),
+      T({ name: "Pain detail", x: 44, y: 214 + k * 116, w: 302, html: b1, size: 14, color: "#6b7280" })])] },
+  benefits: { name: "Benefits", h: 620, els: () => [{ ...PRESETS.h2(), x: 30, y: 44, w: 330, align: "center", html: "What changes for you" },
+    { ...PRESETS.image(), x: 24, y: 104, w: 342, h: 200 },
+    T({ name: "Benefits list", x: 34, y: 330, w: 322, html: "✓ Clear step-by-step plan<br>✓ Results you can see in weeks<br>✓ Templates you can copy<br>✓ Support whenever you are stuck", size: 17, lh: 2, color: "#1f2937" }),
+    { ...PRESETS.button(), x: 45, y: 520, w: 300 }] },
   hero: { name: "Hero (top of page)", h: 660, els: () => [SH({ name: "Hero background", x: 0, y: 0, w: 390, h: 660, fill: "linear-gradient(160deg,#0f172a,#4338ca)" }),
     { ...PRESETS.small(), x: 30, y: 56, color: "#fde68a", html: "NEW · LIMITED SEATS" }, { ...PRESETS.h1(), x: 30, y: 86, color: "#ffffff", html: "Say what you offer in one big line" },
     { ...PRESETS.p(), x: 30, y: 232, color: "#c7d2fe", html: "One or two lines on who it is for and what they get." }, { ...PRESETS.button(), x: 30, y: 316, w: 330 },
@@ -255,7 +268,7 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
   const first = (page.pages && page.pages[0]) || { html: "" };
   const [doc, setDoc0] = useState(() => readCanvasDoc(first.html));
   const [conv, setConv] = useState(!doc);
-  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("layers"), [leftOpen, setLeftOpen] = useState(true), [rightOpen, setRightOpen] = useState(true), [ctxOpen, setCtxOpen] = useState(true), [cpos, setCpos] = useState(null), [scrollT, setScrollT] = useState(0), [screenH, setScreenH] = useState(760), [z, setZ] = useState(1), [fitZ, setFitZ] = useState(1), [phones, setPhones] = useState(false), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
+  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("layers"), [anat, setAnat] = useState(false), [aiPop, setAiPop] = useState(false), [leftOpen, setLeftOpen] = useState(true), [rightOpen, setRightOpen] = useState(true), [ctxOpen, setCtxOpen] = useState(true), [cpos, setCpos] = useState(null), [scrollT, setScrollT] = useState(0), [screenH, setScreenH] = useState(760), [z, setZ] = useState(1), [fitZ, setFitZ] = useState(1), [phones, setPhones] = useState(false), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
   const [saved, setSaved] = useState("saved"), [ups, setUps] = useState([]), [toast, setToast] = useState(""), [note, setNote] = useState(false);
   const screen = useRef(null), ctxRef = useRef(null), fillIn = useRef(null), fillCb = useRef(null), availRef = useRef(760), undo = useRef([]), redo = useRef([]), docRef = useRef(doc), board = useRef(null), stage = useRef(null), clip = useRef(null), fileIn = useRef(null), replIn = useRef(null);
   docRef.current = doc;
@@ -294,9 +307,11 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
     let y0;
     if (atY == null) y0 = Math.round(bottom);
     else { const cands = [0, bottom, ...vis.map((e) => e.y + e.h), ...vis.map((e) => e.y)].filter((b) => b <= bottom && !vis.some((e) => e.y < b - 1 && e.y + e.h > b + 1)); y0 = Math.round(cands.reduce((best, b) => (Math.abs(b - atY) < Math.abs(best - atY) ? b : best), bottom)); }
-    const n = sec.els().map((o) => ({ id: id_(), rot: 0, opacity: 1, ...o, y: o.y + y0 }));
+    const gid = "s" + id_(), n = sec.els().map((o) => ({ id: id_(), rot: 0, opacity: 1, ...o, y: o.y + y0, grp: gid }));
     const push = y0 < bottom ? sec.h : 0;
-    setDoc((d) => ({ ...d, h: Math.max(d.h + push, y0 + sec.h), els: [...d.els.map((e) => (push && e.y >= y0 - 1 ? { ...e, y: e.y + push } : e)), ...n] }));
+    /* v197: written straight into docRef too, so several sections added in a row each go below the last one */
+    const nd = { ...d0, groups: { ...(d0.groups || {}), [gid]: sec.name.replace(/\s*\(.*\)$/, "") }, h: Math.max(d0.h + push, y0 + sec.h), els: [...d0.els.map((e) => (push && e.y >= y0 - 1 ? { ...e, y: e.y + push } : e)), ...n] };
+    docRef.current = nd; setDoc(nd);
     setSel(n.map((e) => e.id)); setToast("✓ " + sec.name + " added — click any part to change it");
     setTimeout(() => { const sc = screen.current; if (sc) sc.scrollTo({ top: Math.max(0, y0 * z - 40), behavior: "smooth" }); }, 60); };
   const del = () => { if (!sel.length) return; setDoc((d) => ({ ...d, els: d.els.filter((e) => !sel.includes(e.id) || e.lock) })); setSel([]); };
@@ -411,8 +426,7 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
         <button className="lbc-tb" onClick={doUndo} disabled={!undo.current.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="lbc-tb" onClick={doRedo} disabled={!redo.current.length} title="Redo (Ctrl+Y)">↷</button>
         <div className="lbc-zoom"><button onClick={() => setZ((x) => Math.max(fitZ * 0.3, +(x - fitZ * 0.1).toFixed(3)))} title="Zoom out">−</button><span title="100% = one whole phone screen">{Math.round(z / fitZ * 100)}%</span><button onClick={() => setZ((x) => Math.min(fitZ * 3, +(x + fitZ * 0.1).toFixed(3)))} title="Zoom in">+</button><button className="fit" onClick={() => { const f = fitOf(); fitRef.current = f; setFitZ(f); setZ(f); }} title="Fit one phone screen">Fit</button></div>
-        <button className="lbc-mob" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setPhones(true); }} title="See the page on different phones">📱 Test on phones</button><button className="lbc-tb" onClick={() => setNote(!note)} title="About other screen sizes">ⓘ</button>
-        {note && <div className="lbc-note" onMouseLeave={() => setNote(false)}><b>Canvas pages are made for mobile only.</b> On tablets and computers the page shows as a centred phone-width column. We are not responsible for how it looks on tablet or desktop — for a page that adapts to every screen, use the normal editor.</div>}
+        <button className="lbc-struct" onClick={() => setAnat(true)} title="See how a great landing page is built — and add its sections"><span>🧩</span>Page structure</button>
         <div className="grow" />
         <span className={"lbc-saved " + saved}>{unsaved && !kept ? "Not saved to projects yet" : saved === "saved" ? (kept && unsaved ? "✓ Saved in Drafts" : "✓ Saved") : saved === "saving" ? "Saving…" : "● Saving soon…"}</span>
         <button className="lbc-btn ghost" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); onPreview && setTimeout(onPreview, 250); }}>👁 Preview</button>
@@ -494,10 +508,11 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
             <button className={"lbc-ic" + (S.every((e) => e.lock) ? " on" : "")} title="Lock" onClick={() => SET({ lock: !S.every((e) => e.lock) })}><Icon n="lock" s={14} /></button>
             <button className="lbc-ic danger" title="Delete (Del)" onClick={del}><Icon n="trash" s={15} /></button>
             <span className="lbc-csep" />
-            <button className="lbc-ic ai" title="Change with AI" onClick={() => { setTab("ai"); setLeftOpen(true); }}>✨</button>
+            <button className={"lbc-ic ai" + (aiPop ? " on" : "")} title="Change it with AI" onClick={() => setAiPop((x) => !x)}>✨</button>
             <button className="lbc-ic" title="More settings (right panel)" onClick={() => setRightOpen(true)}>⚙</button>
             <button className="lbc-ic" title="Hide this bar" onClick={() => setCtxOpen(false)}>✕</button>
           </></div>}
+          {aiPop && S.length > 0 && !edit && <div className="lbc-aipop" style={cpos ? { top: cpos.top + (ctxRef.current ? ctxRef.current.offsetHeight + 8 : 52), left: Math.max(6, cpos.left + (ctxRef.current ? ctxRef.current.offsetWidth : 300) - 330) } : { top: 60, right: 20 }} onPointerDown={(e) => e.stopPropagation()}><AiPanel api={capi} mini onClose={() => setAiPop(false)} /></div>}
 
           <div className="lbc-wrap" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onWheel={(e) => { if (screen.current && !screen.current.contains(e.target)) screen.current.scrollTop += e.deltaY; }}>
             <div className="lbc-phone" style={{ width: W * z + 24, height: screenH + 24 }}>
@@ -534,6 +549,7 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
           : <button className="lbc-propsopen" onClick={() => setRightOpen(true)} title="Show settings">⚙<small>Settings</small></button>}
       </div>
       {phones && <PhoneTest html={canvasHtml(doc, page.name)} onClose={() => setPhones(false)} />}
+      {anat && <Anatomy onClose={() => setAnat(false)} onAdd={(k) => addSection(k)} onAll={(ks) => { ks.forEach((k) => addSection(k)); setAnat(false); }} />}
       {toast && <div className="lbc-toast">{toast}</div>}
       {ask && <div className="uv-ov"><div className="uv-box"><span className="uv-ic">💾</span><h3>Save “{page.name}”?</h3>
         <p>This canvas page isn't saved yet. Save it to your projects, keep it in Drafts, or leave without saving.</p>
