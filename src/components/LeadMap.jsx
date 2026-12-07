@@ -143,7 +143,7 @@ export default function LeadMap({ leads, range }) {
 
   return (
     <div className="panel lm">
-      <div className="lm-head"><div><b>📍 Leads by location</b><small>Where your form was filled from</small></div>
+      <div className="lm-head"><div><b>📍 Leads by location</b><small>Where your form was filled from — from the form's city / state / PIN, or else from the visitor's internet connection, so name + phone forms are placed too{rows.length > total ? ` (${rows.length - total} test or preview entr${rows.length - total === 1 ? "y has" : "ies have"} no location)` : ""}</small></div>
         <div className="lm-kpis"><span><b>{total}</b>of {rows.length} leads placed</span><span><b>{nStates}</b>state{nStates === 1 ? "" : "s"}</span><span><b>{spots.filter((s) => !s.rough).length}</b>cities</span><span className="lm-rng">Last {range} days</span></div></div>
       <div className="lm-grid">
         <div className="lm-mapw">{mapErr ? <div className="lm-nomap">The map couldn't load (no internet?) — the list on the right still works.</div> : <div ref={box} className="lm-map" />}

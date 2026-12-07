@@ -1,4 +1,4 @@
-// LaunchBuilder v186 — CanvasStudio.jsx
+// LaunchBuilder v189 — CanvasStudio.jsx
 // A Canva-style canvas for MOBILE landing pages. Drag things anywhere on a phone-width page (390 px), resize, rotate,
 // snap to guides, layers, undo / redo, text / shapes / pictures / buttons / icons / lead form / video / countdown.
 // The page is saved as normal HTML (so Preview, Publish, Leads and the live site work as usual) that scales to every
@@ -52,6 +52,56 @@ const BLANK = () => {
   add(PRESETS.form(), 25, 920); d.els[d.els.length - 1].id = "form";
   return d;
 };
+
+/* ---------------- v189: ready-made sections (drag onto the page or click to add at the end) ---------------- */
+const SV = { check: '<path d="M20 6L9 17l-5-5"/>', bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', heart: '<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>', star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>' };
+const SH = (o) => ({ type: "shape", radius: 0, ...o });
+const SECTIONS = {
+  hero: { name: "Hero (top of page)", h: 660, els: () => [SH({ name: "Hero background", x: 0, y: 0, w: 390, h: 660, fill: "linear-gradient(160deg,#0f172a,#4338ca)" }),
+    { ...PRESETS.small(), x: 30, y: 56, color: "#fde68a", html: "NEW · LIMITED SEATS" }, { ...PRESETS.h1(), x: 30, y: 86, color: "#ffffff", html: "Say what you offer in one big line" },
+    { ...PRESETS.p(), x: 30, y: 232, color: "#c7d2fe", html: "One or two lines on who it is for and what they get." }, { ...PRESETS.button(), x: 30, y: 316, w: 330 },
+    { ...PRESETS.image(), x: 30, y: 400, h: 220 }] },
+  reviews: { name: "Reviews", h: 640, els: () => [SH({ name: "Reviews background", x: 0, y: 0, w: 390, h: 640, fill: "#f8fafc" }),
+    { ...PRESETS.small(), x: 30, y: 44, w: 330, align: "center", html: "REVIEWS" }, { ...PRESETS.h2(), x: 30, y: 68, w: 330, align: "center", html: "What our customers say" },
+    ...[["Priya S.", "Pune", "Simple, clear and practical. I used it the same day."], ["Rahul M.", "Delhi", "Best decision this year. Worth every rupee."], ["Ananya K.", "Shimla", "Friendly team and great results. Highly recommend!"]].flatMap(([n, c, q], k) => [
+      SH({ name: "Review card", x: 24, y: 130 + k * 162, w: 342, h: 146, fill: "#ffffff", radius: 18, bshadow: "0 10px 28px rgba(17,24,39,.08)" }),
+      T({ name: "Stars", x: 44, y: 146 + k * 162, w: 200, html: "★★★★★", color: "#f59e0b", size: 18, ls: 2 }),
+      T({ name: "Review", x: 44, y: 174 + k * 162, w: 302, html: "“" + q + "”", size: 15, color: "#374151", lh: 1.45 }),
+      T({ name: "Name", x: 44, y: 236 + k * 162, w: 302, html: "<b>" + n + "</b> · " + c, size: 13, color: "#6b7280" })])] },
+  form: { name: "Lead form section", h: 600, els: () => [SH({ name: "Form background", x: 0, y: 0, w: 390, h: 600, fill: "linear-gradient(160deg,#1e1b4b,#4338ca)" }),
+    { ...PRESETS.h2(), x: 30, y: 48, w: 330, align: "center", color: "#ffffff", html: "Book your free seat" },
+    { ...PRESETS.p(), x: 30, y: 88, w: 330, align: "center", color: "#c7d2fe", html: "Fill in your details — we'll send everything on WhatsApp." },
+    { ...PRESETS.form(), x: 25, y: 160, title: "" }] },
+  features: { name: "Features / benefits", h: 520, els: () => [{ ...PRESETS.h2(), x: 30, y: 44, w: 330, align: "center", html: "Why people choose us" },
+    ...[["check", "Easy to follow", "Step-by-step, made for beginners."], ["bolt", "Fast results", "Use it the same day — no waiting."], ["heart", "Real support", "Ask questions any time on WhatsApp."]].flatMap(([ic, t, d], k) => [
+      SH({ name: "Icon circle", x: 30, y: 116 + k * 124, w: 56, h: 56, fill: "#eef2ff", radius: 999, ellipse: true }),
+      { ...PRESETS.icon(ic, SV[ic]), x: 44, y: 130 + k * 124, w: 28, h: 28 },
+      T({ name: "Feature title", x: 104, y: 114 + k * 124, w: 256, html: t, font: "Poppins", size: 18, weight: 700 }),
+      T({ name: "Feature text", x: 104, y: 142 + k * 124, w: 256, html: d, size: 15, color: "#6b7280" })])] },
+  stats: { name: "Numbers", h: 200, els: () => [SH({ name: "Numbers background", x: 0, y: 0, w: 390, h: 200, fill: "#111827" }),
+    ...[["5,000+", "Happy customers"], ["4.9★", "Average rating"], ["10 yrs", "Experience"]].flatMap(([n, l], k) => [
+      T({ name: "Number", x: 10 + k * 125, y: 62, w: 120, align: "center", html: n, font: "Poppins", size: 26, weight: 800, color: "#ffffff" }),
+      T({ name: "Label", x: 10 + k * 125, y: 104, w: 120, align: "center", html: l, size: 12, color: "#9ca3af" })])] },
+  pricing: { name: "Price card", h: 560, els: () => [SH({ name: "Price card", x: 24, y: 40, w: 342, h: 480, fill: "#ffffff", radius: 22, border: { w: 2, style: "solid", color: "#6366f1" }, bshadow: "0 18px 40px rgba(67,56,202,.15)" }),
+    { ...PRESETS.small(), x: 48, y: 72, w: 294, align: "center", html: "SPECIAL OFFER" },
+    T({ name: "Price", x: 48, y: 98, w: 294, align: "center", html: "₹499 <span style=\"font-size:18px;color:#9ca3af;text-decoration:line-through;font-weight:500\">₹1,999</span>", font: "Poppins", size: 44, weight: 800 }),
+    T({ name: "What's included", x: 64, y: 186, w: 262, html: "✓ Full course access<br>✓ Live Q&amp;A sessions<br>✓ Certificate<br>✓ WhatsApp support", size: 17, lh: 2, color: "#374151" }),
+    { ...PRESETS.button(), x: 48, y: 420, w: 294, text: "Get it now →" }] },
+  faq: { name: "FAQ", h: 600, els: () => [{ ...PRESETS.h2(), x: 30, y: 40, w: 330, align: "center", html: "Questions people ask" },
+    ...[["Who is this for?", "Anyone who wants to start — no experience needed."], ["Is it online?", "Yes, you can join from your phone."], ["Will I get a recording?", "Yes, it is sent on WhatsApp after the class."], ["How do I pay?", "UPI, cards and net banking are all accepted."]].flatMap(([q, a2], k) => [
+      SH({ name: "FAQ box", x: 24, y: 104 + k * 120, w: 342, h: 106, fill: "#f3f4f6", radius: 14 }),
+      T({ name: "Question", x: 42, y: 120 + k * 120, w: 306, html: q, font: "Poppins", size: 16, weight: 700 }),
+      T({ name: "Answer", x: 42, y: 148 + k * 120, w: 306, html: a2, size: 14, color: "#6b7280" })])] },
+  cta: { name: "Call to action", h: 300, els: () => [SH({ name: "CTA box", x: 20, y: 30, w: 350, h: 240, fill: "linear-gradient(135deg,#f59e0b,#ef4444)", radius: 24 }),
+    { ...PRESETS.h2(), x: 44, y: 66, w: 302, align: "center", color: "#ffffff", html: "Ready to get started?" },
+    { ...PRESETS.p(), x: 44, y: 110, w: 302, align: "center", color: "#fff7ed", html: "Only a few seats left this week." },
+    { ...PRESETS.button(), x: 60, y: 180, w: 270, fill: "#ffffff" }] },
+  footer: { name: "Footer", h: 200, els: () => [SH({ name: "Footer background", x: 0, y: 0, w: 390, h: 200, fill: "#0f172a" }),
+    T({ name: "Brand", x: 30, y: 40, w: 330, align: "center", html: "Your Brand", font: "Poppins", size: 20, weight: 800, color: "#ffffff" }),
+    T({ name: "Contact", x: 30, y: 80, w: 330, align: "center", html: "📞 +91 98765 43210 · ✉ hello@yourbrand.com", size: 13, color: "#cbd5e1" }),
+    T({ name: "Copyright", x: 30, y: 140, w: 330, align: "center", html: "© 2026 Your Brand · All rights reserved", size: 12, color: "#64748b" })] },
+};
+const PHONES = [["Small Android", 360, 740], ["iPhone SE", 375, 667], ["iPhone 14", 390, 844], ["Pixel 7", 412, 915], ["iPhone 15 Pro Max", 430, 932], ["Tablet", 768, 1024]];
 
 /* ---------------- one element → HTML (the same for the canvas and the live page) ---------------- */
 const ytEmbed = (u) => { const m = String(u || "").match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? "https://www.youtube.com/embed/" + m[1] : ""; };
@@ -182,7 +232,7 @@ function flatten(d) {
 }
 
 /* ---------------- the studio ---------------- */
-const SIDE = [["elements", "Elements", "grid"], ["text", "Text", "heading"], ["uploads", "Uploads", "image"], ["bg", "Background", "bg"], ["layers", "Layers", "layers"]];
+const SIDE = [["sections", "Sections", "layers"], ["elements", "Elements", "grid"], ["text", "Text", "heading"], ["uploads", "Uploads", "image"], ["bg", "Background", "bg"], ["layers", "Layers", "layers"]];
 const ANIMS = [["", "None"], ["fade-up", "Rise"], ["fade-down", "Drop"], ["fade-left", "Slide in ←"], ["fade-right", "Slide in →"], ["zoom", "Pop"], ["flip", "Flip"]];
 const GRADS = ["linear-gradient(135deg,#6366f1,#ec4899)", "linear-gradient(160deg,#1e1b4b,#4338ca)", "linear-gradient(135deg,#f59e0b,#ef4444)", "linear-gradient(135deg,#10b981,#06b6d4)", "linear-gradient(180deg,#fff7ed,#ffedd5)", "linear-gradient(135deg,#0f172a,#334155)", "radial-gradient(circle at 30% 20%,#fde68a,#f59e0b)", "linear-gradient(135deg,#a78bfa,#f0abfc)"];
 const SWATCH = ["#111827", "#ffffff", "#6366f1", "#4338ca", "#ec4899", "#ef4444", "#f59e0b", "#f5b301", "#10b981", "#06b6d4", "#0ea5e9", "#64748b", "#fef3c7", "#eef2ff", "#fdf2f8", "transparent"];
@@ -192,7 +242,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
   const first = (page.pages && page.pages[0]) || { html: "" };
   const [doc, setDoc0] = useState(() => readCanvasDoc(first.html));
   const [conv, setConv] = useState(!doc);
-  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("elements"), [z, setZ] = useState(1), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
+  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("sections"), [z, setZ] = useState(1), [fitZ, setFitZ] = useState(1), [phones, setPhones] = useState(false), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
   const [saved, setSaved] = useState("saved"), [ups, setUps] = useState([]), [toast, setToast] = useState(""), [note, setNote] = useState(false);
   const undo = useRef([]), redo = useRef([]), docRef = useRef(doc), board = useRef(null), stage = useRef(null), clip = useRef(null), fileIn = useRef(null), replIn = useRef(null);
   docRef.current = doc;
@@ -201,7 +251,10 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
     const html = first.html || ""; const looksBlank = !html.replace(/<[^>]+>/g, "").trim();
     (looksBlank ? Promise.resolve(BLANK()) : htmlToDoc(html)).then((d) => { if (gone) return; setDoc0(d || BLANK()); setConv(false); if (!looksBlank) setToast(d ? "Your page is now on the canvas — every text, picture and box can be moved." : "Couldn't read that page — started a fresh canvas."); }); return () => { gone = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* fit the phone to the screen height */
-  useEffect(() => { const fit = () => { const s = stage.current; if (!s) return; setZ(Math.max(0.5, Math.min(1.4, (s.clientWidth - 80) / W, 1.15))); }; fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [conv]);
+  /* v189: 100% = one whole phone screen (390 × 844) fits in the window — then zoom in / out from there */
+  const fitOf = () => { const s = stage.current; if (!s) return 1; const ctx = s.querySelector(".lbc-ctx"); const hh = s.clientHeight - (ctx ? ctx.offsetHeight + 20 : 70) - 24 - 30; return Math.max(0.3, Math.min(1.6, hh / 844, (s.clientWidth - 80) / (W + 24))); };
+  const fitRef = useRef(0);
+  useEffect(() => { const fit = () => { const f = fitOf(), old = fitRef.current; fitRef.current = f; setFitZ(f); setZ((cur) => (old ? +(cur * f / old).toFixed(3) : f)); }; fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [conv]); // eslint-disable-line react-hooks/exhaustive-deps
   /* fonts used on the canvas */
   useEffect(() => { if (!doc) return; const href = fontLink([...doc.els.map((e) => e.font), ...FONTS.slice(0, 15)]); let l = document.getElementById("lbc-fonts"); if (!l) { l = document.createElement("link"); l.id = "lbc-fonts"; l.rel = "stylesheet"; document.head.appendChild(l); } if (l.href !== href) l.href = href; }, [doc && doc.els.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -219,6 +272,17 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
     if (at) { e.x = Math.round(at.x - e.w / 2); e.y = Math.round(at.y - (AUTO_H(e) ? 20 : e.h / 2)); }
     else { const sr = s.getBoundingClientRect(), br = b.getBoundingClientRect(); const cy = (sr.top + sr.height / 2 - br.top) / z; e.x = Math.round((W - e.w) / 2); e.y = Math.round(Math.max(10, Math.min(docRef.current.h - e.h - 10, cy - e.h / 2))); }
     setDoc((d) => ({ ...d, els: [...d.els, e] })); setSel([e.id]); return e; };
+  /* v189: a ready-made section — dropped between two parts of the page (everything below moves down) or added at the end */
+  const addSection = (key, atY) => { const sec = SECTIONS[key]; if (!sec) return; const d0 = docRef.current, vis = d0.els.filter((e) => !e.hidden);
+    const bottom = vis.reduce((m, e) => Math.max(m, e.y + e.h), 0);
+    let y0;
+    if (atY == null) y0 = Math.round(bottom);
+    else { const cands = [0, bottom, ...vis.map((e) => e.y + e.h), ...vis.map((e) => e.y)].filter((b) => b <= bottom && !vis.some((e) => e.y < b - 1 && e.y + e.h > b + 1)); y0 = Math.round(cands.reduce((best, b) => (Math.abs(b - atY) < Math.abs(best - atY) ? b : best), bottom)); }
+    const n = sec.els().map((o) => ({ id: id_(), rot: 0, opacity: 1, ...o, y: o.y + y0 }));
+    const push = y0 < bottom ? sec.h : 0;
+    setDoc((d) => ({ ...d, h: Math.max(d.h + push, y0 + sec.h), els: [...d.els.map((e) => (push && e.y >= y0 - 1 ? { ...e, y: e.y + push } : e)), ...n] }));
+    setSel(n.map((e) => e.id)); setToast("✓ " + sec.name + " added — click any part to change it");
+    setTimeout(() => { const st = stage.current, b = board.current; if (st && b) st.scrollTo({ top: Math.max(0, b.offsetTop + y0 * z - 80), behavior: "smooth" }); }, 60); };
   const del = () => { if (!sel.length) return; setDoc((d) => ({ ...d, els: d.els.filter((e) => !sel.includes(e.id) || e.lock) })); setSel([]); };
   const dup = (list = S) => { if (!list.length) return; const n = list.map((e) => ({ ...clone(e), id: id_(), x: e.x + 16, y: e.y + 16, lock: false })); setDoc((d) => ({ ...d, els: [...d.els, ...n] })); setSel(n.map((e) => e.id)); };
   const order = (how) => setDoc((d) => { const a = [...d.els], ids = new Set(sel); const pick = a.filter((e) => ids.has(e.id)), rest = a.filter((e) => !ids.has(e.id));
@@ -300,7 +364,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
   /* paste a picture from the clipboard */
   useEffect(() => { const p = (e) => { if (edit || /^(INPUT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName)) return; const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) { e.preventDefault(); upload(f); } }; window.addEventListener("paste", p); return () => window.removeEventListener("paste", p); });
 
-  const onDrop = (e) => { e.preventDefault(); const p = pt(e); const k = e.dataTransfer.getData("text/lb-canvas"); if (k) { const [key, extra] = k.split("|"); const o = key === "icon" ? PRESETS.icon(extra, ICON_SVG[extra]) : key === "upl" ? PRESETS.image(extra) : PRESETS[key] && PRESETS[key](); if (o) add(o, p); return; } if (e.dataTransfer.files.length) upload(e.dataTransfer.files); };
+  const onDrop = (e) => { e.preventDefault(); const p = pt(e); const k = e.dataTransfer.getData("text/lb-canvas"); if (k) { const [key, extra] = k.split("|"); if (key === "sec") { addSection(extra, p.y); return; } const o = key === "icon" ? PRESETS.icon(extra, ICON_SVG[extra]) : key === "upl" ? PRESETS.image(extra) : PRESETS[key] && PRESETS[key](); if (o) add(o, p); return; } if (e.dataTransfer.files.length) upload(e.dataTransfer.files); };
   const drag = (key) => ({ draggable: true, onDragStart: (e) => e.dataTransfer.setData("text/lb-canvas", key) });
   const ICON_SVG = useMemo(() => { const o = {}; const host = document.createElement("div"); ICONS.forEach((k) => { o[k] = ""; }); host.remove(); return o; }, []);
   const iconSvg = (btn) => { const s = btn && btn.querySelector("svg"); return s ? s.innerHTML : ""; };
@@ -320,8 +384,8 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
         <div className="lbc-tsep" />
         <button className="lbc-tb" onClick={doUndo} disabled={!undo.current.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="lbc-tb" onClick={doRedo} disabled={!redo.current.length} title="Redo (Ctrl+Y)">↷</button>
-        <div className="lbc-zoom"><button onClick={() => setZ((x) => Math.max(0.3, +(x - 0.1).toFixed(2)))}>−</button><span>{Math.round(z * 100)}%</span><button onClick={() => setZ((x) => Math.min(2.5, +(x + 0.1).toFixed(2)))}>+</button></div>
-        <button className="lbc-mob" onClick={() => setNote(!note)} title="About other screen sizes">📱 Made for phones</button>
+        <div className="lbc-zoom"><button onClick={() => setZ((x) => Math.max(fitZ * 0.3, +(x - fitZ * 0.1).toFixed(3)))} title="Zoom out">−</button><span title="100% = one whole phone screen">{Math.round(z / fitZ * 100)}%</span><button onClick={() => setZ((x) => Math.min(fitZ * 3, +(x + fitZ * 0.1).toFixed(3)))} title="Zoom in">+</button><button className="fit" onClick={() => { const f = fitOf(); fitRef.current = f; setFitZ(f); setZ(f); }} title="Fit one phone screen">Fit</button></div>
+        <button className="lbc-mob" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setPhones(true); }} title="See the page on different phones">📱 Test on phones</button><button className="lbc-tb" onClick={() => setNote(!note)} title="About other screen sizes">ⓘ</button>
         {note && <div className="lbc-note" onMouseLeave={() => setNote(false)}><b>Canvas pages are made for mobile only.</b> On tablets and computers the page shows as a centred phone-width column. We are not responsible for how it looks on tablet or desktop — for a page that adapts to every screen, use the normal editor.</div>}
         <div className="grow" />
         <span className={"lbc-saved " + saved}>{unsaved && !kept ? "Not saved to projects yet" : saved === "saved" ? (kept && unsaved ? "✓ Saved in Drafts" : "✓ Saved") : saved === "saving" ? "Saving…" : "● Saving soon…"}</span>
@@ -334,6 +398,13 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
       <div className="lbc-body">
         <nav className="lbc-rail">{SIDE.map(([k, l, ic]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={20} /><small>{l}</small></button>)}</nav>
         <aside className="lbc-panel">
+          {tab === "sections" && <>
+            <h4>Ready-made sections</h4>
+            <p className="lbc-hint">Drag one onto the page (it goes between two parts and pushes the rest down), or click to add it at the end.</p>
+            <div className="lbc-secs">{Object.entries(SECTIONS).map(([k, sc]) => { const k2 = 236 / W; return <button key={k} className="lbc-sec" {...drag("sec|" + k)} onClick={() => addSection(k)} title="Click to add at the end, or drag onto the page">
+              <span className="lbc-sec-pv"><span className="lbc-board" style={{ width: W, height: sc.h, transform: `scale(${k2})` }} dangerouslySetInnerHTML={{ __html: sc.els().map((e, i) => `<div class="lbc-e" style="left:${e.x}px;top:${e.y}px;width:${e.w}px;${AUTO_H(e) ? "" : "height:" + e.h + "px;"}z-index:${i + 1}"><div class="lbc-r"${AUTO_H(e) ? "" : ' style="height:100%"'}>${elHtml(e, (v) => (v || 0) + "px", false)}</div></div>`).join("") }} /></span>
+              <b>{sc.name}</b></button>; })}</div>
+          </>}
           {tab === "elements" && <>
             <h4>Shapes</h4><div className="lbc-grid4">{[["rect", <i className="sh r" />], ["square", <i className="sh sq" />], ["circle", <i className="sh c" />], ["pill", <i className="sh p" />], ["grad", <i className="sh g" />], ["line", <i className="sh l" />], ["dash", <i className="sh d" />]].map(([k, v]) => <button key={k} {...drag(k)} onClick={() => add(PRESETS[k]())} title="Click or drag onto the page">{v}</button>)}</div>
             <h4>Building blocks</h4>
@@ -416,6 +487,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
                         : <div className="lbc-c" dangerouslySetInnerHTML={{ __html: elHtml(e, u, false) }} />}
                     </div>
                   </div>))}
+                {doc.h > 900 && <i className="lbc-fold" style={{ top: 844 }}><em>end of first phone screen</em></i>}
                 {guides.map((g, k) => <i key={k} className={"lbc-guide " + g.d} style={g.d === "x" ? { left: g.v } : { top: g.v }} />)}
                 {mq && <i className="lbc-mq" style={{ left: mq.x, top: mq.y, width: mq.w, height: mq.h }} />}
                 {bbox && !edit && <div className="lbc-selbox" style={{ left: bbox.x, top: bbox.y, width: bbox.r - bbox.x, height: bbox.b - bbox.y, transform: one && one.rot ? `rotate(${one.rot}deg)` : "", "--z": z }}>
@@ -462,6 +534,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
           </>}
         </aside>
       </div>
+      {phones && <PhoneTest html={canvasHtml(doc, page.name)} onClose={() => setPhones(false)} />}
       {toast && <div className="lbc-toast">{toast}</div>}
       {ask && <div className="uv-ov"><div className="uv-box"><span className="uv-ic">💾</span><h3>Save “{page.name}”?</h3>
         <p>This canvas page isn't saved yet. Save it to your projects, keep it in Drafts, or leave without saving.</p>
@@ -474,3 +547,19 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
 }
 /* "a:b;c:d" → React style object */
 function styleObj(css) { const o = {}; css.split(";").forEach((d) => { const i = d.indexOf(":"); if (i < 1) return; const k = d.slice(0, i).trim().replace(/-([a-z])/g, (m, c) => c.toUpperCase()); o[k] = d.slice(i + 1).trim(); }); return o; }
+
+/* v189: see the page on different phones side by side (real widths, scaled to fit the window) */
+function PhoneTest({ html, onClose }) {
+  const [only, setOnly] = useState("");
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const list = PHONES.filter(([n]) => !only || n === only), maxH = Math.max(320, window.innerHeight - 230), k = Math.min(1, maxH / Math.max(...list.map((x) => x[2])));
+  return <div className="lbc-pt" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="lbc-pt-box">
+      <header><b>📱 Test on phones</b><small>The same page at real phone sizes, shown at the same scale. Scroll inside each phone.</small><div className="grow" />
+        <select value={only} onChange={(e) => setOnly(e.target.value)}><option value="">All sizes</option>{PHONES.map(([n, w, h]) => <option key={n} value={n}>{n} · {w}×{h}</option>)}</select>
+        <button className="lbc-btn ghost" onClick={onClose}>✕ Close</button></header>
+      <div className="lbc-pt-row">{list.map(([n, w, h]) => { return <figure key={n} className="lbc-pt-ph">
+        <div className="lbc-pt-fr" style={{ width: w * k + 16, height: h * k + 16 }}><iframe title={n} srcDoc={html} sandbox="allow-scripts allow-popups" style={{ width: w, height: h, transform: `scale(${k})` }} /></div>
+        <figcaption><b>{n}</b> · {w}×{h}{w > 480 ? " (shows as a phone-width column)" : ""}</figcaption></figure>; })}</div>
+    </div></div>;
+}

@@ -1,7 +1,7 @@
 // LaunchBuilder v42 — Inspector.jsx
 // Customize panel, Canva-style quick toolbar and icons
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
-import { aiEdit } from "../lib.js";
+import { aiEdit, newField, uid, FORM_DEF } from "../lib.js";
 import { readCfg, INL, SH, GFONTS, SYSFONTS, ensureFont, fontStack, fontName, nameOf, readImage, putAsset, hydrate, field as fieldHtml } from "./tools.js";
 
 import { Icon, ICON_PATHS } from "./icons.jsx";
@@ -375,7 +375,9 @@ export default function Inspector({ el, A, pages = [], dev, itab, setItab, openL
         {html && <G t="HTML code" open><CodeArea value={html.innerHTML} rows={10} onApply={(v) => { html.innerHTML = v; a.commit(); changed(); }} /></G>}
 
         {form && <G t="Form & leads" open>
-          {form.hasAttribute("data-lb-form-id") && <p className="hint" style={{ marginBottom: 8 }}>🔗 This form is linked to <b>Dashboard → Forms</b>. Edit it there to update it on every page (changes made here are replaced on the next update).</p>}
+          {form.hasAttribute("data-lb-form-id") ? (form.closest("[data-lb-formbox]") ? <p className="hint" style={{ marginBottom: 8 }}>🔗 This form is linked to <b>Dashboard → Forms</b>. Edit it there to update it on every page (changes made here are replaced on the next update).</p>
+            : <p className="hint ok" style={{ marginBottom: 8 }}>🔗 Saved in <b>Dashboard → Forms</b> as “{((a.forms || []).find((x) => x.id === form.getAttribute("data-lb-form-id")) || {}).name || form.getAttribute("data-lb-form")}”. Entries go to Leads under that form, and its automations (email, WhatsApp, Google Sheet) run. The design here stays as you made it.</p>)
+            : <LinkForm form={form} a={a} changed={changed} />}
           <Toggle on={form.hasAttribute("data-lb-form")} label="Save submissions to Leads" onChange={(v) => attrSet("data-lb-form", v ? form.getAttribute("data-lb-form") || "Form" : "", form)} />
           {form.hasAttribute("data-lb-form") && <>
             <F l="Form name (shown in Leads)"><input value={form.getAttribute("data-lb-form")} onChange={(e) => attrSet("data-lb-form", e.target.value || "Form", form)} /></F>
@@ -847,4 +849,43 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
     {!locked && el.tagName !== "BODY" && <span ref={rz} className={"qb-rz" + (sect ? " v" : "")} title={sect ? "Drag to change the height" : "Drag to resize"} onPointerDown={(e) => rzDown(e)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
     {!locked && !sect && (isText || isBtn) && el.tagName !== "BODY" && <span ref={rzs} className="qb-rz side" title="Drag to change the width (the text wraps)" onPointerDown={(e) => rzDown(e, true)} onPointerMove={rzMove} onPointerUp={rzUp} onPointerCancel={rzUp} />}
   </>;
+}
+
+/* v189: a form that came with the page (AI / imported / cloned) → save it under a name in Dashboard → Forms,
+   so it shows up there and the form's automations (email, WhatsApp, webhook, Google Sheet) run for its entries.
+   Only the link is added (data-lb-form-id) — the form keeps its own design on the page. */
+const FTYPES = ["email", "tel", "number", "date", "time", "url", "textarea"];
+export function formDefFrom(form, name) {
+  const fields = [], seen = new Set(); let k = 0;
+  const labelOf = (i) => { const l = (i.labels && i.labels[0] && i.labels[0].textContent) || i.getAttribute("aria-label") || i.placeholder || (i.tagName === "SELECT" && i.options[0] && i.options[0].value === "" ? i.options[0].textContent : "") || i.name || ""; return l.replace(/\s+/g, " ").replace(/\*$/, "").trim(); };
+  [...form.querySelectorAll("input,textarea,select")].forEach((i) => {
+    const t = (i.getAttribute("type") || (i.tagName === "TEXTAREA" ? "textarea" : i.tagName === "SELECT" ? "select" : "text")).toLowerCase();
+    if (/^(hidden|submit|button|reset|image|file|password)$/.test(t)) return;
+    if (!i.name) i.setAttribute("name", "field" + (++k));
+    if (seen.has(i.name)) return; seen.add(i.name);
+    const group = t === "radio" || t === "checkbox" ? [...form.querySelectorAll(`input[name="${(window.CSS && CSS.escape ? CSS.escape(i.name) : i.name)}"]`)] : null;
+    const type = t === "radio" ? "radio" : t === "checkbox" ? (group.length > 1 ? "checkboxes" : "consent") : i.tagName === "SELECT" ? "select" : FTYPES.includes(t) ? t : "text";
+    const grpLabel = group && group.length > 1 ? ((i.closest("fieldset") && i.closest("fieldset").querySelector("legend")) || {}).textContent : "";
+    const f = newField(type);
+    f.label = (grpLabel || (group && group.length > 1 ? "" : labelOf(i)) || i.name).replace(/\s+/g, " ").trim().slice(0, 80) || "Field";
+    f.name = i.name; f.required = !!i.required; f.placeholder = i.placeholder || "";
+    f.options = type === "select" ? [...i.options].filter((o) => o.value !== "").map((o) => o.textContent.trim()) : group && group.length > 1 ? group.map((g) => labelOf(g) || g.value) : [];
+    fields.push(f);
+  });
+  const btn = form.querySelector("button:not([type=button]),input[type=submit]");
+  return { id: "f" + uid(), name, template: "page", fields, settings: { ...FORM_DEF, title: name, submit: btn ? (btn.value || btn.textContent || "Submit").trim().slice(0, 40) : "Submit", success: form.getAttribute("data-lb-success") || FORM_DEF.success }, fromPage: true, created: Date.now(), updated: Date.now() };
+}
+function LinkForm({ form, a, changed }) {
+  const [name, setName] = useState(form.getAttribute("data-lb-form") || "Website form"), [done, setDone] = useState("");
+  if (!a.addForm) return null;
+  const save = () => { const n = name.trim() || "Website form"; const f = formDefFrom(form, n);
+    if (!f.fields.length) { setDone("This form has no fields to save."); return; }
+    form.setAttribute("data-lb-form", n); form.setAttribute("data-lb-form-id", f.id); form.removeAttribute("data-lb-noleads");
+    a.addForm(f); changed(); a.commit(); setDone("✓ Saved in Forms"); };
+  return <div className="lf-box">
+    <b>📋 Save this form in my Forms</b>
+    <p className="hint">Gives it a name in <b>Dashboard → Forms</b>, so you can turn on email / WhatsApp automations for it. Your design here stays the same.</p>
+    <div className="lf-row"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Website enquiry form" onKeyDown={(e) => e.key === "Enter" && save()} /><button className="btn primary sm" onClick={save}>Save</button></div>
+    {done && <p className="hint" style={{ marginTop: 6 }}>{done}</p>}
+  </div>;
 }

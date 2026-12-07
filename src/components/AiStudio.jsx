@@ -607,7 +607,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
         <div className="sh-tt"><h1>What do you want to<br /><em>create?<Swoosh /></em></h1><p>Choose an option and let AI bring your idea to life <span>✨</span></p></div>
         <div className="sh-deco" aria-hidden="true"><i className="sh-orbit" /><div className="sh-win"><i className="ha-bar"><b /><b /><b /></i><img src="/templates/thumbs/kashmir-journeys.webp" alt="" /></div><span className="sh-chip c1">🖼️</span><span className="sh-chip c2">Aa</span></div>
       </section>
-      <div className="sh-cards">{[["landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "🌐", "Website", "Build a complete website"], ["clone", "🧬", "Clone", "Copy from any URL or screenshots"], ["canvas", "🎨", "Canvas", "Design anything, like Canva"]].map(([k, ic, t, d], n) => (
+      <div className="sh-cards">{[["landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "🌐", "Website", "Build a complete website"], ["clone", "🧬", "Clone", "Copy from any URL or screenshots"], ["canvas", "🎨", "Landing Page Canvas", "Drag & drop a mobile landing page"]].map(([k, ic, t, d], n) => (
         <button key={k} className={"sh-card h-" + k} style={{ "--i": n }} onClick={() => (k === "canvas" ? (onCanvas ? onCanvas({ name: name.trim() || "Mobile landing page", pages: [{ name: "Home", file: "index.html", html: "" }], type: "landing" }) : null) : pickStudio(k))}>
           <div className="sh-art"><HubArt k={k} /><span className="sh-badge">{ic}</span></div>
           <div className="sh-foot"><span className="sh-ic">{ic}</span><span className="sh-txt"><b>{t}</b><small>{d}</small></span><span className="sh-go"><Ico d={I_ARROW} s={18} /></span></div>

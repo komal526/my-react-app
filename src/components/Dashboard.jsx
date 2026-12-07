@@ -177,11 +177,11 @@ export default function Dashboard({ user, onLogout }) {
   useEffect(() => { const f = () => { if (/^#\/(preview|form|book|tpl|studio)\//.test(location.hash)) return; setView(viewFromUrl()); }; window.addEventListener("popstate", f); return () => window.removeEventListener("popstate", f); }, []);
   useEffect(() => { const g = (e) => { const d = e.detail; if (d && typeof d === "object") { setIgTile(d.card || ""); setView(d.view); } else setView(d); }; window.addEventListener("lb-go", g); return () => window.removeEventListener("lb-go", g); }, []);   /* other screens can jump to a view */
   useEffect(() => { const h = () => { if (/^#\/[\w-]+\/?$/.test(location.hash) && viewFromUrl() !== "pages") setView(viewFromUrl()); }; window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
-  const [studio, setStudio] = useState(() => { if (!/^#\/studio/.test(location.hash)) return null; let o = {}; try { o = JSON.parse(localStorage.getItem("lb_studio_go") || "{}"); localStorage.removeItem("lb_studio_go"); } catch { o = {}; } const hs = (location.hash.match(/^#\/studio\/(landing|website|clone)/) || [])[1] || o.studio || "";
+  const [studio, setStudio] = useState(() => { if (!/^#\/studio/.test(location.hash) || /^#\/studio\/canvas/.test(location.hash)) return null; let o = {}; try { o = JSON.parse(localStorage.getItem("lb_studio_go") || "{}"); localStorage.removeItem("lb_studio_go"); } catch { o = {}; } const hs = (location.hash.match(/^#\/studio\/(landing|website|clone)/) || [])[1] || o.studio || "";
     return { type: hs === "landing" ? "landing" : hs ? "website" : o.type || "landing", studio: hs, name: o.name || "", prompt: o.prompt || "", tab: true }; });
   const studioTab = (o = {}) => { try { localStorage.setItem("lb_studio_go", JSON.stringify(o)); } catch { /* ignore */ } const w = window.open(appUrl() + "#/studio" + (o.studio ? "/" + o.studio : ""), "_blank"); if (!w) setStudio(o); };
   /* v175: the AI Studio menu (Landing Page · Website · Clone) opens that studio in its own tab */
-  const navTo = (k) => { if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
+  const navTo = (k) => { if (k === "st-canvas") { newCanvas(); return; } if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
   /* the studio finished: save → your projects · editor → opens it (kept in Drafts until saved) · draft → Drafts */
   const studioDone = (n, pages, t, how = "editor") => {
     if (studio && studio.tab) history.replaceState(null, "", location.pathname + location.search);
@@ -198,6 +198,9 @@ export default function Dashboard({ user, onLogout }) {
   const openCanvas = (pid) => { setCanvasId(pid); try { history.replaceState(null, "", location.pathname + location.search + "#/canvas/" + pid); } catch { /* */ } };
   const closeCanvas = () => { setCanvasId(null); try { history.replaceState(null, "", location.pathname + location.search); } catch { /* */ } setView("projects"); };
   const toCanvas = (n, pages, t) => { const pg = pages.map((x) => ({ ...x, id: x.id || uid() })); const p = create(n || "Mobile landing page", pg, t === "website" ? "website" : "landing", undefined, { open: false, ask: false }); openCanvas(p.id); };   /* v187: not in Projects until you press Save to projects / Save draft */
+  /* v189: menu → AI Studio → Landing Page Canvas: a fresh, empty mobile canvas */
+  const newCanvas = () => toCanvas("Mobile landing page", [{ name: "Home", file: "index.html", html: "" }], "landing");
+  useEffect(() => { if (/^#\/studio\/canvas/.test(location.hash)) newCanvas(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const closeStudio = () => { if (studio && studio.tab) { history.replaceState(null, "", location.pathname + location.search); if (window.opener) { window.close(); } } setStudio(null); };
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
@@ -444,7 +447,7 @@ export default function Dashboard({ user, onLogout }) {
 
   if (open) return (
     <Suspense fallback={<div className="boot"><span className="pub-spin" />Opening the editor…</div>}>
-      <Editor key={open.id} page={open} user={user} forms={forms} events={cal} integ={integ} onSave={(pid, h) => patchHtml(open.id, pid, h)} onPages={(fn) => patchPages(open.id, fn)} onType={(t) => patch(open.id, { type: t })}
+      <Editor key={open.id} page={open} user={user} forms={forms} onAddForm={(f) => { onSaveForms([f, ...forms]); formPublish(f, formPageHtml(f, integ)).catch(() => {}); setToast("✓ “" + f.name + "” saved in Forms — set up its automations there"); }} events={cal} integ={integ} onSave={(pid, h) => patchHtml(open.id, pid, h)} onPages={(fn) => patchPages(open.id, fn)} onType={(t) => patch(open.id, { type: t })}
         unsaved={!!open.unsaved} onSaveProject={() => saveDraft(open.id)} kept={!!open.kept} onSaveDraft={() => keepDraft(open.id)}
         onBack={() => { const o = open; setTimeout(() => leaveEditor(o), 30); }} onPublish={() => { if (open.unsaved && !saveDraft(open.id)) return; setModal({ type: "publish", id: open.id }); }}
         onUpdate={open.status === "published" && open.host && open.host.slug && !open.unsaved ? async () => { const p = projRef.current.find((x) => x.id === open.id) || open; try { const o = await republishLive(p, integ); patch(p.id, o); } catch (e) { if (e.message === "NOT_LIVE") { setModal({ type: "publish", id: p.id }); return; } throw e; } } : undefined} />

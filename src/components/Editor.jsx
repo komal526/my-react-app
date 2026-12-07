@@ -18,7 +18,7 @@ const pillOf = (g, nm) => g === "Layout" ? "layout" : g === "Media" ? "media" : 
   : g === "Basic" ? (/Button|Hyperlink/.test(nm) ? "cta" : nm === "Icon" ? "media" : "text") : /Call to action|Banner|Payment button/.test(nm) ? "cta" : "prebuilt";
 const TABS = [["add", "plus", "Add"], ["layers", "layers", "Layers"], ["pages", "pages", "Pages"], ["site", "globe", "Site"], ["edit", "pen", "Edit"]];
 
-export default function Editor({ page, user, forms = [], events = [], integ, onSave, onBack, onPublish, onPages, onType, unsaved = false, onSaveProject = () => {}, onUpdate, kept = false, onSaveDraft = null }) {
+export default function Editor({ page, user, forms = [], events = [], onAddForm, integ, onSave, onBack, onPublish, onPages, onType, unsaved = false, onSaveProject = () => {}, onUpdate, kept = false, onSaveDraft = null }) {
   const [upd, setUpd] = useState("");
   const [src, setSrc] = useState(page.pages[0].html);
   const [ver, setVer] = useState(0), [mode, setMode] = useState("visual"), [dev, setDev] = useState(() => (window.innerWidth < 600 ? "mobile" : window.innerWidth <= 1024 ? "tablet" : "desktop")), [tab, setTab] = useState("add"), [itab, setItab] = useState("content");
@@ -189,7 +189,7 @@ export default function Editor({ page, user, forms = [], events = [], integ, onS
   };
   const copyStyle = (el) => { clip.current = el.getAttribute("style") || ""; say("Style copied"); setTick((x) => x + 1); };
   const pasteStyle = (el) => { if (clip.current === null) return; el.setAttribute("style", clip.current); commit(true); say("Style pasted"); };
-  A.current = { changed, commit: () => commit(true), move, dup, del, parent, outer, applyOuter, select, resp, css, sections, ensureAnchor, idsOf, copyStyle, pasteStyle, hasStyle: () => clip.current !== null, clean: cleanNode, setStyle, getStyle, toggleLock, editText, replaceEl, integ, forms, events, bookingWidget, formHtml };
+  A.current = { changed, commit: () => commit(true), move, dup, del, parent, outer, applyOuter, select, resp, css, sections, ensureAnchor, idsOf, copyStyle, pasteStyle, hasStyle: () => clip.current !== null, clean: cleanNode, setStyle, getStyle, toggleLock, editText, replaceEl, integ, forms, events, bookingWidget, formHtml, addForm: onAddForm };
 
   /* ---------------- auto menus: [data-lb-autonav] always lists every page ---------------- */
   const links = (list) => list.map((p) => ({ name: p.name, file: p.file }));

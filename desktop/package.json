@@ -32,10 +32,13 @@
       "signAndEditExecutable": false
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Crecapo"
+      "createStartMenuShortcut": true,
+      "shortcutName": "Crecapo",
+      "deleteAppDataOnUninstall": false
     }
   },
   "author": "Crecapo"

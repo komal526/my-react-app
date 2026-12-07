@@ -120,20 +120,20 @@ const NAV = [["pages", "grid", "Dashboard"], ["templates", "card", "Templates"],
 
 /* grouped menu · collapses to an icon-only rail */
 const SHORT = { build: "Build", collect: "Collect", grow: "Grow", reports: "Reports" };
-const MINI = { "st-landing": "Landing", "st-website": "Website", "st-clone": "Clone", followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
+const MINI = { "st-landing": "Landing", "st-website": "Website", "st-clone": "Clone", "st-canvas": "Canvas", followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
 export const ACCESS_GROUPS = () => GROUPS;
 const GROUPS = [
   /* v175: Dashboard is a main heading (opens the dashboard) with Projects + Templates under it; AI Studio has its 3 studios */
   ["dash", "grid", "Dashboard", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
-  ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-clone", "copy", "Clone"]]],
-  ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
+  ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-clone", "copy", "Clone"], ["st-canvas", "phone", "Landing Page Canvas"]]],
+  ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
   ["reports", "gear", "Reports & Settings", [["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]]],
 ];
 export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "", access = null }) {
   /* the collapsed menu stays short: the main pages only */
-  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-clone"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
+  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-clone", "st-canvas"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
   /* v150: an account limited by its admin only sees the parts it was given */
   const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k))]).filter(([, , , items]) => items.length);
