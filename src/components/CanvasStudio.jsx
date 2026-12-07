@@ -4,9 +4,10 @@
 // The page is saved as normal HTML (so Preview, Publish, Leads and the live site work as usual) that scales to every
 // phone width. On tablets and computers it shows as a centred phone-width column — canvas pages are made for phones only.
 // The canvas itself is kept inside the page (<script type="application/json" id="lb-canvas-doc">), so it re-opens exactly.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon, ICON_PATHS } from "./icons.jsx";
 import { imgPut } from "../lib.js";
+import { LayersTree, AiPanel, PropsPanel } from "./CanvasPanels.jsx";
 
 const W = 390;
 const id_ = () => "e" + Math.random().toString(36).slice(2, 9);
@@ -36,7 +37,7 @@ const PRESETS = {
   form: () => ({ type: "form", name: "Lead form", w: 340, h: 300, title: "Register for free", fields: [{ label: "Full name", type: "text", name: "name" }, { label: "WhatsApp number", type: "tel", name: "phone" }, { label: "Email", type: "email", name: "email" }], btn: "Register now", fill: "#111827", color: "#ffffff", card: "#ffffff", radius: 16, font: "Inter", success: "Thank you! We'll message you on WhatsApp." }),
   video: () => ({ type: "video", name: "Video", w: 350, h: 197, url: "https://www.youtube.com/watch?v=ScMzIvxBSi4", radius: 14 }),
   countdown: () => ({ type: "countdown", name: "Countdown", w: 340, h: 84, date: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 16), fill: "#111827", color: "#ffffff", radius: 14, font: "Poppins" }),
-  icon: (k, svg) => ({ type: "icon", name: "Icon · " + k, w: 56, h: 56, svg, color: "#6366f1", stroke: 1.8 }),
+  icon: (k, svg) => ({ type: "icon", icon: k, name: "Icon · " + k, w: 56, h: 56, svg, color: "#6366f1", stroke: 1.8 }),
 };
 const BLANK = () => {
   const d = { v: 1, h: 1500, bg: "#ffffff", bgImg: "", overlay: "", outer: "#e8eaf3", els: [] };
@@ -108,20 +109,28 @@ const ytEmbed = (u) => { const m = String(u || "").match(/(?:youtu\.be\/|v=|embe
 const ffam = (e) => (e.ff && e.ff.split(",")[0].replace(/["']/g, "").trim() === e.font ? e.ff.replace(/"/g, "'") : `'${e.font}',system-ui,sans-serif`);
 const txtCss = (e, u) => `font-family:${ffam(e)};font-size:${u(e.size)};font-weight:${e.weight};color:${e.color};text-align:${e.align};line-height:${e.lh};letter-spacing:${u(e.ls || 0)};${e.italic ? "font-style:italic;" : ""}${e.underline ? "text-decoration:underline;" : ""}${e.upper ? "text-transform:uppercase;" : ""}${e.shadow ? "text-shadow:" + e.shadow + ";" : ""}`;
 const boxCss = (e, u) => `${e.border && e.border.w ? `border:${u(e.border.w)} ${e.border.style || "solid"} ${e.border.color || "#111"};` : ""}${e.bshadow ? "box-shadow:" + e.bshadow + ";" : ""}`;
-const fillCss = (f) => (/gradient|url\(/.test(f || "") ? `background:${f};background-size:cover;background-position:center;` : `background-color:${f || "transparent"};`);
+/* v190: fill = colour · gradient · picture (with size / position) + an optional overlay colour on top */
+const fillCss = (f, e = {}) => { const ov = e.ov ? `linear-gradient(${e.ov},${e.ov}),` : "";
+  if (/gradient|url\(/.test(f || "")) return `background:${ov}${f};background-size:${e.bgSize || "cover"};background-position:${e.bgPos || "center"};background-repeat:no-repeat;`;
+  return ov ? `background:${ov}${f || "transparent"};` : `background-color:${f || "transparent"};`; };
+/* effects on any item: blur, frosted glass (blurs what is behind), blend mode, animation timing */
+export const fxCss = (e, u = (v) => v + "px") => `${e.blend ? "mix-blend-mode:" + e.blend + ";" : ""}${e.blur && e.type !== "image" ? `filter:blur(${u(e.blur)});` : ""}${e.glass ? `backdrop-filter:blur(${u(e.glass)});-webkit-backdrop-filter:blur(${u(e.glass)});` : ""}`;
+/* React-side converter: ICON_PATHS (JSX) → svg string */
+const svgStr = (n) => (n == null || n === false || n === true ? "" : Array.isArray(n) ? n.map(svgStr).join("") : typeof n === "string" || typeof n === "number" ? String(n) : typeof n.type === "string" ? `<${n.type}${Object.entries(n.props || {}).filter(([k]) => k !== "children").map(([k, v]) => ` ${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}="${esc(v)}"`).join("")}>${svgStr(n.props && n.props.children)}</${n.type}>` : svgStr(n.props && n.props.children));
+export const iconSvgOf = (k) => svgStr(ICON_PATHS[k]);
 export function elHtml(e, u, live) {
   const r = (v) => (v >= 999 ? "999px" : u(v || 0));
   switch (e.type) {
-    case "text": return `<div class="lbc-t" style="${txtCss(e, u)}${e.bg ? "background:" + e.bg + ";" : ""}">${e.html || ""}</div>`;
-    case "button": return `<a class="lbc-b" href="${esc(e.href || "#")}"${/^https?:/.test(e.href || "") ? ' target="_blank" rel="noopener"' : ""} style="${fillCss(e.fill)}color:${e.color};border-radius:${r(e.radius)};font-family:${ffam(e)};font-size:${u(e.size)};font-weight:${e.weight};${e.upper ? "text-transform:uppercase;" : ""}${e.ls ? "letter-spacing:" + u(e.ls) + ";" : ""}${boxCss(e, u)}">${esc(e.text)}</a>`;
-    case "shape": return `<div class="lbc-s" style="${fillCss(e.fill)}border-radius:${e.ellipse ? "50%" : r(e.radius)};${boxCss(e, u)}"></div>`;
+    case "text": return `<div class="lbc-t" style="${txtCss(e, u)}${e.bg ? "background:" + e.bg + ";border-radius:" + r(e.radius || 0) + ";" : ""}${e.pad ? "padding:" + u(e.pad) + ";box-sizing:border-box;" : ""}">${e.html || ""}</div>`;
+    case "button": return `<a class="lbc-b" href="${esc(e.href || "#")}"${/^https?:/.test(e.href || "") ? ' target="_blank" rel="noopener"' : ""}${e.hov ? ` data-h="${e.hov}"` : ""} style="${e.hfill ? "--hb:" + e.hfill + ";" : ""}${e.hcolor ? "--hc:" + e.hcolor + ";" : ""}${fillCss(e.fill, e)}color:${e.color};border-radius:${r(e.radius)};font-family:${ffam(e)};font-size:${u(e.size)};font-weight:${e.weight};${e.upper ? "text-transform:uppercase;" : ""}${e.ls ? "letter-spacing:" + u(e.ls) + ";" : ""}${boxCss(e, u)}">${esc(e.text)}</a>`;
+    case "shape": return `<div class="lbc-s" style="${fillCss(e.fill, e.video ? {} : e)}border-radius:${e.ellipse ? "50%" : r(e.radius)};${boxCss(e, u)}${e.video ? "position:relative;overflow:hidden;" : ""}">${e.video ? `<video src="${esc(e.video)}" autoplay muted loop playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>${e.ov ? `<i style="position:absolute;inset:0;background:${e.ov}"></i>` : ""}` : ""}</div>`;
     case "line": return `<div class="lbc-l" style="border-top:${u(e.h)} ${e.dash || "solid"} ${e.color}"></div>`;
-    case "image": return `<img class="lbc-i" src="${esc(e.src)}" alt="${esc(e.alt || e.name || "")}"${live ? ' loading="lazy"' : ""} style="object-fit:${e.fit || "cover"};object-position:${e.pos || "center"};border-radius:${r(e.radius)};filter:brightness(${e.bright ?? 100}%) contrast(${e.contrast ?? 100}%) saturate(${e.sat ?? 100}%)${e.blur ? ` blur(${e.blur}px)` : ""};${boxCss(e, u)}">`;
+    case "image": return `<img class="lbc-i" src="${esc(e.src)}" alt="${esc(e.alt || e.name || "")}"${live ? ' loading="lazy"' : ""} style="object-fit:${e.fit || "cover"};object-position:${e.pos || "center"};border-radius:${r(e.radius)};filter:brightness(${e.bright ?? 100}%) contrast(${e.contrast ?? 100}%) saturate(${e.sat ?? 100}%)${e.gray ? ` grayscale(${e.gray}%)` : ""}${e.hue ? ` hue-rotate(${e.hue}deg)` : ""}${e.blur ? ` blur(${e.blur}px)` : ""};${boxCss(e, u)}">`;
     case "icon": return `<svg class="lbc-ic" viewBox="0 0 24 24" fill="none" stroke="${e.color}" stroke-width="${e.stroke || 1.8}" stroke-linecap="round" stroke-linejoin="round" style="color:${e.color}">${e.svg || ""}</svg>`;
     case "svg": return `<div class="lbc-svg" style="color:${e.color || "inherit"}">${e.raw || ""}</div>`;
     case "video": { const src = ytEmbed(e.url); return src ? (live ? `<iframe class="lbc-v" src="${src}" title="Video" loading="lazy" allow="accelerometer;autoplay;encrypted-media;picture-in-picture" allowfullscreen style="border-radius:${r(e.radius)}"></iframe>` : `<div class="lbc-v lbc-vp" style="border-radius:${r(e.radius)};background-image:url(https://i.ytimg.com/vi/${src.slice(-11)}/hqdefault.jpg)"><span>▶</span></div>`) : `<div class="lbc-v lbc-vp" style="border-radius:${r(e.radius)}"><span>▶</span></div>`; }
     case "countdown": return `<div class="lbc-cd"${live ? ` data-lb-countdown="${esc(e.date)}"` : ""} style="font-family:'${e.font}',system-ui,sans-serif">${[["d", "Days"], ["h", "Hours"], ["m", "Mins"], ["s", "Secs"]].map(([k, l]) => `<div style="${fillCss(e.fill)}color:${e.color};border-radius:${r(e.radius)}"><b data-lb-cd="${k}" style="font-size:${u(28)}">${k === "d" ? "05" : "00"}</b><small style="font-size:${u(11)}">${l}</small></div>`).join("")}</div>`;
-    case "form": return `<form class="lbc-f" data-lb-form="${esc(e.name || "Canvas form")}"${e.success ? ` data-lb-success="${esc(e.success)}"` : ""} onsubmit="return false" style="background:${e.card};border-radius:${r(e.radius)};padding:${u(18)};font-family:'${e.font}',system-ui,sans-serif;gap:${u(10)};${boxCss(e, u)}">${e.title ? `<b style="font-size:${u(19)};color:${e.fill}">${esc(e.title)}</b>` : ""}${(e.fields || []).map((f) => `<input name="${esc(f.name)}" type="${esc(f.type)}" placeholder="${esc(f.label)}"${f.opt ? "" : " required"} style="font-size:${u(15)};padding:${u(12)} ${u(14)};border-radius:${u(10)}">`).join("")}<button type="submit" style="background:${e.fill};color:${e.color};font-size:${u(16)};padding:${u(14)};border-radius:${r(e.radius >= 999 ? 999 : 10)}">${esc(e.btn)}</button></form>`;
+    case "form": return `<form class="lbc-f" data-lb-form="${esc(e.name || "Canvas form")}"${e.success ? ` data-lb-success="${esc(e.success)}"` : ""} onsubmit="return false" style="background:${e.card};border-radius:${r(e.radius)};padding:${u(18)};font-family:'${e.font}',system-ui,sans-serif;gap:${u(10)};${boxCss(e, u)}">${e.title ? `<b style="font-size:${u(19)};color:${e.tcol || e.fill}">${esc(e.title)}</b>` : ""}${(e.fields || []).map((f) => `<input name="${esc(f.name)}" type="${esc(f.type)}" placeholder="${esc(f.label)}"${f.opt ? "" : " required"} style="font-size:${u(15)};padding:${u(12)} ${u(14)};border-radius:${u(e.frad ?? 10)};${e.fbg ? "background:" + e.fbg + ";" : ""}${e.fbd ? "border-color:" + e.fbd + ";" : ""}${e.fcol ? "color:" + e.fcol + ";" : ""}">`).join("")}<button type="submit" style="background:${e.fill};color:${e.color};font-size:${u(16)};padding:${u(14)};border-radius:${r(e.radius >= 999 ? 999 : 10)}">${esc(e.btn)}</button></form>`;
     default: return "";
   }
 }
@@ -131,6 +140,7 @@ const BASE_CSS = `.lbc-e{position:absolute;box-sizing:border-box}.lbc-r{width:10
 .lbc-b{display:flex;align-items:center;justify-content:center;width:100%;height:100%;text-decoration:none;box-sizing:border-box;text-align:center;line-height:1.15;padding:0 .6em}
 .lbc-s,.lbc-v,.lbc-i,.lbc-svg{display:block;width:100%;height:100%;box-sizing:border-box}.lbc-ic{display:block;width:100%;height:100%}.lbc-svg>svg{width:100%;height:100%}
 .lbc-l{width:100%;position:absolute;top:50%;transform:translateY(-50%)}.lbc-v{border:0;overflow:hidden}
+.lbc-b{transition:background .2s,color .2s,transform .2s,box-shadow .2s}.lbc-b[style*="--hb"]:hover{background:var(--hb)!important}.lbc-b[style*="--hc"]:hover{color:var(--hc)!important}.lbc-b[data-h=lift]:hover{transform:translateY(-3px)}.lbc-b[data-h=grow]:hover{transform:scale(1.04)}.lbc-b[data-h=glow]:hover{box-shadow:0 0 0 4px rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.25)}
 .lbc-vp{background:#111 center/cover;display:grid;place-items:center}.lbc-vp span{width:56px;height:56px;border-radius:50%;background:rgba(255,0,0,.9);color:#fff;display:grid;place-items:center;font-size:22px}
 .lbc-cd{display:flex;gap:4%;width:100%;height:100%}.lbc-cd>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}.lbc-cd small{opacity:.75;margin-top:4px}
 .lbc-f{display:flex;flex-direction:column;box-sizing:border-box;width:100%}.lbc-f input{border:1px solid #d1d5db;background:#fff;color:#111;font:inherit;box-sizing:border-box;width:100%;outline:0}.lbc-f button{border:0;font:inherit;font-weight:800;cursor:pointer}`;
@@ -139,13 +149,13 @@ const BASE_CSS = `.lbc-e{position:absolute;box-sizing:border-box}.lbc-r{width:10
 export function canvasHtml(doc, name = "Landing page") {
   const u = (v) => +((v || 0) / 3.9).toFixed(3) + "cqw";
   const fams = doc.els.map((e) => e.font).filter(Boolean), fl = fontLink(fams);
-  const body = doc.els.filter((e) => !e.hidden).map((e, i) => `<div class="lbc-e" data-lb-name="${esc(e.name || e.type)}"${e.id === "form" || e.anchor ? ` id="${esc(e.anchor || "form")}"` : ""}${e.anim ? ` data-lb-anim="${e.anim}"` : ""} style="left:${u(e.x)};top:${u(e.y)};width:${u(e.w)};${AUTO_H(e) ? "" : "height:" + u(e.h) + ";"}z-index:${i + 1}"><div class="lbc-r" style="${e.rot ? `transform:rotate(${e.rot}deg)${e.flipX ? " scaleX(-1)" : ""}${e.flipY ? " scaleY(-1)" : ""};` : e.flipX || e.flipY ? `transform:${e.flipX ? "scaleX(-1)" : ""} ${e.flipY ? "scaleY(-1)" : ""};` : ""}${e.opacity < 1 ? "opacity:" + e.opacity + ";" : ""}">${e.link && (e.type === "text" || e.type === "image") ? `<a href="${esc(e.link)}" style="color:inherit;text-decoration:none;display:block;height:100%"${/^https?:/.test(e.link) ? ' target="_blank" rel="noopener"' : ""}>${elHtml(e, u, true)}</a>` : elHtml(e, u, true)}</div></div>`).join("\n");
+  const body = doc.els.filter((e) => !e.hidden).map((e, i) => `<div class="lbc-e" data-lb-name="${esc(e.name || e.type)}"${e.id === "form" || e.anchor ? ` id="${esc(e.anchor || "form")}"` : ""}${e.anim ? ` data-lb-anim="${e.anim}"` : ""} style="left:${u(e.x)};top:${u(e.y)};width:${u(e.w)};${AUTO_H(e) ? "" : "height:" + u(e.h) + ";"}z-index:${i + 1};${e.anim && e.adur ? "transition-duration:" + e.adur + "s;" : ""}${e.anim && e.adel ? "transition-delay:" + e.adel + "s;" : ""}"><div class="lbc-r" style="${e.rot ? `transform:rotate(${e.rot}deg)${e.flipX ? " scaleX(-1)" : ""}${e.flipY ? " scaleY(-1)" : ""};` : e.flipX || e.flipY ? `transform:${e.flipX ? "scaleX(-1)" : ""} ${e.flipY ? "scaleY(-1)" : ""};` : ""}${e.opacity < 1 ? "opacity:" + e.opacity + ";" : ""}${fxCss(e, u)}">${e.link && (e.type === "text" || e.type === "image") ? `<a href="${esc(e.link)}" style="color:inherit;text-decoration:none;display:block;height:100%"${/^https?:/.test(e.link) ? ' target="_blank" rel="noopener"' : ""}>${elHtml(e, u, true)}</a>` : elHtml(e, u, true)}</div></div>`).join("\n");
   const json = JSON.stringify(doc).replace(/</g, "\\u003c");
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title>
 ${fl ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="${fl}">` : ""}
 <style>html,body{margin:0;padding:0}body{background:${doc.outer || "#e8eaf3"};-webkit-font-smoothing:antialiased}
 .lbc{container-type:inline-size;width:100%;max-width:480px;margin:0 auto;box-shadow:0 0 60px rgba(0,0,0,.12)}
-.lbc-in{position:relative;width:100%;height:${u(doc.h)};overflow:hidden;${fillCss(doc.bg)}}${doc.bgImg ? `.lbc-in::before{content:"";position:absolute;inset:0;background:url("${doc.bgImg}") center/cover}` : ""}${doc.overlay ? `.lbc-in::after{content:"";position:absolute;inset:0;background:${doc.overlay};pointer-events:none}` : ""}
+.lbc-in{position:relative;width:100%;height:${u(doc.h)};overflow:hidden;${fillCss(doc.bg, { bgSize: doc.bgSize, bgPos: doc.bgPos })}}${doc.bgImg ? `.lbc-in::before{content:"";position:absolute;inset:0;background:url("${doc.bgImg}") center/cover}` : ""}${doc.overlay ? `.lbc-in::after{content:"";position:absolute;inset:0;background:${doc.overlay};pointer-events:none}` : ""}
 .lbc-in>.lbc-e{z-index:1}${BASE_CSS}</style></head>
 <body><main class="lbc" data-lb-canvas="1"><div class="lbc-in">
 ${body}
@@ -232,29 +242,35 @@ function flatten(d) {
 }
 
 /* ---------------- the studio ---------------- */
-const SIDE = [["sections", "Sections", "layers"], ["elements", "Elements", "grid"], ["text", "Text", "heading"], ["uploads", "Uploads", "image"], ["bg", "Background", "bg"], ["layers", "Layers", "layers"]];
+const Num = ({ l, v, on, step = 1, min, w = 64 }) => <label className="lbc-num" style={{ width: w }}><small>{l}</small><input type="number" value={Math.round(v * 100) / 100} step={step} min={min} onChange={(e) => e.target.value !== "" && on(+e.target.value)} /></label>;
+const Col = ({ v, on, title = "Colour" }) => <label className="lbc-col" title={title}><i style={{ background: v }} /><input type="color" value={/^#[0-9a-f]{6}$/i.test(v || "") ? v : "#111827"} onChange={(e) => on(e.target.value)} /></label>;
+
+const SIDE = [["layers", "Layers", "layers"], ["sections", "Sections", "section"], ["ai", "AI", "sparkle"], ["elements", "Elements", "grid"], ["text", "Text", "heading"], ["uploads", "Uploads", "image"], ["bg", "Background", "bg"]];
 const ANIMS = [["", "None"], ["fade-up", "Rise"], ["fade-down", "Drop"], ["fade-left", "Slide in ←"], ["fade-right", "Slide in →"], ["zoom", "Pop"], ["flip", "Flip"]];
 const GRADS = ["linear-gradient(135deg,#6366f1,#ec4899)", "linear-gradient(160deg,#1e1b4b,#4338ca)", "linear-gradient(135deg,#f59e0b,#ef4444)", "linear-gradient(135deg,#10b981,#06b6d4)", "linear-gradient(180deg,#fff7ed,#ffedd5)", "linear-gradient(135deg,#0f172a,#334155)", "radial-gradient(circle at 30% 20%,#fde68a,#f59e0b)", "linear-gradient(135deg,#a78bfa,#f0abfc)"];
 const SWATCH = ["#111827", "#ffffff", "#6366f1", "#4338ca", "#ec4899", "#ef4444", "#f59e0b", "#f5b301", "#10b981", "#06b6d4", "#0ea5e9", "#64748b", "#fef3c7", "#eef2ff", "#fdf2f8", "transparent"];
 
-export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved = false, kept = false, onSaveProject, onSaveDraft, onDiscard }) {
+export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, unsaved = false, kept = false, onSaveProject, onSaveDraft, onDiscard }) {
   const [ask, setAsk] = useState(false);
   const first = (page.pages && page.pages[0]) || { html: "" };
   const [doc, setDoc0] = useState(() => readCanvasDoc(first.html));
   const [conv, setConv] = useState(!doc);
-  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("sections"), [z, setZ] = useState(1), [fitZ, setFitZ] = useState(1), [phones, setPhones] = useState(false), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
+  const [sel, setSel] = useState([]), [edit, setEdit] = useState(null), [tab, setTab] = useState("layers"), [leftOpen, setLeftOpen] = useState(true), [rightOpen, setRightOpen] = useState(true), [ctxOpen, setCtxOpen] = useState(true), [cpos, setCpos] = useState(null), [scrollT, setScrollT] = useState(0), [screenH, setScreenH] = useState(760), [z, setZ] = useState(1), [fitZ, setFitZ] = useState(1), [phones, setPhones] = useState(false), [guides, setGuides] = useState([]), [mq, setMq] = useState(null);
   const [saved, setSaved] = useState("saved"), [ups, setUps] = useState([]), [toast, setToast] = useState(""), [note, setNote] = useState(false);
-  const undo = useRef([]), redo = useRef([]), docRef = useRef(doc), board = useRef(null), stage = useRef(null), clip = useRef(null), fileIn = useRef(null), replIn = useRef(null);
+  const screen = useRef(null), ctxRef = useRef(null), fillIn = useRef(null), fillCb = useRef(null), availRef = useRef(760), undo = useRef([]), redo = useRef([]), docRef = useRef(doc), board = useRef(null), stage = useRef(null), clip = useRef(null), fileIn = useRef(null), replIn = useRef(null);
   docRef.current = doc;
   /* first time: turn the page into a canvas (or start the starter page) */
   useEffect(() => { if (doc) return; let gone = false;
     const html = first.html || ""; const looksBlank = !html.replace(/<[^>]+>/g, "").trim();
     (looksBlank ? Promise.resolve(BLANK()) : htmlToDoc(html)).then((d) => { if (gone) return; setDoc0(d || BLANK()); setConv(false); if (!looksBlank) setToast(d ? "Your page is now on the canvas — every text, picture and box can be moved." : "Couldn't read that page — started a fresh canvas."); }); return () => { gone = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* fit the phone to the screen height */
-  /* v189: 100% = one whole phone screen (390 × 844) fits in the window — then zoom in / out from there */
-  const fitOf = () => { const s = stage.current; if (!s) return 1; const ctx = s.querySelector(".lbc-ctx"); const hh = s.clientHeight - (ctx ? ctx.offsetHeight + 20 : 70) - 24 - 30; return Math.max(0.3, Math.min(1.6, hh / 844, (s.clientWidth - 80) / (W + 24))); };
+  /* v190: the phone has a fixed height (fits the window) and the page scrolls INSIDE it.
+     100% = the phone fills the window height at a comfortable reading size; zoom changes the phone size, the page still scrolls inside. */
+  const PH = 780;   // page pixels visible in the phone at 100%
+  const fitOf = () => { const s = stage.current; if (!s) return 1; const avail = s.clientHeight - 56 - 24; availRef.current = avail; return Math.max(0.45, Math.min(1.35, avail / PH, (s.clientWidth - 60) / (W + 24))); };
   const fitRef = useRef(0);
-  useEffect(() => { const fit = () => { const f = fitOf(), old = fitRef.current; fitRef.current = f; setFitZ(f); setZ((cur) => (old ? +(cur * f / old).toFixed(3) : f)); }; fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [conv]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const fit = () => { const f = fitOf(), old = fitRef.current; fitRef.current = f; setFitZ(f); setZ((cur) => (old ? +(cur * f / old).toFixed(3) : f)); }; fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [conv, leftOpen, rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setScreenH(Math.max(240, Math.min(availRef.current, Math.round(PH * z)))); }, [z, fitZ]);
   /* fonts used on the canvas */
   useEffect(() => { if (!doc) return; const href = fontLink([...doc.els.map((e) => e.font), ...FONTS.slice(0, 15)]); let l = document.getElementById("lbc-fonts"); if (!l) { l = document.createElement("link"); l.id = "lbc-fonts"; l.rel = "stylesheet"; document.head.appendChild(l); } if (l.href !== href) l.href = href; }, [doc && doc.els.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -270,7 +286,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
   const els = doc ? doc.els : [], S = els.filter((e) => sel.includes(e.id)), one = S.length === 1 ? S[0] : null;
   const add = (o, at) => { const e = { id: id_(), rot: 0, opacity: 1, ...o }; const s = stage.current, b = board.current;
     if (at) { e.x = Math.round(at.x - e.w / 2); e.y = Math.round(at.y - (AUTO_H(e) ? 20 : e.h / 2)); }
-    else { const sr = s.getBoundingClientRect(), br = b.getBoundingClientRect(); const cy = (sr.top + sr.height / 2 - br.top) / z; e.x = Math.round((W - e.w) / 2); e.y = Math.round(Math.max(10, Math.min(docRef.current.h - e.h - 10, cy - e.h / 2))); }
+    else { const sr = (screen.current || s).getBoundingClientRect(), br = b.getBoundingClientRect(); const cy = (sr.top + sr.height / 2 - br.top) / z; e.x = Math.round((W - e.w) / 2); e.y = Math.round(Math.max(10, Math.min(docRef.current.h - e.h - 10, cy - e.h / 2))); }
     setDoc((d) => ({ ...d, els: [...d.els, e] })); setSel([e.id]); return e; };
   /* v189: a ready-made section — dropped between two parts of the page (everything below moves down) or added at the end */
   const addSection = (key, atY) => { const sec = SECTIONS[key]; if (!sec) return; const d0 = docRef.current, vis = d0.els.filter((e) => !e.hidden);
@@ -282,7 +298,7 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
     const push = y0 < bottom ? sec.h : 0;
     setDoc((d) => ({ ...d, h: Math.max(d.h + push, y0 + sec.h), els: [...d.els.map((e) => (push && e.y >= y0 - 1 ? { ...e, y: e.y + push } : e)), ...n] }));
     setSel(n.map((e) => e.id)); setToast("✓ " + sec.name + " added — click any part to change it");
-    setTimeout(() => { const st = stage.current, b = board.current; if (st && b) st.scrollTo({ top: Math.max(0, b.offsetTop + y0 * z - 80), behavior: "smooth" }); }, 60); };
+    setTimeout(() => { const sc = screen.current; if (sc) sc.scrollTo({ top: Math.max(0, y0 * z - 40), behavior: "smooth" }); }, 60); };
   const del = () => { if (!sel.length) return; setDoc((d) => ({ ...d, els: d.els.filter((e) => !sel.includes(e.id) || e.lock) })); setSel([]); };
   const dup = (list = S) => { if (!list.length) return; const n = list.map((e) => ({ ...clone(e), id: id_(), x: e.x + 16, y: e.y + 16, lock: false })); setDoc((d) => ({ ...d, els: [...d.els, ...n] })); setSel(n.map((e) => e.id)); };
   const order = (how) => setDoc((d) => { const a = [...d.els], ids = new Set(sel); const pick = a.filter((e) => ids.has(e.id)), rest = a.filter((e) => !ids.has(e.id));
@@ -366,16 +382,26 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
 
   const onDrop = (e) => { e.preventDefault(); const p = pt(e); const k = e.dataTransfer.getData("text/lb-canvas"); if (k) { const [key, extra] = k.split("|"); if (key === "sec") { addSection(extra, p.y); return; } const o = key === "icon" ? PRESETS.icon(extra, ICON_SVG[extra]) : key === "upl" ? PRESETS.image(extra) : PRESETS[key] && PRESETS[key](); if (o) add(o, p); return; } if (e.dataTransfer.files.length) upload(e.dataTransfer.files); };
   const drag = (key) => ({ draggable: true, onDragStart: (e) => e.dataTransfer.setData("text/lb-canvas", key) });
-  const ICON_SVG = useMemo(() => { const o = {}; const host = document.createElement("div"); ICONS.forEach((k) => { o[k] = ""; }); host.remove(); return o; }, []);
+  const ICON_SVG = useMemo(() => Object.fromEntries(ICONS.map((k) => [k, iconSvgOf(k)])), []);
   const iconSvg = (btn) => { const s = btn && btn.querySelector("svg"); return s ? s.innerHTML : ""; };
+  /* v190: the floating edit bar sits just above the selected item (or below it when there is no room) */
+  useLayoutEffect(() => { const st = stage.current, b = board.current, bar = ctxRef.current; if (!st || !b || !sel.length || !docRef.current) { setCpos(null); return; } const L = docRef.current.els.filter((e) => sel.includes(e.id)); if (!L.length) { setCpos(null); return; }
+    const bx = { x: Math.min(...L.map((e) => e.x)), y: Math.min(...L.map((e) => e.y)), r: Math.max(...L.map((e) => e.x + e.w)), b: Math.max(...L.map((e) => e.y + e.h)) };
+    const sr = st.getBoundingClientRect(), br = b.getBoundingClientRect(), scr = screen.current ? screen.current.getBoundingClientRect() : sr, bh = bar ? bar.offsetHeight : 44, bw = bar ? bar.offsetWidth : 320;
+    let top = br.top - sr.top + bx.y * z - bh - 14; const minTop = Math.max(6, scr.top - sr.top - bh - 6);
+    if (top < minTop) top = Math.max(minTop, Math.min(br.top - sr.top + bx.b * z + 14, scr.bottom - sr.top - bh - 6)); top = Math.min(top, sr.height - bh - 6);
+    let left = br.left - sr.left + ((bx.x + bx.r) / 2) * z - bw / 2; left = Math.max(6, Math.min(left, sr.width - bw - 6));
+    setCpos((p) => (p && Math.abs(p.top - top) < 1 && Math.abs(p.left - left) < 1 ? p : { top: Math.round(top), left: Math.round(left) })); });
 
   if (conv || !doc) return <div className="lbc-boot"><span className="pub-spin" /><b>Opening the canvas…</b><small>Turning your page into movable pieces</small></div>;
   const u = (v) => (v || 0) + "px";
   const bbox = S.length ? { x: Math.min(...S.map((e) => e.x)), y: Math.min(...S.map((e) => e.y)), r: Math.max(...S.map((e) => e.x + e.w)), b: Math.max(...S.map((e) => e.y + e.h)) } : null;
   const SET = (o) => upd(sel, o);
-  const Num = ({ l, v, on, step = 1, min, w = 64 }) => <label className="lbc-num" style={{ width: w }}><small>{l}</small><input type="number" value={Math.round(v * 100) / 100} step={step} min={min} onChange={(e) => e.target.value !== "" && on(+e.target.value)} /></label>;
-  const Col = ({ v, on, title = "Colour" }) => <label className="lbc-col" title={title}><i style={{ background: v }} /><input type="color" value={/^#[0-9a-f]{6}$/i.test(v || "") ? v : "#111827"} onChange={(e) => on(e.target.value)} /></label>;
 
+  const uploadOne = async (f) => { const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(f); }); let url = data; try { url = (await imgPut(data)) || data; } catch { /* stays inside the page */ } setUps((x) => [url, ...x.filter((y) => y !== url)].slice(0, 40)); return url; };
+  const capi = { doc, setDoc, upd, sel, setSel, S, one, SET, order, dup, del, W, integ, setToast, id_, icons: ICONS, iconSvg: iconSvgOf, preset: (t) => ({ text: PRESETS.p, button: PRESETS.button, shape: PRESETS.rect, image: () => PRESETS.image(), form: PRESETS.form, countdown: PRESETS.countdown, line: PRESETS.line, video: PRESETS.video, icon: () => PRESETS.icon("star", iconSvgOf("star")) }[t] || (() => null))(),
+    reveal: (e) => { const sc = screen.current; if (!sc) return; const t = e.y * z, b = (e.y + (e.h || 0)) * z; if (t < sc.scrollTop + 20 || b > sc.scrollTop + sc.clientHeight - 20) sc.scrollTo({ top: Math.max(0, t - 60), behavior: "smooth" }); },
+    fonts: FONTS, grads: GRADS, swatch: SWATCH, anims: ANIMS, AUTO_H, upload: (cb) => { fillCb.current = cb; fillIn.current.click(); }, replace: () => replIn.current.click() };
   return (
     <div className="lbc-app" onDragOver={(e) => e.preventDefault()}>
       <header className="lbc-top">
@@ -396,8 +422,9 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
           : <button className="lbc-btn" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); setToast("✓ Saved"); }}>💾 Save</button>}
       </header>
       <div className="lbc-body">
-        <nav className="lbc-rail">{SIDE.map(([k, l, ic]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}><Icon n={ic} s={20} /><small>{l}</small></button>)}</nav>
-        <aside className="lbc-panel">
+        <nav className="lbc-rail">{SIDE.map(([k, l, ic]) => <button key={k} className={tab === k && leftOpen ? "on" : ""} title={tab === k && leftOpen ? "Click again to hide this panel" : l} onClick={() => { if (tab === k) setLeftOpen(!leftOpen); else { setTab(k); setLeftOpen(true); } }}><Icon n={ic} s={20} /><small>{l}</small></button>)}</nav>
+        {leftOpen && <aside className={"lbc-panel" + (tab === "layers" ? " wide" : "")}>
+          <button className="lbc-pclose" title="Hide panel" onClick={() => setLeftOpen(false)}>⟨</button>
           {tab === "sections" && <>
             <h4>Ready-made sections</h4>
             <p className="lbc-hint">Drag one onto the page (it goes between two parts and pushes the rest down), or click to add it at the end.</p>
@@ -438,23 +465,18 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
             <h4>Page length</h4><div className="lbc-row"><Num l="Height (px)" w={110} v={doc.h} on={(v) => setDoc((d) => ({ ...d, h: Math.max(400, v) }))} /><button className="lbc-btn sm" onClick={() => setDoc((d) => ({ ...d, h: d.h + 300 }))}>+ Add space</button></div>
             <h4>Around the page on big screens</h4><div className="lbc-row"><Col v={doc.outer} on={(c) => setDoc((d) => ({ ...d, outer: c }))} /><small className="lbc-hint">Colour beside the phone-width page on tablets / computers</small></div>
           </>}
-          {tab === "layers" && <>
-            <h4>Layers <small>(top = in front)</small></h4>
-            <div className="lbc-layers">{[...els].reverse().map((e) => <div key={e.id} className={"lbc-ly" + (sel.includes(e.id) ? " on" : "") + (e.hidden ? " hid" : "")} draggable onDragStart={(ev) => ev.dataTransfer.setData("text/lb-layer", e.id)} onDragOver={(ev) => ev.preventDefault()}
-              onDrop={(ev) => { ev.preventDefault(); ev.stopPropagation(); const from = ev.dataTransfer.getData("text/lb-layer"); if (!from || from === e.id) return; setDoc((d) => { const a = d.els.filter((x) => x.id !== from), m = d.els.find((x) => x.id === from), at = a.findIndex((x) => x.id === e.id); a.splice(at + 1, 0, m); return { ...d, els: a }; }); }}
-              onClick={(ev) => setSel(ev.shiftKey ? [...new Set([...sel, e.id])] : [e.id])}>
-              <span className="lbc-lyi">{e.type === "text" ? "T" : e.type === "image" ? "🖼" : e.type === "button" ? "🔘" : e.type === "form" ? "📝" : e.type === "icon" || e.type === "svg" ? "★" : "■"}</span>
-              <input value={e.name || e.type} onChange={(ev) => upd([e.id], { name: ev.target.value }, false)} onClick={(ev) => ev.stopPropagation()} />
-              <button title={e.hidden ? "Show" : "Hide"} onClick={(ev) => { ev.stopPropagation(); upd([e.id], { hidden: !e.hidden }); }}><Icon n={e.hidden ? "eyeoff" : "eye"} s={14} /></button>
-              <button title={e.lock ? "Unlock" : "Lock"} className={e.lock ? "on" : ""} onClick={(ev) => { ev.stopPropagation(); upd([e.id], { lock: !e.lock }); }}><Icon n="lock" s={13} /></button></div>)}</div>
-          </>}
-          <input ref={fileIn} type="file" hidden multiple accept="image/*" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
-          <input ref={replIn} type="file" hidden accept="image/*" onChange={(e) => { upload(e.target.files, true); e.target.value = ""; }} />
-        </aside>
+          {tab === "layers" && <><h4>Page structure</h4><LayersTree api={capi} /></>}
+          {tab === "ai" && <AiPanel api={capi} />}
+        </aside>}
+        <input ref={fileIn} type="file" hidden multiple accept="image/*" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
+        <input ref={replIn} type="file" hidden accept="image/*" onChange={(e) => { upload(e.target.files, true); e.target.value = ""; }} />
+        <input ref={fillIn} type="file" hidden accept="image/*" onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; if (f && fillCb.current) uploadOne(f).then(fillCb.current); }} />
 
         <main className="lbc-stage" ref={stage} onPointerDown={(e) => { if (e.target === stage.current || e.target.classList.contains("lbc-wrap")) { setSel([]); setEdit(null); } }}>
           {/* context bar: changes with what is selected */}
-          <div className="lbc-ctx" onPointerDown={(e) => e.stopPropagation()}>{!S.length ? <span className="lbc-ctx-h">Click anything on the page to change it · drag from the left to add · Ctrl+Z undo</span> : <>
+          {!S.length && <div className="lbc-hintpill">Click anything on the phone to change it · drag from the left to add · scroll inside the phone</div>}
+          {S.length > 0 && !edit && !ctxOpen && <button className="lbc-ctxpill" style={cpos ? { top: cpos.top + 6, left: cpos.left } : { visibility: "hidden" }} ref={ctxRef} onPointerDown={(e) => e.stopPropagation()} onClick={() => setCtxOpen(true)} title="Show the edit bar">✎ Edit</button>}
+          {S.length > 0 && !edit && ctxOpen && <div className="lbc-ctx" ref={ctxRef} style={cpos ? { top: cpos.top, left: cpos.left } : { visibility: "hidden" }} onPointerDown={(e) => e.stopPropagation()}><>
             {one && (one.type === "text" || one.type === "button" || one.type === "form" || one.type === "countdown") && <select value={one.font} onChange={(e) => SET({ font: e.target.value })} style={{ fontFamily: one.font }}>{[...new Set([one.font, ...FONTS])].map((f) => <option key={f} style={{ fontFamily: f }}>{f}</option>)}</select>}
             {one && (one.type === "text" || one.type === "button") && <><div className="lbc-step"><button onClick={() => SET({ size: Math.max(6, one.size - 1) })}>−</button><input type="number" value={one.size} onChange={(e) => SET({ size: +e.target.value || one.size })} /><button onClick={() => SET({ size: one.size + 1 })}>+</button></div>
               <Col v={one.color} on={(c) => SET({ color: c })} title="Text colour" />
@@ -467,27 +489,31 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
             {one && one.type === "image" && <><button className="lbc-btn sm" onClick={() => replIn.current.click()}>Replace</button><button className={"lbc-ic" + (one.flipX ? " on" : "")} title="Flip" onClick={() => SET({ flipX: !one.flipX })}>⇋</button><button className={"lbc-ic" + (one.flipY ? " on" : "")} title="Flip vertically" onClick={() => SET({ flipY: !one.flipY })}>⇵</button><select value={one.fit} onChange={(e) => SET({ fit: e.target.value })}><option value="cover">Fill (crop)</option><option value="contain">Fit (whole picture)</option><option value="fill">Stretch</option></select></>}
             {one && (one.type === "shape" || one.type === "image" || one.type === "button" || one.type === "video" || one.type === "form" || one.type === "countdown") && <label className="lbc-mini" title="Rounded corners"><small>◜</small><input type="number" value={one.radius >= 999 ? 999 : one.radius || 0} onChange={(e) => SET({ radius: +e.target.value })} /></label>}
             <span className="lbc-csep" />
-            <label className="lbc-mini" title="See-through"><small>◐</small><input type="range" min="0" max="1" step="0.05" value={S[0].opacity ?? 1} onChange={(e) => SET({ opacity: +e.target.value })} /></label>
             <button className="lbc-ic" title="Bring forward" onClick={() => order("up")}>⬆</button><button className="lbc-ic" title="Send backward" onClick={() => order("down")}>⬇</button>
             <button className="lbc-ic" title="Copy (Ctrl+D)" onClick={() => dup()}><Icon n="copy" s={15} /></button>
             <button className={"lbc-ic" + (S.every((e) => e.lock) ? " on" : "")} title="Lock" onClick={() => SET({ lock: !S.every((e) => e.lock) })}><Icon n="lock" s={14} /></button>
             <button className="lbc-ic danger" title="Delete (Del)" onClick={del}><Icon n="trash" s={15} /></button>
-          </>}</div>
+            <span className="lbc-csep" />
+            <button className="lbc-ic ai" title="Change with AI" onClick={() => { setTab("ai"); setLeftOpen(true); }}>✨</button>
+            <button className="lbc-ic" title="More settings (right panel)" onClick={() => setRightOpen(true)}>⚙</button>
+            <button className="lbc-ic" title="Hide this bar" onClick={() => setCtxOpen(false)}>✕</button>
+          </></div>}
 
-          <div className="lbc-wrap" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-            <div className="lbc-phone" style={{ width: W * z + 24, height: doc.h * z + 24 }}>
-              <div ref={board} className="lbc-board" onClickCapture={(e) => { if (e.target.closest("a,button,form")) e.preventDefault(); }} style={{ width: W, height: doc.h, transform: `scale(${z})`, ...(doc.bg && /gradient/.test(doc.bg) ? { background: doc.bg } : { backgroundColor: doc.bg }) }} onPointerDown={(e) => { if (e.target === board.current || e.target.classList.contains("lbc-bgl")) startMarquee(e); }}>
+          <div className="lbc-wrap" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onWheel={(e) => { if (screen.current && !screen.current.contains(e.target)) screen.current.scrollTop += e.deltaY; }}>
+            <div className="lbc-phone" style={{ width: W * z + 24, height: screenH + 24 }}>
+              <div className="lbc-screen" ref={screen} style={{ width: W * z, height: screenH }} onScroll={() => setScrollT((t) => t + 1)}>
+              <div className="lbc-sizer" style={{ width: W * z, height: doc.h * z + 46 }}>
+              <div ref={board} className="lbc-board" onClickCapture={(e) => { if (e.target.closest("a,button,form")) e.preventDefault(); }} style={{ width: W, height: doc.h, transform: `scale(${z})`, ...styleObj(fillCss(doc.bg, { bgSize: doc.bgSize, bgPos: doc.bgPos })) }} onPointerDown={(e) => { if (e.target === board.current || e.target.classList.contains("lbc-bgl")) startMarquee(e); }}>
                 {doc.bgImg && <div className="lbc-bgl" style={{ backgroundImage: `url("${doc.bgImg}")` }} />}{doc.overlay && <div className="lbc-bgl" style={{ background: doc.overlay }} />}
                 {els.map((e, i) => e.hidden ? null : (
                   <div key={e.id} className={"lbc-e" + (sel.includes(e.id) ? " sel" : "") + (e.lock ? " locked" : "")} style={{ left: e.x, top: e.y, width: e.w, height: AUTO_H(e) ? "auto" : e.h, zIndex: i + 1 }}
                     onPointerDown={(ev) => startDrag(ev, e)} onDoubleClick={() => { if (e.type === "text" && !e.lock) setEdit(e.id); }}>
-                    <div className="lbc-r" ref={AUTO_H(e) ? (n) => measure(e.id, n) : undefined} style={{ transform: `rotate(${e.rot || 0}deg) ${e.flipX ? "scaleX(-1)" : ""} ${e.flipY ? "scaleY(-1)" : ""}`, opacity: e.opacity ?? 1, height: AUTO_H(e) ? "auto" : "100%" }}>
+                    <div className="lbc-r" ref={AUTO_H(e) ? (n) => measure(e.id, n) : undefined} style={{ transform: `rotate(${e.rot || 0}deg) ${e.flipX ? "scaleX(-1)" : ""} ${e.flipY ? "scaleY(-1)" : ""}`, opacity: e.opacity ?? 1, height: AUTO_H(e) ? "auto" : "100%", ...styleObj(fxCss(e)) }}>
                       {edit === e.id ? <div className="lbc-t lbc-edit" ref={(n) => { if (n && !n.__f) { n.__f = 1; n.innerHTML = e.html; n.focus(); const r = document.createRange(); r.selectNodeContents(n); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } }} contentEditable suppressContentEditableWarning
                         onBlur={(ev) => { const h = ev.currentTarget.innerHTML; setEdit(null); if (h !== e.html) upd([e.id], { html: h }); }} onKeyDown={(ev) => { if (ev.key === "Escape") ev.currentTarget.blur(); }} {...{ style: styleObj(txtCss(e, u)) }} />
                         : <div className="lbc-c" dangerouslySetInnerHTML={{ __html: elHtml(e, u, false) }} />}
                     </div>
                   </div>))}
-                {doc.h > 900 && <i className="lbc-fold" style={{ top: 844 }}><em>end of first phone screen</em></i>}
                 {guides.map((g, k) => <i key={k} className={"lbc-guide " + g.d} style={g.d === "x" ? { left: g.v } : { top: g.v }} />)}
                 {mq && <i className="lbc-mq" style={{ left: mq.x, top: mq.y, width: mq.w, height: mq.h }} />}
                 {bbox && !edit && <div className="lbc-selbox" style={{ left: bbox.x, top: bbox.y, width: bbox.r - bbox.x, height: bbox.b - bbox.y, transform: one && one.rot ? `rotate(${one.rot}deg)` : "", "--z": z }}>
@@ -496,43 +522,16 @@ export default function CanvasStudio({ page, onSave, onBack, onPreview, unsaved 
                     <em className="lbc-dim">{Math.round(one.w)} × {Math.round(one.h)}{one.rot ? ` · ${one.rot}°` : ""}</em></>}
                 </div>}
               </div>
-              <div className="lbc-hgrip" onPointerDown={startPageH} title="Drag to make the page longer or shorter">⋯ drag to change page length ⋯</div>
+              <div className="lbc-hgrip" style={{ top: doc.h * z + 8 }} onPointerDown={startPageH} title="Drag to make the page longer or shorter">⋯ drag to change page length ⋯</div>
+              </div></div>
+              {screen.current && screen.current.scrollHeight > screenH + 4 && <i className="lbc-sbar" style={{ height: Math.max(30, screenH * screenH / screen.current.scrollHeight), top: 12 + (screenH - Math.max(30, screenH * screenH / screen.current.scrollHeight)) * (screen.current.scrollTop / Math.max(1, screen.current.scrollHeight - screenH)) }} />}
             </div>
           </div>
         </main>
 
-        {/* right: exact numbers, link, animation, item settings */}
-        <aside className="lbc-props">
-          {!one ? <>
-            <h4>{S.length > 1 ? S.length + " items selected" : "Page"}</h4>
-            {S.length > 1 ? <><p className="lbc-hint">Drag to move them together. Line them up:</p>
-              <div className="lbc-grid3">{[["left", "⇤ Left"], ["hc", "↔ Center"], ["right", "Right ⇥"], ["top", "⤒ Top"], ["vc", "↕ Middle"], ["bottom", "Bottom ⤓"]].map(([k, l]) => <button key={k} onClick={() => { const b = bbox; upd(sel, (e) => (k === "left" ? { x: b.x } : k === "right" ? { x: b.r - e.w } : k === "hc" ? { x: Math.round((b.x + b.r) / 2 - e.w / 2) } : k === "top" ? { y: b.y } : k === "bottom" ? { y: b.b - e.h } : { y: Math.round((b.y + b.b) / 2 - e.h / 2) })); }}>{l}</button>)}</div>
-              <button className="lbc-btn sm" onClick={() => upd(sel, (e) => ({ x: Math.round((W - e.w) / 2) }))}>Center on the page</button></>
-              : <><p className="lbc-hint">Phone width 390 px · page length {doc.h} px.</p><p className="lbc-hint">Shortcuts: Ctrl+Z / Y · Ctrl+D copy · Del delete · arrows nudge (Shift = 10) · double-click text to type · Alt while dragging = no snapping.</p></>}
-          </> : <>
-            <h4>{one.name || one.type}</h4>
-            <div className="lbc-grid2"><Num l="X" v={one.x} on={(v) => SET({ x: v })} /><Num l="Y" v={one.y} on={(v) => SET({ y: v })} /><Num l="Width" v={one.w} on={(v) => SET({ w: Math.max(4, v) })} />{!AUTO_H(one) && <Num l="Height" v={one.h} on={(v) => SET({ h: Math.max(1, v) })} />}<Num l="Rotate °" v={one.rot || 0} on={(v) => SET({ rot: v })} /></div>
-            <div className="lbc-row"><button className="lbc-btn sm" onClick={() => SET({ x: Math.round((W - one.w) / 2) })}>↔ Center</button><button className="lbc-btn sm" onClick={() => order("front")}>To front</button><button className="lbc-btn sm" onClick={() => order("back")}>To back</button></div>
-            {(one.type === "button" || one.type === "text" || one.type === "image") && <label className="lbc-field"><small>{one.type === "button" ? "Button goes to" : "Link (optional)"}</small><input value={one.type === "button" ? one.href || "" : one.link || ""} placeholder="#form · https://… · https://wa.me/91…" onChange={(e) => SET(one.type === "button" ? { href: e.target.value } : { link: e.target.value })} /></label>}
-            {one.type === "button" && <label className="lbc-field"><small>Button text</small><input value={one.text} onChange={(e) => SET({ text: e.target.value })} /></label>}
-            {one.type === "image" && <><h5>Adjust</h5>{[["bright", "Brightness", 0, 200], ["contrast", "Contrast", 0, 200], ["sat", "Saturation", 0, 200], ["blur", "Blur", 0, 20]].map(([k, l, a, b]) => <label key={k} className="lbc-rg"><small>{l}</small><input type="range" min={a} max={b} value={one[k] ?? (k === "blur" ? 0 : 100)} onChange={(e) => SET({ [k]: +e.target.value })} /></label>)}
-              <label className="lbc-field"><small>Picture link</small><input value={one.src} onChange={(e) => SET({ src: e.target.value })} /></label><label className="lbc-field"><small>Description (for Google)</small><input value={one.alt || ""} onChange={(e) => SET({ alt: e.target.value })} /></label></>}
-            {one.type === "video" && <label className="lbc-field"><small>YouTube link</small><input value={one.url} onChange={(e) => SET({ url: e.target.value })} /></label>}
-            {one.type === "countdown" && <><label className="lbc-field"><small>Counts down to</small><input type="datetime-local" value={one.date} onChange={(e) => SET({ date: e.target.value })} /></label><Col v={one.color} on={(c) => SET({ color: c })} title="Number colour" /></>}
-            {one.type === "form" && <><label className="lbc-field"><small>Title</small><input value={one.title} onChange={(e) => SET({ title: e.target.value })} /></label>
-              {one.fields.map((f, k) => <div key={k} className="lbc-ff"><input value={f.label} onChange={(e) => SET({ fields: one.fields.map((x, j) => (j === k ? { ...x, label: e.target.value } : x)) })} /><select value={f.type} onChange={(e) => SET({ fields: one.fields.map((x, j) => (j === k ? { ...x, type: e.target.value } : x)) })}>{["text", "tel", "email", "number", "date"].map((t) => <option key={t}>{t}</option>)}</select><button onClick={() => SET({ fields: one.fields.filter((_, j) => j !== k) })}>×</button></div>)}
-              <button className="lbc-btn sm" onClick={() => SET({ fields: [...one.fields, { label: "City", type: "text", name: "field" + (one.fields.length + 1) }] })}>+ Add field</button>
-              <label className="lbc-field"><small>Button text</small><input value={one.btn} onChange={(e) => SET({ btn: e.target.value })} /></label>
-              <label className="lbc-field"><small>Thank-you message</small><input value={one.success || ""} onChange={(e) => SET({ success: e.target.value })} /></label>
-              <div className="lbc-row"><span className="lbc-hint">Card</span><Col v={one.card} on={(c) => SET({ card: c })} /><span className="lbc-hint">Button text</span><Col v={one.color} on={(c) => SET({ color: c })} /></div>
-              <p className="lbc-hint">✓ Every entry goes to Leads, like any form.</p></>}
-            {(one.type === "shape" || one.type === "image" || one.type === "button") && <><h5>Border & shadow</h5><div className="lbc-row"><Num l="Border" w={70} v={(one.border && one.border.w) || 0} on={(v) => SET({ border: { ...(one.border || { color: "#111827", style: "solid" }), w: v } })} /><Col v={(one.border && one.border.color) || "#111827"} on={(c) => SET({ border: { ...(one.border || { w: 2, style: "solid" }), color: c } })} />
-              <select value={one.bshadow ? "on" : ""} onChange={(e) => SET({ bshadow: e.target.value ? "0 14px 34px rgba(17,24,39,.18)" : "" })}><option value="">No shadow</option><option value="on">Soft shadow</option></select></div></>}
-            {one.type === "text" && <label className="lbc-field"><small>Text shadow</small><select value={one.shadow ? "on" : ""} onChange={(e) => SET({ shadow: e.target.value ? "0 2px 10px rgba(0,0,0,.35)" : "" })}><option value="">None</option><option value="on">Soft</option></select></label>}
-            <h5>Animation (on the live page)</h5>
-            <div className="lbc-anims">{ANIMS.map(([k, l]) => <button key={k} className={(one.anim || "") === k ? "on" : ""} onClick={() => SET({ anim: k })}>{l}</button>)}</div>
-          </>}
-        </aside>
+        {/* right: every setting for what is selected */}
+        {rightOpen ? <aside className="lbc-props"><PropsPanel key={one ? one.id : S.length > 1 ? "multi" : "page"} api={{ ...capi, onClose: () => setRightOpen(false) }} /></aside>
+          : <button className="lbc-propsopen" onClick={() => setRightOpen(true)} title="Show settings">⚙<small>Settings</small></button>}
       </div>
       {phones && <PhoneTest html={canvasHtml(doc, page.name)} onClose={() => setPhones(false)} />}
       {toast && <div className="lbc-toast">{toast}</div>}

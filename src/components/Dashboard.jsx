@@ -439,7 +439,7 @@ export default function Dashboard({ user, onLogout }) {
   const cvp = canvasId && projects.find((p) => p.id === canvasId);
   if (cvp) return (
     <Suspense fallback={<div className="lbc-boot"><span className="pub-spin" /><b>Opening the canvas…</b></div>}>
-      <CanvasStudio key={cvp.id} page={cvp} unsaved={!!cvp.unsaved} kept={!!cvp.kept}
+      <CanvasStudio key={cvp.id} integ={integ} page={cvp} unsaved={!!cvp.unsaved} kept={!!cvp.kept}
         onSaveProject={() => { if (saveDraft(cvp.id)) setToast("✓ “" + cvp.name + "” saved to your projects"); }} onSaveDraft={() => keepDraft(cvp.id)} onDiscard={() => { discardDraft(cvp.id); closeCanvas(); }}
         onSave={(h) => setProjects((ps) => ps.map((p) => (p.id === cvp.id ? { ...p, updated: Date.now(), pages: p.pages.map((x, k) => (k === 0 ? { ...x, html: h } : x)) } : p)))} onBack={closeCanvas} onPreview={() => openPreview(cvp, "mobile")} />
       {toast && <div className="dash-toast">{toast}</div>}
