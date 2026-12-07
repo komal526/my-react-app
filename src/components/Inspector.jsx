@@ -836,6 +836,9 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
         <button onMouseDown={keep} onClick={() => { setMore(false); el.classList.toggle("lb-hide-all"); a.changed(); }}><Icon n="eyeoff" s={14} />{el.classList.contains("lb-hide-all") ? "Show on site" : "Hide on site"}</button>
         <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("adv"); }}><Icon n="code" s={14} />ID, CSS &amp; code</button>
         <button onMouseDown={keep} onClick={() => { setMore(false); onOpen("layers"); }}><Icon n="layers" s={14} />Show in Layers</button>
+        {el.closest && el.closest("form") && a.addForm && (el.closest("form").hasAttribute("data-lb-form-id")
+          ? <div className="qb-fsaved">📋 Saved in <b>Forms</b> as “{((a.forms || []).find((x) => x.id === el.closest("form").getAttribute("data-lb-form-id")) || {}).name || el.closest("form").getAttribute("data-lb-form")}”</div>
+          : <div className="qb-fsave" onMouseDown={(e) => e.stopPropagation()}><LinkForm form={el.closest("form")} a={a} changed={() => a.changed()} /></div>)}
       </div>}
       </span>
       <span className="qb-sep" />
@@ -873,7 +876,13 @@ export function formDefFrom(form, name) {
     fields.push(f);
   });
   const btn = form.querySelector("button:not([type=button]),input[type=submit]");
-  return { id: "f" + uid(), name, template: "page", fields, settings: { ...FORM_DEF, title: name, submit: btn ? (btn.value || btn.textContent || "Submit").trim().slice(0, 40) : "Submit", success: form.getAttribute("data-lb-success") || FORM_DEF.success }, fromPage: true, created: Date.now(), updated: Date.now() };
+  /* keep the page form's colours in the builder copy */
+  const w = form.ownerDocument.defaultView, hx = (c) => { const m = String(c || "").match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/); return m && (m[4] === undefined || +m[4] > 0.5) ? "#" + [m[1], m[2], m[3]].map((v) => Math.round(+v).toString(16).padStart(2, "0")).join("") : ""; };
+  const look = {}; try { const fs = w.getComputedStyle(form), bs = btn ? w.getComputedStyle(btn) : null, inp = form.querySelector("input,textarea,select"), is = inp ? w.getComputedStyle(inp) : null;
+    if (bs && hx(bs.backgroundColor)) look.color = hx(bs.backgroundColor); if (hx(fs.backgroundColor)) look.cardBg = hx(fs.backgroundColor); if (hx(fs.color)) look.text = hx(fs.color);
+    if (is) { if (hx(is.backgroundColor)) look.inputBg = hx(is.backgroundColor); if (hx(is.color)) look.inputText = hx(is.color); if (hx(is.borderTopColor)) look.inputBorder = hx(is.borderTopColor); }
+    if (bs && hx(bs.color)) look.btn = { fg: hx(bs.color) }; } catch { /* keep the defaults */ }
+  return { id: "f" + uid(), name, template: "page", fields, settings: { ...FORM_DEF, ...look, title: name, submit: btn ? (btn.value || btn.textContent || "Submit").trim().slice(0, 40) : "Submit", success: form.getAttribute("data-lb-success") || FORM_DEF.success }, fromPage: true, created: Date.now(), updated: Date.now() };
 }
 function LinkForm({ form, a, changed }) {
   const [name, setName] = useState(form.getAttribute("data-lb-form") || "Website form"), [done, setDone] = useState("");

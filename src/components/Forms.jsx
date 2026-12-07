@@ -1,10 +1,11 @@
 // LaunchBuilder v103 — Forms.jsx
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ScratchCard from "./Scratch.jsx";
 import Builder from "./FormBuilder.jsx";
 import { FORM_TEMPLATES as FT0, FORM_DEF, newForm, uid, ago, formUrl, kvHist, formsOnServer } from "../lib.js";
 import { formPageHtml } from "./tools.js";
+import { isDeleted } from "../cloud.js";
 
 /* ================= Forms: templates, drag & drop builder, share link, embed, add to page ================= */
 const copy = async (t, done) => { try { await navigator.clipboard.writeText(t); done && done(); } catch { window.prompt("Copy this:", t); } };
@@ -117,16 +118,25 @@ function Gallery({ onPick, onClose, integ, initial = null }) {
   );
 }
 
-export default function Forms({ forms, onSave, projects, leads, onAddToPage, onLeads, integ, onIntegrations, onLive }) {
-  const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false);
+export default function Forms({ forms, onSave, projects, leads, onAddToPage, onLeads, integ, onIntegrations, onLive, onUsePage }) {
+  const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false), [healed, setHealed] = useState(0);
+  /* v191: every form you made stays in this list until YOU delete it. If one is missing here but your server still has it
+     (it is saved there whenever a form is created or published), it is put back automatically — no need for Recover forms. */
+  const formsRef = useRef(forms); formsRef.current = forms;
+  useEffect(() => { let dead = false;
+    formsOnServer().then((r) => { if (dead) return; const have = new Set(formsRef.current.map((f) => f.id));
+      const back = (r.forms || []).filter((f) => f && f.id && !have.has(f.id) && !isDeleted(f.id) && f.def && Array.isArray(f.def.fields) && f.def.fields.length).map((f) => ({ ...f.def, id: f.id, name: f.def.name || f.name || "Form" }));
+      if (back.length) { onSave([...back, ...formsRef.current.filter((f) => !back.some((x) => x.id === f.id))]); setHealed(back.length); } }).catch(() => {});
+    return () => { dead = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = forms.find((x) => x.id === open);
   const countLeads = (f) => leads.filter((l) => l.formId === f.id).length;
   const usedOn = (f) => projects.reduce((n, p) => n + p.pages.filter((pg) => pg.html.includes(`data-lb-form-id="${f.id}"`)).length, 0);
   const put = (f) => onSave(forms.some((x) => x.id === f.id) ? forms.map((x) => (x.id === f.id ? f : x)) : [f, ...forms]);
-  if (cur) return <Builder form={cur} onChange={put} onBack={() => setOpen(null)} projects={projects} onAddToPage={onAddToPage} usedOn={usedOn(cur)} leads={leads} integ={integ} onIntegrations={onIntegrations} onLeads={onLeads} onLive={onLive} />;
+  if (cur) return <Builder form={cur} onUsePage={onUsePage} onChange={put} onBack={() => setOpen(null)} projects={projects} onAddToPage={onAddToPage} usedOn={usedOn(cur)} leads={leads} integ={integ} onIntegrations={onIntegrations} onLeads={onLeads} onLive={onLive} />;
   return (
     <div onClick={() => setMenu(null)}>
       <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><button className="fm-recb" onClick={() => setRec(true)} title="Bring back forms that went missing">↺ Recover forms</button><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
+      {healed > 0 && <p className="fm-healed">✓ {healed} form{healed === 1 ? " was" : "s were"} missing from this list and {healed === 1 ? "has" : "have"} been put back automatically.<button onClick={() => setHealed(0)}>✕</button></p>}
       {rec && <Recover forms={forms} projects={projects} onClose={() => setRec(false)} onAdd={(list) => { onSave([...list, ...forms.filter((f) => !list.some((x) => x.id === f.id))]); setRec(false); window.alert(list.length + " form" + (list.length === 1 ? "" : "s") + " brought back."); }} />}
       {!forms.length ? (
         <InlineTemplates integ={integ} title="Start with a form template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />

@@ -372,6 +372,14 @@ export default function Dashboard({ user, onLogout }) {
     clearTimeout(syncT.current);
     syncT.current = setTimeout(() => setProjects((ps) => ps.map((p) => ({ ...p, pages: p.pages.map((x) => ({ ...x, html: changed.reduce((h, f) => syncFormInHtml(h, f, integ), x.html) })) }))), 500);
   };
+  /* v191: a form saved from a page (it keeps the page's own design) → put the builder's version on the page instead, so it stays linked */
+  const useFormOnPages = (f) => {
+    const f2 = { ...f, fromPage: false, updated: Date.now() };
+    setProjects((ps) => ps.map((p) => { let hit = false; const pages = p.pages.map((x) => { if (!x.html.includes(`data-lb-form-id="${f.id}"`)) return x; const d = new DOMParser().parseFromString(x.html, "text/html"); let n = 0;
+      d.querySelectorAll(`form[data-lb-form-id="${f.id}"]`).forEach((fm) => { if (fm.closest("[data-lb-formbox]")) return; const t = d.createElement("template"); t.innerHTML = formHtml(f2, integ); const nn = t.content.firstElementChild; if (nn) { fm.replaceWith(nn); n++; } });
+      if (!n) return x; hit = true; return { ...x, html: "<!DOCTYPE html>\n" + d.documentElement.outerHTML }; }); return hit ? { ...p, pages, updated: Date.now() } : p; }));
+    onSaveForms(forms.map((x) => (x.id === f.id ? f2 : x)));
+  };
   /* "Save & update live": the form link + every published page that uses this form get the latest version now */
   const onLiveForm = async (f) => {
     await formPublish(f, formPageHtml(f, integ));
@@ -500,7 +508,7 @@ export default function Dashboard({ user, onLogout }) {
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
         {view === "import" && <ImportPage onBack={() => setView("pages")} onFile={importFile} />}
         {view === "templates" && <Templates mine={myTpl} onDeleteMine={(id) => putTpl(myTpl.filter((x) => x.id !== id))} onUse={(t) => applyTpl(t)} onSave={(t) => applyTpl(t, true)} />}
-        {view === "forms" && <Forms forms={forms} onSave={onSaveForms} onLive={onLiveForm} projects={listed} leads={leads} onAddToPage={addFormToPage} onLeads={() => setView("leads")} integ={integ} onIntegrations={() => setView("integrations")} />}
+        {view === "forms" && <Forms forms={forms} onUsePage={useFormOnPages} onSave={onSaveForms} onLive={onLiveForm} projects={listed} leads={leads} onAddToPage={addFormToPage} onLeads={() => setView("leads")} integ={integ} onIntegrations={() => setView("integrations")} />}
         {view === "calendar" && <Calendar events={cal} onSave={onSaveCal} leads={leads} projects={listed} integ={integ} onInteg={onInteg} onAddToPage={addHtmlToPage} onPatchLead={patchLead} onDeleteLead={deleteLead} />}
         {view === "integrations" && <Integrations key={igTile} initial={igTile} integ={integ} onChange={onInteg} />}
         {view === "followups" && <FollowUps leads={leads} setLeads={(list) => { setLeads(list); saveLeads(E, list); }} onPipeline={() => { localStorage.setItem("lb_leads_view", "pipeline"); setView("leads"); }} />}

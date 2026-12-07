@@ -15,7 +15,7 @@ const tfetch = (url, opts = {}, ms = 12000) => {
 };
 
 /* which saved data belongs to a user (stored in the browser as  prefix + email) */
-const SYNC = ["lb_pages_", "lb_drafts_", "lb_forms_", "lb_leads_sync_", "lb_leads_", "lb_cal_", "lb_events_", "lb_evsync_", "lb_integrations_", "lb_mytpl_", "lb_pipes_", "lb_lms_", "lb_lmsx_", "lb_lf_"];
+const SYNC = ["lb_dels_", "lb_pages_", "lb_drafts_", "lb_forms_", "lb_leads_sync_", "lb_leads_", "lb_cal_", "lb_events_", "lb_evsync_", "lb_integrations_", "lb_mytpl_", "lb_pipes_", "lb_lms_", "lb_lmsx_", "lb_lf_"];
 const stamps = {}; /* key → last updated_at we know about (to spot changes made on other devices) */
 /* v118: a second copy on your own server (lb-server.php) — devices take the newest copy from Supabase or the server */
 const sstamps = {};
@@ -223,7 +223,24 @@ function see(ck, v) {
    sync, another tab) can never make it disappear — it stays in your list, today, tomorrow and on every device. */
 const STRICT = ["lb_forms_", "lb_cal_"];
 const asked = new Set();
-if (typeof window !== "undefined") window.lbDeleted = (id) => { if (id) asked.add(id); };
+/* v191: forms / calendars you DELETED are listed in "lb_dels_" (saved in the cloud too, so every device knows).
+   Anything else is never dropped: every copy that comes from the cloud is JOINED with this browser's list. */
+const DELK = "lb_dels_";
+const dels = () => { try { return (email && JSON.parse(_get.call(localStorage, DELK + email) || "{}")) || {}; } catch { return {}; } };
+export const isDeleted = (id) => !!(id && (dels()[id] || (tombs("lb_forms_")[id]) || (tombs("lb_cal_")[id])));
+const putDels = (d) => { if (!email) return; const keep = Object.entries(d).sort((a, b) => b[1] - a[1]).slice(0, 2000); try { localStorage.setItem(DELK + email, JSON.stringify(Object.fromEntries(keep))); } catch { /* full */ } };
+if (typeof window !== "undefined") window.lbDeleted = (id) => { if (!id) return; asked.add(id); putDels({ ...dels(), [id]: Date.now() }); };
+function strictJoin(p, cv, lv) {
+  if (p === DELK) { const c = parse(cv), l = parse(lv); return c && l && typeof c === "object" && typeof l === "object" ? JSON.stringify({ ...c, ...l }) : null; }
+  if (!STRICT.includes(p)) return null;
+  const c = parse(cv), l = parse(lv); if (!Array.isArray(c) || !Array.isArray(l)) return null;
+  const d = dels(), out = new Map();
+  c.forEach((x) => { const id = idOf(x); if (id && !d[id]) out.set(id, x); });
+  l.forEach((x) => { const id = idOf(x); if (!id || d[id]) return; const o = out.get(id); if (!o || stamp(x) > stamp(o)) out.set(id, x); });
+  return JSON.stringify([...out.values()]);
+}
+/* a form brought back (Recover forms, undo) is no longer "deleted" */
+function undel(ck, ov, v) { if (!STRICT.includes(ck)) return; const d = dels(), o = new Set((parse(ov) || []).map(idOf)), back = (parse(v) || []).map(idOf).filter((id) => id && d[id] && !o.has(id)); if (!back.length) return; back.forEach((id) => delete d[id]); setTimeout(() => putDels(d), 0); }
 function keepUnseen(ck, ov, v) {
   if (!UNION.includes(ck) || ov == null || ov === v) return v;
   const o = parse(ov), n = parse(v), st = seen.get(ck) || new Set(); if (!Array.isArray(o) || !Array.isArray(n)) return v;
@@ -242,7 +259,7 @@ function patch() {
   Storage.prototype.setItem = function (k, v) {
     if (this !== window.localStorage) return _set.call(this, k, v);
     /* full → free space, try again; still full → it is at least sent to the cloud, so nothing is lost */
-    { const ck0 = cloudKey(k); if (ck0) { const ov = _get.call(this, k); if (ov == null && UNION.includes(ck0)) noBase.add(ck0); const v0 = String(v); v = keepUnseen(ck0, ov, v0); if (v !== v0) setTimeout(() => window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [ck0] })), 0); noteTombs(ck0, ov, v); see(ck0, v); } }
+    { const ck0 = cloudKey(k); if (ck0) { const ov = _get.call(this, k); if (ov == null && UNION.includes(ck0)) noBase.add(ck0); const v0 = String(v); v = keepUnseen(ck0, ov, v0); undel(ck0, ov, v); if (v !== v0) setTimeout(() => window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [ck0] })), 0); noteTombs(ck0, ov, v); see(ck0, v); } }
     try { _set.call(this, k, v); } catch (e) { freeSpace(false); try { _set.call(this, k, v); } catch { freeSpace(true); try { _set.call(this, k, v); } catch (e3) { queue(k, String(v)); throw e3; } } }
     queue(k, String(v));
   };
@@ -264,7 +281,7 @@ export async function flush() {
   const t = await token();
   /* v151: a list made on a device that didn't have the saved copy yet must not replace it — keep both */
   if (t) for (const it of items) { if (!noBase.has(it[0]) || it[1] == null) continue; noBase.delete(it[0]);
-    try { const r = ((await srv({ action: "kv_get", keys: [it[0]] }, t, 30000)).rows || [])[0]; if (r && r.value) { const nx = unionVals(it[0], r.value, it[1]); if (nx !== it[1]) { it[1] = nx; try { _set.call(localStorage, it[0] + email, nx); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [it[0]] })); } } } catch { /* server not reachable */ } }
+    try { const r = ((await srv({ action: "kv_get", keys: [it[0]] }, t, 30000)).rows || [])[0]; if (r && r.value) { const j = strictJoin(it[0], r.value, it[1]), nx = j != null ? j : unionVals(it[0], r.value, it[1]); if (nx !== it[1]) { it[1] = nx; try { _set.call(localStorage, it[0] + email, nx); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [it[0]] })); } } } catch { /* server not reachable */ } }
   if (!t) { status("offline", reason("jwt expired")); items.forEach(([k, v]) => pending.set(k, v)); return; }
   const up = items.filter(([, v]) => v !== null).map(([key, value]) => ({ user_id: uid, key, value, updated_at: new Date().toISOString() }));
   const del = items.filter(([, v]) => v === null).map(([k]) => k);
@@ -307,6 +324,7 @@ export async function startCloud(user) {
     else if (lv != null && getLW(p) && getLW(p) + 2000 >= (ctime.get(p) || 0)) next = unionVals(p, cv, lv);   // changed here after the newest cloud copy → keep mine (+ anything only the cloud has)
     else if (lv == null || (last && last === hash(lv))) next = cv; // this browser has no unsaved changes → take the cloud copy
     else next = mergeVals(cv, lv);                               // both changed → keep everything
+    if (cv != null && lv != null) { const j = strictJoin(p, cv, lv); if (j != null) next = j; }   // v191: forms / calendars: never dropped
     if (next == null) return;
     if (next !== lv) { changed = true; try { _set.call(localStorage, p + email, next); } catch (e) { console.warn("browser storage full", e); } }
     if (next !== cv || (!supaErr && supaVal.get(p) !== next) || (srows && srvVal.get(p) !== next)) pending.set(p, next); else _set.call(localStorage, SYNCED(p), hash(next));
@@ -343,19 +361,21 @@ export async function pullCloud() {
     for (const [key, v] of older) {
       if (got.has(key) || pending.has(key)) continue;
       const lv = localStorage.getItem(key + email); if (lv == null) continue;
-      const next = unionVals(key, v, lv); if (next === lv) continue;
+      const j = strictJoin(key, v, lv), next = j != null ? j : unionVals(key, v, lv); if (next === lv) continue;
       try { _set.call(localStorage, key + email, next); } catch { continue; }
       pending.set(key, next); setLW(key); changed.push(key);
     }
-    for (const [key, x] of got) {
+    for (const [key, x] of [...got].sort((a, b) => (a[0] === DELK ? -1 : b[0] === DELK ? 1 : 0))) {
       if (pending.has(key)) continue;               // you're editing it right now — keep yours
       const lv = localStorage.getItem(key + email), last = localStorage.getItem(SYNCED(key));
-      const next = lv == null || (last && last === hash(lv)) ? x.value : mergeVals(x.value, lv);
+      let next = lv == null || (last && last === hash(lv)) ? x.value : mergeVals(x.value, lv);
+      if (lv != null) { const j = strictJoin(key, x.value, lv); if (j != null) next = j; }
       if (next === lv) continue;
       try { _set.call(localStorage, key + email, next); } catch { continue; }
       _set.call(localStorage, SYNCED(key), hash(next)); changed.push(key);
       if (next !== x.value) pending.set(key, next);
     }
+    if (changed.includes(DELK)) { const d = dels(); STRICT.forEach((k) => { const lv = localStorage.getItem(k + email), l = parse(lv); if (!Array.isArray(l)) return; const n = l.filter((x) => !d[idOf(x)]); if (n.length === l.length) return; const nv = JSON.stringify(n); try { _set.call(localStorage, k + email, nv); } catch { return; } pending.set(k, nv); setLW(k); changed.push(k); }); }
     if (pending.size) flush();
     if (changed.length) window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: changed }));
     return changed;

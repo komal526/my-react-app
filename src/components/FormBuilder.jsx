@@ -62,7 +62,7 @@ function Sec({ title, open: o0 = true, children }) {
 const Seg = ({ value, opts, onChange }) => <div className="fb2-seg">{opts.map(([v, l]) => <button key={String(v)} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l}</button>)}</div>;
 const Range = ({ label, value, min, max, step = 1, unit = "px", onChange }) => <label className="fb2-range"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} /></label>;
 
-export default function Builder({ form, onChange, onBack, projects, onAddToPage, usedOn, leads = [], integ, onIntegrations, onLeads, onLive }) {
+export default function Builder({ form, onChange, onBack, projects, onAddToPage, usedOn, leads = [], integ, onIntegrations, onLeads, onLive, onUsePage }) {
   const [sel, setSel] = useState(null), [side, setSide] = useState("customize"), [main, setMain] = useState("build"), [dev, setDev] = useState("desktop");
   const [note, setNote] = useState(""), [prev, setPrev] = useState(false), [q, setQ] = useState("");
   const [drop, setDrop] = useState(null), [tb, setTb] = useState(null), [target, setTarget] = useState({ pid: "", page: "" });
@@ -378,6 +378,8 @@ Rules: keep the id and name of every existing field you keep (they are data colu
         <button className="fb2-btn" onClick={() => copy(embed, () => flash("Embed code copied"))}><Icon n="code" s={15} /><span className="fb2-hide">Embed</span></button>
         <button className="fb2-btn y" onClick={() => { if (!form.live) goLive(); copy(formUrl(form.id), () => flash("Share link copied")); }}><Icon n="link" s={15} /> Copy link</button>
       </header>
+      {form.fromPage && <div className="fb2-frompage"><b>📄 This form came from your page.</b><span>Edit it here like any form — fields, colours, button, automations. On {usedOn ? `the page${usedOn > 1 ? "s" : ""} it is on` : "its page"} it still shows the page's own design{usedOn ? "" : " (the page doesn't use it right now)"}.</span>
+        {usedOn > 0 && onUsePage && <button className="fb2-btn y" onClick={() => { if (window.confirm("Show this builder version of the form on the page" + (usedOn > 1 ? "s" : "") + "? The page's own form design is replaced (you can go back with the page's version history). After this, every change you make here updates the page too.")) { onUsePage(form); flash("The page now uses this form — changes here update it"); } }}>Use this design on the page</button>}</div>}
 
       {main === "build" && <div className="fb2-grid">
         {/* ---------- left: elements ---------- */}
