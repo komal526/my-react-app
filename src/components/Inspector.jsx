@@ -867,10 +867,10 @@ function LinkForm({ form, a, changed }) {
     if (!f.fields.length) { setDone("This form has no fields to save."); return; }
     form.setAttribute("data-lb-form", n); form.setAttribute("data-lb-form-id", f.id); form.removeAttribute("data-lb-noleads");
     a.addForm(f); changed(); a.commit(); setDone("✓ Saved in Forms"); };
-  return <div className="lf-box">
+  return <div className="lfm-box">
     <b>📋 Save this form in my Forms</b>
     <p className="hint">Gives it a name in <b>Dashboard → Forms</b>, so you can turn on email / WhatsApp automations for it. Your design here stays the same.</p>
-    <div className="lf-row"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Website enquiry form" onKeyDown={(e) => e.key === "Enter" && save()} /><button className="btn primary sm" onClick={save}>Save</button></div>
+    <div className="lfm-row"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Website enquiry form" onKeyDown={(e) => e.key === "Enter" && save()} /><button className="btn primary sm" onClick={save}>Save</button></div>
     {done && <p className="hint" style={{ marginTop: 6 }}>{done}</p>}
   </div>;
 }

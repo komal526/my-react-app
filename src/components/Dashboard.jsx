@@ -189,11 +189,11 @@ export default function Dashboard({ user, onLogout }) {
     if (studio && studio.tab) history.replaceState(null, "", location.pathname + location.search);
     setStudio(null);
     /* v154: plan full → never lose the AI result: it goes to Drafts instead */
-    if (how === "save" && projects.filter((p) => !p.unsaved).length >= projLimit()) { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast(`Your plan allows ${limitText()} projects — “${n}” is kept in Drafts. Delete a project, then save it.`); return; }
-    if (how === "save") { create(n, pages, t, undefined, { save: true, open: false }); setView("projects"); setPjKind({ k: "all" }); setToast("✓ “" + n + "” saved to your projects"); }
-    else if (how === "draft") { create(n, pages, t, undefined, { open: false, kept: true }); setView("projects"); setPjKind({ k: "drafts" }); setToast("📝 “" + n + "” kept in Drafts"); }
+    if (how === "save" && projects.filter((p) => !p.unsaved).length >= projLimit()) { withForms(create(n, pages, t, undefined, { open: false, kept: true })); setView("projects"); setPjKind({ k: "drafts" }); setToast(`Your plan allows ${limitText()} projects — “${n}” is kept in Drafts. Delete a project, then save it.`); return; }
+    if (how === "save") { withForms(create(n, pages, t, undefined, { save: true, open: false })); setView("projects"); setPjKind({ k: "all" }); setToast("✓ “" + n + "” saved to your projects"); }
+    else if (how === "draft") { withForms(create(n, pages, t, undefined, { open: false, kept: true })); setView("projects"); setPjKind({ k: "drafts" }); setToast("📝 “" + n + "” kept in Drafts"); }
     else if (how === "canvas") toCanvas(n, pages, t);
-    else create(n, pages, t, undefined, { ask: false, kept: true });
+    else withForms(create(n, pages, t, undefined, { ask: false, kept: true }));
   };
   /* v186: Canvas Studio — a phone-width, Canva-style canvas for landing pages */
   const [canvasId, setCanvasId] = useState(() => { const m = location.hash.match(/^#\/canvas\/([\w-]+)/); return m ? m[1] : null; });
@@ -368,10 +368,13 @@ export default function Dashboard({ user, onLogout }) {
   };
   const keepForms = (defs) => { onSaveForms([...defs, ...loadForms(E).filter((x) => !defs.some((d) => d.id === x.id))]); defs.forEach((d) => formPublish(d, formPageHtml(d, integ)).catch(() => {})); setToast(`✓ ${defs.length} form${defs.length > 1 ? "s" : ""} from this page saved in Forms — leads and automations work for ${defs.length > 1 ? "them" : "it"}`); };
   /* project ⋯ → "Save its forms in Forms" */
-  const adoptProjectForms = async (p) => {
+  /* AI Studio / Clone results: their forms go to Forms by themselves */
+  const withForms = (p) => { if (p && p.pages && p.pages.some((x) => /<form[\s>]/i.test(x.html || ""))) setTimeout(() => adoptProjectForms(p, true), 400); return p; };
+  const adoptProjectForms = async (p, quiet = false) => {
+    if (!p.pages.some((x) => /<form[\s>]/i.test(x.html || ""))) { if (!quiet) setToast("This project has no forms to save"); return; }
     let all = [], changed = false; const pages = [];
     for (const x of p.pages) { const r = await adoptPageForms(x.html, p.name); all = all.concat(r.defs); if (r.defs.length) changed = true; pages.push(r.defs.length ? { ...x, html: r.html } : x); }
-    if (!changed) { setToast("All forms on this project are already saved in Forms ✓"); return; }
+    if (!changed) { if (!quiet) setToast("All forms on this project are already saved in Forms ✓"); return; }
     setProjects((ps) => ps.map((q) => (q.id === p.id ? { ...q, pages, updated: Date.now() } : q))); keepForms(all);
   };
 
