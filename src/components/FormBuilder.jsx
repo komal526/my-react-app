@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
 import JourneyTest from "./JourneyTest.jsx";
 import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI } from "../lib.js";
+import { pageBgCss } from "./tools.js";
+import { imgPut } from "../lib.js";
 import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
 
@@ -60,6 +62,20 @@ function Sec({ title, open: o0 = true, children }) {
   const [o, setO] = useState(o0);
   return <div className={"fb2-sec" + (o ? " on" : "")}><button className="fb2-sh" onClick={() => setO(!o)}>{title}<Icon n="chevd" s={14} /></button>{o && <div className="fb2-sb">{children}</div>}</div>;
 }
+/* v195: an optional colour (can be cleared) · a picture (link or upload) */
+function ColorOpt({ label, value, onChange, ph = "none" }) {
+  return <div className="fb2-color"><span>{label}</span><div><label className="fb2-sw" style={{ background: value || "repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/8px 8px" }}><input type="color" value={/^#[0-9a-f]{6}$/i.test(value || "") ? value : "#6366f1"} onChange={(e) => onChange(e.target.value)} /></label>
+    <input value={value || ""} placeholder={ph} onChange={(e) => onChange(e.target.value)} spellCheck={false} />{value && <button title="Remove" onClick={() => onChange("")}>✕</button>}</div></div>;
+}
+function PicField({ label, value, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const pick = (f) => { if (!f) return; setBusy(true); const r = new FileReader(); r.onload = async () => { let u = String(r.result); try { u = (await imgPut(u)) || u; } catch { /* keeps it inside the form */ } onChange(u); setBusy(false); }; r.readAsDataURL(f); };
+  return <div className="fb2-pic"><span className="fb2-lab">{label}</span>
+    <div className="fb2-picrow">{value ? <i style={{ backgroundImage: `url("${value}")` }} /> : <i className="none">No picture</i>}
+      <div><label className="fb2-btn sm">{busy ? "Uploading…" : "⬆ Upload"}<input hidden type="file" accept="image/*" onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>{value && <button className="fb2-btn sm" onClick={() => onChange("")}>Remove</button>}</div></div>
+    <input className="fb2-picurl" value={/^data:/.test(value || "") ? "" : value || ""} placeholder="…or paste a picture link (https://…)" onChange={(e) => onChange(e.target.value.trim())} /></div>;
+}
+const GTYPES = [["solid", "Solid"], ["linear", "Gradient"], ["radial", "Radial"]];
 const Seg = ({ value, opts, onChange }) => <div className="fb2-seg">{opts.map(([v, l]) => <button key={String(v)} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l}</button>)}</div>;
 const Range = ({ label, value, min, max, step = 1, unit = "px", onChange }) => <label className="fb2-range"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} /></label>;
 
@@ -250,60 +266,85 @@ Rules: keep the id and name of every existing field you keep (they are data colu
       <label>Link<input value={bt.extraUrl} placeholder="https://wa.me/919876543210" onChange={(e) => setB({ extraUrl: e.target.value.trim() })} /></label></>}
   </div>;
 
+  const pType = fx.pageType || (fx.pageBg2 ? "linear" : "solid"), cType = fx.cardType || "solid", gT = bt.gtype || "linear";
   const customize = <div className="fb2-pane fb2-styles">
-    <Sec title="Basics">
-      <Color label="Page background" value={s.pageBg} def={FORM_STYLE_DEF.pageBg} onChange={(v) => setS({ pageBg: v })} />
-      <Color label="Form card" value={s.cardBg} def={FORM_STYLE_DEF.cardBg} onChange={(v) => setS({ cardBg: v })} />
-      <Color label="Text colour" value={s.text} def={FORM_STYLE_DEF.text} onChange={(v) => setS({ text: v })} />
-      <Color label="Input background" value={s.inputBg} def={FORM_STYLE_DEF.inputBg} onChange={(v) => setS({ inputBg: v })} />
-      <Color label="Input text" value={s.inputText} def={FORM_STYLE_DEF.inputText} onChange={(v) => setS({ inputText: v })} />
-      <Color label="Input border" value={s.inputBorder} def={FORM_STYLE_DEF.inputBorder} onChange={(v) => setS({ inputBorder: v })} />
+    <Sec title="🎨 Quick colours">
       <Color label="Accent & button" value={s.color} def="#4f46e5" onChange={(v) => setS({ color: v, btn: { ...bt, bg: "" } })} />
-      <Range label="Corner radius — all" value={s.radius} min={0} max={24} onChange={(v) => setS({ radius: v })} />
+      <Color label="Text colour" value={s.text} def={FORM_STYLE_DEF.text} onChange={(v) => setS({ text: v })} />
+      <Range label="Corner radius — all" value={s.radius} min={0} max={30} onChange={(v) => setS({ radius: v })} />
+      <p className="fb2-help">Want a ready look? Open <b>Themes</b>. Every detail is below.</p>
     </Sec>
-    <Sec title="Layout" open={false}>
+    <Sec title="🖼 Page background" open={false}>
+      <Seg value={pType} opts={GTYPES} onChange={(v) => setX({ pageType: v, ...(v !== "solid" && !fx.pageBg2 ? { pageBg2: s.color } : {}) })} />
+      <Color label={pType === "solid" ? "Colour" : "From"} value={s.pageBg} def={FORM_STYLE_DEF.pageBg} onChange={(v) => setS({ pageBg: v })} />
+      {pType !== "solid" && <><Color label="To" value={fx.pageBg2} def={s.color} onChange={(v) => setX({ pageBg2: v })} /><ColorOpt label="Middle (optional)" value={fx.pageBg3} onChange={(v) => setX({ pageBg3: v })} />
+        {pType === "linear" && <Range label="Direction" value={fx.pageAng ?? 135} min={0} max={360} unit="°" onChange={(v) => setX({ pageAng: v })} />}
+        <label className="fb2-tog"><input type="checkbox" checked={!!fx.pageAnim} onChange={(e) => setX({ pageAnim: e.target.checked })} /><i />Slowly moving gradient</label></>}
+      <PicField label="Background picture" value={fx.pageImg} onChange={(v) => setX({ pageImg: v })} />
+      <ColorOpt label="Overlay (tint on top)" value={fx.pageOv} onChange={(v) => setX({ pageOv: v })} />
+      {fx.pageOv && <Range label="Overlay strength" value={fx.pageOvA ?? 45} min={0} max={95} unit="%" onChange={(v) => setX({ pageOvA: v })} />}
+      <p className="fb2-help">Shows behind the form on its share link and in the test.</p>
+    </Sec>
+    <Sec title="🪟 Form card" open={false}>
+      <Seg value={s.style} opts={[["card", "Card"], ["plain", "No card"]]} onChange={(v) => setS({ style: v })} />
+      {s.style === "card" && <>
+        <Seg value={cType} opts={[["solid", "Colour"], ["grad", "Gradient"], ["glass", "Glass"], ["image", "Picture"]]} onChange={(v) => setX({ cardType: v })} />
+        <Color label={cType === "grad" ? "From" : cType === "glass" ? "Glass colour" : "Card colour"} value={s.cardBg} def={FORM_STYLE_DEF.cardBg} onChange={(v) => setS({ cardBg: v })} />
+        {cType === "grad" && <><Seg value={fx.cardGradType || "linear"} opts={[["linear", "Linear"], ["radial", "Radial"]]} onChange={(v) => setX({ cardGradType: v })} /><Color label="To" value={fx.cardBg2} def={s.color} onChange={(v) => setX({ cardBg2: v })} /><ColorOpt label="Middle (optional)" value={fx.cardBg3} onChange={(v) => setX({ cardBg3: v })} />{(fx.cardGradType || "linear") === "linear" && <Range label="Direction" value={fx.cardAng ?? 135} min={0} max={360} unit="°" onChange={(v) => setX({ cardAng: v })} />}</>}
+        {cType === "glass" && <><Range label="Colour strength" value={fx.cardAlpha ?? 18} min={0} max={90} unit="%" onChange={(v) => setX({ cardAlpha: v })} /><Range label="Blur behind" value={fx.cardBlur ?? 14} min={0} max={40} onChange={(v) => setX({ cardBlur: v })} /><p className="fb2-help">Glass looks best on a picture or gradient page background.</p></>}
+        {cType === "image" && <><PicField label="Card picture" value={fx.cardImg} onChange={(v) => setX({ cardImg: v })} /><ColorOpt label="Overlay" value={fx.cardOv} onChange={(v) => setX({ cardOv: v })} />{fx.cardOv && <Range label="Overlay strength" value={fx.cardOvA ?? 50} min={0} max={95} unit="%" onChange={(v) => setX({ cardOvA: v })} />}</>}
+        <Range label="Card corners" value={fx.cardRadius ?? (+s.radius || 0) + 8} min={0} max={48} onChange={(v) => setX({ cardRadius: v })} />
+        <Range label="Border" value={fx.cardBorderW ?? 1} min={0} max={8} onChange={(v) => setX({ cardBorderW: v })} />
+        <ColorOpt label="Border colour" value={fx.cardBorderC} onChange={(v) => setX({ cardBorderC: v })} />
+        <span className="fb2-lab">Shadow</span><Seg value={fx.cardShadow || (s.shadow ? "soft" : "none")} opts={[["none", "None"], ["soft", "Soft"], ["strong", "Strong"], ["glow", "Glow"]]} onChange={(v) => setX({ cardShadow: v })} />
+        <label className="fb2-tog"><input type="checkbox" checked={!!fx.cardHover} onChange={(e) => setX({ cardHover: e.target.checked })} /><i />Lift a little on hover</label></>}
       <Range label="Form width" value={s.width} min={320} max={900} step={10} onChange={(v) => setS({ width: v })} />
-      <Range label="Space between fields" value={s.gap} min={8} max={32} onChange={(v) => setS({ gap: v })} />
-      <Range label="Card padding" value={s.pad} min={12} max={56} onChange={(v) => setS({ pad: v })} />
-      <span className="fb2-lab">Title align</span><Seg value={s.align} opts={[["left", "Left"], ["center", "Center"]]} onChange={(v) => setS({ align: v })} />
+      <Range label="Card padding" value={s.pad} min={12} max={64} onChange={(v) => setS({ pad: v })} />
+      <Range label="Space between fields" value={s.gap} min={6} max={36} onChange={(v) => setS({ gap: v })} />
     </Sec>
-    <Sec title="Surface" open={false}>
-      <span className="fb2-lab">Form</span><Seg value={s.style} opts={[["card", "Card"], ["plain", "No card"]]} onChange={(v) => setS({ style: v })} />
-      <span className="fb2-lab">Inputs</span><Seg value={s.inputStyle} opts={[["box", "Box"], ["filled", "Filled"], ["line", "Underline"]]} onChange={(v) => setS({ inputStyle: v })} />
-      <label className="fb2-tog"><input type="checkbox" checked={!!s.shadow} onChange={(e) => setS({ shadow: e.target.checked })} /><i />Card shadow</label>
-    </Sec>
-    <Sec title="Text" open={false}>
+    <Sec title="🔤 Title & text" open={false}>
       <label>Font<select value={s.font} onChange={(e) => setS({ font: e.target.value })}>{FORM_FONTS.map((x) => <option key={x} value={x}>{x || "Same as the page"}</option>)}</select></label>
-      <Range label="Title size" value={s.titleSize} min={18} max={44} onChange={(v) => setS({ titleSize: v })} />
-      <Range label="Label size" value={s.labelSize} min={12} max={18} onChange={(v) => setS({ labelSize: v })} />
-      <Range label="Input text size" value={s.inputSize} min={13} max={20} onChange={(v) => setS({ inputSize: v })} />
-      <Color label="Muted text" value={s.muted} def={FORM_STYLE_DEF.muted} onChange={(v) => setS({ muted: v })} />
+      <ColorOpt label="Title colour" value={fx.titleColor} ph="same as text" onChange={(v) => setX({ titleColor: v })} />
+      <ColorOpt label="Title gradient to" value={fx.titleGrad} onChange={(v) => setX({ titleGrad: v })} />
+      <span className="fb2-lab">Title weight</span><Seg value={fx.titleWeight || 700} opts={[[500, "Medium"], [700, "Bold"], [800, "Extra"], [900, "Black"]]} onChange={(v) => setX({ titleWeight: v })} />
+      <Range label="Title size" value={s.titleSize} min={16} max={52} onChange={(v) => setS({ titleSize: v })} />
+      <span className="fb2-lab">Title align</span><Seg value={s.align} opts={[["left", "Left"], ["center", "Center"]]} onChange={(v) => setS({ align: v })} />
+      <ColorOpt label="Subtitle colour" value={fx.subColor} ph="muted" onChange={(v) => setX({ subColor: v })} />
+      <Color label="Help & small text" value={s.muted} def={FORM_STYLE_DEF.muted} onChange={(v) => setS({ muted: v })} />
+      <ColorOpt label="Label colour" value={fx.labelColor} ph="same as text" onChange={(v) => setX({ labelColor: v })} />
+      <span className="fb2-lab">Label weight</span><Seg value={fx.labelWeight || 600} opts={[[400, "Regular"], [600, "Semi"], [700, "Bold"]]} onChange={(v) => setX({ labelWeight: v })} />
+      <label className="fb2-tog"><input type="checkbox" checked={!!fx.labelUpper} onChange={(e) => setX({ labelUpper: e.target.checked })} /><i />LABELS IN CAPITALS</label>
+      <Range label="Label size" value={s.labelSize} min={11} max={20} onChange={(v) => setS({ labelSize: v })} />
     </Sec>
-    <Sec title="Background" open={false}>
-      <Color label="Page colour" value={s.pageBg} def={FORM_STYLE_DEF.pageBg} onChange={(v) => setS({ pageBg: v })} />
-      <Color label="Gradient to (optional)" value={fx.pageBg2} def="" onChange={(v) => setX({ pageBg2: v })} />
-      <label>Background picture link <small>(optional)</small><input value={fx.pageImg || ""} placeholder="https://…/photo.jpg" onChange={(e) => setX({ pageImg: e.target.value.trim() })} /></label>
-      {fx.pageImg && <Range label="Darken picture" value={fx.pageDim || 0} min={0} max={80} unit="%" onChange={(v) => setX({ pageDim: v })} />}
-      <p className="fb2-help">Shows behind the form on its share link.</p>
+    <Sec title="⌨️ Inputs" open={false}>
+      <span className="fb2-lab">Style</span><Seg value={s.inputStyle} opts={[["box", "Box"], ["filled", "Filled"], ["line", "Underline"]]} onChange={(v) => setS({ inputStyle: v })} />
+      <Color label="Background" value={s.inputBg} def={FORM_STYLE_DEF.inputBg} onChange={(v) => setS({ inputBg: v })} />
+      <Color label="Text" value={s.inputText} def={FORM_STYLE_DEF.inputText} onChange={(v) => setS({ inputText: v })} />
+      <Color label="Border" value={s.inputBorder} def={FORM_STYLE_DEF.inputBorder} onChange={(v) => setS({ inputBorder: v })} />
+      <ColorOpt label="Placeholder text" value={fx.placeholder} ph="grey" onChange={(v) => setX({ placeholder: v })} />
+      <Range label="Corners" value={fx.inputRadius ?? s.radius} min={0} max={30} onChange={(v) => setX({ inputRadius: v })} />
+      <Range label="Border width" value={fx.inputBorderW ?? 1} min={0} max={4} onChange={(v) => setX({ inputBorderW: v })} />
+      <Range label="Text size" value={s.inputSize} min={12} max={22} onChange={(v) => setS({ inputSize: v })} />
+      <label className="fb2-tog"><input type="checkbox" checked={!!fx.inputShadow} onChange={(e) => setX({ inputShadow: e.target.checked })} /><i />Soft shadow</label>
+      <ColorOpt label="Border on hover" value={fx.hoverBorder} onChange={(v) => setX({ hoverBorder: v })} />
+      <Color label="Glow when typing" value={fx.focus} def={s.color} onChange={(v) => setX({ focus: v })} />
+      <ColorOpt label="Tick boxes & choices" value={fx.accent} ph="accent" onChange={(v) => setX({ accent: v })} />
     </Sec>
-    <Sec title="Inputs & focus" open={false}>
-      <Color label="Label colour" value={fx.labelColor} def="" onChange={(v) => setX({ labelColor: v })} />
-      <Color label="Title colour" value={fx.titleColor} def="" onChange={(v) => setX({ titleColor: v })} />
-      <Color label="Border on hover" value={fx.hoverBorder} def="" onChange={(v) => setX({ hoverBorder: v })} />
-      <Color label="Glow when typing (focus)" value={fx.focus} def={s.color} onChange={(v) => setX({ focus: v })} />
-    </Sec>
-    <Sec title="Animation" open={false}>
-      <span className="fb2-lab">When the form appears</span><Seg value={fx.anim || "none"} opts={[["none", "None"], ["fade", "Fade up"], ["zoom", "Zoom in"]]} onChange={(v) => setX({ anim: v })} />
-    </Sec>
-    <Sec title="Button" open={false}>
-      <Color label="Button colour" value={bt.bg} def={s.color} onChange={(v) => setB({ bg: v })} />
-      <Color label="Gradient to" value={bt.grad} def="" onChange={(v) => setB({ grad: v })} />
-      <Color label="Button text" value={bt.fg} def="#ffffff" onChange={(v) => setB({ fg: v })} />
+    <Sec title="🔘 Button" open={false}>
+      <Seg value={bt.grad ? gT : "solid"} opts={GTYPES} onChange={(v) => setB(v === "solid" ? { grad: "" } : { gtype: v, grad: bt.grad || "#ec4899" })} />
+      <Color label={bt.grad ? "From" : "Colour"} value={bt.bg} def={s.color} onChange={(v) => setB({ bg: v })} />
+      {bt.grad && <><Color label="To" value={bt.grad} def="#ec4899" onChange={(v) => setB({ grad: v })} /><ColorOpt label="Middle (optional)" value={bt.gmid} onChange={(v) => setB({ gmid: v })} />{gT === "linear" && <Range label="Direction" value={bt.ang ?? 135} min={0} max={360} unit="°" onChange={(v) => setB({ ang: v })} />}</>}
+      <Color label="Text" value={bt.fg} def="#ffffff" onChange={(v) => setB({ fg: v })} />
+      <ColorOpt label="Border" value={fx.btnBorder} onChange={(v) => setX({ btnBorder: v })} />
+      <span className="fb2-lab">Icon after the text</span><Seg value={bt.icon || ""} opts={[["", "None"], ["arrow", "→"], ["send", "➤"], ["check", "✓"], ["spark", "✨"], ["lock", "🔒"]]} onChange={(v) => setB({ icon: v })} />
       <span className="fb2-lab">Size</span><Seg value={bt.size} opts={[["sm", "S"], ["md", "M"], ["lg", "L"]]} onChange={(v) => setB({ size: v })} />
       <span className="fb2-lab">Width</span><Seg value={bt.full} opts={[[true, "Full width"], [false, "Fit text"]]} onChange={(v) => setB({ full: v })} />
       {btnFx}
     </Sec>
-    <Sec title="Custom CSS (advanced)" open={false}>
+    <Sec title="✨ Animation" open={false}>
+      <span className="fb2-lab">When the form appears</span><Seg value={fx.anim || "none"} opts={[["none", "None"], ["fade", "Fade up"], ["zoom", "Zoom in"]]} onChange={(v) => setX({ anim: v })} />
+    </Sec>
+    <Sec title="{ } Custom CSS (advanced)" open={false}>
       <textarea className="fb2-css" rows={6} spellCheck={false} value={fx.css || ""} placeholder={"& button[type=submit] { letter-spacing: 1px; }\n& label { text-transform: uppercase; }"} onChange={(e) => setX({ css: e.target.value })} />
       <p className="fb2-help"><b>&amp;</b> means this form. Only affects this form.</p>
     </Sec>
@@ -398,7 +439,7 @@ Rules: keep the id and name of every existing field you keep (they are data colu
 
         {/* ---------- centre: the real form on a dotted canvas ---------- */}
         <div className="fb2-cv" ref={cv} onClick={(e) => { if (e.target === e.currentTarget) setSel(null); }} onScroll={place} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={(e) => { if (!cv.current.contains(e.relatedTarget)) setDrop(null); }}>
-          <div className={"fb2-page " + dev} style={{ background: s.pageBg }}>
+          <div className={"fb2-page " + dev} style={{ background: pageBgCss(s), backgroundSize: "cover", backgroundPosition: "center" }}>
             <div className="fb2-form" ref={fb} onClick={pick} onDragStart={onCanvasDragStart} onDragEnd={endDrag} dangerouslySetInnerHTML={{ __html: html }} />
             {!form.fields.length && <div className="fb2-empty"><Icon n="plus" s={20} /><b>Drag elements here</b><small>or click any element on the left</small></div>}
           </div>

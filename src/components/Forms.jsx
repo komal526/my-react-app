@@ -121,6 +121,7 @@ function Gallery({ onPick, onClose, integ, initial = null }) {
 
 export default function Forms({ forms, onSave, projects, leads, onAddToPage, onLeads, integ, onIntegrations, onLive, onUsePage }) {
   const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false), [healed, setHealed] = useState(0), [jt, setJt] = useState(null);
+  useEffect(() => { if (!menu) return undefined; const c = () => setMenu(null); window.addEventListener("scroll", c, true); window.addEventListener("resize", c); document.addEventListener("click", c); return () => { window.removeEventListener("scroll", c, true); window.removeEventListener("resize", c); document.removeEventListener("click", c); }; }, [menu]);
   /* v191: every form you made stays in this list until YOU delete it. If one is missing here but your server still has it
      (it is saved there whenever a form is created or published), it is put back automatically — no need for Recover forms. */
   const formsRef = useRef(forms); formsRef.current = forms;
@@ -150,15 +151,15 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
               <div className="ct"><b>{f.name}</b><span className="tag">{f.settings.pay && f.settings.pay.enabled ? `₹${f.settings.pay.amount} · ` : ""}{f.fields.length} fields</span></div>
               <div className="mut sm"><span onClick={(e) => { e.stopPropagation(); onLeads(); }} className="fm-leads">{countLeads(f)} leads</span> · used on {usedOn(f)} page{usedOn(f) === 1 ? "" : "s"} · edited {ago(f.updated)}</div>
             </div>
-            <button className="dots" onClick={(e) => { e.stopPropagation(); setMenu(menu === f.id ? null : f.id); }}>⋯</button>
-            {menu === f.id && <div className="menu" onClick={(e) => e.stopPropagation()}>
-              <div onClick={() => setOpen(f.id)}>Edit</div>
-              <div onClick={() => { copy(formUrl(f.id)); setMenu(null); }}>Copy share link</div>
-              <div onClick={() => { window.open(formUrl(f.id), "_blank"); setMenu(null); }}>Open form</div>
-              <div onClick={() => { setJt(f); setMenu(null); }}>🧪 Test the journey (3 phones)</div><div onClick={() => { window.open(formUrl(f.id) + "?test=1", "_blank"); setMenu(null); }}>🔗 Test the form link</div>
-              <div onClick={() => { put({ ...f, id: "f" + uid(), name: f.name + " copy", created: Date.now(), updated: Date.now() }); setMenu(null); }}>Duplicate</div>
-              <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) { window.lbDeleted && window.lbDeleted(f.id); onSave(forms.filter((x) => x.id !== f.id)); } setMenu(null); }}>Delete</div>
-            </div>}
+            <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu(menu && menu.id === f.id ? null : { id: f.id, top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right), up: window.innerHeight - r.bottom < 360 ? window.innerHeight - r.top + 6 : 0 }); }}>⋯</button>
+            {menu && menu.id === f.id && createPortal(<div className="fm-pop" style={menu.up ? { bottom: menu.up, right: menu.right } : { top: menu.top, right: menu.right }} onClick={(e) => e.stopPropagation()}>
+              <div onClick={() => { setOpen(f.id); setMenu(null); }}>✏️ Edit</div>
+              <div onClick={() => { copy(formUrl(f.id)); setMenu(null); }}>🔗 Copy share link</div>
+              <div onClick={() => { window.open(formUrl(f.id), "_blank"); setMenu(null); }}>↗ Open form</div>
+              <div onClick={() => { setJt(f); setMenu(null); }}>🧪 Test this form</div><div onClick={() => { window.open(formUrl(f.id) + "?test=1", "_blank"); setMenu(null); }}>🧾 Open the test link</div>
+              <div onClick={() => { put({ ...f, id: "f" + uid(), name: f.name + " copy", created: Date.now(), updated: Date.now() }); setMenu(null); }}>⧉ Duplicate</div>
+              <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) { window.lbDeleted && window.lbDeleted(f.id); onSave(forms.filter((x) => x.id !== f.id)); } setMenu(null); }}>🗑 Delete</div>
+            </div>, document.body)}
           </div>))}</div>
       )}
       {forms.length > 0 && <InlineTemplates integ={integ} title="Add another from a template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />}

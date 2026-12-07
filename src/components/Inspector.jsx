@@ -862,7 +862,8 @@ export function QuickBar({ el, A, ifr, wrapEl, sc, posRef, editing, onOpen }) {
 const FTYPES = ["email", "tel", "number", "date", "time", "url", "textarea"];
 export function formDefFrom(form, name) {
   const fields = [], seen = new Set(); let k = 0;
-  const labelOf = (i) => { const l = (i.labels && i.labels[0] && i.labels[0].textContent) || i.getAttribute("aria-label") || i.placeholder || (i.tagName === "SELECT" && i.options[0] && i.options[0].value === "" ? i.options[0].textContent : "") || i.name || ""; return l.replace(/\s+/g, " ").replace(/\*$/, "").trim(); };
+  const lbTxt = (lb) => { if (!lb) return ""; const c = lb.cloneNode(true); c.querySelectorAll("input,select,textarea,option,button").forEach((x) => x.remove()); return c.textContent; };
+  const labelOf = (i) => { const l = (i.labels && i.labels[0] && lbTxt(i.labels[0])) || i.getAttribute("aria-label") || i.placeholder || (i.tagName === "SELECT" && i.options[0] && i.options[0].value === "" ? i.options[0].textContent : "") || i.name || ""; return l.replace(/\s+/g, " ").replace(/\*$/, "").trim(); };
   [...form.querySelectorAll("input,textarea,select")].forEach((i) => {
     const t = (i.getAttribute("type") || (i.tagName === "TEXTAREA" ? "textarea" : i.tagName === "SELECT" ? "select" : "text")).toLowerCase();
     if (/^(hidden|submit|button|reset|image|file|password)$/.test(t)) return;
@@ -883,7 +884,18 @@ export function formDefFrom(form, name) {
   const look = {}; try { const fs = w.getComputedStyle(form), bs = btn ? w.getComputedStyle(btn) : null, inp = form.querySelector("input,textarea,select"), is = inp ? w.getComputedStyle(inp) : null;
     if (bs && hx(bs.backgroundColor)) look.color = hx(bs.backgroundColor); if (hx(fs.backgroundColor)) look.cardBg = hx(fs.backgroundColor); if (hx(fs.color)) look.text = hx(fs.color);
     if (is) { if (hx(is.backgroundColor)) look.inputBg = hx(is.backgroundColor); if (hx(is.color)) look.inputText = hx(is.color); if (hx(is.borderTopColor)) look.inputBorder = hx(is.borderTopColor); }
-    if (bs && hx(bs.color)) look.btn = { fg: hx(bs.color) }; } catch { /* keep the defaults */ }
+    if (bs && hx(bs.color)) look.btn = { fg: hx(bs.color) };
+    /* v195: a dark page form usually gets its colour from the box / section around it — use that for the card, and the page behind for the page */
+    let n = form, card = "", page = ""; while (n && n.nodeType === 1) { const b = hx(w.getComputedStyle(n).backgroundColor); if (b) { if (!card) card = b; else if (!page && n !== form) page = b; } n = n.parentElement; }
+    const bodyBg = hx(w.getComputedStyle(form.ownerDocument.body).backgroundColor) || hx(w.getComputedStyle(form.ownerDocument.documentElement).backgroundColor);
+    if (card) look.cardBg = card; if (page || bodyBg) look.pageBg = page || bodyBg;
+    const lb = form.querySelector("label"), ls = lb ? w.getComputedStyle(lb) : null, fx = {};
+    if (ls && hx(ls.color)) { fx.labelColor = hx(ls.color); if (!look.text) look.text = hx(ls.color); if (ls.textTransform === "uppercase") fx.labelUpper = true; }
+    const ph = form.querySelector("[placeholder]"); if (ph) { try { const pc = hx(w.getComputedStyle(ph, "::placeholder").color); if (pc) fx.placeholder = pc; } catch { /* */ } }
+    if (is) { const r = parseFloat(is.borderTopLeftRadius); if (r >= 0) fx.inputRadius = Math.round(r); }
+    if (bs) { const r = parseFloat(bs.borderTopLeftRadius); if (r >= 0) fx.btnRadius = Math.round(Math.min(40, r)); if (/gradient/.test(bs.backgroundImage)) { const cs2 = bs.backgroundImage.match(/rgba?\([^)]*\)|#[0-9a-f]{3,6}/gi) || []; if (cs2.length > 1) look.btn = { ...(look.btn || {}), bg: hx(cs2[0]) || cs2[0], grad: hx(cs2[cs2.length - 1]) || cs2[cs2.length - 1] }; } }
+    const fst = w.getComputedStyle(form); const fam = (fst.fontFamily || "").split(",")[0].replace(/["']/g, "").trim(); if (fam) look.font = ["Inter", "Poppins", "DM Sans", "Montserrat", "Lora", "Playfair Display"].includes(fam) ? fam : "";
+    look.fx = fx; look.style = "card"; look.shadow = false; } catch { /* keep the defaults */ }
   return { id: "f" + uid(), name, template: "page", fields, settings: { ...FORM_DEF, ...look, title: name, submit: btn ? (btn.value || btn.textContent || "Submit").trim().slice(0, 40) : "Submit", success: form.getAttribute("data-lb-success") || FORM_DEF.success }, fromPage: true, created: Date.now(), updated: Date.now() };
 }
 function LinkForm({ form, a, changed }) {
@@ -906,7 +918,7 @@ function JourneyBtn({ form, a }) {
   const [open, setOpen] = useState(null);
   const d = form.ownerDocument, idx = [...d.querySelectorAll("form")].indexOf(form), fid = form.getAttribute("data-lb-form-id"), saved = fid && (a.forms || []).find((x) => x.id === fid);
   return <>
-    <button className="btn sm jt-open" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => setOpen("<!DOCTYPE html>\n" + d.documentElement.outerHTML)}>🧪 Test the journey (3 phones)</button>
+    <button className="btn sm jt-open" style={{ width: "100%", margin: "4px 0 10px" }} onClick={() => setOpen("<!DOCTYPE html>\n" + d.documentElement.outerHTML)}>🧪 Test this form</button>
     {open && <JourneyTest html={open} formIndex={Math.max(0, idx)} form={saved} title={form.getAttribute("data-lb-form") || "Form"} onClose={() => setOpen(null)} />}
   </>;
 }

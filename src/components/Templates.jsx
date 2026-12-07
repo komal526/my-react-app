@@ -1,6 +1,6 @@
 // LaunchBuilder v42 — Templates.jsx (fast: image previews, live page only on hover)
 import { useEffect, useMemo, useState } from "react";
-import { FILE_TEMPLATES, asTemplate, tplUrl, siteTemplates, loadSiteTemplates, siteTplSave, siteTplDel } from "../lib.js";
+import { FILE_TEMPLATES, asTemplate, tplUrl, siteTemplates, loadSiteTemplates, siteTplSave, siteTplDel, siteTplHide, shownFileTemplates, hiddenTemplates } from "../lib.js";
 import { RailView, RI, tplTabUrl } from "./Rail.jsx";
 import { Icon } from "./icons.jsx";
 
@@ -113,7 +113,7 @@ export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDe
   const [live, setLive] = useState(""); /* only the card under the mouse loads its live page */
   const [type, setType] = useState("all"), [cat, setCat] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState(null);
   const MINE = mine.map(asTemplate);
-  const ALL = [...MINE, ...site, ...FILE_TEMPLATES];
+  const ALL = [...MINE, ...site, ...shownFileTemplates()], hidN = admin ? hiddenTemplates().length : 0;
   const thumbs = useMemo(() => Object.fromEntries(MINE.map((t) => [t.key, t.make(t.name)])), [mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const cats = type === "mine" ? [] : [...new Set(ALL.filter((t) => (type === "all" || t.type === type) && !t.mine).map((t) => t.cat).filter(Boolean))];
   const count = (k) => (k === "mine" ? MINE.length : k === "all" ? ALL.filter((t) => !t.mine).length : ALL.filter((t) => t.type === k && !t.mine).length);
@@ -121,7 +121,10 @@ export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDe
   return (
     <>
       <div className="tg-filters">
-        <div className="tg-row1"><div className="tg-type-tabs">{[["all", "All templates", "Every ready-made design", "grid"], ["landing", "Landing pages", "One focused page — offers, signups, events", "hero"], ["website", "Websites", "Full business websites", "pages"], ["mine", "My templates", "Saved from your own projects", "star"]].map(([k, l, d, ic]) => <button key={k} className={"tt-" + k + (type === k ? " on" : "")} onClick={() => { setType(k); setCat(""); }}><i className="tt-ic"><Icon n={ic} s={20} /></i><span><b>{l} <em>{count(k)}</em></b><small>{d}</small></span></button>)}</div><label className="tg-search2 tg-s3"><Icon n="search" s={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates…" />{q && <button onClick={() => setQ("")} aria-label="Clear">✕</button>}</label>{admin && <button className="tg-imp" onClick={() => setImp("new")} title="Super admin: add a template for every account">⬆ Import template</button>}</div>
+        {admin && <div className="tg-impw"><span className="tg-adm">👑 Super admin</span><span className="tg-admt">Templates you add or delete here change for every account.</span>
+          <button className="tg-imp" onClick={() => setImp("new")} title="Super admin: add a template that every account sees"><span className="tg-imp-t">Import template</span><i className="tg-imp-ar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4" /><path d="M6 10l6-6 6 6" /><path d="M4 20h16" /></svg></i></button>
+          {hidN > 0 && <button className="tg-restore" onClick={async () => { if (window.confirm(`Bring back ${hidN} removed template${hidN === 1 ? "" : "s"} for every account?`)) { try { await siteTplHide("", false, true); } catch (e) { window.alert(e.message); } } }} title="Templates you removed">↺ Bring back {hidN} removed</button>}</div>}
+        <div className="tg-row1"><div className="tg-type-tabs">{[["all", "All templates", "Every ready-made design", "grid"], ["landing", "Landing pages", "One focused page — offers, signups, events", "hero"], ["website", "Websites", "Full business websites", "pages"], ["mine", "My templates", "Saved from your own projects", "star"]].map(([k, l, d, ic]) => <button key={k} className={"tt-" + k + (type === k ? " on" : "")} onClick={() => { setType(k); setCat(""); }}><i className="tt-ic"><Icon n={ic} s={20} /></i><span><b>{l} <em>{count(k)}</em></b><small>{d}</small></span></button>)}</div><label className="tg-search2 tg-s3"><Icon n="search" s={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates…" />{q && <button onClick={() => setQ("")} aria-label="Clear">✕</button>}</label></div>
         <div className="tg-cats"><button className={"cc-all" + (!cat ? " on" : "")} onClick={() => setCat("")}><i className="cc-ic">{CAT_IC.all}</i>All {type === "website" ? "websites" : type === "landing" ? "landing pages" : "categories"}</button>{cats.map((c, i) => { const [ic, tone] = catLook(c, i); return <button key={c} className={"cc " + tone + (cat === c ? " on" : "")} onClick={() => setCat(cat === c ? "" : c)}><i className="cc-ic">{CAT_IC[ic]}</i>{c}</button>; })}</div>
       </div>
       {!list.length && (type === "mine" ? <div className="empty"><b>No saved templates yet</b><p className="mut">Open <b>Projects</b>, click <b>⋯</b> on any project and choose <b>Save as template</b>. It appears here for you to reuse.</p></div>
@@ -136,7 +139,7 @@ export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDe
           <div className="tg-info">
             <div className="tg-row"><b>{t.name}</b>{t.mine && <span className="tg-mine">★ Mine</span>}{t.site && <span className="tg-new">New</span>}<span className={"tg-type " + t.type}>{t.type === "website" ? "Website" : "Landing"}</span></div>
             <p>{t.note}</p>
-            <div className="tg-meta"><i style={{ background: t.accent || "#9aa3b8" }} />{t.cat}{t.site && admin && <><button className="tg-del tg-ed" onClick={() => setImp(t)}>Edit</button><button className="tg-del" onClick={async () => { if (window.confirm(`Remove the template "${t.name}" for every account? Projects already made from it stay.`)) { try { await siteTplDel(t.key); } catch (e) { window.alert(e.message); } } }}>Delete</button></>}{t.mine && <button className="tg-del" onClick={() => { if (window.confirm(`Delete the template "${t.name}"? Your original project stays.`)) onDeleteMine(t.id); }}>Delete</button>}</div>
+            <div className="tg-meta"><i style={{ background: t.accent || "#9aa3b8" }} />{t.cat}{admin && !t.mine && <button className="tg-del tg-adel" title="Super admin: remove this template for every account" onClick={async () => { if (window.confirm(`Delete the template "${t.name}" for every account? Projects already made from it stay.${t.site ? "" : " (You can bring built-in templates back later.)"}`)) { try { if (t.site) await siteTplDel(t.key); else await siteTplHide(t.key); } catch (e) { window.alert(e.message); } } }}>🗑 Delete</button>}{t.mine && <button className="tg-del" onClick={() => { if (window.confirm(`Delete the template "${t.name}"? Your original project stays.`)) onDeleteMine(t.id); }}>Delete</button>}</div>
           </div>
         </div>); })}</div>
       {imp && <SiteTplModal t={imp === "new" ? null : imp} projects={projects} cats={[...new Set([...site, ...FILE_TEMPLATES].map((x) => x.cat).filter(Boolean))]} onClose={() => setImp(null)} />}

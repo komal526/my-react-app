@@ -174,7 +174,7 @@ if ($act === 'font') {
 /* v193: SITE TEMPLATES — imported by the super admin, shown to every account in Templates (anyone can read, only the admin can add) */
 function gtpl_dir($DATA) { $d = $DATA . '/gtpl'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
 function gtpl_key($k) { $k = (string)$k; return preg_match('/^g-[a-z0-9-]{3,70}$/', $k) ? $k : ''; }
-if ($act === 'gtpl_list') { header('Cache-Control: no-cache'); out(array('ok' => true, 'list' => jread(gtpl_dir($DATA) . '/index.json', array()))); }
+if ($act === 'gtpl_list') { header('Cache-Control: no-cache'); out(array('ok' => true, 'list' => jread(gtpl_dir($DATA) . '/index.json', array()), 'hidden' => jread(gtpl_dir($DATA) . '/hidden.json', array()))); }
 if ($act === 'gtpl_file') {
   $k = gtpl_key(isset($_GET['k']) ? $_GET['k'] : ''); $p = isset($_GET['p']) ? (string)$_GET['p'] : 'html'; $dir = gtpl_dir($DATA);
   if ($k === '') { http_response_code(404); exit; }
@@ -1274,6 +1274,13 @@ if ($act === 'gtpl_save') {
   if ($at >= 0) $list[$at] = $t; else array_unshift($list, $t);
   jwrite($dir . '/index.json', array_values($list));
   out(array('ok' => true, 'template' => $t, 'list' => $list));
+}
+/* v194: the super admin can also remove (hide) built-in templates for every account — and bring them back */
+if ($act === 'gtpl_hide') {
+  if (!$IS_ADMIN) fail('Only the super admin can remove templates.');
+  $f = gtpl_dir($DATA) . '/hidden.json'; $h = jread($f, array()); $k = clean_str(isset($d['tkey']) ? $d['tkey'] : '', 80);
+  if (!empty($d['all'])) $h = array(); elseif (preg_match('/^f-[a-z0-9-]{2,70}$/', $k)) { if (!empty($d['show'])) $h = array_values(array_diff($h, array($k))); elseif (!in_array($k, $h, true)) $h[] = $k; } else fail('Bad template');
+  jwrite($f, array_values($h)); out(array('ok' => true, 'hidden' => $h, 'list' => jread(gtpl_dir($DATA) . '/index.json', array())));
 }
 if ($act === 'gtpl_del') {
   if (!$IS_ADMIN) fail('Only the super admin can remove templates.');

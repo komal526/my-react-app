@@ -775,7 +775,8 @@ export const formHtml = (form, integ) => {
   const price = `₹${amt.toLocaleString("en-IN")}`, btnText = !payOn ? s.submit || "Submit" : !s.submit || s.submit === "Submit" ? `Register for ${price}` : s.submit.includes("₹") ? s.submit : `${s.submit} · ${price}`;
   const card = s.style === "card" ? `background:${s.cardBg};border:1px solid ${s.cardBg.toLowerCase() === "#ffffff" ? "#ecebf5" : "rgba(127,127,160,.18)"};border-radius:${R + 8}px;padding:${+s.pad || 32}px;${s.shadow ? "box-shadow:0 18px 50px -24px rgba(30,20,90,.25);" : ""}` : "";
   const ff = s.font && FORM_FONTS.includes(s.font) ? s.font : "";
-  const btnBg = bt.grad ? `linear-gradient(135deg,${bt.bg || C},${bt.grad})` : bt.bg || C;
+  const btnBg = bt.grad ? gradOf(bt.gtype || "linear", bt.bg || C, bt.grad, bt.gmid, bt.ang) : bt.bg || C;
+  const BICON = { arrow: " →", send: " ➤", check: " ✓", spark: " ✨", lock: " 🔒" }[bt.icon] || "";
   const ta = s.align === "center" ? "text-align:center;" : "";
   const fxCss = formFxCss(form, s, C);
   return `<div data-lb-formbox="${esc(form.id)}" data-lb-name="Form: ${esc(form.name)}" style="max-width:${+s.width || 560}px;margin:0 auto;box-sizing:border-box;${ff ? `font-family:'${ff}',system-ui,sans-serif;` : ""}${card}">`
@@ -787,11 +788,19 @@ export const formHtml = (form, integ) => {
     + (s.title || s.subtitle ? `</div>` : "")
     + `<form data-lb-form="${esc(form.name)}" data-lb-form-id="${esc(form.id)}" data-lb-success="${esc(s.success)}"${s.redirect ? ` data-lb-redirect="${esc(s.redirect)}"` : ""}${s.webhook && !(waCfg && waCfg.srv && nh(s.webhook) === nh(gwa.webhook)) ? ` data-lb-webhook="${esc(s.webhook)}"` : ""}${mailCfg ? ` data-lb-mail="${esc(JSON.stringify(mailCfg))}"` : ""}${payCfg ? ` data-lb-pay="${esc(JSON.stringify(payCfg))}"` : ""}${waCfg ? ` data-lb-wa="${esc(JSON.stringify(waCfg))}"` : ""} style="display:flex;flex-wrap:wrap;gap:${+s.gap || 16}px">`
     + (form.fields || []).map(one).join("")
-    + `<div data-lb-fid="__submit" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:10px;justify-content:${bt.align === "left" ? "flex-start" : bt.align === "right" ? "flex-end" : "center"}"><button type="submit" style="${bt.full ? "flex:1 1 100%;" : ""}padding:${pad};border:0;border-radius:${R}px;background:${btnBg};color:${bt.fg || "#fff"};font:inherit;font-size:${fs}px;font-weight:700;cursor:pointer">${esc(btnText)}</button>${bt.extra && bt.extraUrl ? `<a href="${esc(bt.extraUrl)}" target="_blank" rel="noopener" style="${bt.full ? "flex:1 1 100%;box-sizing:border-box;" : ""}display:inline-block;text-align:center;padding:${pad};border-radius:${R}px;border:1.5px solid ${bt.bg || C};color:${bt.bg || C};text-decoration:none;font-size:${fs}px;font-weight:700">${esc(bt.extraText || "Learn more")}</a>` : ""}${payOn && bt.note ? `<div style="flex:1 1 100%;text-align:center;font-size:12.5px;color:${s.muted};margin-top:-2px">🔒 Secure payment via ${payCfg.mode === "razorpay" ? "Razorpay" : payCfg.mode === "upi" ? "UPI (GPay, PhonePe, Paytm)" : "payment link"}</div>` : ""}</div></form></div>`;
+    + `<div data-lb-fid="__submit" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:10px;justify-content:${bt.align === "left" ? "flex-start" : bt.align === "right" ? "flex-end" : "center"}"><button type="submit" style="${bt.full ? "flex:1 1 100%;" : ""}padding:${pad};border:0;border-radius:${R}px;background:${btnBg};color:${bt.fg || "#fff"};font:inherit;font-size:${fs}px;font-weight:700;cursor:pointer">${esc(btnText)}${BICON}</button>${bt.extra && bt.extraUrl ? `<a href="${esc(bt.extraUrl)}" target="_blank" rel="noopener" style="${bt.full ? "flex:1 1 100%;box-sizing:border-box;" : ""}display:inline-block;text-align:center;padding:${pad};border-radius:${R}px;border:1.5px solid ${bt.bg || C};color:${bt.bg || C};text-decoration:none;font-size:${fs}px;font-weight:700">${esc(bt.extraText || "Learn more")}</a>` : ""}${payOn && bt.note ? `<div style="flex:1 1 100%;text-align:center;font-size:12.5px;color:${s.muted};margin-top:-2px">🔒 Secure payment via ${payCfg.mode === "razorpay" ? "Razorpay" : payCfg.mode === "upi" ? "UPI (GPay, PhonePe, Paytm)" : "payment link"}</div>` : ""}</div></form></div>`;
 };
 /* v122 — form effects: hover, focus, per-field styles, animation, custom CSS (a small <style> scoped to this form) */
 const cssVal = (v) => (/^[#\w(),.%\s-]{1,60}$/.test(String(v || "")) ? String(v) : "");
-const pageBgCss = (st) => { const fx = st.fx || {}, a = cssVal(st.pageBg) || "#f4f3fb", b = cssVal(fx.pageBg2), img = /^https:\/\/[^\s"'()<>]+$/.test(fx.pageImg || "") ? fx.pageImg : ""; return (img ? `linear-gradient(rgba(0,0,0,${(+fx.pageDim || 0) / 100}),rgba(0,0,0,${(+fx.pageDim || 0) / 100})),url("${img}")` : "") + (img && b ? "," : "") + (b ? `linear-gradient(135deg,${a},${b})` : img ? "" : a); };
+/* hex + strength (0-100) → rgba */
+const rgbaOf = (hex, a) => { const h = cssVal(hex); const m = /^#([0-9a-f]{6})$/i.exec(h); if (!m) return h || ""; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, +a || 0)) / 100})`; };
+/* v195: gradients everywhere — solid, linear (any angle) or radial, with an optional middle colour */
+export const gradOf = (type, a, b, mid, ang) => { a = cssVal(a); b = cssVal(b); mid = cssVal(mid); if (!b || type === "solid") return a; const st = [a, mid, b].filter(Boolean).join(","); return type === "radial" ? `radial-gradient(circle at 30% 20%,${st})` : `linear-gradient(${+ang || 135}deg,${st})`; };
+const imgOk = (u) => (/^(https:\/\/[^\s"'()<>]+|\/[^\s"'()<>]+|data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+)$/.test(u || "") ? u : "");
+export const pageBgCss = (st) => { const fx = st.fx || {}, a = cssVal(st.pageBg) || "#f4f3fb", img = imgOk(fx.pageImg);
+  const base = gradOf(fx.pageType || (fx.pageBg2 ? "linear" : "solid"), a, fx.pageBg2, fx.pageBg3, fx.pageAng);
+  const ov = fx.pageOv ? rgbaOf(fx.pageOv, fx.pageOvA ?? 45) : img && +fx.pageDim ? `rgba(0,0,0,${(+fx.pageDim || 0) / 100})` : "";
+  return [ov && `linear-gradient(${ov},${ov})`, img && `url("${img}")`, base].filter(Boolean).join(","); };
 export const FORM_HOVERS = [["lift", "Lift"], ["glow", "Glow"], ["grow", "Grow"], ["darken", "Darken"], ["shine", "Shine"], ["none", "None"]];
 function formFxCss(form, s, C) {
   const fx = s.fx || {}, S = `[data-lb-formbox="${String(form.id).replace(/[^\w-]/g, "")}"]`, acc = cssVal(fx.focus) || C;
@@ -809,11 +818,28 @@ function formFxCss(form, s, C) {
     if (cssVal(t.labelColor)) c += `${F} label,${F} h4,${F} p{color:${cssVal(t.labelColor)}!important}`;
     const inp = [cssVal(t.inputBg) && "background:" + cssVal(t.inputBg) + "!important", cssVal(t.inputBorder) && "border-color:" + cssVal(t.inputBorder) + "!important", cssVal(t.inputText) && "color:" + cssVal(t.inputText) + "!important", t.size && "font-size:" + (+t.size) + "px!important", t.radius !== undefined && t.radius !== "" && "border-radius:" + (+t.radius || 0) + "px!important"].filter(Boolean).join(";");
     if (inp) c += `${F} :is(input,select,textarea){${inp}}`; });
+  /* v195: card · title · labels · inputs · button — the professional design options */
+  if (s.style === "card") {
+    const cA = cssVal(s.cardBg) || "#ffffff", ct = fx.cardType || "solid", cimg = imgOk(fx.cardImg);
+    let bg = ct === "grad" ? gradOf(fx.cardGradType || "linear", cA, fx.cardBg2 || C, fx.cardBg3, fx.cardAng) : ct === "glass" ? rgbaOf(cA, fx.cardAlpha ?? 18) : ct === "image" && cimg ? [fx.cardOv && `linear-gradient(${rgbaOf(fx.cardOv, fx.cardOvA ?? 50)},${rgbaOf(fx.cardOv, fx.cardOvA ?? 50)})`, `url("${cimg}") center/cover`].filter(Boolean).join(",") : "";
+    const sh = { none: "none", soft: "0 18px 50px -24px rgba(30,20,90,.25)", strong: "0 30px 70px -20px rgba(0,0,0,.45)", glow: `0 0 0 1px ${C}55,0 20px 60px -10px ${C}88` }[fx.cardShadow || ""];
+    c += `${S}{${bg ? "background:" + bg + "!important;" : ""}${ct === "glass" ? `backdrop-filter:blur(${+fx.cardBlur || 14}px);-webkit-backdrop-filter:blur(${+fx.cardBlur || 14}px);` : ""}${fx.cardBorderW !== undefined && fx.cardBorderW !== "" ? `border:${+fx.cardBorderW || 0}px solid ${cssVal(fx.cardBorderC) || "rgba(127,127,160,.25)"}!important;` : ""}${fx.cardRadius !== undefined && fx.cardRadius !== "" ? `border-radius:${+fx.cardRadius || 0}px!important;` : ""}${sh ? "box-shadow:" + sh + "!important;" : ""}transition:transform .3s ease,box-shadow .3s ease}`;
+    if (fx.cardHover) c += `${S}:hover{transform:translateY(-4px)}`;
+  }
+  if (cssVal(fx.titleGrad)) c += `${S} h3{background:linear-gradient(90deg,${cssVal(fx.titleColor) || cssVal(s.text) || "#16142b"},${cssVal(fx.titleGrad)});-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent}`;
+  if (fx.titleWeight) c += `${S} h3{font-weight:${+fx.titleWeight}!important}`;
+  if (cssVal(fx.subColor)) c += `${S} [data-lb-fid="__title"] p{color:${cssVal(fx.subColor)}!important}`;
+  if (fx.labelWeight || fx.labelUpper) c += `${S} label,${S} [role=radiogroup]>span,${S} div>span{${fx.labelWeight ? "font-weight:" + (+fx.labelWeight) + "!important;" : ""}${fx.labelUpper ? "text-transform:uppercase;letter-spacing:.07em;font-size:.86em!important;" : ""}}`;
+  { const ir = fx.inputRadius !== undefined && fx.inputRadius !== "", bw = fx.inputBorderW !== undefined && fx.inputBorderW !== "";
+    if (ir || bw || fx.inputShadow) c += `${S} :is(input:not([type=checkbox]):not([type=radio]),select,textarea){${ir ? "border-radius:" + (+fx.inputRadius || 0) + "px!important;" : ""}${bw ? "border-width:" + (+fx.inputBorderW || 0) + "px!important;" : ""}${fx.inputShadow ? "box-shadow:0 6px 18px -10px rgba(0,0,0,.35);" : ""}}`; }
+  if (cssVal(fx.placeholder)) c += `${S} ::placeholder{color:${cssVal(fx.placeholder)}!important;opacity:1}`;
+  if (cssVal(fx.accent)) c += `${S} input[type=checkbox],${S} input[type=radio]{accent-color:${cssVal(fx.accent)}!important}`;
+  if (cssVal(fx.btnBorder)) c += `${S} button[type=submit]{border:2px solid ${cssVal(fx.btnBorder)}!important}`;
   if (fx.css) c += String(fx.css).replace(/<\/?style/gi, "").replace(/&/g, S).slice(0, 8000);
   return c + "@media (prefers-reduced-motion:reduce){" + S + "," + S + " *{animation:none!important;transition:none!important}}";
 }
 /* a full page that shows just the form (share link) */
-export const formPageHtml = (form, integ) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(form.name)}</title><style>body{margin:0;min-height:100vh;background:${pageBgCss(form.settings || {})};background-size:cover;background-position:center;background-attachment:fixed;font-family:Inter,system-ui,sans-serif;color:#16142b;display:flex;align-items:center;justify-content:center;padding:40px 16px;box-sizing:border-box}</style></head><body><div style="width:100%">${formHtml(form, integ)}</div></body></html>`;
+export const formPageHtml = (form, integ) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(form.name)}</title><style>${((form.settings || {}).fx || {}).pageAnim ? "@keyframes lbfBg{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}body{animation:lbfBg 14s ease infinite}" : ""}body{margin:0;min-height:100vh;background:${pageBgCss(form.settings || {})};background-size:${((form.settings || {}).fx || {}).pageAnim ? "220% 220%" : "cover"};background-position:center;background-attachment:fixed;font-family:Inter,system-ui,sans-serif;color:#16142b;display:flex;align-items:center;justify-content:center;padding:40px 16px;box-sizing:border-box}</style></head><body><div style="width:100%">${formHtml(form, integ)}</div></body></html>`;
 
 /* ==================== Elementor-style structures (section with columns) ==================== */
 export const STRUCTURES = [

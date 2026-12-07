@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { finalize } from "./tools.js";
 import Robot from "./Robot.jsx";
 import { Icon } from "./icons.jsx";
-import { liveAddr, domainState, subsCache, subList, LIMIT, projLimit, limitText, FILE_TEMPLATES, FEATURED_TPL, longThumb, fuDue, aiAvailable, askAI, tplUrl } from "../lib.js";
+import { liveAddr, domainState, subsCache, subList, LIMIT, projLimit, limitText, FILE_TEMPLATES, FEATURED_TPL, shownFileTemplates, longThumb, fuDue, aiAvailable, askAI, tplUrl } from "../lib.js";
 import { metrics, consult, areaName } from "./insights.js";
 import { BRAND } from "../brand.js";
 const Legal = lazy(() => import("./Legal.jsx"));
@@ -262,7 +262,7 @@ function AiLink() {
 
 /* ---------- 5 featured landing-page templates: light images, page scrolls on hover ---------- */
 function FeaturedTpl({ onUse, onAll }) {
-  const list = FEATURED_TPL.map((k) => FILE_TEMPLATES.find((t) => t.key === k)).filter(Boolean).slice(0, 4);
+  const list = FEATURED_TPL.map((k) => shownFileTemplates().find((t) => t.key === k)).filter(Boolean).slice(0, 4);
   const [busy, setBusy] = useState(""), row = useRef(null);
   return (
     <div className="db-card ft">

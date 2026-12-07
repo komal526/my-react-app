@@ -989,13 +989,16 @@ export const FILE_TEMPLATES = [
 export const tplUrl = (t) => (import.meta.env.BASE_URL || "/") + t.file;
 /* v193: SITE templates — added by the super admin (Templates → Import template), shown in every account.
    They work like the built-in ones: their page and picture are served by lb-server.php. */
-let SITE_T = [];
-try { SITE_T = JSON.parse(localStorage.getItem("lb_gtpl_cache") || "[]") || []; } catch { SITE_T = []; }
+let SITE_T = [], HID_T = [];
+try { SITE_T = JSON.parse(localStorage.getItem("lb_gtpl_cache") || "[]") || []; HID_T = JSON.parse(localStorage.getItem("lb_gtpl_hid") || "[]") || []; } catch { SITE_T = []; HID_T = []; }
 export const siteTemplates = () => SITE_T;
+export const hiddenTemplates = () => HID_T;
+export const shownFileTemplates = () => FILE_TEMPLATES.filter((t) => !HID_T.includes(t.key));
 export const allFileTemplates = () => [...SITE_T, ...FILE_TEMPLATES];
-const setSiteT = (l) => { SITE_T = Array.isArray(l) ? l : []; try { localStorage.setItem("lb_gtpl_cache", JSON.stringify(SITE_T)); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-gtpl")); };
-export const loadSiteTemplates = async () => { try { const r = await fetch(defaultServerUrl() + "?action=gtpl_list", { cache: "no-store" }); const j = await r.json(); if (j && j.ok) setSiteT(j.list); } catch { /* offline: keep the last list */ } return SITE_T; };
+const setSiteT = (l, hid) => { SITE_T = Array.isArray(l) ? l : []; if (Array.isArray(hid)) HID_T = hid; try { localStorage.setItem("lb_gtpl_cache", JSON.stringify(SITE_T)); localStorage.setItem("lb_gtpl_hid", JSON.stringify(HID_T)); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-gtpl")); };
+export const loadSiteTemplates = async () => { try { const r = await fetch(defaultServerUrl() + "?action=gtpl_list", { cache: "no-store" }); const j = await r.json(); if (j && j.ok) setSiteT(j.list, j.hidden || []); } catch { /* offline: keep the last list */ } return SITE_T; };
 export const siteTplSave = async (o) => { const j = await phpCall(acctSrv(), { action: "gtpl_save", ...o }); setSiteT(j.list); return j.template; };
+export const siteTplHide = async (key, show = false, all = false) => { const j = await phpCall(acctSrv(), { action: "gtpl_hide", tkey: key, show, all }); setSiteT(j.list, j.hidden); };
 export const siteTplDel = async (key) => { const j = await phpCall(acctSrv(), { action: "gtpl_del", tkey: key }); setSiteT(j.list); };
 export const loadTemplateHtml = async (t) => {
   const r = await fetch(tplUrl(t), { cache: "force-cache" });
