@@ -8,7 +8,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { allFileTemplates, loadSiteTemplates, asTemplate } from "../lib.js";
+import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl } from "../lib.js";
 import { cloudOn, flush } from "../cloud.js";
 import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
@@ -27,6 +27,7 @@ const LMS = lazy(() => import("./LMS.jsx"));
 const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
 const RestoreProjects = lazy(() => import("./RestoreProjects.jsx"));
+const StudioHub = lazy(() => import("./StudioHub.jsx"));
 const FollowUps = lazy(() => import("./FollowUps.jsx"));
 const Consultant = lazy(() => import("./Consultant.jsx"));
 /* AI Studio: one loader for both screens · opened as #/studio in a new tab → start loading it right away (no dashboard flash) */
@@ -158,7 +159,7 @@ export default function Dashboard({ user, onLogout }) {
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
   /* v150: views this account may open (null = all). Dashboard / websites / landing pages belong to "projects" */
-  const VIEW_KEY = { whatsapp: "leads", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
+  const VIEW_KEY = { studio: "projects", whatsapp: "leads", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
   const syncT = useRef(0);
   const [integ, setInteg] = useState(() => loadInteg(E));
   const onInteg = (v) => { setInteg(v); saveInteg(E, v); };
@@ -330,6 +331,21 @@ export default function Dashboard({ user, onLogout }) {
       }, editing ? 12000 : 2500);
     });
   }, [projects, openId, canvasId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v202: "Make it phone-friendly" — adds the phone setting (viewport) to every page of the project; a live site updates by itself */
+  const VP = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+  const addVp = (h) => (/<meta[^>]+name=["']?viewport/i.test(h) ? h.replace(/<meta[^>]+name=["']?viewport["']?[^>]*>/i, VP) : /<head[^>]*>/i.test(h) ? h.replace(/<head([^>]*)>/i, "<head$1>" + VP) : VP + h);
+  const fixMobile = (p) => { liveDirty.current[p.id] = true; patchPages(p.id, (pages) => pages.map((x) => ({ ...x, html: addVp(x.html || "") }))); setToast("📱 “" + p.name + "” now uses the phone layout" + (p.status === "published" ? " — the live site updates in a few seconds" : "")); };
+  /* v202: choose the picture a project card shows (some pages look empty at the top) — or go back to showing the page */
+  const pickCover = (p, reset) => {
+    if (reset) { patch(p.id, { cover: "" }); return; }
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return;
+      const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(f); });
+      let url = ""; try { url = (await imgPut(data)) || ""; } catch { url = ""; }
+      if (!url) url = await shrinkDataUrl(data, 900, 160000);
+      patch(p.id, { cover: url }); setToast("🖼 Card picture changed for “" + p.name + "”"); };
+    inp.click();
+  };
   /* what the lists show: saved projects + drafts you changed but haven't saved */
   const listed = useMemo(() => projects.filter((p) => !p.unsaved), [projects]);
   /* new projects you changed but never saved (e.g. the browser was closed) — shown apart, never counted as projects */
@@ -388,7 +404,14 @@ export default function Dashboard({ user, onLogout }) {
   const [peek, setPeek] = useState(null);   /* project preview window (click on a project card) */
   const startNew = (kind) => !full() && setModal({ type: "new", kind: kind === "website" ? "website" : "landing" });
   const duplicate = (p) => !full() && create(p.name + " copy", p.pages.map((x) => ({ ...x, id: uid() })), p.type, undefined, { save: true });
-  const remove = (p) => { if (!window.confirm(`Delete "${p.name}"?`)) return; window.lbDeleted && window.lbDeleted(p.id); setProjects((ps) => ps.filter((x) => x.id !== p.id)); };
+  /* v202: Delete on a saved project → it goes to Drafts first (safe). Deleting it from Drafts removes it for good. */
+  const remove = (p) => {
+    if (p.unsaved) { if (!window.confirm(`Delete "${p.name}" for good? This can't be undone.`)) return; setProjects((ps) => ps.filter((x) => x.id !== p.id)); return; }
+    if (!window.confirm(`Move "${p.name}" to Drafts?${p.status === "published" ? " The live website stays online — unpublish it first if you want it offline." : ""}\n\nYou can bring it back from Drafts any time, or delete it for good there.`)) return;
+    window.lbDeleted && window.lbDeleted(p.id);
+    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: Date.now() } : x)));
+    setToast("🗑 “" + p.name + "” moved to Drafts — delete it for good from Drafts if you don't need it");
+  };
   const rename = (p) => { const n = window.prompt("Name", p.name); if (n && n.trim()) patch(p.id, { name: n.trim() }); };
   const importFile = async (f) => {
     if (!f) return;
@@ -555,7 +578,7 @@ export default function Dashboard({ user, onLogout }) {
         {view !== "lms" && view !== "whatsapp" && <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
-        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onRestore={() => setRestore(true)} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
+        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onFixMobile={fixMobile} onCover={pickCover} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete "${p.name}" for good? It is removed from Drafts and can't be brought back here.`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl} onSaveForms={adoptProjectForms}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
@@ -574,6 +597,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WaBrowser />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
+        {view === "studio" && <StudioHub onGo={navTo} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}

@@ -1,6 +1,6 @@
 // LaunchBuilder v87 — Rail.jsx: full-screen preview with a slim action bar on the right.
 // Used by: project preview (click a project), template preview, the preview link in a new tab, and a template opened in a new tab.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { appPath, appUrl } from "../route.js";
 import { Icon } from "./icons.jsx";
 import { FILE_TEMPLATES, tplUrl, allFileTemplates, loadSiteTemplates, loadMyTpl } from "../lib.js";
@@ -43,18 +43,29 @@ export function Rail({ dev, setDev, pages, page, setPage, actions = [], onClose,
 
 /* the whole screen: page on the left, rail on the right. children = the <iframe> */
 /* v123: mobile view = a real phone (notch, status bar, address bar, bottom bar) — the same look everywhere */
-export function PhoneFrame({ url, children }) {
-  const [t, setT] = useState(() => new Date().toTimeString().slice(0, 5));
+/* v202: how wide a REAL phone lays the page out — read from the page's own viewport tag, exactly like Chrome / Safari do:
+   width=device-width (or initial-scale only) → the phone's width · width=1200 → 1200 · no tag at all → 980 (then shrunk to fit) */
+export function layoutWidth(html) {
+  const m = String(html || "").slice(0, 60000).match(/<meta[^>]+name=["']?viewport["']?[^>]*>/i);
+  if (!m) return 980;
+  const c = (m[0].match(/content=["']([^"']*)["']/i) || [])[1] || "", w = (c.match(/width\s*=\s*([\w-]+)/i) || [])[1];
+  if (!w) return /initial-scale/i.test(c) ? null : 980;
+  if (/device-width/i.test(w)) return null;
+  const n = parseInt(w, 10); return n > 0 ? Math.min(2400, Math.max(200, n)) : null;
+}
+export function PhoneFrame({ url, children, lw = null }) {
+  const [t, setT] = useState(() => new Date().toTimeString().slice(0, 5)), scr = useRef(null), [k, setK] = useState(1);
   useEffect(() => { const i = setInterval(() => setT(new Date().toTimeString().slice(0, 5)), 30000); return () => clearInterval(i); }, []);
+  useEffect(() => { const el = scr.current; if (!el || !lw) return; const f = () => setK(el.clientWidth / lw); f(); const ro = window.ResizeObserver ? new ResizeObserver(f) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [lw]);
   return <div className="pk2-phone"><div className="pk2-notch" /><div className="pk2-pbar"><div className="st"><span>{t}</span><span className="sig"><i /><i /><i /><i /><b /></span></div><div className="url">🔒 {String(url || "yourpage").replace(/^https?:\/\//, "").replace(/\/$/, "")}</div></div>
-    <div className="pk2-pscreen">{children}</div>
+    <div ref={scr} className={"pk2-pscreen" + (lw ? " emu" : "")} style={lw ? { "--lw": lw, "--k": k } : undefined}>{children}</div>
     <div className="pk2-pfoot"><span>‹</span><span>›</span><span>⇪</span><span>▯</span><span>⧉</span></div></div>;
 }
-export function RailView({ dev, children, url, ...rail }) {
+export function RailView({ dev, children, url, lw = null, ...rail }) {
   useEffect(() => { if (!rail.onClose) return; const k = (e) => e.key === "Escape" && rail.onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [rail.onClose]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pk2" role="dialog">
-      <div className={"pk2-stage " + dev}>{dev === "mobile" ? <PhoneFrame url={url}>{children}</PhoneFrame> : children}</div>
+      <div className={"pk2-stage " + dev}>{dev === "mobile" ? <PhoneFrame url={url} lw={lw}>{children}</PhoneFrame> : children}</div>
       <Rail dev={dev} {...rail} />
     </div>
   );

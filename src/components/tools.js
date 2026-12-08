@@ -517,11 +517,7 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   doc.querySelectorAll("#lb-style,#lb-tools,#lb-ind").forEach((n) => n.remove());
   doc.querySelectorAll("[data-lb-orig]").forEach((n) => n.removeAttribute("data-lb-orig"));
 
-  /* v199: every phone must show the PHONE layout — exactly what the builder's phone view shows. Without this tag (or with a fixed
-     width like "width=1200") a real phone draws the page 980 px wide and shrinks it, so it looked like the desktop page there */
-  { const vp = head.querySelector('meta[name="viewport"]'), want = "width=device-width, initial-scale=1";
-    if (!vp) head.insertAdjacentHTML("afterbegin", `<meta name="viewport" content="${want}">`);
-    else if (!/width\s*=\s*device-width/i.test(vp.getAttribute("content") || "")) vp.setAttribute("content", want); }
+  /* v202: the page's own phone setting (viewport) is kept exactly as it is — the builder's phone view copies what a real phone does with it */
   /* v199: inside the builder's phone frames a desktop scrollbar took ~15 px of the phone's width (a real phone's scrollbar takes none) */
   if (phone) head.insertAdjacentHTML("beforeend", `<style id="lb-phone">html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}</style>`);
   head.insertAdjacentHTML("afterbegin", `<script>document.documentElement.classList.add('lb-run');(function(W){if(W.__lbStub)return;W.__lbStub=1;['submit','click'].forEach(function(t){W.addEventListener(t,function(e){var h=W['__lb_'+t];if(h)h(e)},true)})})(window)</script>`);

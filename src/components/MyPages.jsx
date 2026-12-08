@@ -1,7 +1,7 @@
 // LaunchBuilder v48 — MyPages.jsx (Dashboard · Websites · Landing pages)
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Thumb } from "./parts.jsx";
-import { tplTabUrl, PhoneFrame } from "./Rail.jsx";
+import { tplTabUrl, PhoneFrame, layoutWidth } from "./Rail.jsx";
 import { createPortal } from "react-dom";
 import JourneyTest from "./JourneyTest.jsx";
 import { finalize } from "./tools.js";
@@ -325,7 +325,7 @@ function accentOf(html) {
   for (const [c, n] of Object.entries(cnt)) { const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16), mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0; const sc = sat > 0.45 && mx > 120 ? n * sat : 0; if (sc > score) { score = sc; best = c; } }
   ACC.set(k, best); return best;
 }
-function MobilePop({ p, subs, onClose, onTab }) {
+function MobilePop({ p, subs, onClose, onTab, onFixMobile }) {
   const [pi, setPi] = useState(0), [html, setHtml] = useState("");
   const pg = p.pages[pi] || p.pages[0];
   useEffect(() => { let gone = false; setHtml(""); finalize(pg.html, { mode: "blob", preview: true, page: pg.file, phone: true }).then((r) => !gone && setHtml(r.html)).catch(() => !gone && setHtml(pg.html)); return () => { gone = true; }; }, [pg]);
@@ -337,11 +337,12 @@ function MobilePop({ p, subs, onClose, onTab }) {
   /* v197: no bar on top — the phone is taller, and a small set of round buttons sits on its right */
   return createPortal(<div className="mpop" onClick={onClose}>
     <div className="mpop-in mpop2" onClick={(e) => e.stopPropagation()}>
-      <PhoneFrame url={live || (p.slug || "yourpage") + ".crecapo.tech"}>{html ? <iframe title="Mobile view" srcDoc={html} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /> : <div className="mpop-load"><span className="pub-spin" /></div>}</PhoneFrame>
+      <PhoneFrame lw={layoutWidth(pg.html)} url={live || (p.slug || "yourpage") + ".crecapo.tech"}>{html ? <iframe title="Mobile view" srcDoc={html} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /> : <div className="mpop-load"><span className="pub-spin" /></div>}</PhoneFrame>
       <div className="mpop-side">
         <button className="mpop-x" onClick={onClose} aria-label="Close" title="Close (Esc)">✕</button>
         {onTab && <button className="mpop-tab" onClick={() => onTab(p)} title="Open in a new tab">↗</button>}
         {hasForm && <button className="mpop-tab mpop-test" onClick={() => setJt(testPg)} title="Test the form on this page">🧪</button>}
+        {layoutWidth(pg.html) && onFixMobile && <button className="mpop-fix" onClick={() => onFixMobile(p)} title="This page has no phone setting, so phones show the computer layout made small — exactly what you see here. Click to give it the phone layout (on your live site too).">📱<span>Make it phone-friendly</span></button>}
         {p.pages.length > 1 && <select value={pi} onChange={(e) => setPi(+e.target.value)} title="Page">{p.pages.map((x, i) => <option key={x.id} value={i}>{x.name}</option>)}</select>}
       </div>
     </div>
@@ -349,7 +350,7 @@ function MobilePop({ p, subs, onClose, onTab }) {
   </div>, document.body);
 }
 
-export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, sharedBlock = null }) {
+export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, onFixMobile, onCover, sharedBlock = null }) {
   /* free subdomains (slug → name.crecapo.tech) so each card shows its real live address */
   const [subs, setSubs] = useState(subsCache);
   useEffect(() => {
@@ -413,9 +414,10 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
         <div className="empty"><b>{typed.length ? "Nothing matches" : mode === "website" ? "No websites yet" : mode === "landing" ? "No landing pages yet" : "Nothing here yet"}</b><p className="mut">Create one from a template, with AI, or import an existing HTML file.</p>
           <button className="pri" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ Create new</button> <button onClick={onImport}>Import HTML</button>{onRestore && !typed.length && <> <button className="pj-restore big" onClick={onRestore}>↺ My projects are missing — bring them back</button></>}</div>
       ) : (
-        <div className={(mode === "dash" && !query ? "grid pc-grid" : "grid") + (phones ? " pj-phones" : "")}>{mob && <MobilePop p={mob} subs={subs} onClose={() => setMob(null)} onTab={onMobile} />}{shown.slice(0, limit).map((p) => (
+        <div className={(mode === "dash" && !query ? "grid pc-grid" : "grid") + (phones ? " pj-phones" : "")}>{mob && <MobilePop p={mob} subs={subs} onClose={() => setMob(null)} onTab={onMobile} onFixMobile={onFixMobile && ((x) => { onFixMobile(x); setMob(null); })} />}{shown.slice(0, limit).map((p) => (
           <div key={p.id} className="card" onPointerEnter={warm} onClick={() => (onView ? onView(p) : onOpen(p.id))} onContextMenu={(e) => { e.preventDefault(); setMenu(p.id); }} title="Click to preview · right-click for more">
-            {phones ? <div className="pj-scr" style={{ "--g": accentOf(p.pages[0].html) }}><Thumb html={p.pages[0].html} mobile /></div> : <Thumb html={p.pages[0].html} img={tplImg(p)} />}
+            {p.cover ? <div className={phones ? "pj-scr" : ""} style={phones ? { "--g": accentOf(p.pages[0].html) } : undefined}><div className="thumb pj-cover"><img src={p.cover} alt="" decoding="async" /></div></div>
+              : phones ? <div className="pj-scr" style={{ "--g": accentOf(p.pages[0].html) }}><Thumb html={p.pages[0].html} mobile /></div> : <Thumb html={p.pages[0].html} img={tplImg(p)} />}
             <div className="cb">
               <div className="ct"><b>{p.name}</b></div>
               {(() => { const live = p.status === "published" ? liveAddr(p, subs) : "", ds = domainState(p, subs);
@@ -442,8 +444,9 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
                 <div onClick={act(onPublish, p)}>{p.status === "published" ? "Change address / republish" : "Publish"}</div>
                 {onDomain && p.status === "published" && <div onClick={act(onDomain, p)}>🌐 Connect domain</div>}
                 {p.status === "published" && <div onClick={act(onUnpublish, p)}>Unpublish</div>}
+                {onCover && <div onClick={act(onCover, p)}>🖼 Card picture{p.cover ? " (change)" : ""}</div>}{onCover && p.cover && <div onClick={act((x) => onCover(x, true), p)}>↺ Card picture: show the page</div>}
                 {onShare && <div className="pj-mshare" onClick={act(onShare, p)}>🎁 Share with users</div>}
-                <div className="red" onClick={act(onDelete, p)}>Delete</div>
+                <div className="red" onClick={act(onDelete, p)} title="Goes to Drafts first — delete it for good from there">🗑 Delete (to Drafts)</div>
               </div>, document.body)}
           </div>))}
           {mode === "dash" && !query && <div className="pc-help">

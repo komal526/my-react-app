@@ -7,7 +7,7 @@ import { finalize, formPageHtml, buildSite, makeZip, bookingPageHtml } from "./t
 import { cloudOn, lastStatus } from "../cloud.js";
 import { Icon } from "./icons.jsx";
 import { fillSample } from "./JourneyTest.jsx";
-import { RailView, RI } from "./Rail.jsx";
+import { RailView, RI, layoutWidth } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 /* small "saved to cloud" indicator in the sidebar */
 function CloudStatus() {
@@ -189,7 +189,7 @@ export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open
         {groups.map(([g, gic, label, items]) => {
           const closed = false; // groups always stay open
           return <div key={g} className={"sb3-grp" + (closed ? " shut" : "")}>
-            {!mini ? (g === "dash" ? <a className={"sb3-gh sb3-ghl" + (isOn("pages") ? " on" : "")} {...lk("pages")}><Icon n={gic} s={16} /><span>{label}</span></a> : <div className="sb3-gh"><Icon n={gic} s={16} /><span>{label}</span></div>) : <div className="sb3-sep" />}
+            {!mini ? (g === "dash" || g === "studio" ? <a className={"sb3-gh sb3-ghl" + (isOn(g === "dash" ? "pages" : "studio") ? " on" : "")} {...lk(g === "dash" ? "pages" : "studio")}><Icon n={gic} s={16} /><span>{label}</span></a> : <div className="sb3-gh"><Icon n={gic} s={16} /><span>{label}</span></div>) : <div className="sb3-sep" />}
             {!closed && <div className={mini ? "" : "sb3-tree"}>{items.map(([k, ic, nm]) => <Item key={k} k={k} ic={ic} nm={nm} sub />)}</div>}
           </div>;
         })}
@@ -447,6 +447,10 @@ export function Preview({ token, file: initFile, dev: initDev }) {
     window.addEventListener("popstate", f); return () => window.removeEventListener("popstate", f);
   }, []);
 
+  /* v202: the live copy's own viewport tag (fetched once) — so the phone view of the live site matches a real phone */
+  const [liveLw, setLiveLw] = useState(undefined);
+  const liveSrc0 = proj && proj.status === "published" ? (() => { const u = (proj.domain && proj.domainStatus === "connected" ? "https://" + proj.domain : proj.host && proj.host.url) || ""; return u ? u.replace(/\/$/, "") + "/" + (file === "index.html" ? "" : file) : ""; })() : "";
+  useEffect(() => { if (!(showLive && liveSrc0)) return; let gone = false; setLiveLw(undefined); fetch(liveSrc0, { cache: "no-store" }).then((r) => r.text()).then((t) => !gone && setLiveLw(layoutWidth(t))).catch(() => !gone && setLiveLw(null)); return () => { gone = true; }; }, [showLive, liveSrc0]);
   if (!info || info.expired || !proj) return (
     <div className="pv-dead"><div><Icon n="link" s={34} w={1.4} /><h2>{!info ? "This preview link doesn't exist" : info.expired ? "This preview link has expired" : "This project was deleted"}</h2>
       <p>Open the project in the editor and click <b>Preview</b> to get a fresh link. Preview links work in the browser where you're signed in to {BRAND.product}.</p>
@@ -456,11 +460,13 @@ export function Preview({ token, file: initFile, dev: initDev }) {
   /* v201: a live project shows its REAL live link here (exactly what visitors see) — switch to the draft with one click */
   const liveUrl = proj.status === "published" ? (proj.domain && proj.domainStatus === "connected" ? "https://" + proj.domain : proj.host && proj.host.url) || "" : "";
   const liveSrc = liveUrl ? liveUrl.replace(/\/$/, "") + "/" + (file === "index.html" ? "" : file) : "";
+  /* v202: the phone view lays the page out exactly like a real phone (reads the page's own viewport tag — live copy or draft) */
+  const lw = showLive && liveSrc ? liveLw || null : pg ? layoutWidth(pg.html) : null;
   const copy = async () => { const u = showLive && liveSrc ? liveSrc : previewUrl(token, file); try { await navigator.clipboard.writeText(u); flash("Link copied"); } catch { window.prompt("Copy this link", u); } };
 
   return (
     <>
-      <RailView dev={dev} setDev={setDev} url={(proj.host && (proj.host.domain || proj.host.url)) || (proj.slug || "yourpage") + ".crecapo.tech"} pages={[...proj.pages.map((p) => ({ v: p.file, l: p.name })), ...(!pg ? [{ v: file, l: file + " (missing)" }] : [])]} page={file}
+      <RailView dev={dev} setDev={setDev} lw={lw} url={(proj.host && (proj.host.domain || proj.host.url)) || (proj.slug || "yourpage") + ".crecapo.tech"} pages={[...proj.pages.map((p) => ({ v: p.file, l: p.name })), ...(!pg ? [{ v: file, l: file + " (missing)" }] : [])]} page={file}
         setPage={(v) => { setHash(""); setFile(v); window.history.pushState(null, "", `#/preview/${token}/${v}`); }}
         actions={[{ ic: RI.edit, l: "Edit", cls: "k-pri", fn: () => { try { localStorage.setItem("lb_edit_go", proj.id); } catch { /* ignore */ } location.href = appPath(); } }, ...(liveSrc ? [{ ic: showLive ? RI.draft : RI.globe, l: showLive ? "Show draft" : "Live site", cls: showLive ? "" : "k-live", fn: () => setShowLive((x) => !x) }, { ic: RI.tab, l: "Open live", fn: () => window.open(liveSrc, "_blank") }] : []), { ic: RI.link, l: showLive && liveSrc ? "Copy live link" : "Copy link", fn: copy }, { ic: RI.reload, l: "Reload", fn: () => setVer((v) => v + 1) }, { ic: RI.home, l: "Dashboard", cls: "k-dash", fn: () => { location.href = appPath(); } }]}
         note={showLive && liveSrc ? <><i className="pv-dot live" />Live site · what visitors see</> : <><i className={"pv-dot" + (pulse ? " pulse" : "")} />Live draft · link expires in {hrs} h</>}>

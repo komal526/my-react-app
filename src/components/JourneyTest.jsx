@@ -4,6 +4,7 @@
 // Leads, Google Sheet, email and WhatsApp.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { layoutWidth } from "./Rail.jsx";
 import { finalize } from "./tools.js";
 import { addLead, loadInteg, defaultServerUrl, hooksGet, findForm } from "../lib.js";
 
@@ -31,6 +32,7 @@ export default function JourneyTest({ html, formIndex = 0, form, email: email0, 
   const fr = useRef(), t0 = useRef(0), stage = useRef();
   const integ = (() => { try { return loadInteg(email) || {}; } catch { return {}; } })();
   const s0 = (form && form.settings) || {};
+  const LW = layoutWidth(html) || PW;   /* v202: laid out like a real phone would (the page's own viewport tag) */
   useEffect(() => { let gone = false;
     finalize(html, { mode: "blob", preview: true, live: true, phone: true, page: "test", leadUrl: (integ.server && integ.server.url) || defaultServerUrl(), site: "" }).then((r) => !gone && setDoc(r.html));
     return () => { gone = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps   (the page is taken once, when the test opens)
@@ -75,7 +77,7 @@ export default function JourneyTest({ html, formIndex = 0, form, email: email0, 
         <div className="jt-stage" ref={stage}>
           <div className="jt-phone" style={{ width: PW * k + 20, height: PH * k + 20 }}>
             <span className="jt-notch" />
-            <div className="jt-screen" style={{ width: PW * k, height: PH * k }}>{doc ? <iframe key={ver} ref={fr} title="Form test" srcDoc={doc} sandbox={SB} onLoad={onLoad} style={{ width: PW, height: PH, transform: `scale(${k})` }} /> : <span className="pub-spin" />}</div>
+            <div className="jt-screen" style={{ width: PW * k, height: PH * k }}>{doc ? <iframe key={ver} ref={fr} title="Form test" srcDoc={doc} sandbox={SB} onLoad={onLoad} style={{ width: LW, height: PH * LW / PW, transform: `scale(${k * PW / LW})` }} /> : <span className="pub-spin" />}</div>
           </div>
           <small className="jt-hint">You can also type in the phone yourself.</small>
         </div>
