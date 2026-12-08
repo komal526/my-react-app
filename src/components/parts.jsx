@@ -397,7 +397,7 @@ const notFound = (file, pages) => `<!DOCTYPE html><html><head><meta charset="utf
 export function Preview({ token, file: initFile, dev: initDev }) {
   const info = useMemo(() => readToken(token), [token]);
   const [ver, setVer] = useState(0), [file, setFile] = useState(initFile || "index.html"), [hash, setHash] = useState(""), [dev, setDev] = useState(initDev || "desktop");
-  const [html, setHtml] = useState(""), [note, setNote] = useState(""), [pulse, setPulse] = useState(false);
+  const [html, setHtml] = useState(""), [note, setNote] = useState(""), [pulse, setPulse] = useState(false), [showLive, setShowLive] = useState(true);
   const ifr = useRef();
   /* saved projects first, then drafts (drafts live in this browser only) */
   const proj = useMemo(() => {
@@ -453,15 +453,18 @@ export function Preview({ token, file: initFile, dev: initDev }) {
       <a href={appPath()}>Go to dashboard</a></div></div>
   );
   const hrs = Math.max(0, Math.round((info.exp - Date.now()) / 3600e3));
-  const copy = async () => { const u = previewUrl(token, file); try { await navigator.clipboard.writeText(u); flash("Link copied"); } catch { window.prompt("Copy this link", u); } };
+  /* v201: a live project shows its REAL live link here (exactly what visitors see) — switch to the draft with one click */
+  const liveUrl = proj.status === "published" ? (proj.domain && proj.domainStatus === "connected" ? "https://" + proj.domain : proj.host && proj.host.url) || "" : "";
+  const liveSrc = liveUrl ? liveUrl.replace(/\/$/, "") + "/" + (file === "index.html" ? "" : file) : "";
+  const copy = async () => { const u = showLive && liveSrc ? liveSrc : previewUrl(token, file); try { await navigator.clipboard.writeText(u); flash("Link copied"); } catch { window.prompt("Copy this link", u); } };
 
   return (
     <>
       <RailView dev={dev} setDev={setDev} url={(proj.host && (proj.host.domain || proj.host.url)) || (proj.slug || "yourpage") + ".crecapo.tech"} pages={[...proj.pages.map((p) => ({ v: p.file, l: p.name })), ...(!pg ? [{ v: file, l: file + " (missing)" }] : [])]} page={file}
         setPage={(v) => { setHash(""); setFile(v); window.history.pushState(null, "", `#/preview/${token}/${v}`); }}
-        actions={[{ ic: RI.edit, l: "Edit", cls: "k-pri", fn: () => { try { localStorage.setItem("lb_edit_go", proj.id); } catch { /* ignore */ } location.href = appPath(); } }, { ic: RI.link, l: "Copy link", fn: copy }, { ic: RI.reload, l: "Reload", fn: () => setVer((v) => v + 1) }, { ic: RI.home, l: "Dashboard", cls: "k-dash", fn: () => { location.href = appPath(); } }]}
-        note={<><i className={"pv-dot" + (pulse ? " pulse" : "")} />Live draft · link expires in {hrs} h</>}>
-        <iframe ref={ifr} title="preview" srcDoc={html} sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" allow="payment; autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write; accelerometer; gyroscope; geolocation" />
+        actions={[{ ic: RI.edit, l: "Edit", cls: "k-pri", fn: () => { try { localStorage.setItem("lb_edit_go", proj.id); } catch { /* ignore */ } location.href = appPath(); } }, ...(liveSrc ? [{ ic: showLive ? RI.draft : RI.globe, l: showLive ? "Show draft" : "Live site", cls: showLive ? "" : "k-live", fn: () => setShowLive((x) => !x) }, { ic: RI.tab, l: "Open live", fn: () => window.open(liveSrc, "_blank") }] : []), { ic: RI.link, l: showLive && liveSrc ? "Copy live link" : "Copy link", fn: copy }, { ic: RI.reload, l: "Reload", fn: () => setVer((v) => v + 1) }, { ic: RI.home, l: "Dashboard", cls: "k-dash", fn: () => { location.href = appPath(); } }]}
+        note={showLive && liveSrc ? <><i className="pv-dot live" />Live site · what visitors see</> : <><i className={"pv-dot" + (pulse ? " pulse" : "")} />Live draft · link expires in {hrs} h</>}>
+        {showLive && liveSrc ? <iframe key={"live" + ver} title="live site" src={liveSrc} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" /> : <iframe ref={ifr} title="preview" srcDoc={html} sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" allow="payment; autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write; accelerometer; gyroscope; geolocation" />}
       </RailView>
       {note && <div className="toast pv-toast">{note}</div>}
     </>

@@ -8,7 +8,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { allFileTemplates, loadSiteTemplates } from "../lib.js";
+import { allFileTemplates, loadSiteTemplates, asTemplate } from "../lib.js";
 import { cloudOn, flush } from "../cloud.js";
 import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
@@ -26,6 +26,7 @@ const Pixels = lazy(() => import("./Pixels.jsx"));
 const LMS = lazy(() => import("./LMS.jsx"));
 const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
+const RestoreProjects = lazy(() => import("./RestoreProjects.jsx"));
 const FollowUps = lazy(() => import("./FollowUps.jsx"));
 const Consultant = lazy(() => import("./Consultant.jsx"));
 /* AI Studio: one loader for both screens · opened as #/studio in a new tab → start loading it right away (no dashboard flash) */
@@ -307,29 +308,36 @@ export default function Dashboard({ user, onLogout }) {
   /* v200: SAVED = LIVE. A project that is live on your server is updated on its own a few seconds after you save a change,
      so the live link shows the same thing on every phone and computer (no need to press Update). While you are still editing
      it waits until you pause for 12 seconds. */
-  const liveT = useRef({}), liveBusy = useRef({});
+  /* only YOUR edits (editor or canvas) go live this way — and one upload at a time, so the server is never flooded */
+  const liveT = useRef({}), liveDirty = useRef({}), liveQ = useRef(Promise.resolve());
   useEffect(() => {
     projects.forEach((p) => {
       if (p.status !== "published" || !p.host || !p.host.slug || p.unsaved) return;
       const h = pagesHash(p.pages);
       if (p.liveHash == null) { setProjects((ps) => ps.map((x) => (x.id === p.id && x.liveHash == null ? { ...x, liveHash: h } : x))); return; }   /* first time: this is the live version */
-      clearTimeout(liveT.current[p.id]); if (p.liveHash === h) return;
       const editing = openRef.current === p.id || canvasId === p.id;
-      liveT.current[p.id] = setTimeout(async () => {
-        if (liveBusy.current[p.id]) { setTimeout(() => setProjects((ps) => [...ps]), 3000); return; } const cur = projRef.current.find((x) => x.id === p.id); if (!cur || cur.status !== "published") return;
-        liveBusy.current[p.id] = true; const h0 = pagesHash(cur.pages);
-        try { const o = await republishLive(cur, integ); patch(p.id, { ...o, liveHash: h0 }); setToast("🌐 Live site updated — “" + cur.name + "”"); }
-        catch (e) { if (e.message !== "NOT_LIVE") setToast("⚠ Saved, but the live site couldn't be updated yet: " + e.message); }
-        liveBusy.current[p.id] = false;
-        const now = projRef.current.find((x) => x.id === p.id); if (now && pagesHash(now.pages) !== h0) setProjects((ps) => [...ps]);   /* changed while uploading → goes up next */
+      if (p.liveHash === h) { delete liveDirty.current[p.id]; clearTimeout(liveT.current[p.id]); return; }
+      if (editing) liveDirty.current[p.id] = true; else if (!liveDirty.current[p.id]) return;   /* changed in the background (not by you) → left alone */
+      clearTimeout(liveT.current[p.id]);
+      liveT.current[p.id] = setTimeout(() => {
+        liveQ.current = liveQ.current.then(async () => {
+          const cur = projRef.current.find((x) => x.id === p.id); if (!cur || cur.status !== "published" || cur.liveHash === pagesHash(cur.pages)) return;
+          const h0 = pagesHash(cur.pages);
+          try { const o = await republishLive(cur, integ); delete liveDirty.current[p.id]; patch(p.id, { ...o, liveHash: h0 }); setToast("🌐 Live site updated — “" + cur.name + "”"); }
+          catch (e) { if (e.message !== "NOT_LIVE") setToast("⚠ Saved, but the live site couldn't be updated yet: " + e.message); }
+          const now = projRef.current.find((x) => x.id === p.id); if (now && pagesHash(now.pages) !== h0) { liveDirty.current[p.id] = true; setProjects((ps) => [...ps]); }
+        });
       }, editing ? 12000 : 2500);
     });
-  }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects, openId, canvasId]); // eslint-disable-line react-hooks/exhaustive-deps
   /* what the lists show: saved projects + drafts you changed but haven't saved */
   const listed = useMemo(() => projects.filter((p) => !p.unsaved), [projects]);
   /* new projects you changed but never saved (e.g. the browser was closed) — shown apart, never counted as projects */
   const drafts = useMemo(() => projects.filter((p) => p.unsaved && (p.recovered || p.kept) && p.id !== openId), [projects, openId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pjKind, setPjKind] = useState({ k: "all" });
+  /* v201: Bring back projects (from this browser, your server + backups, Supabase) */
+  const [restore, setRestore] = useState(false);
+  const doRestore = (list) => { if (!list.length) return; setProjects((ps) => [...list.filter((x) => !ps.some((y) => y.id === x.id)), ...ps]); setRestore(false); setToast(`✓ ${list.length} project${list.length === 1 ? "" : "s"} brought back`); };
   /* leads / visits arrive from preview & form-link tabs */
   useEffect(() => {
     const f = (e) => { if (!e || !e.key || e.key === "lb_leads_" + E) setLeads(loadLeads(E)); if (!e || !e.key || e.key === "lb_events_" + E) setEvents(loadEvents(E)); };
@@ -354,6 +362,7 @@ export default function Dashboard({ user, onLogout }) {
   /* a saved project can go back to Drafts (not counted as a project; save it again any time) */
   const toDraft = (p) => {
     if (p.status === "published" && !window.confirm(`"${p.name}" is live. Move it to Drafts? The live website stays online — unpublish it first if you want it offline.`)) return;
+    window.lbDeleted && window.lbDeleted(p.id);   /* v201: leaves the saved list on every device (it is in Drafts now) */
     setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages) } : x)));
     setToast("📝 “" + p.name + "” moved to Drafts — open Drafts to save it back");
   };
@@ -379,7 +388,7 @@ export default function Dashboard({ user, onLogout }) {
   const [peek, setPeek] = useState(null);   /* project preview window (click on a project card) */
   const startNew = (kind) => !full() && setModal({ type: "new", kind: kind === "website" ? "website" : "landing" });
   const duplicate = (p) => !full() && create(p.name + " copy", p.pages.map((x) => ({ ...x, id: uid() })), p.type, undefined, { save: true });
-  const remove = (p) => window.confirm(`Delete "${p.name}"?`) && setProjects((ps) => ps.filter((x) => x.id !== p.id));
+  const remove = (p) => { if (!window.confirm(`Delete "${p.name}"?`)) return; window.lbDeleted && window.lbDeleted(p.id); setProjects((ps) => ps.filter((x) => x.id !== p.id)); };
   const rename = (p) => { const n = window.prompt("Name", p.name); if (n && n.trim()) patch(p.id, { name: n.trim() }); };
   const importFile = async (f) => {
     if (!f) return;
@@ -474,6 +483,7 @@ export default function Dashboard({ user, onLogout }) {
   /* "Use" / "Edit with AI" pressed in a template or preview opened in its own tab */
   useEffect(() => {
     let k = "", ai = "", pid = ""; try { k = localStorage.getItem("lb_tpl_go") || ""; ai = localStorage.getItem("lb_tpl_ai") || ""; pid = localStorage.getItem("lb_ai_go") || ""; ["lb_tpl_go", "lb_tpl_ai", "lb_ai_go"].forEach((x) => localStorage.removeItem(x)); } catch { /* ignore */ }
+    const mt = /^mine\./.test(k) && myTpl.find((x) => x.id === k.slice(5)); if (mt && !full()) applyTpl(asTemplate(mt));
     const t = k && allFileTemplates().find((x) => x.key === k); if (t) { if (ai) aiTpl(t); else if (!full()) applyTpl(t); }
     const p = pid && projects.find((x) => x.id === pid); if (p) aiProject(p);
     /* "Edit" pressed in a project preview opened in its own tab */
@@ -545,7 +555,7 @@ export default function Dashboard({ user, onLogout }) {
         {view !== "lms" && view !== "whatsapp" && <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
-        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
+        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onRestore={() => setRestore(true)} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete the draft "${p.name}"?`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl} onSaveForms={adoptProjectForms}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
@@ -564,10 +574,10 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WaBrowser />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => setProjects([])} />}
+        {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
-      {pubModal}
+      {restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}
       {ai && <Suspense fallback={null}><Consultant open={!!ai} initial={ai} onClose={() => setAi(null)} projects={listed} events={evs} leads={leads} integ={integ} user={user} onCreate={(n, pages, t) => { if (!full()) create(n, pages, t); }} onStudio={(o) => { setAi(null); studioTab(o); }} /></Suspense>}
       {peek && (() => { const p = projects.find((x) => x.id === peek.id); return p ? <ProjectPeek p={p} onAi={() => aiProject(p)} onClose={() => setPeek(null)} onEdit={() => { setPeek(null); setOpenId(p.id); }} onTab={() => openPreview(p)}
         onSave={p.unsaved ? () => { if (saveDraft(p.id)) setPeek(null); } : null} onDiscard={p.unsaved ? () => { if (window.confirm(`Delete the unsaved "${p.name}"?`)) { discardDraft(p.id); setPeek(null); } } : null} onPublish={() => { setPeek(null); setModal({ type: "publish", id: p.id }); }} /> : null; })()}

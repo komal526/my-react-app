@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { appPath, appUrl } from "../route.js";
 import { Icon } from "./icons.jsx";
-import { FILE_TEMPLATES, tplUrl } from "../lib.js";
+import { FILE_TEMPLATES, tplUrl, allFileTemplates, loadSiteTemplates, loadMyTpl } from "../lib.js";
 
 const P = {
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" /></>,
+  draft: <><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
   pub: <><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 15v4a2 2 0 002 2h10a2 2 0 002-2v-4" /></>,
   tab: <path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5" />,
@@ -60,10 +62,19 @@ export function RailView({ dev, children, url, ...rail }) {
 
 /* a template opened in its own tab: #/tpl/<key> */
 export const tplTabUrl = (t) => appUrl() + "#/tpl/" + encodeURIComponent(t.key);
+/* v201: every template opens here with the same side buttons — built-in, imported by the super admin, and "My templates" */
+const myOwn = (k) => { if (!/^mine\./.test(k)) return null; try { const e = (JSON.parse(localStorage.getItem("lb_session") || "{}") || {}).email || ""; const m = loadMyTpl(e).find((x) => x.id === k.slice(5)); return m ? { key: k, name: m.name, mine: true, html: ((m.pages || [])[0] || {}).html || "" } : null; } catch { return null; } };
 export function TplView({ k }) {
-  const t = FILE_TEMPLATES.find((x) => x.key === k), [dev, setDev] = useState("desktop");
+  const [tick, setTick] = useState(0), [dev, setDev] = useState("desktop"), [tried, setTried] = useState(false);
+  const t = myOwn(k) || allFileTemplates().find((x) => x.key === k);
+  /* a template imported by the super admin may not be in this browser's list yet → fetch the list, then show it */
+  useEffect(() => { if (t || tried) return; setTried(true); loadSiteTemplates().then(() => setTick((x) => x + 1)); }, [t, tried, tick]);
   useEffect(() => { document.title = t ? t.name + " · template" : "Template"; }, [t]);
-  if (!t) return <div className="pv-dead"><div><h2>This template doesn't exist</h2><a href={appPath()}>Go to dashboard</a></div></div>;
+  if (!t) return tried && tick ? <div className="pv-dead"><div><h2>This template doesn't exist</h2><a href={appPath()}>Go to dashboard</a></div></div> : <div className="boot"><span className="pub-spin" />Opening the template…</div>;
+  if (t.mine) return (
+    <RailView dev={dev} setDev={setDev} url={t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".crecapo.tech"} actions={[{ ic: RI.edit, l: "Use", cls: "k-pri", fn: () => { try { localStorage.setItem("lb_tpl_go", t.key); } catch { /* ignore */ } location.href = appPath(); } }, { ic: RI.home, l: "Dashboard", fn: () => { location.href = appPath(); } }]}>
+      <iframe title={t.name} srcDoc={t.html} sandbox="allow-scripts allow-forms allow-popups" />
+    </RailView>);
   const use = () => { try { localStorage.setItem("lb_tpl_go", t.key); } catch { /* ignore */ } location.href = appPath(); };
   return (
     <RailView dev={dev} setDev={setDev} url={t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".crecapo.tech"} actions={[{ ic: RI.edit, l: "Use", cls: "k-pri", fn: use }, { ic: RI.home, l: "Dashboard", fn: () => { location.href = appPath(); } }]}>

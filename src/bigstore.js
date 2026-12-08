@@ -60,6 +60,16 @@ if (bc) bc.onmessage = (e) => {
   try { window.dispatchEvent(new StorageEvent("storage", { key: k, oldValue: o, newValue: v, url: location.href })); } catch { /* old browser */ }
 };
 
+/* two copies of a project list → every project from both (the newer version when both have it) */
+const pj = (v) => { try { const a = JSON.parse(v); return Array.isArray(a) ? a : null; } catch { return null; } };
+const tsOf = (x) => +((x && (x.updated || x.created)) || 0);
+export function joinLists(a, b) {
+  const A = a == null ? null : pj(a), B = b == null ? null : pj(b);
+  if (!A) return B ? b : a; if (!B) return a;
+  const m = new Map(); [...A, ...B].forEach((x) => { const id = x && x.id; if (!id) return; const o = m.get(id); if (!o || tsOf(x) > tsOf(o)) m.set(id, x); });
+  const out = [...m.values()].sort((x, y) => tsOf(y) - tsOf(x)); const sA = JSON.stringify(A);
+  return out.length === A.length && out.every((x) => A.includes(x)) ? a : (JSON.stringify(out) === sA ? a : JSON.stringify(out));
+}
 /* opens the big store, reads everything, and moves project lists still in localStorage into it (then frees that space) */
 export const bigReady = (async () => {
   const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 5000));
@@ -69,11 +79,13 @@ export const bigReady = (async () => {
     keys.forEach((k, i) => { if (!mem.has(k)) mem.set(k, vals[i]); });   /* a write made while opening is newer */
     const ls = window.localStorage, move = [];
     for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (k && BIG.test(k)) move.push(k); }
+    /* v201: a copy still in localStorage (written by an OLD Crecapo tab that was open during the update) is JOINED with the
+       big store, project by project (newest version of each) — it can never replace the list, so nothing is ever dropped.
+       The localStorage copy is left in place, so old tabs keep working with what they know. */
     for (const k of move) {
       const v = _get.call(ls, k); if (v == null) continue;
-      mem.set(k, v);   /* a value still in localStorage was written after the last move (an older app version) → it is the newest */
-      const w = db.transaction("kv", "readwrite"); w.objectStore("kv").put(v, k); await done(w);
-      _rem.call(ls, k);
+      const nv = joinLists(mem.get(k), v); if (nv === mem.get(k)) continue;
+      mem.set(k, nv); const w = db.transaction("kv", "readwrite"); w.objectStore("kv").put(nv, k); await done(w);
     }
     mode = "idb"; drain();
   } catch (e) {

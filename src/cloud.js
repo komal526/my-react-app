@@ -232,7 +232,9 @@ function see(ck, v) {
 }
 /* v186: forms and calendars are removed ONLY when you press Delete. A list saved without one of them (an old screen, a slow
    sync, another tab) can never make it disappear — it stays in your list, today, tomorrow and on every device. */
-const STRICT = ["lb_forms_", "lb_cal_"];
+/* v201: projects too — a saved project leaves the list ONLY when you press Delete (or move it to Drafts). A list without it
+   (an old tab, an empty browser, a slow sync) can never make it disappear. */
+const STRICT = ["lb_forms_", "lb_cal_", "lb_pages_"];
 const asked = new Set();
 /* v191: forms / calendars you DELETED are listed in "lb_dels_" (saved in the cloud too, so every device knows).
    Anything else is never dropped: every copy that comes from the cloud is JOINED with this browser's list. */
@@ -413,6 +415,19 @@ window.addEventListener("beforeunload", () => { if (pending.size) flush(); });
 /* v199: send waiting changes the moment the tab is hidden or closed (switching tabs, closing the AI Studio tab) — not 1 second later */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pending.size) flush(); });
 window.addEventListener("pagehide", () => { if (pending.size) flush(); });
+/* v201: "Bring back projects" — every copy that exists anywhere: your server (now + its automatic backups) and Supabase.
+   Only READS; nothing is changed or deleted here. */
+export async function cloudCopies(keys) {
+  const t = await token(), out = []; if (!t) return { copies: out, err: "Please log in again." };
+  let err = "";
+  try { ((await srv({ action: "kv_get", keys }, t, 90000)).rows || []).forEach((r) => out.push({ src: "your server", key: r.key, value: r.value, t: r.t })); } catch (e) { err = e.message; }
+  try { const r = await tfetch(BASE + `/rest/v1/lb_user_data?select=key,value,updated_at&key=in.(${keys.join(",")})`, { headers: H(t) }, 90000); if (r.ok) (await r.json()).forEach((x) => out.push({ src: "Supabase", key: x.key, value: x.value, t: Date.parse(x.updated_at) || 0 })); } catch { /* not reachable */ }
+  for (const k of keys) {
+    try { const h = await srv({ action: "kv_hist", hkey: k }, t, 30000);
+      for (const c of (h.copies || []).slice(0, 20)) { try { const v = (await srv({ action: "kv_hist", hkey: k, t: c.t }, t, 90000)).value; out.push({ src: "server backup", key: k, value: v, t: c.t * 1000 }); } catch { /* gone */ } } } catch { /* server not reachable */ }
+  }
+  return { copies: out, err };
+}
 /* v199: is anything still waiting to be saved to the cloud? (the app shows "Saving…" until it is) */
 export const cloudPending = () => pending.size > 0;
 

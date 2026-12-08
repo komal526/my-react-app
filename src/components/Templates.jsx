@@ -113,7 +113,8 @@ function SiteTplModal({ t, cats, projects = [], onClose }) {
 export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDeleteMine = () => {}, admin = false, projects = [] }) {
   const [site, setSite] = useState(siteTemplates), [imp, setImp] = useState(null);
   /* every template opens in a NEW tab — saved ("mine") ones too */
-  const openTab = (t, pgs) => { if (t.file) { window.open(tplTabUrl(t), "_blank"); return; } const pg = (pgs || t.pages || [])[0]; if (!pg) return; const u = URL.createObjectURL(new Blob([pg.html], { type: "text/html" })); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  /* v201: every template — also "My templates" — opens in a new tab with the same side buttons (Desktop / Tablet / Mobile, Use) */
+  const openTab = (t) => { window.open(t.file ? tplTabUrl(t) : tplTabUrl({ key: "mine." + (t.id || String(t.key || "").replace(/^mine-?/, "")) }), "_blank"); };
   useEffect(() => { const f = () => setSite(siteTemplates()); window.addEventListener("lb-gtpl", f); loadSiteTemplates(); return () => window.removeEventListener("lb-gtpl", f); }, []);
   const [live, setLive] = useState(""); /* only the card under the mouse loads its live page */
   const [type, setType] = useState("all"), [cat, setCat] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState(null);
