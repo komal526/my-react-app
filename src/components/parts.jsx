@@ -125,7 +125,7 @@ const looksBlank = (f) => {
 const TQ = { busy: 0, wait: [] }, TH_SEEN = new Set();
 const tqNext = () => { while (TQ.busy < 6 && TQ.wait.length) { TQ.wait.sort((a, b) => a.y() - b.y()); const j = TQ.wait.shift(); TQ.busy++; j.go(); } };
 const tqDone = () => { TQ.busy = Math.max(0, TQ.busy - 1); tqNext(); };
-export function Thumb({ html, img, mobile }) {
+export function Thumb({ html, img, mobile, y = 0 }) {
   /* v129: a preview already drawn once in this visit shows instantly (no waiting in the queue) */
   const hk = useMemo(() => fp(String(html || "")), [html]);
   const ref = useRef(null), [on, setOn] = useState(() => TH_SEEN.has(hk)), done = useRef(TH_SEEN.has(hk));
@@ -145,12 +145,13 @@ export function Thumb({ html, img, mobile }) {
   useEffect(() => { if (!on) return; const t = setTimeout(loaded, 180); return () => clearTimeout(t); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   /* v200: a preview that comes out empty is drawn again WITH the page's own script (safely sandboxed) — so every card shows the page */
   const [js, setJs] = useState(false);
-  const src = useMemo(() => (on ? (js ? String(html || "") : thumbHtml(html)) : ""), [on, html, js]);
+  /* v205: a chosen part of the page (Card picture) → the whole page is drawn and scrolled to that spot */
+  const src = useMemo(() => (on ? (js ? String(html || "") : y ? String(html || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<\/head>/i, THUMB_CSS + "</head>") : thumbHtml(html)) : ""), [on, html, js, y]);
   const sb = js ? "allow-scripts" : "allow-same-origin";
   /* v204: a page that still looks empty (a loading screen, content made by its script) gets a designed "poster" card instead —
      its headline, text, button and picture taken from the page itself, in its own colour */
   const [poster, setPoster] = useState(false);
-  const chk = (e) => { if (!js && !poster && looksBlank(e.currentTarget)) setPoster(true); };
+  const chk = (e) => { if (y) { try { e.currentTarget.contentWindow.scrollTo(0, y); } catch { /* */ } return; } if (!js && !poster && looksBlank(e.currentTarget)) setPoster(true); };
   /* v125: mobile = the page drawn at phone width (390px) inside a phone — used by Projects → Landing pages */
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
   /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */

@@ -64,6 +64,7 @@ export function placeOf(l) {
     return { state: t.st, city: t.city, country: t.st ? "India" : "", lat: at ? at[0] : null, lon: at ? at[1] : null, how: "form", rough: true, look: t.city && hit !== null ? gq(t.city, t.st) : "", q: t.city ? (t.st ? `${t.city}, ${t.st}` : t.city) : "" };
   }
   /* v197: an internet connection only tells the STATE reliably (the city is usually the network's hub city) — so only the state is used */
+  if (g.unsure) return { state: "", city: "", country: g.country || "India", lat: null, lon: null, how: "ip", unsure: true };   /* v205: the two lookups disagreed */
   if (g.city || g.region) { const st = canon(g.region || ""), at = STATE_LL[st]; return { state: st, city: "", country: g.country || "", lat: at ? at[0] : g.lat, lon: at ? at[1] : g.lon, how: "ip", rough: true }; }
   return { state: "", city: "", country: "", lat: null, lon: null, how: "" };
 }

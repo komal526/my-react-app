@@ -416,7 +416,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
         <div className={(mode === "dash" && !query ? "grid pc-grid" : "grid") + (phones ? " pj-phones" : "")}>{mob && <MobilePop p={mob} subs={subs} onClose={() => setMob(null)} onTab={onMobile} onFixMobile={onFixMobile && ((x) => { onFixMobile(x); setMob(null); })} />}{shown.slice(0, limit).map((p) => (
           <div key={p.id} className="card" onPointerEnter={warm} onClick={() => (onView ? onView(p) : onOpen(p.id))} onContextMenu={(e) => { e.preventDefault(); setMenu(p.id); }} title="Click to preview · right-click for more">
             {p.cover ? <div className={phones ? "pj-scr" : ""} style={phones ? { "--g": accentOf(p.pages[0].html) } : undefined}><div className="thumb pj-cover"><img src={p.cover} alt="" decoding="async" /></div></div>
-              : phones ? <div className="pj-scr" style={{ "--g": accentOf(p.pages[0].html) }}><Thumb html={p.pages[0].html} mobile /></div> : <Thumb html={p.pages[0].html} img={tplImg(p)} />}
+              : phones ? <div className="pj-scr" style={{ "--g": accentOf(p.pages[0].html) }}><Thumb html={p.pages[0].html} mobile /></div> : <Thumb html={p.pages[0].html} img={p.coverY ? "" : tplImg(p)} y={p.coverY} />}
             <div className="cb">
               <div className="ct"><b>{p.name}</b></div>
               {(() => { const live = p.status === "published" ? liveAddr(p, subs) : "", ds = domainState(p, subs);
@@ -449,7 +449,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
                 {onSaveTpl && <div className="pm-i" onClick={act(onSaveTpl, p)}><i>★</i>Template</div>}
                 {onSaveForms && <div className="pm-i" onClick={act(onSaveForms, p)} title="Save its forms in Forms"><i>📋</i>Save forms</div>}
                 {onCover && <div className="pm-i" onClick={act(onCover, p)} title="Choose the picture this card shows"><i>🖼</i>Card picture</div>}
-                {onCover && p.cover && <div className="pm-i" onClick={act((x) => onCover(x, true), p)} title="Show the page on the card again"><i>↺</i>Show page</div>}
+                {onCover && (p.cover || p.coverY) && <div className="pm-i" onClick={act((x) => onCover(x, true), p)} title="Show the page on the card again"><i>↺</i>Show page</div>}
                 {onDomain && p.status === "published" && <div className="pm-i" onClick={act(onDomain, p)}><i>🌐</i>Domain</div>}
                 {p.status === "published" && <div className="pm-i" onClick={act(onUnpublish, p)}><i>⏸</i>Unpublish</div>}
                 {onShare && <div className="pm-i pm-wide pj-mshare" onClick={act(onShare, p)}><i>🎁</i>Share with users</div>}

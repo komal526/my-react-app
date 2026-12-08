@@ -28,6 +28,7 @@ const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
 const RestoreProjects = lazy(() => import("./RestoreProjects.jsx"));
 const StudioHub = lazy(() => import("./StudioHub.jsx"));
+const CoverPicker = lazy(() => import("./CoverPicker.jsx"));
 const FollowUps = lazy(() => import("./FollowUps.jsx"));
 const Consultant = lazy(() => import("./Consultant.jsx"));
 /* AI Studio: one loader for both screens · opened as #/studio in a new tab → start loading it right away (no dashboard flash) */
@@ -335,17 +336,18 @@ export default function Dashboard({ user, onLogout }) {
   const VP = '<meta name="viewport" content="width=device-width, initial-scale=1">';
   const addVp = (h) => (/<meta[^>]+name=["']?viewport/i.test(h) ? h.replace(/<meta[^>]+name=["']?viewport["']?[^>]*>/i, VP) : /<head[^>]*>/i.test(h) ? h.replace(/<head([^>]*)>/i, "<head$1>" + VP) : VP + h);
   const fixMobile = (p) => { liveDirty.current[p.id] = true; patchPages(p.id, (pages) => pages.map((x) => ({ ...x, html: addVp(x.html || "") }))); setToast("📱 “" + p.name + "” now uses the phone layout" + (p.status === "published" ? " — the live site updates in a few seconds" : "")); };
-  /* v202: choose the picture a project card shows (some pages look empty at the top) — or go back to showing the page */
-  const pickCover = (p, reset) => {
-    if (reset) { patch(p.id, { cover: "" }); return; }
+  /* v205: choose what a project card shows — scroll the page inside a card-shaped frame (or upload a picture) */
+  const [coverP, setCoverP] = useState(null);
+  const uploadCover = (p) => {
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
     inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return;
       const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(f); });
       let url = ""; try { url = (await imgPut(data)) || ""; } catch { url = ""; }
       if (!url) url = await shrinkDataUrl(data, 900, 160000);
-      patch(p.id, { cover: url }); setToast("🖼 Card picture changed for “" + p.name + "”"); };
+      patch(p.id, { cover: url, coverY: undefined }); setCoverP(null); setToast("🖼 Card picture changed for “" + p.name + "”"); };
     inp.click();
   };
+  const pickCover = (p, reset) => { if (reset) { patch(p.id, { cover: "", coverY: undefined }); return; } setCoverP(p); };
   /* what the lists show: saved projects + drafts you changed but haven't saved */
   const listed = useMemo(() => projects.filter((p) => !p.unsaved), [projects]);
   /* new projects you changed but never saved (e.g. the browser was closed) — shown apart, never counted as projects */
@@ -601,7 +603,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
-      {restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}
+      {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Card now shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}
       {ai && <Suspense fallback={null}><Consultant open={!!ai} initial={ai} onClose={() => setAi(null)} projects={listed} events={evs} leads={leads} integ={integ} user={user} onCreate={(n, pages, t) => { if (!full()) create(n, pages, t); }} onStudio={(o) => { setAi(null); studioTab(o); }} /></Suspense>}
       {peek && (() => { const p = projects.find((x) => x.id === peek.id); return p ? <ProjectPeek p={p} onAi={() => aiProject(p)} onClose={() => setPeek(null)} onEdit={() => { setPeek(null); setOpenId(p.id); }} onTab={() => openPreview(p)}
         onSave={p.unsaved ? () => { if (saveDraft(p.id)) setPeek(null); } : null} onDiscard={p.unsaved ? () => { if (window.confirm(`Delete the unsaved "${p.name}"?`)) { discardDraft(p.id); setPeek(null); } } : null} onPublish={() => { setPeek(null); setModal({ type: "publish", id: p.id }); }} /> : null; })()}
