@@ -342,7 +342,6 @@ function MobilePop({ p, subs, onClose, onTab, onFixMobile }) {
         <button className="mpop-x" onClick={onClose} aria-label="Close" title="Close (Esc)">✕</button>
         {onTab && <button className="mpop-tab" onClick={() => onTab(p)} title="Open in a new tab">↗</button>}
         {hasForm && <button className="mpop-tab mpop-test" onClick={() => setJt(testPg)} title="Test the form on this page">🧪</button>}
-        {layoutWidth(pg.html) && onFixMobile && <button className="mpop-fix" onClick={() => onFixMobile(p)} title="This page has no phone setting, so phones show the computer layout made small — exactly what you see here. Click to give it the phone layout (on your live site too).">📱<span>Make it phone-friendly</span></button>}
         {p.pages.length > 1 && <select value={pi} onChange={(e) => setPi(+e.target.value)} title="Page">{p.pages.map((x, i) => <option key={x.id} value={i}>{x.name}</option>)}</select>}
       </div>
     </div>
@@ -375,7 +374,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
   const [limit, setLimit] = useState(12), more = useRef(null);
   const [menuAt, setMenuAt] = useState(null), menuRef = useRef(null);
   /* place the menu under the ⋯ button, or above it when there's no room below; close it on scroll / outside click */
-  const menuPos = (a) => { if (!a) return {}; const H = 430, below = a.y + 6 + H < window.innerHeight; return { left: Math.max(8, Math.min(a.x - 230, window.innerWidth - 240)), ...(below ? { top: a.y + 6 } : { bottom: Math.max(8, window.innerHeight - a.top + 6) }) }; };
+  const menuPos = (a) => { if (!a) return {}; const H = 300, below = a.y + 6 + H < window.innerHeight; return { left: Math.max(8, Math.min(a.x - 296, window.innerWidth - 306)), ...(below ? { top: a.y + 6 } : { bottom: Math.max(8, window.innerHeight - a.top + 6) }) }; };
   useEffect(() => { if (!menu) return; const close = (e) => { if ((menuRef.current && menuRef.current.contains(e.target)) || (e.target.closest && e.target.closest('.dots'))) return; setMenu(null); }; window.addEventListener("mousedown", close); window.addEventListener("scroll", close, true); window.addEventListener("resize", close); return () => { window.removeEventListener("mousedown", close); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); }; }, [menu]);
   useEffect(() => { setLimit(12); }, [mode, filter, query, kind]);
   useEffect(() => {
@@ -439,14 +438,22 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
             {!p.unsaved && <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.right, y: r.bottom, top: r.top }); setMenu(menu === p.id ? null : p.id); }}>⋯</button>}
             {menu === p.id && createPortal(
               /* v159: the menu floats above everything (it used to be cut off inside the card) */
-              <div className="pj-menu" ref={menuRef} style={menuPos(menuAt)} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
-                <div onClick={() => onOpen(p.id)}>Edit</div>{onCanvas && p.type !== "website" && <div onClick={() => { setMenu(null); onCanvas(p); }}>🎨 Open in canvas (mobile)</div>}{onSaveForms && <div onClick={act(onSaveForms, p)}>📋 Save its forms in Forms</div>}{onPreview && <div onClick={act(onPreview, p)}>↗ Open in new tab</div>}<div onClick={act(onRename, p)}>Rename</div><div onClick={act(onDuplicate, p)}>Duplicate</div>{onToDraft && <div onClick={act(onToDraft, p)}>📝 Move to Drafts</div>}{onSaveTpl && <div onClick={act(onSaveTpl, p)}>★ Save as template</div>}
-                <div onClick={act(onPublish, p)}>{p.status === "published" ? "Change address / republish" : "Publish"}</div>
-                {onDomain && p.status === "published" && <div onClick={act(onDomain, p)}>🌐 Connect domain</div>}
-                {p.status === "published" && <div onClick={act(onUnpublish, p)}>Unpublish</div>}
-                {onCover && <div onClick={act(onCover, p)}>🖼 Card picture{p.cover ? " (change)" : ""}</div>}{onCover && p.cover && <div onClick={act((x) => onCover(x, true), p)}>↺ Card picture: show the page</div>}
-                {onShare && <div className="pj-mshare" onClick={act(onShare, p)}>🎁 Share with users</div>}
-                <div className="red" onClick={act(onDelete, p)} title="Goes to Drafts first — delete it for good from there">🗑 Delete (to Drafts)</div>
+              <div className="pj-menu pj-menu2" ref={menuRef} style={menuPos(menuAt)} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+                {/* v204: a compact 2-column menu (it was long and took a lot of space) */}
+                <div className="pm-i" onClick={() => onOpen(p.id)}><i>✏️</i>Edit</div>
+                {onPreview && <div className="pm-i" onClick={act(onPreview, p)}><i>↗</i>New tab</div>}
+                {onCanvas && p.type !== "website" && <div className="pm-i" onClick={() => { setMenu(null); onCanvas(p); }}><i>🎨</i>Canvas</div>}
+                <div className="pm-i" onClick={act(onPublish, p)}><i>🚀</i>{p.status === "published" ? "Republish" : "Publish"}</div>
+                <div className="pm-i" onClick={act(onRename, p)}><i>✍️</i>Rename</div>
+                <div className="pm-i" onClick={act(onDuplicate, p)}><i>⧉</i>Duplicate</div>
+                {onSaveTpl && <div className="pm-i" onClick={act(onSaveTpl, p)}><i>★</i>Template</div>}
+                {onSaveForms && <div className="pm-i" onClick={act(onSaveForms, p)} title="Save its forms in Forms"><i>📋</i>Save forms</div>}
+                {onCover && <div className="pm-i" onClick={act(onCover, p)} title="Choose the picture this card shows"><i>🖼</i>Card picture</div>}
+                {onCover && p.cover && <div className="pm-i" onClick={act((x) => onCover(x, true), p)} title="Show the page on the card again"><i>↺</i>Show page</div>}
+                {onDomain && p.status === "published" && <div className="pm-i" onClick={act(onDomain, p)}><i>🌐</i>Domain</div>}
+                {p.status === "published" && <div className="pm-i" onClick={act(onUnpublish, p)}><i>⏸</i>Unpublish</div>}
+                {onShare && <div className="pm-i pm-wide pj-mshare" onClick={act(onShare, p)}><i>🎁</i>Share with users</div>}
+                <div className="pm-i pm-wide red" onClick={act(onDelete, p)} title="Goes to Drafts first — delete it for good from there"><i>🗑</i>Delete <small>(goes to Drafts)</small></div>
               </div>, document.body)}
           </div>))}
           {mode === "dash" && !query && <div className="pc-help">

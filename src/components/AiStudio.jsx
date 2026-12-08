@@ -701,8 +701,8 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
 
 /* ---------- the finished page: preview it, keep asking for changes, then Save / Open in editor ---------- */
 /* v181: hand-drawn swoosh under the yellow word, and small drawings for the three studio cards */
-const Swoosh = () => <svg className="sv-sw" viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13C50 4 120 3 197 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>;
-function HubArt({ k }) {
+export const Swoosh = () => <svg className="sv-sw" viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13C50 4 120 3 197 9" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>;
+export function HubArt({ k }) {
   const T = (n) => "/templates/thumbs/" + n + ".webp";
   const Win = ({ c = "", src }) => <div className={"ha-win " + c}><i className="ha-bar"><b /><b /><b /></i><img src={src} alt="" loading="lazy" /></div>;
   if (k === "landing") return <div className="ha ha-l"><Win c="tall" src={T("scaleflow-ai-masterclass")} /></div>;

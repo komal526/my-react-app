@@ -86,6 +86,28 @@ const unhide = (f) => {
     }
   } catch { /* another origin → leave it */ }
 };
+const posterOf = (h) => {
+  h = String(h || ""); const k = "p" + fp(h); if (TH_CACHE.has(k)) return TH_CACHE.get(k);
+  let o = { t: "", s: "", b: "", img: "", a: "#6366f1" };
+  try {
+    const d = new DOMParser().parseFromString(h, "text/html"), tx = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+    d.querySelectorAll("script,style,noscript,[id*=loader i],[class*=loader i],[id*=preload i],[class*=preload i]").forEach((n) => n.remove());
+    o.t = tx(d.querySelector("h1")) || tx(d.querySelector("h2")) || tx(d.querySelector("title")) || "Your page";
+    o.s = (d.querySelector('meta[name="description"]') || {}).content || ([...d.querySelectorAll("p")].map(tx).find((x) => x.length > 30) || "");
+    o.b = ([...d.querySelectorAll("a,button")].map(tx).find((x) => x.length > 2 && x.length < 32) || "");
+    const im = [...d.querySelectorAll("img")].map((x) => x.getAttribute("src") || "").find((u) => /^https?:|^\//.test(u)); o.img = im || "";
+    const cnt = {}; (h.slice(0, 80000).match(/#[0-9a-f]{6}\b/gi) || []).forEach((c) => { c = c.toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; });
+    let sc = 0; Object.entries(cnt).forEach(([c, n]) => { const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16), mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, v = sat > 0.45 && mx > 120 ? n * sat : 0; if (v > sc) { sc = v; o.a = c; } });
+  } catch { /* keep defaults */ }
+  o.t = o.t.slice(0, 90); o.s = o.s.slice(0, 140); TH_CACHE.set(k, o); return o;
+};
+function Poster({ html, mobile }) {
+  const o = useMemo(() => posterOf(html), [html]);
+  return <div className={"thumb tpost" + (mobile ? " m" : "")} style={{ "--a": o.a }}>
+    <div className="tp-in"><span className="tp-chip"><i />Landing page</span><b>{o.t}</b>{o.s && <p>{o.s}</p>}{o.b && <span className="tp-btn">{o.b}</span>}</div>
+    {o.img && <img className="tp-img" src={o.img} alt="" loading="lazy" decoding="async" onError={(e) => e.currentTarget.remove()} />}
+  </div>;
+}
 /* v200: does the drawn preview show (almost) nothing? — then the page needs its own script to appear */
 const looksBlank = (f) => {
   try {
@@ -125,12 +147,16 @@ export function Thumb({ html, img, mobile }) {
   const [js, setJs] = useState(false);
   const src = useMemo(() => (on ? (js ? String(html || "") : thumbHtml(html)) : ""), [on, html, js]);
   const sb = js ? "allow-scripts" : "allow-same-origin";
-  const chk = (e) => { if (!js && looksBlank(e.currentTarget)) setJs(true); };
+  /* v204: a page that still looks empty (a loading screen, content made by its script) gets a designed "poster" card instead —
+     its headline, text, button and picture taken from the page itself, in its own colour */
+  const [poster, setPoster] = useState(false);
+  const chk = (e) => { if (!js && !poster && looksBlank(e.currentTarget)) setPoster(true); };
   /* v125: mobile = the page drawn at phone width (390px) inside a phone — used by Projects → Landing pages */
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
   /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */
   const cv = !mobile && /data-lb-canvas="1"/.test(String(html || "").slice(0, 200000)), col = useRef(null);
   useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : null; if (!el) return; const set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
+  if (poster) return <Poster html={html} mobile={mobile} />;
   if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe key={js ? "js" : "t"} ref={fr} title="phone preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div></div>;
   if (mobile) {
     /* scripts stay off; same-origin only to measure the page height, so the hover scroll stops exactly at the end of the page */
