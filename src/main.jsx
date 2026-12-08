@@ -1,4 +1,5 @@
 import "./as.js";   /* v134: must run first */
+import { bigReady } from "./bigstore.js";   /* v199: projects live in the browser's big database — must load before the app */
 import { StrictMode, Component } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
@@ -25,4 +26,4 @@ class Guard extends Component {
   }
 }
 
-createRoot(document.getElementById("root")).render(<StrictMode><Guard><App /></Guard></StrictMode>);
+bigReady.finally(() => createRoot(document.getElementById("root")).render(<StrictMode><Guard><App /></Guard></StrictMode>));

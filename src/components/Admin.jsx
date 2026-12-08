@@ -5,7 +5,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import Robot from "./Robot.jsx";
-import { admin, ago, rootDomain } from "../lib.js";
+import { admin, ago, rootDomain, cachedAdminUsers, putAdminUsers } from "../lib.js";
 import { appUrl } from "../route.js";
 import { ACCESS_GROUPS } from "./parts.jsx";
 
@@ -39,6 +39,7 @@ const AI = {
   play: <path d="M8 5.5v13a1 1 0 001.5.86l10.4-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z" />,
   eye: <><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2" /></>,
+  lock: <><rect x="5" y="10.5" width="14" height="10" rx="2.2" /><path d="M8 10.5V7.5a4 4 0 018 0v3" /><circle cx="12" cy="15.5" r="1.3" /></>,
   trash: <><path d="M4 7h16" /><path d="M9.5 7V5.2c0-.66.54-1.2 1.2-1.2h2.6c.66 0 1.2.54 1.2 1.2V7" /><path d="M6.3 7l.9 11.6A2 2 0 009.2 20.5h5.6a2 2 0 002-1.9L17.7 7" /><path d="M10.2 11v5.6M13.8 11v5.6" /></>,
 };
 const Ti = ({ d, s = 18 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -138,6 +139,34 @@ function AccessModal({ u, onClose, onDone }) {
   );
 }
 
+/* v199: set a new password for an account (super admin: any account · workspace owner: its own users).
+   Passwords are stored scrambled (hashed) by Supabase, so nobody — not even the super admin — can read an existing one.
+   The admin can give a NEW password instead; the person can change it later with "Forgot password?". */
+function SetPassword({ u, onClose }) {
+  const gen = () => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; let t = ""; const r = new Uint32Array(12); crypto.getRandomValues(r); r.forEach((x) => { t += a[x % a.length]; }); return t.slice(0, 4) + "-" + t.slice(4, 8) + "-" + t.slice(8); };
+  const [v, setV] = useState(gen), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [done, setDone] = useState(false), [cp, setCp] = useState(false), [show, setShow] = useState(true);
+  useEffect(() => { const k = (e) => e.key === "Escape" && !busy && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
+  const go = async () => { if (v.length < 8 || busy) return; setBusy(true); setMsg(""); try { await admin("set_pw", { uid: u.uid, pw: v }); setDone(true); } catch (e) { setMsg(/Unknown action/i.test(e.message) ? "The server file is old — run lb-deploy on the VPS, then try again." : e.message); } setBusy(false); };
+  const copy = () => { navigator.clipboard && navigator.clipboard.writeText(`Login: ${location.origin}\nEmail: ${u.email}\nPassword: ${v}`).then(() => { setCp(true); setTimeout(() => setCp(false), 1800); }); };
+  const name = u.name || u.email.split("@")[0];
+  return (
+    <div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}><div className="adm-mbox adm-delbox adm-pwbox">
+      <button className="adm-mx" onClick={onClose} disabled={busy} title="Close">✕</button>
+      <span className="ad-ic pw"><Ti d={AI.lock} s={26} /></span>
+      <h3>{done ? "New password saved" : "Set a new password"}</h3>
+      <p className="ad-who"><span className="av">{name[0].toUpperCase()}</span><span><b>{name}</b><small>{u.email}</small></span></p>
+      {!done && <p className="mut pw-note">For safety, passwords are stored scrambled — nobody can see the old one, not even you. Give this account a new password instead; it works right away.</p>}
+      <label className="ad-type pw-in"><span>{done ? "Send these details to them" : "New password (at least 8 characters)"}</span>
+        <div className="pw-row"><input type={show ? "text" : "password"} value={v} readOnly={done} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} autoFocus spellCheck={false} />
+          <button type="button" onClick={() => setShow((x) => !x)} title={show ? "Hide" : "Show"}><Ti d={AI.eye} s={16} /></button>
+          {!done && <button type="button" onClick={() => setV(gen())} title="Make a new strong password">↻</button>}</div></label>
+      {msg && <p className="ad-warn">{msg}</p>}
+      {done ? <div className="ad-acts"><button onClick={copy}>{cp ? "✓ Copied" : "Copy login details"}</button><button className="ad-btn" onClick={onClose}>Done</button></div>
+        : <div className="ad-acts"><button onClick={onClose} disabled={busy}>Cancel</button><button className="ad-btn" disabled={v.length < 8 || busy} onClick={go}>{busy ? "Saving…" : "Save new password"}</button></div>}
+    </div></div>
+  );
+}
+
 /* v133: delete an account — a pop-up to confirm, with a choice for its websites */
 function DelAccount({ u, hasKey, onClose, onDone }) {
   const [wipe, setWipe] = useState(false), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [done, setDone] = useState(null);
@@ -173,8 +202,10 @@ function DelAccount({ u, hasKey, onClose, onDone }) {
 /* ---------------- accounts ---------------- */
 function Users({ me }) {
   const [d, setD] = useState(null), [del, setDel] = useState(null), [acc, setAcc] = useState(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState("all"), [ws, setWs] = useState(""), [busy, setBusy] = useState(""), [nw, setNew] = useState(false);
-  const load = () => admin("users").then((r) => { setD(r); setErr(""); }).catch((e) => setErr(e.message));
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
+  /* v199: opens instantly from the last copy (this browser session), then refreshes */
+  const load = () => admin("users").then((r) => { setD(r); setErr(""); putAdminUsers(r); }).catch((e) => setErr(e.message));
+  useEffect(() => { const c = cachedAdminUsers(); if (c && c.users) setD(c); load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
+  const [pw, setPw] = useState(null);
   const [ok, setOk] = useState("");
   /* v134: open the account in a new tab (that tab only — your own login stays) */
   const loginAs = async (u) => {
@@ -223,6 +254,7 @@ function Users({ me }) {
       {nw && createPortal(<div className="adm-modal" onMouseDown={(e) => e.target === e.currentTarget && setNew(false)}><div className="adm-mbox"><button className="adm-mx" onClick={() => setNew(false)} title="Close">✕</button>
         <NewAccount me={me} tenants={wsList} onDone={() => { setNew(false); load(); }} /></div></div>, document.querySelector(".dash") || document.body)}
       {acc && createPortal(<AccessModal u={acc} onClose={() => setAcc(null)} onDone={() => { setAcc(null); load(); }} />, document.querySelector(".dash") || document.body)}
+      {pw && createPortal(<SetPassword u={pw} onClose={() => setPw(null)} />, document.querySelector(".dash") || document.body)}
       {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
@@ -248,6 +280,7 @@ function Users({ me }) {
             <td className="adm-acts">{!(u.admin || u.email === me.email) ? <div>
               <button className={"adm-ib " + (u.disabled ? "go" : "pz")} disabled={busy === u.uid} title={u.disabled ? "Switch this account back on" : "Pause this account"} onClick={() => { if (u.disabled || window.confirm(`Pause ${u.email}? They can't publish or change anything until you switch them back on. Their live websites keep working.`)) set(u, { disabled: !u.disabled }); }}><Ti d={u.disabled ? AI.play : AI.pause} s={15} /></button>
               <button className={"adm-ib ky" + (Array.isArray(u.access) ? " lim" : "")} disabled={busy === u.uid} title={Array.isArray(u.access) ? "Limited access — " + u.access.length + " parts switched on. Click to change." : "Choose which parts of the builder this account can use"} onClick={() => setAcc(u)}><Ti d={AI.key} s={15} /></button>
+              {!u.admin && <button className="adm-ib pw" disabled={busy === u.uid} title={"Set a new password for " + u.email} onClick={() => setPw(u)}><Ti d={AI.lock} s={15} /></button>}
               <button className="adm-ib as" disabled={busy === u.uid} title={"Login as " + u.email + " (opens a new tab)"} onClick={() => loginAs(u)}><Ti d={AI.eye} s={16} /><span>Login</span></button>
               <button className="adm-ib del" disabled={busy === u.uid} title="Delete this account" onClick={() => setDel(u)}><Ti d={AI.trash} s={16} /></button>
             </div> : <span className="mut sm">—</span>}</td>

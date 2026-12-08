@@ -184,6 +184,8 @@ if ($act === 'gtpl_file') {
   $m = jread($dir . '/' . $k . '.meta.json', array('mime' => 'image/jpeg'));
   header('Content-Type: ' . (preg_match('#^image/(jpeg|png|webp)$#', $m['mime']) ? $m['mime'] : 'image/jpeg')); header('Cache-Control: public, max-age=300'); readfile($f); exit;
 }
+/* v199: roughly where the caller is (state) — used by "Test this form" so test entries also show a place */
+if ($act === 'geo_me') { $g = lb_geo($DATA, isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : ''); out(array('ok' => true, 'geo' => $g)); }
 if ($act === 'info') out(array('ok' => true, 'app' => 'launchbuilder', 'version' => 20, 'accounts' => (bool)lb_saas(), 'http' => extension_loaded('curl') ? 'curl' : 'php', 'configured' => !empty($cfg['key']), 'sitesDomain' => isset($cfg['sites_domain']) ? $cfg['sites_domain'] : '') + vps_info());
 
 /* ---------- Google Sheets + email alerts (one Apps Script web app per account) ---------- */
@@ -338,7 +340,12 @@ if ($act === 'lead') {
   /* answer the visitor first, then (v159) add roughly where they are — state / city from their internet address — to the saved lead */
   header('Content-Type: application/json'); echo json_encode(array('ok' => true));
   if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-  $geo = lb_geo($DATA, $ip);
+  /* v199: the visitor allowed their phone's location (GPS) → that exact place is used; otherwise the internet address (approximate) */
+  $lg = isset($l['geo']) && is_array($l['geo']) ? $l['geo'] : array(); $geo = null;
+  if (isset($lg['src']) && $lg['src'] === 'gps' && (!empty($lg['region']) || !empty($lg['city']) || isset($lg['lat'])))
+    $geo = array('country' => clean_str(isset($lg['country']) ? $lg['country'] : '', 60), 'cc' => '', 'region' => clean_str(isset($lg['region']) ? $lg['region'] : '', 80), 'city' => clean_str(isset($lg['city']) ? $lg['city'] : '', 80),
+      'lat' => isset($lg['lat']) && is_numeric($lg['lat']) ? round((float)$lg['lat'], 4) : null, 'lon' => isset($lg['lon']) && is_numeric($lg['lon']) ? round((float)$lg['lon'], 4) : null, 'src' => 'gps');
+  if (!$geo) $geo = lb_geo($DATA, $ip);
   if (!$geo && isset($l['geo']) && is_array($l['geo']) && !empty($l['geo']['city'])) $geo = array('country' => clean_str(isset($l['geo']['country']) ? $l['geo']['country'] : '', 60), 'cc' => '', 'region' => clean_str(isset($l['geo']['region']) ? $l['geo']['region'] : '', 80), 'city' => clean_str($l['geo']['city'], 80), 'lat' => null, 'lon' => null, 'src' => 'browser');
   if ($geo) { $lead['geo'] = $geo; $lid0 = $lead['lid']; jmutate($DATA . '/leads.json', array(), function (&$all) use ($lid0, $geo) { for ($i = count($all) - 1; $i >= 0 && $i >= count($all) - 200; $i--) if (isset($all[$i]['lid']) && $all[$i]['lid'] === $lid0) { $all[$i]['geo'] = $geo; break; } }); }
   if (empty($lead['payment'])) lb_ai_call($DATA, $lead);   /* v124: the AI agent calls the lead (paid forms: after payment) */
@@ -1861,7 +1868,10 @@ if ($act === 'adm_users') {
   $sbErr = '';
   if ($OWN_T === null && !empty($S['service_key'])) {
     $sk = $S['service_key']; $h = array('apikey: ' . $sk); if (strpos($sk, 'sb_') !== 0) $h[] = 'Authorization: Bearer ' . $sk;
-    list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?page=1&per_page=1000', $h, 12);
+    /* v199: Supabase's account list is kept for 2 minutes — the Admin page and "Share with users" open much faster */
+    $sbc = $DATA . '/sb-users-cache.json';
+    if (empty($d['fresh']) && is_file($sbc) && filemtime($sbc) > time() - 120) { $code = 200; $b = (string)@file_get_contents($sbc); }
+    else { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?page=1&per_page=1000', $h, 12); if ($code === 200) { @file_put_contents($sbc . '.tmp', $b); @chmod($sbc . '.tmp', 0600); @rename($sbc . '.tmp', $sbc); } }
     $j = json_decode($b, true);
     if ($code === 200 && isset($j['users'])) foreach ($j['users'] as $su) {
       $id = $su['id']; $em = strtolower(isset($su['email']) ? $su['email'] : '');
@@ -1974,7 +1984,7 @@ if ($act === 'adm_share_revoke') {
   sh_gc($DATA, jread(sh_file($DATA), array()));
   out(array('ok' => true));
 }
-if ($act === 'adm_user_del') {
+if ($act === 'adm_user_del') { @unlink($DATA . '/sb-users-cache.json');
   $id = isset($d['uid']) ? (string)$d['uid'] : ''; $wipe = !empty($d['sites']);
   if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
   if ($id === $ME['uid']) fail('You can\'t delete your own account here.');
@@ -2009,6 +2019,26 @@ if ($act === 'adm_user_del') {
   }
   $LK = lb_lock($f); $users = jread($f, array()); unset($users[$id]); lb_w($f, $users); lb_unlock($LK);
   out(array('ok' => true, 'sites' => $ns, 'domains' => $nd, 'wiped' => $wipe, 'login' => $sb));
+}
+/* v199: set a NEW password for an account. Existing passwords can't be shown (Supabase keeps only a scrambled hash).
+   Super admin: any non-admin account · workspace owner: accounts in their own workspace. Every change is logged. */
+if ($act === 'adm_set_pw') {
+  $S = lb_saas(); if (empty($S['service_key'])) fail('Setting a password needs the Supabase secret key — run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  on the VPS and paste it when asked.');
+  $id = isset($d['uid']) ? (string)$d['uid'] : ''; if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
+  $pw = isset($d['pw']) ? (string)$d['pw'] : ''; if (strlen($pw) < 8 || strlen($pw) > 72) fail('Use 8 to 72 characters.');
+  $users = jread($DATA . '/users.json', array()); $u = isset($users[$id]) ? $users[$id] : null;
+  if (!$u && $OWN_T === null) { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . $id, sb_admin_headers($S), 12); $su = json_decode($b, true); if ($code === 200 && !empty($su['email'])) $u = array('email' => strtolower($su['email']), 'tenant' => ''); }
+  if (!$u || empty($u['email'])) fail('Account not found — refresh the list.');
+  $tid = isset($u['tenant']) ? $u['tenant'] : '';
+  if ($OWN_T !== null && $tid !== $OWN_T) fail('Not your workspace.');
+  if (lb_is_admin_email($u['email'])) fail('Admin passwords can only be changed by that admin (Forgot password?).');
+  if ($id === $ME['uid']) fail('Change your own password in Settings.');
+  $c = curl_init(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . rawurlencode($id));
+  curl_setopt_array($c, array(CURLOPT_CUSTOMREQUEST => 'PUT', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => sb_admin_headers($S), CURLOPT_POSTFIELDS => json_encode(array('password' => $pw))));
+  $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c); $j = json_decode((string)$b, true);
+  if ($code >= 300) fail('Supabase did not accept the new password: ' . (isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : 'HTTP ' . $code)));
+  @file_put_contents($DATA . '/set-pw.log', date('c') . "\t" . $ME['email'] . "\t" . $u['email'] . "\t" . lb_ip() . "\n", FILE_APPEND | LOCK_EX);
+  out(array('ok' => true));
 }
 /* v134: admin "Login" — open any account in a new tab to see exactly what they see (a one-time Supabase login link) */
 if ($act === 'adm_login_as') {
@@ -2059,7 +2089,7 @@ if ($act === 'adm_invites' || $act === 'adm_invite_new' || $act === 'adm_invite_
   out(array('ok' => true, 'invites' => $list, 'made' => $made, 'serviceKey' => !empty(lb_saas()['service_key'])));
 }
 /* create a login for a client (email + password) — needs the Supabase secret key in saas.json */
-if ($act === 'adm_create_user') {
+if ($act === 'adm_create_user') { @unlink($DATA . '/sb-users-cache.json');
   $S = lb_saas(); if (empty($S['service_key'])) fail('To create logins here, add the Supabase secret key: on the VPS run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  again and paste it when asked. (Or ask the client to sign up themselves on the builder address.)');
   $em = strtolower(trim(isset($d['email']) ? (string)$d['email'] : '')); $pw = (string)(isset($d['password']) ? $d['password'] : ''); $nm = clean_str(isset($d['name']) ? $d['name'] : '', 80);
   if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.'); if (strlen($pw) < 8) fail('Password: at least 8 characters.');

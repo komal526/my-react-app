@@ -141,7 +141,13 @@ export async function cloudSetPassword(password) {
 }
 
 /* ---------------- sync ---------------- */
-const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem, _get = Storage.prototype.getItem;
+/* v199: the browser's storage functions are looked up when they are used (not when this file loads) — so project lists go to
+   the big store (bigstore.js) even though this file can load before it */
+const N_SET = Storage.prototype.setItem, N_REM = Storage.prototype.removeItem, N_GET = Storage.prototype.getItem;
+const B = () => (typeof window !== "undefined" && window.__lbStore) || null;
+const _set = function (k, v) { const b = B(); return (b ? b.set : N_SET).call(this, k, v); };
+const _rem = function (k) { const b = B(); return (b ? b.rem : N_REM).call(this, k); };
+const _get = function (k) { const b = B(); return (b ? b.get : N_GET).call(this, k); };
 let uid = null, email = null, patched = false;
 const pending = new Map(); let timer = 0;
 export let lastStatus = { s: "saved", why: "" };
@@ -288,13 +294,15 @@ export async function flush() {
   let okS = false, okV = false, err = "";
   try {
     if (up.length) {
-      const r = await tfetch(BASE + "/rest/v1/lb_user_data?on_conflict=user_id,key", { method: "POST", headers: { ...H(t), Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(up) });
+      /* v199: a big project list needs longer than 12 seconds on a slow connection — the wait grows with the size (never gives up too early) */
+      const body = JSON.stringify(up), ms = Math.min(180000, 15000 + Math.round(body.length / 40));
+      const r = await tfetch(BASE + "/rest/v1/lb_user_data?on_conflict=user_id,key", { method: "POST", headers: { ...H(t), Prefer: "resolution=merge-duplicates,return=minimal" }, body }, ms);
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "save failed");
     }
     for (const k of del) await tfetch(BASE + `/rest/v1/lb_user_data?user_id=eq.${uid}&key=eq.${encodeURIComponent(k)}`, { method: "DELETE", headers: H(t) });
     okS = true; up.forEach((x) => { stamps[x.key] = x.updated_at; });
   } catch (e) { err = e.message; }
-  try { const j = await srv({ action: "kv_put", items: items.map(([key, value]) => ({ key, value })) }, t, 60000); Object.entries(j.saved || {}).forEach(([k, v]) => { sstamps[k] = v; }); okV = true; } catch { /* server copy failed — Supabase still has it */ }
+  try { const j = await srv({ action: "kv_put", items: items.map(([key, value]) => ({ key, value })) }, t, Math.min(180000, 60000 + Math.round(items.reduce((n, [, v]) => n + (v ? v.length : 0), 0) / 40))); Object.entries(j.saved || {}).forEach(([k, v]) => { sstamps[k] = v; }); okV = true; } catch { /* server copy failed — Supabase still has it */ }
   if (okS || okV) { up.forEach((x) => _set.call(localStorage, SYNCED(x.key), hash(x.value))); status("saved"); return; }
   items.forEach(([k, v]) => { if (!pending.has(k)) pending.set(k, v); });
   status("offline", reason(err)); clearTimeout(timer); timer = setTimeout(flush, 10000);   // try again later
@@ -304,12 +312,15 @@ export async function startCloud(user) {
   uid = user.id; email = (user.email || "").toLowerCase(); patch(); status("loading");
   const t = await token(); if (!t) { status("offline", reason("jwt expired")); return false; }
   let rows = [], supaErr = "", srows = null;
-  try {
-    const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,value,updated_at", { headers: H(t) }, 15000);
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || j.code || "HTTP " + r.status); }
-    rows = await r.json();
-  } catch (e) { supaErr = e.message; console.warn("cloud load:", e.message); }
-  try { srows = (await srv({ action: "kv_get" }, t, 30000)).rows || []; } catch (e) { console.warn("server copy:", e.message); }
+  /* v199: both copies are downloaded at the same time (was one after the other) — opening is about twice as fast */
+  await Promise.all([
+    (async () => { try {
+      const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,value,updated_at", { headers: H(t) }, 30000);
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || j.code || "HTTP " + r.status); }
+      rows = await r.json();
+    } catch (e) { supaErr = e.message; console.warn("cloud load:", e.message); } })(),
+    (async () => { try { srows = (await srv({ action: "kv_get" }, t, 30000)).rows || []; } catch (e) { console.warn("server copy:", e.message); } })(),
+  ]);
   if (supaErr && !srows) { status("offline", reason(supaErr)); return false; }
   rows.forEach((x) => { stamps[x.key] = x.updated_at; }); (srows || []).forEach((x) => { sstamps[x.key] = x.t; });
   /* newest copy of each item, from Supabase or from your server */
@@ -388,6 +399,11 @@ export function startLive() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullCloud(); });
 }
 window.addEventListener("beforeunload", () => { if (pending.size) flush(); });
+/* v199: send waiting changes the moment the tab is hidden or closed (switching tabs, closing the AI Studio tab) — not 1 second later */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pending.size) flush(); });
+window.addEventListener("pagehide", () => { if (pending.size) flush(); });
+/* v199: is anything still waiting to be saved to the cloud? (the app shows "Saving…" until it is) */
+export const cloudPending = () => pending.size > 0;
 
 /* SHA-256 that also works on plain http:// (browsers block crypto.subtle there) */
 export async function sha256(s) {

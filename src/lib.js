@@ -1,3 +1,4 @@
+
 // LaunchBuilder v66 — lib.js
 import { BRAND } from "./brand.js";
 /* v137: "storage is full" is said quietly, at most once every 10 minutes — never a pop-up loop (the cloud copy is still saved) */
@@ -80,7 +81,8 @@ export const TEMPLATES = [
 const key = (email) => "lb_pages_" + email;
 // Loads this user's projects (also upgrades older single-page data).
 export const loadProjects = (email) => {
-  try { return JSON.parse(localStorage.getItem(key(email)) || "[]").map((p) => (p.pages ? p : { ...p, type: "landing", pages: [pg("Home", "index.html", p.html)] })); }
+  /* v199: old "versions" (full copies kept at every publish, never used) are dropped — they made the list up to 6× bigger */
+  try { return JSON.parse(localStorage.getItem(key(email)) || "[]").map(({ versions, ...p }) => (p.pages ? p : { ...p, type: "landing", pages: [pg("Home", "index.html", p.html)] })); }
   catch { return []; }
 };
 export const saveProjects = (email, list) => { try { localStorage.setItem(key(email), JSON.stringify(list)); return true; } catch { return false; } };
@@ -175,7 +177,7 @@ export async function offloadImages(text) {
   return [out, n];
 }
 /* save projects; if the browser is full, drop old versions (undo history) before giving up */
-export const saveProjectsSafe = (email, list) => saveProjects(email, list) || saveProjects(email, list.map((p) => ({ ...p, versions: (p.versions || []).slice(-1) }))) || saveProjects(email, list.map((p) => ({ ...p, versions: [] })));
+export const saveProjectsSafe = (email, list) => saveProjects(email, list.map(({ versions, ...p }) => p));
 
 /* ==================== leads (form submissions) + temporary preview links ==================== */
 // Leads (form submissions) and temporary preview links. Stored in this browser until a backend is added.
@@ -660,6 +662,9 @@ export const domainState = (p, subs = subsCache()) => {
   return "needs";
 };
 export const admin = (action, o = {}) => phpCall(acctSrv(), { action: "adm_" + action, ...o });
+/* v199: the admin's accounts list is kept for this browser session, so the Admin page and "Share with users" open instantly */
+export const cachedAdminUsers = () => { try { return JSON.parse(sessionStorage.getItem("lb_adm_users") || "null"); } catch { return null; } };
+export const putAdminUsers = (r) => { try { sessionStorage.setItem("lb_adm_users", JSON.stringify(r)); } catch { /* full */ } };
 /* v158: designs the admin shared with me */
 export const shareList = () => phpCall(acctSrv(), { action: "share_list" }).then((r) => r.shares || []);
 export const shareUse = (id) => phpCall(acctSrv(), { action: "share_use", id });

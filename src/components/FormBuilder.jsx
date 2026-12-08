@@ -386,6 +386,10 @@ Rules: keep the id and name of every existing field you keep (they are data colu
       <label>Send to webhook / CRM <small>(optional)</small><input value={s.webhook} placeholder="https://hooks.zapier.com/…" onChange={(e) => setS({ webhook: e.target.value.trim() })} /></label>
       <p className="fb2-help">Every submission is always saved in <b>Leads</b>. The webhook also sends it to Google Sheets, Zapier, Make, Pabbly or another CRM.</p>
     </Sec>
+    <Sec title="📍 Visitor location" open={!!s.geo}>
+      <label className="fb2-tog"><input type="checkbox" checked={!!s.geo} onChange={(e) => setS({ geo: e.target.checked })} /><i />Exact location from the visitor's phone (GPS)</label>
+      <p className="fb2-help">{s.geo ? "When someone starts filling the form, their phone asks “Allow location?”. If they allow it, Leads shows their exact city and state. If not, the form still works and the state is guessed from their internet." : "Off: the state is guessed from the visitor's internet connection — that is often wrong for mobile data (a Jalandhar phone can show Rajasthan). Turn this on, or add a State / PIN code field, for the right place."}</p>
+    </Sec>
     <Sec title="📊 Google Sheet" open={false}>
       <FormSheet form={form} onIntegrations={onIntegrations} />
     </Sec>

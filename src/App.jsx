@@ -50,8 +50,9 @@ export default function App() {
     if (!cloudOn() || !user) return;
     const u = cloudUser();
     if (!u) { localStorage.removeItem("lb_session"); setUser(null); setReady(true); return; }
-    const waiting = !ready, t = setTimeout(() => setReady(true), 6000);
-    startCloud(u).then((r) => { if (r && r.changed && !waiting) window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: ["all"] })); }).catch((e) => console.warn("cloud:", e)).finally(() => { clearTimeout(t); setReady(true); });
+    /* v199: if the workspace opened before the cloud answered (slow internet), the projects that arrive later are shown too */
+    let shown = ready; const t = setTimeout(() => { shown = true; setReady(true); }, 5000);
+    startCloud(u).then((r) => { if (r && r.changed && shown) window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: ["all"] })); }).catch((e) => console.warn("cloud:", e)).finally(() => { clearTimeout(t); setReady(true); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (pv && pv.partner) return <Suspense fallback={<div className="boot"><span className="pub-spin" /></div>}><Partner /></Suspense>;
   if (asT) return <div className="boot"><span className="pub-spin" />Opening the account…</div>;

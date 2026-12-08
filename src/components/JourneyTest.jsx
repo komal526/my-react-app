@@ -32,7 +32,7 @@ export default function JourneyTest({ html, formIndex = 0, form, email: email0, 
   const integ = (() => { try { return loadInteg(email) || {}; } catch { return {}; } })();
   const s0 = (form && form.settings) || {};
   useEffect(() => { let gone = false;
-    finalize(html, { mode: "blob", preview: true, live: true, page: "test", leadUrl: (integ.server && integ.server.url) || defaultServerUrl(), site: "" }).then((r) => !gone && setDoc(r.html));
+    finalize(html, { mode: "blob", preview: true, live: true, phone: true, page: "test", leadUrl: (integ.server && integ.server.url) || defaultServerUrl(), site: "" }).then((r) => !gone && setDoc(r.html));
     return () => { gone = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps   (the page is taken once, when the test opens)
   useEffect(() => { const k2 = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k2); return () => window.removeEventListener("keydown", k2); }, [onClose]);
   /* the phone fits the window height */
@@ -47,7 +47,10 @@ export default function JourneyTest({ html, formIndex = 0, form, email: email0, 
       if (e.data.lb === "nav") { setThanks("After sending, the visitor goes to “" + String(e.data.href).split("#")[0] + "”."); return; }
       if (e.data.lb !== "lead") return;
       const lead = e.data.lead, s = s0;
-      if (email) addLead(email, { ...lead, form: "🧪 TEST · " + (lead.form || (form && form.name) || "Form"), test: true, projectId: "", projectName: "Form test", page: "test", source: "test" });
+      /* v199: test entries get a place too — the phone's exact location if you allowed it, otherwise your internet's state */
+      let geo = lead.geo || null;
+      if (!geo || (!geo.region && !geo.city)) { try { const g = await (await fetch(defaultServerUrl() + "?action=geo_me", { cache: "no-store" })).json(); if (g && g.geo) geo = { ...g.geo, src: "ip" }; } catch { /* offline */ } }
+      if (email) addLead(email, { ...lead, ...(geo ? { geo } : {}), form: "🧪 TEST · " + (lead.form || (form && form.name) || "Form"), test: true, projectId: "", projectName: "Form test", page: "test", source: "test" });
       setStep("sent"); setTimeout(() => { const fm = formIn(); if (fm) try { (fm.parentNode.querySelector(".lbw-ok") || fm).scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* */ } }, 300);
       const out = { formId: lead.formId, wa: !!(s.wa && s.wa.enabled), mail: !!(s.email && s.email.enabled) };
       setRes({ ...out, checking: true });

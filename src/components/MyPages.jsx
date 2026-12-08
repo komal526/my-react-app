@@ -7,7 +7,7 @@ import JourneyTest from "./JourneyTest.jsx";
 import { finalize } from "./tools.js";
 import Robot from "./Robot.jsx";
 import { Icon } from "./icons.jsx";
-import { liveAddr, domainState, subsCache, subList, LIMIT, projLimit, limitText, FILE_TEMPLATES, FEATURED_TPL, shownFileTemplates, longThumb, fuDue, aiAvailable, askAI, tplUrl } from "../lib.js";
+import { liveAddr, domainState, subsCache, subList, LIMIT, projLimit, limitText, FILE_TEMPLATES, FEATURED_TPL, shownFileTemplates, siteTemplates, longThumb, fuDue, aiAvailable, askAI, tplUrl } from "../lib.js";
 import { metrics, consult, areaName } from "./insights.js";
 import { BRAND } from "../brand.js";
 const Legal = lazy(() => import("./Legal.jsx"));
@@ -263,7 +263,9 @@ function AiLink() {
 
 /* ---------- 5 featured landing-page templates: light images, page scrolls on hover ---------- */
 function FeaturedTpl({ onUse, onAll }) {
-  const list = FEATURED_TPL.map((k) => shownFileTemplates().find((t) => t.key === k)).filter(Boolean).slice(0, 4);
+  /* v199: templates the super admin imported come first here too — in every account */
+  const [, setTick] = useState(0); useEffect(() => { const f = () => setTick((x) => x + 1); window.addEventListener("lb-gtpl", f); return () => window.removeEventListener("lb-gtpl", f); }, []);
+  const list = [...siteTemplates().filter((t) => t.thumb && t.type !== "website"), ...FEATURED_TPL.map((k) => shownFileTemplates().find((t) => t.key === k)).filter(Boolean)].slice(0, 4);
   const [busy, setBusy] = useState(""), row = useRef(null);
   return (
     <div className="db-card ft">
@@ -326,7 +328,7 @@ function accentOf(html) {
 function MobilePop({ p, subs, onClose, onTab }) {
   const [pi, setPi] = useState(0), [html, setHtml] = useState("");
   const pg = p.pages[pi] || p.pages[0];
-  useEffect(() => { let gone = false; setHtml(""); finalize(pg.html, { mode: "blob", preview: true, page: pg.file }).then((r) => !gone && setHtml(r.html)).catch(() => !gone && setHtml(pg.html)); return () => { gone = true; }; }, [pg]);
+  useEffect(() => { let gone = false; setHtml(""); finalize(pg.html, { mode: "blob", preview: true, page: pg.file, phone: true }).then((r) => !gone && setHtml(r.html)).catch(() => !gone && setHtml(pg.html)); return () => { gone = true; }; }, [pg]);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); document.body.style.overflow = "hidden"; return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; }; }, [onClose]);
   const live = p.status === "published" ? liveAddr(p, subs) : "";
   const [jt, setJt] = useState(null);

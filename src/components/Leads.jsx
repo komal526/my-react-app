@@ -7,6 +7,10 @@ import { WaButton } from "./FollowUps.jsx";
 import { placeOf } from "./LeadMap.jsx";
 import { SheetBtn } from "./EasyConnect.jsx";
 import { saveLeads, LEAD_STATUS, ago, serverOn, phpCall, syncServerLeads, loadLeads } from "../lib.js";
+/* v199: the exact date and time an entry arrived ("8 Dec 2026 · 11:52 AM"; today → "Today · 11:52 AM") */
+const whenTxt = (ts) => { const d = new Date(ts), now = new Date(), t = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  return d.toDateString() === now.toDateString() ? "Today · " + t : d.toDateString() === y.toDateString() ? "Yesterday · " + t : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " · " + t; };
 
 /* ================= Leads / Form CRM: table + pipeline board, status, notes, CSV export ================= */
 const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -78,10 +82,10 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
                 <td><div className="lname"><div className="lav">{String(nameOf(l))[0].toUpperCase()}</div><b>{nameOf(l)}</b></div></td>
                 <td><div>{hide(mailOf(l))}</div><div className="mut">{hide(phoneOf(l))}</div></td>
                 <td><div>{l.form}</div><div className="mut">{l.projectName}{l.page ? " · " + l.page : ""}</div></td>
-                <td>{(() => { const p = placeOf(l); return p.state || p.country ? <div className="ld-loc" title={p.how === "form" ? "From what the visitor typed in the form (exact)" : "From the visitor's internet connection — the state is usually right, the city often is not"}><i>📍</i><div><b>{p.state || p.country}</b><small>{p.how === "form" ? "from the form" : "approx. · internet"}</small></div></div> : <span className="mut">—</span>; })()}</td>
+                <td>{(() => { const p = placeOf(l); return p.state || p.country ? <div className="ld-loc" title={p.how === "gps" ? "From the visitor's phone location (they allowed it) — exact" : p.how === "form" ? "From what the visitor typed in the form (exact)" : "From the visitor's internet connection — the state is usually right, the city often is not"}><i>📍</i><div><b>{p.state || p.country}</b><small>{p.how === "form" ? "from the form" : p.how === "gps" ? (p.city ? p.city + " · exact (GPS)" : "exact (GPS)") : "approx. · internet"}</small></div></div> : <span className="mut">—</span>; })()}</td>
                 <td><PayTag l={l} /></td>
                 <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
-                <td className="mut">{ago(l.ts)}</td>
+                <td className="ld-when" title={new Date(l.ts).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "medium" })}><b>{whenTxt(l.ts)}</b><small>{ago(l.ts)}</small></td>
               </tr>))}</tbody>
           </table></div>
         ) : null}

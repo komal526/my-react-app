@@ -70,10 +70,13 @@ export const thumbHtml = (h) => {
 const unhide = (f) => {
   try {
     const d = f.contentDocument, w = f.contentWindow; if (!d || !d.body) return;
-    const els = d.body.querySelectorAll("*"), lim = Math.min(els.length, 2500), H = (w.innerHeight || 800) * 2.2;
+    /* v199: pages that hide the whole body until their script runs (or show a full-screen loading cover) looked empty */
+    [d.documentElement, d.body].forEach((el) => { const cs = w.getComputedStyle(el); if (+cs.opacity < 0.05 || cs.visibility === "hidden") { el.style.setProperty("opacity", "1", "important"); el.style.setProperty("visibility", "visible", "important"); } });
+    const els = d.body.querySelectorAll("*"), lim = Math.min(els.length, 2500), H = (w.innerHeight || 800) * 2.2, VW = w.innerWidth || 1280, VH = w.innerHeight || 800;
     for (let i = 0; i < lim; i++) {
       const el = els[i], cs = w.getComputedStyle(el);
-      if (cs.position === "fixed" || cs.display === "none") continue;
+      if (cs.position === "fixed") { const r = el.getBoundingClientRect(); if (r.width > VW * 0.8 && r.height > VH * 0.7 && cs.display !== "none" && +cs.opacity > 0.05) el.style.setProperty("display", "none", "important"); continue; }
+      if (cs.display === "none") continue;
       if (!(+cs.opacity < 0.05 || cs.visibility === "hidden")) continue;
       const r = el.getBoundingClientRect(); if (r.top > H || r.width < 2 || r.height < 2) continue;
       const filled = cs.backgroundImage !== "none" || !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor);
@@ -107,7 +110,10 @@ export function Thumb({ html, img, mobile }) {
   const src = useMemo(() => (on ? thumbHtml(html) : ""), [on, html]);
   /* v125: mobile = the page drawn at phone width (390px) inside a phone — used by Projects → Landing pages */
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
-  useLayoutEffect(() => { if (!mobile || !ref.current) return; const el = ref.current, set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile]);
+  /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */
+  const cv = !mobile && /data-lb-canvas="1"/.test(String(html || "").slice(0, 200000)), col = useRef(null);
+  useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : null; if (!el) return; const set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
+  if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe ref={fr} title="phone preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={(e) => { unhide(e.currentTarget); loaded(); }} />}</div></div>;
   if (mobile) {
     /* scripts stay off; same-origin only to measure the page height, so the hover scroll stops exactly at the end of the page */
     const fit = (e) => { unhide(e.currentTarget); loaded(); try { const f = e.currentTarget, b = f.contentDocument.body, h = Math.max(0, ...[...b.children].map((x) => x.getBoundingClientRect().bottom)), k = f.parentNode.clientWidth / 390, box = f.parentNode.clientHeight / k; f.style.setProperty("--sc", -Math.max(0, Math.min(h, 2600) - box) + "px"); f.style.setProperty("--sd", Math.max(2, Math.min(9, (h - box) / 400)) + "s"); } catch { /* ignore */ } };
@@ -232,7 +238,7 @@ export async function republishLive(page, integ) {
   const payload = filesForServer(files);
   if (payload.reduce((n, f) => n + f.b64.length, 0) > 60e6) throw new Error("Your site is bigger than 45 MB. Use smaller videos or YouTube links.");
   const r = await phpCall(integ.server, { action: "publish", slug: sl, files: payload });
-  return { status: "published", host: { ...page.host, url: r.url || page.host.url, folder: r.folder || page.host.folder, ts: Date.now() }, versions: [...(page.versions || []), { ts: Date.now(), pages: page.pages }].slice(-3) };
+  return { status: "published", host: { ...page.host, url: r.url || page.host.url, folder: r.folder || page.host.folder, ts: Date.now() } };
 }
 export function PublishModal({ page, onDone, onClose, integ, onSetup, onDomains, onInteg, projects = [] }) {
   /* link names your OTHER projects already use — publishing with one of them would replace that project's live site */
@@ -268,7 +274,6 @@ export function PublishModal({ page, onDone, onClose, integ, onSetup, onDomains,
   const sd = integ && integ.server && integ.server.sitesDomain;
   const url = own || liveUrl;
   const base = ((integ && integ.server && integ.server.base) || location.origin).replace(/\/$/, "");
-  const versions = [...(page.versions || []), { ts: Date.now(), pages: page.pages }].slice(-5);
   const run = async (fn) => { setErr(""); try { await fn(); } catch (e) { setErr(e.message); } setBusy(""); };
   const pubServer = () => run(async () => {
     const sl = slugify(slug); if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(sl)) throw new Error("Link name: use 2+ lowercase letters, numbers or dashes.");
@@ -280,7 +285,7 @@ export function PublishModal({ page, onDone, onClose, integ, onSetup, onDomains,
     if (size > 60e6) throw new Error("Your site is bigger than 45 MB. Use smaller videos or YouTube links.");
     setBusy("Uploading to your hosting…");
     const r = await phpCall(integ.server, { action: "publish", slug: sl, files: payload });
-    onDone({ status: "published", host: { slug: sl, url: r.url, folder: r.folder, ts: Date.now() }, versions }, true);
+    onDone({ status: "published", host: { slug: sl, url: r.url, folder: r.folder, ts: Date.now() }}, true);
   });
   const unpublish = () => { if (window.confirm("Take this site offline? The link will stop working.")) run(async () => { setBusy("Taking it offline…"); await phpCall(integ.server, { action: "unpublish", slug: page.host.slug }); onDone({ status: "draft", host: null }, true); }); };
   const pubNetlify = () => run(async () => {
@@ -289,7 +294,7 @@ export function PublishModal({ page, onDone, onClose, integ, onSetup, onDomains,
     if (zip.size > 35e6) throw new Error("Your site is bigger than 35 MB. Use smaller videos or YouTube links, then try again.");
     setBusy("Uploading to Netlify…");
     const r = await serverCall(integ, { event: "publish", siteId: (page.netlify && page.netlify.siteId) || (target === "existing" ? siteId : undefined), zip: await blobToBase64(zip) });
-    onDone({ status: "published", netlify: { siteId: r.siteId, name: r.name, url: r.url, admin: r.admin, ts: Date.now() }, versions }, true);
+    onDone({ status: "published", netlify: { siteId: r.siteId, name: r.name, url: r.url, admin: r.admin, ts: Date.now() }}, true);
   });
   const loadSites = async () => { setSites("loading"); try { const r = await serverCall(integ, { event: "sites" }); setSites(r.sites || []); } catch (e) { setSites([]); setErr(e.message); } };
   const copy = () => navigator.clipboard.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => window.prompt("Copy:", url));
@@ -396,9 +401,9 @@ export function Preview({ token, file: initFile, dev: initDev }) {
     if (!pg) { setHtml(notFound(file, proj.pages)); return; }
     /* v192: entries from Preview also go to your server, so Google Sheet, webhook, email and WhatsApp automations run exactly like on the live site */
     let ig = {}; try { ig = loadInteg(info.email) || {}; } catch { ig = {}; }
-    finalize(pg.html, { mode: "blob", preview: true, live: true, page: file, hash, leadUrl: (ig.server && ig.server.url) || defaultServerUrl(), site: (proj.host && proj.host.slug) || "" }).then((r) => !gone && setHtml(r.html));
+    finalize(pg.html, { mode: "blob", preview: true, live: true, phone: dev === "mobile" || dev === "tablet", page: file, hash, leadUrl: (ig.server && ig.server.url) || defaultServerUrl(), site: (proj.host && proj.host.slug) || "" }).then((r) => !gone && setHtml(r.html));
     return () => { gone = true; };
-  }, [proj, pg, file, hash]);
+  }, [proj, pg, file, hash, dev]);
   useEffect(() => { document.title = proj ? `Preview · ${proj.name}` : "Preview"; }, [proj]);
   /* analytics: one page view each time a page is opened */
   const pid = proj && proj.id;

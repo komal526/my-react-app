@@ -8,7 +8,8 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { allFileTemplates } from "../lib.js";
+import { allFileTemplates, loadSiteTemplates } from "../lib.js";
+import { cloudOn, flush } from "../cloud.js";
 import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
@@ -216,6 +217,8 @@ export default function Dashboard({ user, onLogout }) {
     myAccount().then((m) => { setProjLimit(m); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") setBlocked({ code: e.code, msg: e.message }); });
     const f = (e) => setBlocked(e.detail); window.addEventListener("lb-blocked", f); return () => window.removeEventListener("lb-blocked", f);
   }, []);
+  /* v199: templates the super admin imported — fetched once when the workspace opens, so every account sees them everywhere */
+  useEffect(() => { loadSiteTemplates(); }, []);
   /* warm up the builder in the background — skipped when the browser asks to save data */
   useEffect(() => { const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ""))) return; const t = setTimeout(() => { import("./Editor.jsx"); import("./Templates.jsx"); import("./Domains.jsx"); }, 700); return () => clearTimeout(t); }, []);
   /* pause every animation while the tab is in the background */
@@ -299,7 +302,8 @@ export default function Dashboard({ user, onLogout }) {
     if (firstSave.current) { firstSave.current = false; return; }   /* just loaded — nothing changed */
     dirty.current = true; const t = setTimeout(() => saveNow.current(), 350); return () => clearTimeout(t);
   }, [projects, E]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const f = () => saveNow.current(); window.__lbSave = f; window.addEventListener("pagehide", f); window.addEventListener("beforeunload", f); return () => { window.removeEventListener("pagehide", f); window.removeEventListener("beforeunload", f); f(); }; }, []);
+  /* v199: also when the tab is hidden (switching tabs, closing the AI Studio tab) — and the cloud copy is sent at once */
+  useEffect(() => { const f = () => { saveNow.current(); if (cloudOn()) flush(); }, v = () => document.visibilityState === "hidden" && f(); window.__lbSave = f; window.addEventListener("pagehide", f); window.addEventListener("beforeunload", f); document.addEventListener("visibilitychange", v); return () => { window.removeEventListener("pagehide", f); window.removeEventListener("beforeunload", f); document.removeEventListener("visibilitychange", v); f(); }; }, []);
   /* what the lists show: saved projects + drafts you changed but haven't saved */
   const listed = useMemo(() => projects.filter((p) => !p.unsaved), [projects]);
   /* new projects you changed but never saved (e.g. the browser was closed) — shown apart, never counted as projects */
@@ -321,7 +325,7 @@ export default function Dashboard({ user, onLogout }) {
   /* save = true → goes straight into your projects (import, duplicate, "Save to my projects"); otherwise it opens as an unsaved draft */
   /* ask = true → right after it opens: "Save to projects" or "Keep as draft" */
   const create = (name, pages, type, tpl, { save = false, open = true, ask = true, kept = false } = {}) => {
-    const p = { id: uid(), name, type, status: "draft", slug: slugify(name), domain: "", pages, updated: Date.now(), created: Date.now(), versions: [], ...(tpl ? { tpl } : {}), ...(save ? {} : { unsaved: true, orig: pagesHash(pages), ...(kept ? { kept: true } : {}) }) };
+    const p = { id: uid(), name, type, status: "draft", slug: slugify(name), domain: "", pages, updated: Date.now(), created: Date.now(), ...(tpl ? { tpl } : {}), ...(save ? {} : { unsaved: true, orig: pagesHash(pages), ...(kept ? { kept: true } : {}) }) };
     setProjects((ps) => [p, ...ps]); setModal(!save && open && ask ? { type: "askSave", id: p.id } : null); if (open) { setOpenId(p.id); setView("pages"); }
     return p;
   };

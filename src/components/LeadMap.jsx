@@ -55,6 +55,8 @@ function typed(l) {
 
 export function placeOf(l) {
   const g = l.geo || {}, t = typed(l);
+  /* v199: the visitor allowed their phone's location (GPS) → exact city and state */
+  if (g.src === "gps" && (g.region || g.city)) { const st = canon(g.region || ""), at = STATE_LL[st]; return { state: st, city: g.city || "", country: g.country || "India", lat: g.lat != null ? +g.lat : at ? at[0] : null, lon: g.lon != null ? +g.lon : at ? at[1] : null, how: "gps" }; }
   if (t.city || t.st || t.pin) {
     const hit = t.city ? GC[gq(t.city, t.st)] : null;
     if (hit) return { state: canon(hit.state) || t.st, city: hit.city || t.city, country: hit.country || "India", lat: hit.lat, lon: hit.lon, how: "form" };

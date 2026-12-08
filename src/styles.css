@@ -7701,3 +7701,50 @@ a.wab-go{text-decoration:none;display:inline-flex;align-items:center;gap:10px}
 .lf-find .lf-go{height:46px;white-space:nowrap}
 @media (max-width:1100px){.lf-find .lf-row{grid-template-columns:1fr 1fr}.lf-find .lf-go{width:100%}}
 @media (max-width:640px){.lf-find .lf-row{grid-template-columns:1fr}}
+
+/* ===== v199: Landing Page Canvas pages — a phone screen in the middle of the project card ===== */
+.thumb.cvt{display:flex;justify-content:center;align-items:flex-start;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#eef0fb 0%,#e3e6f3 60%,#d9ddee 100%)}
+.thumb.cvt>.thumb-ph{z-index:0}
+.thumb.cvt .cvt-col{position:relative;z-index:1;width:min(46%,170px);height:calc(100% - 14px);margin-top:14px;border-radius:16px 16px 0 0;overflow:hidden;background:#fff;box-shadow:0 0 0 5px #10142e,0 14px 30px -10px rgba(16,20,46,.45)}
+.dash .thumb.cvt .cvt-col iframe{position:absolute;left:0;top:0;width:390px;height:1700px;border:0;transform:none;transform-origin:0 0;scale:var(--s,.4);pointer-events:none}
+/* v199: Share with users opened from one project — just that design, plus "add more" */
+.sh-designs.one{align-content:start}
+.sh-more{margin-top:10px;width:100%;padding:11px 14px;border-radius:12px;border:1.5px dashed #c7cbe3;background:#f8f9fe;color:#3b3f74;font-weight:700;font-size:13.5px;cursor:pointer;transition:background .15s,border-color .15s}
+.sh-more:hover{background:#eef0ff;border-color:#8b90d9}
+/* v199: admin → set a new password */
+.adm-ib.pw{color:#4338ca}.adm-ib.pw:hover{background:#eef0ff}
+.adm-pwbox{max-width:440px}
+.adm-delbox .ad-ic.pw{background:#eef0ff;color:#4338ca;box-shadow:0 0 0 6px #f6f7ff}
+.adm-pwbox .ad-acts .ad-btn{background:#0d1340;color:#f5b301;border-color:#0d1340}
+.adm-pwbox .pw-row input{letter-spacing:.04em}.adm-pwbox .pw-row input:focus{border-color:#f5b301;box-shadow:0 0 0 3px rgba(245,179,1,.25)}
+.pw-note{font-size:13px;line-height:1.5;margin:4px 0 12px}
+.pw-row{display:flex;gap:6px;margin-top:6px}
+.pw-row input{flex:1;min-width:0;font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;padding:12px 14px;border:1.5px solid #d6d9ea;border-radius:11px}
+.pw-row input:focus{outline:0;border-color:#f5b301;box-shadow:0 0 0 3px rgba(245,179,1,.25)}
+.pw-row button{width:44px;border:1.5px solid #d6d9ea;background:#fff;border-radius:11px;cursor:pointer;font-size:17px;color:#3b3f74;display:grid;place-items:center}
+.pw-row button:hover{background:#f4f5fc}
+
+/* ===== v199: canvas — Page structure in the middle of the top bar (yellow, animated), empty start, free rotation ===== */
+.lbc-top{position:relative}
+.lbc-top .lbc-struct{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;overflow:hidden;height:36px;padding:0 18px 0 6px;gap:8px;border:0;background:linear-gradient(135deg,#ffd23f,#f5b301 55%,#ffcc29);color:#0f1238;font:800 13.5px Inter,sans-serif;letter-spacing:.01em;box-shadow:0 0 0 0 rgba(245,179,1,.55),0 6px 18px -6px rgba(245,179,1,.7);animation:lsPulse 2.6s ease-in-out infinite}
+.lbc-top .lbc-struct:hover{background:linear-gradient(135deg,#ffe066,#ffc21a 55%,#ffd84d);transform:translate(-50%,-50%) scale(1.04)}
+.lbc-top .lbc-struct .ls-ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0f1238;font-size:13px;animation:anSpin 5s ease-in-out infinite}
+.lbc-top .lbc-struct .ls-t{position:relative;z-index:1;width:auto;height:auto;background:none;border-radius:0;animation:none;display:inline;font-size:inherit}
+.lbc-top .lbc-struct{white-space:nowrap;flex:none;max-width:none}
+.lbc-top .lbc-struct .ls-shine{position:absolute;top:0;bottom:0;left:-40%;width:35%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg);animation:lsShine 3.2s ease-in-out infinite;pointer-events:none}
+@keyframes lsPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,179,1,.5),0 6px 18px -6px rgba(245,179,1,.7)}50%{box-shadow:0 0 0 7px rgba(245,179,1,0),0 6px 18px -6px rgba(245,179,1,.7)}}
+@keyframes lsShine{0%,55%{left:-40%}85%,100%{left:120%}}
+@media (prefers-reduced-motion:reduce){.lbc-top .lbc-struct,.lbc-top .lbc-struct .ls-shine,.lbc-top .lbc-struct .ls-ic{animation:none}}
+@media (max-width:1180px){.lbc-top .lbc-struct{position:static;transform:none}.lbc-top .lbc-struct:hover{transform:scale(1.03)}.lbc-top .lbc-struct .ls-t{display:none}.lbc-top .lbc-struct{padding:0 5px}}
+.lbc-empty{position:absolute;top:150px;left:50%;transform:translateX(-50%);z-index:5;width:min(260px,82%);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:18px 16px;border-radius:18px;background:rgba(255,255,255,.96);border:1.5px dashed #c9cde6;box-shadow:0 14px 36px -16px rgba(30,35,90,.35);font-family:Inter,sans-serif}
+.lbc-screen{position:relative}
+.lbc-empty .le-ic{font-size:30px}.lbc-empty b{font-size:15px;color:#141a3d}.lbc-empty small{font-size:12px;color:#6b7194;line-height:1.4;margin-bottom:4px}
+.lbc-empty button{width:100%;height:38px;border-radius:11px;border:0;font:700 13px Inter,sans-serif;cursor:pointer}
+.lbc-empty .le-a{background:#f5b301;color:#0f1238}.lbc-empty .le-a:hover{background:#ffc21a}
+.lbc-empty .le-b{background:#eef0fb;color:#2b3070}.lbc-empty .le-b:hover{background:#e2e5fa}
+.lbc-rot{touch-action:none;cursor:grab}
+body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none!important}
+/* v199: leads — exact date & time */
+.dash .ld-when{white-space:nowrap}
+.dash .ld-when b{display:block;font-size:13px;font-weight:600;color:#1c2245}
+.dash .ld-when small{display:block;font-size:11.5px;color:#8a90ad;margin-top:1px}

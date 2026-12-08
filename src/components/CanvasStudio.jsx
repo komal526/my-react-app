@@ -39,7 +39,9 @@ const PRESETS = {
   countdown: () => ({ type: "countdown", name: "Countdown", w: 340, h: 84, date: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 16), fill: "#111827", color: "#ffffff", radius: 14, font: "Poppins" }),
   icon: (k, svg) => ({ type: "icon", icon: k, name: "Icon · " + k, w: 56, h: 56, svg, color: "#6366f1", stroke: 1.8 }),
 };
-const BLANK = () => {
+/* v199: a new canvas starts EMPTY (white phone page) — add sections, elements or pictures yourself */
+const BLANK = () => ({ v: 1, h: 1500, bg: "#ffffff", bgImg: "", overlay: "", outer: "#e8eaf3", els: [] });
+const SAMPLE = () => {
   const d = { v: 1, h: 1500, bg: "#ffffff", bgImg: "", overlay: "", outer: "#e8eaf3", els: [] };
   const add = (o, x, y) => d.els.push({ id: id_(), x, y, rot: 0, opacity: 1, ...o });
   add(PRESETS.grad(), 0, 0); d.els[0].w = 390; d.els[0].h = 560; d.els[0].radius = 0; d.els[0].name = "Top background"; d.els[0].fill = "linear-gradient(160deg,#1e1b4b,#4338ca)";
@@ -360,10 +362,17 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const startRotate = (ev) => {
+    /* v199: free rotation — the item turns exactly as far as you move the mouse (or finger) around it, starting from where you
+       grabbed the handle (it used to jump 180° at once because the handle sits below the item). Shift = 15° steps; it clicks to 0/90/180/270. */
     ev.stopPropagation(); ev.preventDefault(); const e0 = one; if (!e0 || e0.lock) return; const start = docRef.current, cx = e0.x + e0.w / 2, cy = e0.y + e0.h / 2;
-    const mv = (m) => { const p = pt(m); let deg = Math.atan2(p.y - cy, p.x - cx) * 180 / Math.PI + 90; if (m.shiftKey) deg = Math.round(deg / 15) * 15; else { const n = Math.round(deg / 90) * 90; if (Math.abs(n - deg) < 4) deg = n; } deg = ((Math.round(deg) % 360) + 360) % 360; setDoc0((d) => ({ ...d, els: d.els.map((e) => (e.id === e0.id ? { ...e, rot: deg > 180 ? deg - 360 : deg } : e)) })); };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); undo.current.push(start); redo.current = []; setSaved("dirty"); };
-    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch { /* */ }
+    const ang = (p) => Math.atan2(p.y - cy, p.x - cx) * 180 / Math.PI, a0 = ang(pt(ev)), r0 = e0.rot || 0; let moved = false;
+    document.body.classList.add("lbc-rotating");
+    const mv = (m) => { const p = pt(m); let deg = r0 + (ang(p) - a0); if (!moved && Math.abs(deg - r0) < 0.5) return; moved = true;
+      if (m.shiftKey) deg = Math.round(deg / 15) * 15; else { const n = Math.round(deg / 90) * 90; if (Math.abs(n - deg) < 3) deg = n; }
+      deg = ((Math.round(deg) % 360) + 360) % 360; setDoc0((d) => ({ ...d, els: d.els.map((e) => (e.id === e0.id ? { ...e, rot: deg > 180 ? deg - 360 : deg } : e)) })); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); document.body.classList.remove("lbc-rotating"); if (moved) { undo.current.push(start); redo.current = []; setSaved("dirty"); } };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
   const startMarquee = (ev) => {
     if (ev.button !== 0) return; setEdit(null); const p0 = pt(ev); const add0 = ev.shiftKey ? sel : []; if (!ev.shiftKey) setSel([]); let r = null;
@@ -426,7 +435,7 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
         <button className="lbc-tb" onClick={doUndo} disabled={!undo.current.length} title="Undo (Ctrl+Z)">↶</button>
         <button className="lbc-tb" onClick={doRedo} disabled={!redo.current.length} title="Redo (Ctrl+Y)">↷</button>
         <div className="lbc-zoom"><button onClick={() => setZ((x) => Math.max(fitZ * 0.3, +(x - fitZ * 0.1).toFixed(3)))} title="Zoom out">−</button><span title="100% = one whole phone screen">{Math.round(z / fitZ * 100)}%</span><button onClick={() => setZ((x) => Math.min(fitZ * 3, +(x + fitZ * 0.1).toFixed(3)))} title="Zoom in">+</button><button className="fit" onClick={() => { const f = fitOf(); fitRef.current = f; setFitZ(f); setZ(f); }} title="Fit one phone screen">Fit</button></div>
-        <button className="lbc-struct" onClick={() => setAnat(true)} title="See how a great landing page is built — and add its sections"><span>🧩</span>Page structure</button>
+        <button className="lbc-struct" onClick={() => setAnat(true)} title="See how a great landing page is built — and add its sections"><span className="ls-ic">🧩</span><span className="ls-t">Page structure</span><i className="ls-shine" /></button>
         <div className="grow" />
         <span className={"lbc-saved " + saved}>{unsaved && !kept ? "Not saved to projects yet" : saved === "saved" ? (kept && unsaved ? "✓ Saved in Drafts" : "✓ Saved") : saved === "saving" ? "Saving…" : "● Saving soon…"}</span>
         <button className="lbc-btn ghost" onClick={() => { onSave(canvasHtml(docRef.current, page.name)); setSaved("saved"); onPreview && setTimeout(onPreview, 250); }}>👁 Preview</button>
@@ -517,6 +526,8 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
           <div className="lbc-wrap" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onWheel={(e) => { if (screen.current && !screen.current.contains(e.target)) screen.current.scrollTop += e.deltaY; }}>
             <div className="lbc-phone" style={{ width: W * z + 24, height: screenH + 24 }}>
               <div className="lbc-screen" ref={screen} style={{ width: W * z, height: screenH }} onScroll={() => setScrollT((t) => t + 1)}>
+              {!els.length && !conv && <div className="lbc-empty" onPointerDown={(e) => e.stopPropagation()}><span className="le-ic">📱</span><b>Your page is empty</b><small>Drag sections or elements from the left — or start with:</small>
+                <button className="le-a" onClick={() => setAnat(true)}>🧩 Page structure</button><button className="le-b" onClick={() => setDoc(SAMPLE())}>✨ A sample page</button></div>}
               <div className="lbc-sizer" style={{ width: W * z, height: doc.h * z + 46 }}>
               <div ref={board} className="lbc-board" onClickCapture={(e) => { if (e.target.closest("a,button,form")) e.preventDefault(); }} style={{ width: W, height: doc.h, transform: `scale(${z})`, ...styleObj(fillCss(doc.bg, { bgSize: doc.bgSize, bgPos: doc.bgPos })) }} onPointerDown={(e) => { if (e.target === board.current || e.target.classList.contains("lbc-bgl")) startMarquee(e); }}>
                 {doc.bgImg && <div className="lbc-bgl" style={{ backgroundImage: `url("${doc.bgImg}")` }} />}{doc.overlay && <div className="lbc-bgl" style={{ background: doc.overlay }} />}

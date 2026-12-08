@@ -482,9 +482,15 @@ var lbStarted={};d.addEventListener('focusin',function(e){var f=e.target.closest
  d.addEventListener('click',function(e){if(!host.contains(e.target))close()});
  W.addEventListener('resize',function(){if(W.innerWidth>1024)close()});
 })();
+/* v199: EXACT location — only on forms where the owner switched it on. When the visitor starts typing, their phone asks
+   "Allow location?"; if they allow it, the city and state go with the entry (src gps). Saying no changes nothing. */
+if(W.LB_LEAD_URL&&W.fetch){var gAsk=0;d.addEventListener('focusin',function(e){var f=e.target&&e.target.closest&&e.target.closest('form[data-lb-geo]');if(!f||gAsk||!navigator.geolocation)return;gAsk=1;
+ navigator.geolocation.getCurrentPosition(function(p){var la=p.coords.latitude,lo=p.coords.longitude,g={lat:Math.round(la*1e4)/1e4,lon:Math.round(lo*1e4)/1e4,city:'',region:'',country:'',src:'gps'};W.__lbGeo=g;
+  fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude='+la+'&longitude='+lo+'&localityLanguage=en').then(function(r){return r.json()}).then(function(j){g.city=j.city||j.locality||'';g.region=j.principalSubdivision||'';g.country=j.countryName||'';try{sessionStorage.setItem('lb_geo',JSON.stringify(g))}catch(_){}}).catch(function(){})},
+  function(){},{enableHighAccuracy:false,timeout:12000,maximumAge:600000})},true)}
 /* visitor city for "leads by city" — looked up once per visit, in the background */
 if(W.LB_LEAD_URL&&!W.LB_PREVIEW){try{var gg=sessionStorage.getItem('lb_geo');if(gg)W.__lbGeo=JSON.parse(gg)}catch(e){}
- if(!W.__lbGeo&&W.fetch)fetch('https://ipapi.co/json/').then(function(r){return r.json()}).then(function(j){if(j&&!j.error&&j.city){W.__lbGeo={city:j.city,region:j.region||'',country:j.country_name||''};try{sessionStorage.setItem('lb_geo',JSON.stringify(W.__lbGeo))}catch(e){}}}).catch(function(){})}
+ if(!W.__lbGeo&&W.fetch)fetch('https://ipapi.co/json/').then(function(r){return r.json()}).then(function(j){if(j&&!j.error&&j.city&&!(W.__lbGeo&&W.__lbGeo.src==='gps')){W.__lbGeo={city:j.city,region:j.region||'',country:j.country_name||''};try{sessionStorage.setItem('lb_geo',JSON.stringify(W.__lbGeo))}catch(e){}}}).catch(function(){})}
 })();`;
 
 const ok = (v) => /^[A-Za-z0-9_-]{3,40}$/.test(v || "");
@@ -502,13 +508,20 @@ export const readCfg = (doc) => { const s = doc.getElementById("lb-settings"); t
  * mode "blob": uploaded videos point at in-browser blob URLs (Preview)
  * mode "zip":  uploaded videos become files in assets/ (Export)
  */
-export async function finalize(html, { mode = "zip", preview = false, live = false, page = "index.html", hash = "", leadUrl = "", site = "", pixels = null } = {}) {
+export async function finalize(html, { mode = "zip", preview = false, live = false, page = "index.html", hash = "", leadUrl = "", site = "", pixels = null, phone = false } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html"), head = doc.head, files = [];
   const cfg = readCfg(doc);
   doc.getElementById("lb-settings") && doc.getElementById("lb-settings").remove();
   doc.querySelectorAll("#lb-style,#lb-tools,#lb-ind").forEach((n) => n.remove());
   doc.querySelectorAll("[data-lb-orig]").forEach((n) => n.removeAttribute("data-lb-orig"));
 
+  /* v199: every phone must show the PHONE layout — exactly what the builder's phone view shows. Without this tag (or with a fixed
+     width like "width=1200") a real phone draws the page 980 px wide and shrinks it, so it looked like the desktop page there */
+  { const vp = head.querySelector('meta[name="viewport"]'), want = "width=device-width, initial-scale=1";
+    if (!vp) head.insertAdjacentHTML("afterbegin", `<meta name="viewport" content="${want}">`);
+    else if (!/width\s*=\s*device-width/i.test(vp.getAttribute("content") || "")) vp.setAttribute("content", want); }
+  /* v199: inside the builder's phone frames a desktop scrollbar took ~15 px of the phone's width (a real phone's scrollbar takes none) */
+  if (phone) head.insertAdjacentHTML("beforeend", `<style id="lb-phone">html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}</style>`);
   head.insertAdjacentHTML("afterbegin", `<script>document.documentElement.classList.add('lb-run');(function(W){if(W.__lbStub)return;W.__lbStub=1;['submit','click'].forEach(function(t){W.addEventListener(t,function(e){var h=W['__lb_'+t];if(h)h(e)},true)})})(window)</script>`);
   doc.documentElement.setAttribute("data-lb-burger", /^(off|tablet)$/.test(cfg.burger || "") ? cfg.burger : "mobile");
   const css = doc.createElement("style"); css.id = "lb-widgets"; css.textContent = WIDGET_CSS + "\n" + SITE_CSS;
@@ -533,7 +546,7 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   /* v192: forms saved from the page into Forms (data-lb-form-id, page design kept) get the saved form's automations */
   if (typeof window !== "undefined" && window.lbFormLookup) doc.querySelectorAll("form[data-lb-form-id]").forEach((fm) => { if (fm.closest("[data-lb-formbox]")) return;
     const h = window.lbFormLookup(fm.getAttribute("data-lb-form-id")); if (!h) return; const t = doc.createElement("template"); t.innerHTML = h; const src = t.content.querySelector("form"); if (!src) return;
-    ["data-lb-webhook", "data-lb-mail", "data-lb-pay", "data-lb-wa", "data-lb-after", "data-lb-ty"].forEach((k) => { if (src.hasAttribute(k)) fm.setAttribute(k, src.getAttribute(k)); else fm.removeAttribute(k); });
+    ["data-lb-webhook", "data-lb-mail", "data-lb-pay", "data-lb-wa", "data-lb-after", "data-lb-ty", "data-lb-geo"].forEach((k) => { if (src.hasAttribute(k)) fm.setAttribute(k, src.getAttribute(k)); else fm.removeAttribute(k); });
     if (src.hasAttribute("data-lb-redirect")) fm.setAttribute("data-lb-redirect", src.getAttribute("data-lb-redirect"));
     if (!fm.hasAttribute("data-lb-success") && src.hasAttribute("data-lb-success")) fm.setAttribute("data-lb-success", src.getAttribute("data-lb-success")); });
   const body = doc.body;
@@ -800,7 +813,7 @@ export const formHtml = (form, integ) => {
     + (s.title ? `<h3 style="margin:0 0 6px;font-size:${+s.titleSize || 26}px;color:${T};letter-spacing:-.01em">${esc(s.title)}</h3>` : "")
     + (s.subtitle ? `<p style="margin:0 0 20px;color:${s.muted};line-height:1.6">${esc(s.subtitle)}</p>` : s.title ? `<div style="height:14px"></div>` : "")
     + (s.title || s.subtitle ? `</div>` : "")
-    + `<form data-lb-form="${esc(form.name)}" data-lb-form-id="${esc(form.id)}" data-lb-success="${esc(s.success)}"${s.redirect && (!s.after || s.after === "link" || s.after === "message") ? ` data-lb-redirect="${esc(s.redirect)}"` : ""}${s.after === "popup" || s.after === "page" ? ` data-lb-after="${s.after}" data-lb-ty="${esc(JSON.stringify(tyCfg(s)))}"` : ""}${s.webhook && !(waCfg && waCfg.srv && nh(s.webhook) === nh(gwa.webhook)) ? ` data-lb-webhook="${esc(s.webhook)}"` : ""}${mailCfg ? ` data-lb-mail="${esc(JSON.stringify(mailCfg))}"` : ""}${payCfg ? ` data-lb-pay="${esc(JSON.stringify(payCfg))}"` : ""}${waCfg ? ` data-lb-wa="${esc(JSON.stringify(waCfg))}"` : ""} style="display:flex;flex-wrap:wrap;gap:${+s.gap || 16}px">`
+    + `<form data-lb-form="${esc(form.name)}" data-lb-form-id="${esc(form.id)}" data-lb-success="${esc(s.success)}"${s.redirect && (!s.after || s.after === "link" || s.after === "message") ? ` data-lb-redirect="${esc(s.redirect)}"` : ""}${s.after === "popup" || s.after === "page" ? ` data-lb-after="${s.after}" data-lb-ty="${esc(JSON.stringify(tyCfg(s)))}"` : ""}${s.webhook && !(waCfg && waCfg.srv && nh(s.webhook) === nh(gwa.webhook)) ? ` data-lb-webhook="${esc(s.webhook)}"` : ""}${mailCfg ? ` data-lb-mail="${esc(JSON.stringify(mailCfg))}"` : ""}${payCfg ? ` data-lb-pay="${esc(JSON.stringify(payCfg))}"` : ""}${waCfg ? ` data-lb-wa="${esc(JSON.stringify(waCfg))}"` : ""}${s.geo ? ' data-lb-geo="1"' : ""} style="display:flex;flex-wrap:wrap;gap:${+s.gap || 16}px">`
     + (form.fields || []).map(one).join("")
     + `<div data-lb-fid="__submit" style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:10px;justify-content:${bt.align === "left" ? "flex-start" : bt.align === "right" ? "flex-end" : "center"}"><button type="submit" style="${bt.full ? "flex:1 1 100%;" : ""}padding:${pad};border:0;border-radius:${R}px;background:${btnBg};color:${bt.fg || "#fff"};font:inherit;font-size:${fs}px;font-weight:700;cursor:pointer">${esc(btnText)}${BICON}</button>${bt.extra && bt.extraUrl ? `<a href="${esc(bt.extraUrl)}" target="_blank" rel="noopener" style="${bt.full ? "flex:1 1 100%;box-sizing:border-box;" : ""}display:inline-block;text-align:center;padding:${pad};border-radius:${R}px;border:1.5px solid ${bt.bg || C};color:${bt.bg || C};text-decoration:none;font-size:${fs}px;font-weight:700">${esc(bt.extraText || "Learn more")}</a>` : ""}${payOn && bt.note ? `<div style="flex:1 1 100%;text-align:center;font-size:12.5px;color:${s.muted};margin-top:-2px">🔒 Secure payment via ${payCfg.mode === "razorpay" ? "Razorpay" : payCfg.mode === "upi" ? "UPI (GPay, PhonePe, Paytm)" : "payment link"}</div>` : ""}</div></form></div>`;
 };
