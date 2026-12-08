@@ -7748,3 +7748,12 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 .dash .ld-when{white-space:nowrap}
 .dash .ld-when b{display:block;font-size:13px;font-weight:600;color:#1c2245}
 .dash .ld-when small{display:block;font-size:11.5px;color:#8a90ad;margin-top:1px}
+/* v200: Forms — My forms / Scratch & templates tabs */
+.dash .fm-topb{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dash .fm-tabs{display:inline-flex;padding:4px;border-radius:14px;background:#fff;border:1px solid #e3e6f2;box-shadow:0 4px 14px -8px rgba(20,25,70,.2)}
+.dash .fm-tabs button{border:0;background:none;padding:9px 15px;border-radius:10px;font:700 13.5px Inter,sans-serif;color:#4a4f73;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dash .fm-tabs button em{font-style:normal;min-width:20px;padding:1px 6px;border-radius:999px;background:#eef0fb;color:#3b3f74;font-size:12px}
+.dash .fm-tabs button.on{background:#0f1238;color:#fff}.dash .fm-tabs button.on em{background:#f5b301;color:#0f1238}
+.dash .fm-tabs button:not(.on):hover{background:#f3f4fb}
+.dash .fm-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 20px;border:1.5px dashed #d5d9ea;border-radius:20px;background:#fff;text-align:center}
+.dash .fm-empty span{font-size:38px}.dash .fm-empty b{font-size:18px;color:#141a3d}.dash .fm-empty .pri{margin-top:8px}

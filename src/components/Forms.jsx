@@ -120,6 +120,9 @@ function Gallery({ onPick, onClose, integ, initial = null }) {
 }
 
 export default function Forms({ forms, onSave, projects, leads, onAddToPage, onLeads, integ, onIntegrations, onLive, onUsePage }) {
+  /* v200: two tabs — My forms (everything you saved, shown first) · Scratch & templates (start a new one) */
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem("lb_fm_tab") || "mine"; } catch { return "mine"; } });
+  const setTabS = (t) => { setTab(t); try { localStorage.setItem("lb_fm_tab", t); } catch { /* */ } };
   const [open, setOpen] = useState(null), [gal, setGal] = useState(false), [menu, setMenu] = useState(null), [rec, setRec] = useState(false), [healed, setHealed] = useState(0), [jt, setJt] = useState(null);
   useEffect(() => { if (!menu) return undefined; const c = () => setMenu(null); window.addEventListener("scroll", c, true); window.addEventListener("resize", c); document.addEventListener("click", c); return () => { window.removeEventListener("scroll", c, true); window.removeEventListener("resize", c); document.removeEventListener("click", c); }; }, [menu]);
   /* v191: every form you made stays in this list until YOU delete it. If one is missing here but your server still has it
@@ -137,12 +140,14 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
   if (cur) return <Builder form={cur} onUsePage={onUsePage} onChange={put} onBack={() => setOpen(null)} projects={projects} onAddToPage={onAddToPage} usedOn={usedOn(cur)} leads={leads} integ={integ} onIntegrations={onIntegrations} onLeads={onLeads} onLive={onLive} />;
   return (
     <div onClick={() => setMenu(null)}>
-      <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><button className="fm-recb" onClick={() => setRec(true)} title="Bring back forms that went missing">↺ Recover forms</button><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
+      <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><div className="fm-tabs" role="tablist"><button role="tab" className={tab === "mine" ? "on" : ""} onClick={() => setTabS("mine")}>📋 My forms <em>{forms.length}</em></button><button role="tab" className={tab === "new" ? "on" : ""} onClick={() => setTabS("new")}>✨ Scratch &amp; templates</button></div><button className="fm-recb" onClick={() => setRec(true)} title="Bring back forms that went missing">↺ Recover forms</button><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
       {jt && <JourneyTest html={formPageHtml(jt, integ)} form={jt} title={jt.name} onClose={() => setJt(null)} />}
       {healed > 0 && <p className="fm-healed">✓ {healed} form{healed === 1 ? " was" : "s were"} missing from this list and {healed === 1 ? "has" : "have"} been put back automatically.<button onClick={() => setHealed(0)}>✕</button></p>}
       {rec && <Recover forms={forms} projects={projects} onClose={() => setRec(false)} onAdd={(list) => { onSave([...list, ...forms.filter((f) => !list.some((x) => x.id === f.id))]); setRec(false); window.alert(list.length + " form" + (list.length === 1 ? "" : "s") + " brought back."); }} />}
-      {!forms.length ? (
-        <InlineTemplates integ={integ} title="Start with a form template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />
+      {tab === "new" ? (
+        <InlineTemplates integ={integ} title="Start from scratch or a template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />
+      ) : !forms.length ? (
+        <div className="fm-empty"><span>📋</span><b>No saved forms yet</b><p className="mut">Make one from scratch or a template — it will show here.</p><button className="pri" onClick={() => setTabS("new")}>✨ Start a form</button></div>
       ) : (
         <div className="grid">{[...forms].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0)).map((f) => (
           <div key={f.id} className="card fm-card" onClick={() => setOpen(f.id)}>
@@ -162,7 +167,6 @@ export default function Forms({ forms, onSave, projects, leads, onAddToPage, onL
             </div>, document.body)}
           </div>))}</div>
       )}
-      {forms.length > 0 && <InlineTemplates integ={integ} title="Add another from a template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />}
       {gal && <Gallery integ={integ} initial={typeof gal === "string" ? gal : null} onClose={() => setGal(false)} onPick={(t) => { const f = newForm(t); f.name = f.name === "Untitled form" ? "Untitled form" : f.name; onSave([f, ...forms]); setGal(false); setOpen(f.id); }} />}
     </div>
   );

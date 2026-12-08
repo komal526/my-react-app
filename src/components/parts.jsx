@@ -86,6 +86,20 @@ const unhide = (f) => {
     }
   } catch { /* another origin → leave it */ }
 };
+/* v200: does the drawn preview show (almost) nothing? — then the page needs its own script to appear */
+const looksBlank = (f) => {
+  try {
+    const d = f.contentDocument, w = f.contentWindow; if (!d || !d.body) return false;
+    const H = (w.innerHeight || 800) * 1.2, els = d.body.querySelectorAll("*"); let seen = 0;
+    for (let i = 0; i < els.length && i < 2500 && seen < 3; i++) {
+      const el = els[i], r = el.getBoundingClientRect(); if (r.top > H || r.bottom < 0 || r.width < 20 || r.height < 8) continue;
+      const cs = w.getComputedStyle(el); if (cs.visibility === "hidden" || +cs.opacity < 0.1 || cs.display === "none") continue;
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+      if (own || /^(IMG|SVG|VIDEO|CANVAS|PICTURE)$/i.test(el.tagName) || cs.backgroundImage !== "none") seen++;
+    }
+    return seen < 3;
+  } catch { return false; }
+};
 const TQ = { busy: 0, wait: [] }, TH_SEEN = new Set();
 const tqNext = () => { while (TQ.busy < 6 && TQ.wait.length) { TQ.wait.sort((a, b) => a.y() - b.y()); const j = TQ.wait.shift(); TQ.busy++; j.go(); } };
 const tqDone = () => { TQ.busy = Math.max(0, TQ.busy - 1); tqNext(); };
@@ -107,19 +121,23 @@ export function Thumb({ html, img, mobile }) {
   const loaded = () => { if (fr.current) fr.current.classList.add("on"); TH_SEEN.add(hk); if (!done.current) { done.current = true; tqDone(); } };
   /* the preview is drawn long before every photo arrives — show it after a moment instead of waiting for "load" */
   useEffect(() => { if (!on) return; const t = setTimeout(loaded, 180); return () => clearTimeout(t); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
-  const src = useMemo(() => (on ? thumbHtml(html) : ""), [on, html]);
+  /* v200: a preview that comes out empty is drawn again WITH the page's own script (safely sandboxed) — so every card shows the page */
+  const [js, setJs] = useState(false);
+  const src = useMemo(() => (on ? (js ? String(html || "") : thumbHtml(html)) : ""), [on, html, js]);
+  const sb = js ? "allow-scripts" : "allow-same-origin";
+  const chk = (e) => { if (!js && looksBlank(e.currentTarget)) setJs(true); };
   /* v125: mobile = the page drawn at phone width (390px) inside a phone — used by Projects → Landing pages */
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
   /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */
   const cv = !mobile && /data-lb-canvas="1"/.test(String(html || "").slice(0, 200000)), col = useRef(null);
   useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : null; if (!el) return; const set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
-  if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe ref={fr} title="phone preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={(e) => { unhide(e.currentTarget); loaded(); }} />}</div></div>;
+  if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe key={js ? "js" : "t"} ref={fr} title="phone preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div></div>;
   if (mobile) {
     /* scripts stay off; same-origin only to measure the page height, so the hover scroll stops exactly at the end of the page */
     const fit = (e) => { unhide(e.currentTarget); loaded(); try { const f = e.currentTarget, b = f.contentDocument.body, h = Math.max(0, ...[...b.children].map((x) => x.getBoundingClientRect().bottom)), k = f.parentNode.clientWidth / 390, box = f.parentNode.clientHeight / k; f.style.setProperty("--sc", -Math.max(0, Math.min(h, 2600) - box) + "px"); f.style.setProperty("--sd", Math.max(2, Math.min(9, (h - box) / 400)) + "s"); } catch { /* ignore */ } };
-    return <div className="thumb m" ref={ref}><div className="thumb-ph" />{on && <iframe ref={fr} title="mobile preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={fit} />}</div>;
+    return <div className="thumb m" ref={ref}><div className="thumb-ph" />{on && <iframe key={js ? "js" : "t"} ref={fr} title="mobile preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (js) { loaded(); if (fr.current) fr.current.classList.add("on"); return; } fit(e); chk(e); }} />}</div>;
   }
-  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe ref={fr} title="preview" srcDoc={src} sandbox="allow-same-origin" tabIndex={-1} loading="eager" onLoad={(e) => { unhide(e.currentTarget); loaded(); }} />}</div>;
+  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe key={js ? "js" : "t"} ref={fr} title="preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div>;
 }
 
 

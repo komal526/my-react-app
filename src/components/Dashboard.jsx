@@ -304,6 +304,27 @@ export default function Dashboard({ user, onLogout }) {
   }, [projects, E]); // eslint-disable-line react-hooks/exhaustive-deps
   /* v199: also when the tab is hidden (switching tabs, closing the AI Studio tab) — and the cloud copy is sent at once */
   useEffect(() => { const f = () => { saveNow.current(); if (cloudOn()) flush(); }, v = () => document.visibilityState === "hidden" && f(); window.__lbSave = f; window.addEventListener("pagehide", f); window.addEventListener("beforeunload", f); document.addEventListener("visibilitychange", v); return () => { window.removeEventListener("pagehide", f); window.removeEventListener("beforeunload", f); document.removeEventListener("visibilitychange", v); f(); }; }, []);
+  /* v200: SAVED = LIVE. A project that is live on your server is updated on its own a few seconds after you save a change,
+     so the live link shows the same thing on every phone and computer (no need to press Update). While you are still editing
+     it waits until you pause for 12 seconds. */
+  const liveT = useRef({}), liveBusy = useRef({});
+  useEffect(() => {
+    projects.forEach((p) => {
+      if (p.status !== "published" || !p.host || !p.host.slug || p.unsaved) return;
+      const h = pagesHash(p.pages);
+      if (p.liveHash == null) { setProjects((ps) => ps.map((x) => (x.id === p.id && x.liveHash == null ? { ...x, liveHash: h } : x))); return; }   /* first time: this is the live version */
+      clearTimeout(liveT.current[p.id]); if (p.liveHash === h) return;
+      const editing = openRef.current === p.id || canvasId === p.id;
+      liveT.current[p.id] = setTimeout(async () => {
+        if (liveBusy.current[p.id]) { setTimeout(() => setProjects((ps) => [...ps]), 3000); return; } const cur = projRef.current.find((x) => x.id === p.id); if (!cur || cur.status !== "published") return;
+        liveBusy.current[p.id] = true; const h0 = pagesHash(cur.pages);
+        try { const o = await republishLive(cur, integ); patch(p.id, { ...o, liveHash: h0 }); setToast("🌐 Live site updated — “" + cur.name + "”"); }
+        catch (e) { if (e.message !== "NOT_LIVE") setToast("⚠ Saved, but the live site couldn't be updated yet: " + e.message); }
+        liveBusy.current[p.id] = false;
+        const now = projRef.current.find((x) => x.id === p.id); if (now && pagesHash(now.pages) !== h0) setProjects((ps) => [...ps]);   /* changed while uploading → goes up next */
+      }, editing ? 12000 : 2500);
+    });
+  }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
   /* what the lists show: saved projects + drafts you changed but haven't saved */
   const listed = useMemo(() => projects.filter((p) => !p.unsaved), [projects]);
   /* new projects you changed but never saved (e.g. the browser was closed) — shown apart, never counted as projects */
@@ -318,7 +339,8 @@ export default function Dashboard({ user, onLogout }) {
   const openPreview = (p, dev) => saveNow.current() || window.open(previewUrl(previewToken(E, p.id), "index.html", dev === "mobile" ? "mobile" : ""), "_blank");
 
   /* ---- project actions ---- */
-  const patch = (id, o) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...o, updated: Date.now() } : p)));
+  /* v200: when a project goes live (Publish / Update), remember which version is live — so later saves can update it by themselves */
+  const patch = (id, o) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...o, ...(o && o.host && o.status === "published" && o.liveHash == null ? { liveHash: pagesHash(o.pages || p.pages) } : {}), updated: Date.now() } : p)));
   const patchHtml = (id, pid, html) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, updated: Date.now(), pages: p.pages.map((x) => (x.id === pid ? { ...x, html } : x)) } : p)));
   const patchPages = (id, fn) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, updated: Date.now(), pages: fn(p.pages) } : p)));
   const full = () => projects.filter((p) => !p.unsaved).length >= projLimit() && (alert(`Your plan allows ${limitText()} projects. Delete one to add another.`), true);

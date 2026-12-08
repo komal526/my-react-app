@@ -87,12 +87,37 @@ function lb_tenant_public($id, $t) {
 }
 
 /* ---------- who is calling: check the Supabase login token with Supabase itself (cached 10 min) ---------- */
+/* v200: if Supabase doesn't answer at all (shown as "HTTP 0"), try once more, and remember the real reason for the admin message */
 function lb_http($url, $headers, $timeout = 8) {
-  $c = curl_init($url);
-  curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => $headers));
-  $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c);
-  return array($code, $b === false ? '' : (string)$b);
+  $GLOBALS['LB_HTTP_ERR'] = '';
+  for ($try = 0; $try < 2; $try++) {
+    $c = curl_init($url);
+    curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout + $try * 10, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => $headers));
+    $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); $er = curl_error($c); curl_close($c);
+    if ($code !== 0) return array($code, $b === false ? '' : (string)$b);
+    $GLOBALS['LB_HTTP_ERR'] = $er !== '' ? $er : 'no answer';
+  }
+  return array(0, '');
 }
+/* same, for sending (POST / PUT) */
+function lb_http_send($url, $headers, $body, $method = 'POST', $timeout = 15) {
+  $GLOBALS['LB_HTTP_ERR'] = '';
+  for ($try = 0; $try < 2; $try++) {
+    $c = curl_init($url);
+    curl_setopt_array($c, array(CURLOPT_CUSTOMREQUEST => $method, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout + $try * 10, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => $headers));
+    $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); $er = curl_error($c); curl_close($c);
+    if ($code !== 0) return array($code, $b === false ? '' : (string)$b);
+    $GLOBALS['LB_HTTP_ERR'] = $er !== '' ? $er : 'no answer';
+  }
+  return array(0, '');
+}
+/* the reason in plain words */
+function lb_http_why() { $e = isset($GLOBALS['LB_HTTP_ERR']) ? (string)$GLOBALS['LB_HTTP_ERR'] : '';
+  if (preg_match('/resolve/i', $e)) return 'your server could not find the Supabase address (DNS) — check supabase_url in /etc/launchbuilder/saas.json';
+  if (preg_match('/timed? ?out/i', $e)) return 'Supabase did not answer in time (timeout) — try again in a minute';
+  if (preg_match('/ssl|certificate/i', $e)) return 'a security (SSL) problem between your server and Supabase: ' . $e;
+  if (preg_match('/refused|connect/i', $e)) return 'your server could not connect to Supabase: ' . $e;
+  return $e !== '' ? $e : 'no answer'; }
 /* returns the user array, null (no token sent / accounts not set up) or false (token rejected) */
 function lb_token_user($tok, $DATA) {
   $s = lb_saas(); if (!$s || !is_string($tok) || strlen($tok) < 10) return null;

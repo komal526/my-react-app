@@ -16,6 +16,11 @@ const tfetch = (url, opts = {}, ms = 12000) => {
 
 /* which saved data belongs to a user (stored in the browser as  prefix + email) */
 const SYNC = ["lb_dels_", "lb_pages_", "lb_drafts_", "lb_forms_", "lb_leads_sync_", "lb_leads_", "lb_cal_", "lb_events_", "lb_evsync_", "lb_integrations_", "lb_mytpl_", "lb_pipes_", "lb_lms_", "lb_lmsx_", "lb_lf_"];
+/* v200: BIG lists (projects, drafts, analytics, Lead Finder results, my templates, courses) are kept on YOUR server only.
+   Sending them to Supabase on every save used up Supabase's free download limit ("Egress exceeded").
+   Nothing is deleted: the older copies in Supabase stay where they are, untouched — they are only read if your server has no copy. */
+const SRV_ONLY = ["lb_pages_", "lb_drafts_", "lb_events_", "lb_evsync_", "lb_lf_", "lb_mytpl_", "lb_lms_", "lb_lmsx_"];
+const SUPA_SKIP = "&key=not.in.(" + SRV_ONLY.join(",") + ")";
 const stamps = {}; /* key → last updated_at we know about (to spot changes made on other devices) */
 /* v118: a second copy on your own server (lb-server.php) — devices take the newest copy from Supabase or the server */
 const sstamps = {};
@@ -289,8 +294,8 @@ export async function flush() {
   if (t) for (const it of items) { if (!noBase.has(it[0]) || it[1] == null) continue; noBase.delete(it[0]);
     try { const r = ((await srv({ action: "kv_get", keys: [it[0]] }, t, 30000)).rows || [])[0]; if (r && r.value) { const j = strictJoin(it[0], r.value, it[1]), nx = j != null ? j : unionVals(it[0], r.value, it[1]); if (nx !== it[1]) { it[1] = nx; try { _set.call(localStorage, it[0] + email, nx); } catch { /* full */ } window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: [it[0]] })); } } } catch { /* server not reachable */ } }
   if (!t) { status("offline", reason("jwt expired")); items.forEach(([k, v]) => pending.set(k, v)); return; }
-  const up = items.filter(([, v]) => v !== null).map(([key, value]) => ({ user_id: uid, key, value, updated_at: new Date().toISOString() }));
-  const del = items.filter(([, v]) => v === null).map(([k]) => k);
+  const up = items.filter(([k, v]) => v !== null && !SRV_ONLY.includes(k)).map(([key, value]) => ({ user_id: uid, key, value, updated_at: new Date().toISOString() }));
+  const del = items.filter(([k, v]) => v === null && !SRV_ONLY.includes(k)).map(([k]) => k);
   let okS = false, okV = false, err = "";
   try {
     if (up.length) {
@@ -303,8 +308,11 @@ export async function flush() {
     okS = true; up.forEach((x) => { stamps[x.key] = x.updated_at; });
   } catch (e) { err = e.message; }
   try { const j = await srv({ action: "kv_put", items: items.map(([key, value]) => ({ key, value })) }, t, Math.min(180000, 60000 + Math.round(items.reduce((n, [, v]) => n + (v ? v.length : 0), 0) / 40))); Object.entries(j.saved || {}).forEach(([k, v]) => { sstamps[k] = v; }); okV = true; } catch { /* server copy failed — Supabase still has it */ }
-  if (okS || okV) { up.forEach((x) => _set.call(localStorage, SYNCED(x.key), hash(x.value))); status("saved"); return; }
-  items.forEach(([k, v]) => { if (!pending.has(k)) pending.set(k, v); });
+  /* v200: server-only lists count as saved only when YOUR server confirmed them — otherwise they are sent again */
+  const srvLeft = okV ? [] : items.filter(([k]) => SRV_ONLY.includes(k));
+  if ((okS || okV) && !srvLeft.length) { up.forEach((x) => _set.call(localStorage, SYNCED(x.key), hash(x.value))); if (okV) items.forEach(([k, v]) => { if (v != null && SRV_ONLY.includes(k)) _set.call(localStorage, SYNCED(k), hash(v)); }); status("saved"); return; }
+  if (okS) { up.forEach((x) => _set.call(localStorage, SYNCED(x.key), hash(x.value))); srvLeft.forEach(([k, v]) => { if (!pending.has(k)) pending.set(k, v); }); err = err || "Your server didn't answer — projects will be sent again"; }
+  else items.forEach(([k, v]) => { if (!pending.has(k)) pending.set(k, v); });
   status("offline", reason(err)); clearTimeout(timer); timer = setTimeout(flush, 10000);   // try again later
 }
 /* call after login (or when the app opens): downloads everything, then keeps saving changes */
@@ -315,12 +323,15 @@ export async function startCloud(user) {
   /* v199: both copies are downloaded at the same time (was one after the other) — opening is about twice as fast */
   await Promise.all([
     (async () => { try {
-      const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,value,updated_at", { headers: H(t) }, 30000);
+      const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,value,updated_at" + SUPA_SKIP, { headers: H(t) }, 30000);
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || j.code || "HTTP " + r.status); }
       rows = await r.json();
     } catch (e) { supaErr = e.message; console.warn("cloud load:", e.message); } })(),
     (async () => { try { srows = (await srv({ action: "kv_get" }, t, 30000)).rows || []; } catch (e) { console.warn("server copy:", e.message); } })(),
   ]);
+  /* v200: a big list your server doesn't have yet (or the server can't be reached) → read the older Supabase copy once, so nothing is ever missing */
+  { const have = new Set((srows || []).map((x) => x.key)), miss = SRV_ONLY.filter((k) => !have.has(k));
+    if (miss.length && !supaErr) try { const r = await tfetch(BASE + `/rest/v1/lb_user_data?select=key,value,updated_at&key=in.(${miss.join(",")})`, { headers: H(t) }, 60000); if (r.ok) rows = rows.concat(await r.json()); } catch { /* not reachable */ } }
   if (supaErr && !srows) { status("offline", reason(supaErr)); return false; }
   rows.forEach((x) => { stamps[x.key] = x.updated_at; }); (srows || []).forEach((x) => { sstamps[x.key] = x.t; });
   /* newest copy of each item, from Supabase or from your server */
@@ -338,7 +349,7 @@ export async function startCloud(user) {
     if (cv != null && lv != null) { const j = strictJoin(p, cv, lv); if (j != null) next = j; }   // v191: forms / calendars: never dropped
     if (next == null) return;
     if (next !== lv) { changed = true; try { _set.call(localStorage, p + email, next); } catch (e) { console.warn("browser storage full", e); } }
-    if (next !== cv || (!supaErr && supaVal.get(p) !== next) || (srows && srvVal.get(p) !== next)) pending.set(p, next); else _set.call(localStorage, SYNCED(p), hash(next));
+    if (next !== cv || (!supaErr && !SRV_ONLY.includes(p) && supaVal.get(p) !== next) || (srows && srvVal.get(p) !== next)) pending.set(p, next); else _set.call(localStorage, SYNCED(p), hash(next));
   });
   if (pending.size) await flush(); else status("saved");
   startLive();
@@ -355,9 +366,9 @@ export async function pullCloud() {
     const older = new Map();   /* copies older than my last change: not used as-is, but nothing they have is lost (v151) */
     const take = (key, value, time) => { if (time && time <= getLW(key) + 2000) { if (value != null && UNION.includes(key)) older.set(key, value); return; } const o = got.get(key); if (value != null && (!o || time > o.time)) got.set(key, { value, time }); };   // older than my own last change → ignore
     try {
-      const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,updated_at", { headers: H(t) }, 8000);
+      const r = await tfetch(BASE + "/rest/v1/lb_user_data?select=key,updated_at" + SUPA_SKIP, { headers: H(t) }, 8000);
       if (r.ok) {
-        const keys = (await r.json()).filter((x) => SYNC.includes(x.key) && Date.parse(x.updated_at) !== Date.parse(stamps[x.key] || 0)).map((x) => x.key);
+        const keys = (await r.json()).filter((x) => SYNC.includes(x.key) && !SRV_ONLY.includes(x.key) && Date.parse(x.updated_at) !== Date.parse(stamps[x.key] || 0)).map((x) => x.key);
         if (keys.length) {
           const r2 = await tfetch(BASE + `/rest/v1/lb_user_data?select=key,value,updated_at&key=in.(${keys.map(encodeURIComponent).join(",")})`, { headers: H(t) }, 15000);
           if (r2.ok) for (const x of await r2.json()) { stamps[x.key] = x.updated_at; take(x.key, x.value, Date.parse(x.updated_at) || 0); }

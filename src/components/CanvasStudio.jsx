@@ -526,8 +526,6 @@ export default function CanvasStudio({ integ, page, onSave, onBack, onPreview, u
           <div className="lbc-wrap" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onWheel={(e) => { if (screen.current && !screen.current.contains(e.target)) screen.current.scrollTop += e.deltaY; }}>
             <div className="lbc-phone" style={{ width: W * z + 24, height: screenH + 24 }}>
               <div className="lbc-screen" ref={screen} style={{ width: W * z, height: screenH }} onScroll={() => setScrollT((t) => t + 1)}>
-              {!els.length && !conv && <div className="lbc-empty" onPointerDown={(e) => e.stopPropagation()}><span className="le-ic">📱</span><b>Your page is empty</b><small>Drag sections or elements from the left — or start with:</small>
-                <button className="le-a" onClick={() => setAnat(true)}>🧩 Page structure</button><button className="le-b" onClick={() => setDoc(SAMPLE())}>✨ A sample page</button></div>}
               <div className="lbc-sizer" style={{ width: W * z, height: doc.h * z + 46 }}>
               <div ref={board} className="lbc-board" onClickCapture={(e) => { if (e.target.closest("a,button,form")) e.preventDefault(); }} style={{ width: W, height: doc.h, transform: `scale(${z})`, ...styleObj(fillCss(doc.bg, { bgSize: doc.bgSize, bgPos: doc.bgPos })) }} onPointerDown={(e) => { if (e.target === board.current || e.target.classList.contains("lbc-bgl")) startMarquee(e); }}>
                 {doc.bgImg && <div className="lbc-bgl" style={{ backgroundImage: `url("${doc.bgImg}")` }} />}{doc.overlay && <div className="lbc-bgl" style={{ background: doc.overlay }} />}

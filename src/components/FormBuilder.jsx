@@ -379,10 +379,10 @@ Rules: keep the id and name of every existing field you keep (they are data colu
   const advanced = <div className="fb2-pane fb2-styles">
     <Sec title="After submit">
       <span className="fb2-lab">What the visitor sees</span>
-      <div className="fb2-after">{[["message", "💬", "Message", "Under the form"], ["popup", "🪟", "Pop-up", "A designed box"], ["page", "🎉", "Thank-you page", "Full screen"], ["link", "↗", "Go to a link", "A page or URL"]].map(([k, ic, l, d]) => <button key={k} className={(s.after || (s.redirect ? "link" : "message")) === k ? "on" : ""} onClick={() => setS({ after: k })}><i>{ic}</i><b>{l}</b><small>{d}</small></button>)}</div>
-      {(s.after || (s.redirect ? "link" : "message")) === "message" && <label>Thank-you message<textarea rows={2} value={s.success} onChange={(e) => setS({ success: e.target.value })} /></label>}
-      {(s.after || (s.redirect ? "link" : "message")) === "link" && <><label>Go to <small>(a page of your site like thank-you.html, or any link https://…)</small><input value={s.redirect} placeholder="https://… or thank-you.html" onChange={(e) => setS({ redirect: e.target.value.trim() })} /></label><p className="fb2-help">Tip: make a thank-you page in your project and put its file name here.</p></>}
-      {(s.after === "popup" || s.after === "page") && <TyDesign s={s} setS={setS} mode={s.after} />}
+      <div className="fb2-after">{[["message", "💬", "Message", "Under the form"], ["popup", "🪟", "Pop-up", "A designed box"], ["page", "🎉", "Thank-you page", "Full screen"], ["link", "↗", "Go to a link", "A page or URL"]].map(([k, ic, l, d]) => <button key={k} className={(s.after || (s.redirect ? "link" : "popup")) === k ? "on" : ""} onClick={() => setS({ after: k })}><i>{ic}</i><b>{l}</b><small>{d}</small></button>)}</div>
+      {(s.after || (s.redirect ? "link" : "popup")) === "message" && <label>Thank-you message<textarea rows={2} value={s.success} onChange={(e) => setS({ success: e.target.value })} /></label>}
+      {(s.after || (s.redirect ? "link" : "popup")) === "link" && <><label>Go to <small>(a page of your site like thank-you.html, or any link https://…)</small><input value={s.redirect} placeholder="https://… or thank-you.html" onChange={(e) => setS({ redirect: e.target.value.trim() })} /></label><p className="fb2-help">Tip: make a thank-you page in your project and put its file name here.</p></>}
+      {(s.after === "popup" || s.after === "page" || (!s.after && !s.redirect)) && <TyDesign s={s} setS={setS} mode={s.after || "popup"} />}
       <label>Send to webhook / CRM <small>(optional)</small><input value={s.webhook} placeholder="https://hooks.zapier.com/…" onChange={(e) => setS({ webhook: e.target.value.trim() })} /></label>
       <p className="fb2-help">Every submission is always saved in <b>Leads</b>. The webhook also sends it to Google Sheets, Zapier, Make, Pabbly or another CRM.</p>
     </Sec>
