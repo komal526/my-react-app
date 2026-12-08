@@ -7861,3 +7861,15 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 .dash .shub-in .sh-foot{padding:clamp(8px,1.4vh,14px) 14px!important}
 .dash .shub-in .sh-tip{margin:0 auto!important;padding:8px 16px;font-size:13px}
 @media (max-height:700px){.dash .shub-in .sh-tip{display:none}}
+/* v206: Thumbnail picker — scrolling on our own layer, a slider, softer blurred background */
+.cp-ov{backdrop-filter:blur(8px) saturate(.9)!important;-webkit-backdrop-filter:blur(8px);background:rgba(10,12,32,.45)!important}
+.cp-stage{gap:14px;align-items:center}
+.cp-grab{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:none}.cp-grab:active{cursor:grabbing}
+.cp-load{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:10px;background:rgba(255,255,255,.92);font:600 14px Inter,sans-serif;color:#3b3f74}
+.cp-corner{z-index:3}
+.cp-side{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none}
+.cp-side button{width:38px;height:38px;border-radius:50%;border:0;background:#0f1238;color:#f5b301;cursor:pointer;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
+.cp-side button:disabled{opacity:.35;cursor:default}
+.cp-side input[type=range]{writing-mode:vertical-lr;direction:ltr;width:18px;accent-color:#f5b301;cursor:pointer}
+.cp-side small{font:700 12px Inter,sans-serif;color:#3b3f74}
+.cp-nudge{display:none}

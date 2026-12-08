@@ -8,6 +8,7 @@ import { cloudOn, lastStatus } from "../cloud.js";
 import { Icon } from "./icons.jsx";
 import { fillSample } from "./JourneyTest.jsx";
 import { RailView, RI, layoutWidth } from "./Rail.jsx";
+import { coverDoc, setY } from "./coverKit.js";
 import { BRAND } from "../brand.js";
 /* small "saved to cloud" indicator in the sidebar */
 function CloudStatus() {
@@ -146,25 +147,26 @@ export function Thumb({ html, img, mobile, y = 0 }) {
   /* v200: a preview that comes out empty is drawn again WITH the page's own script (safely sandboxed) — so every card shows the page */
   const [js, setJs] = useState(false);
   /* v205: a chosen part of the page (Card picture) → the whole page is drawn and scrolled to that spot */
-  const src = useMemo(() => (on ? (js ? String(html || "") : y ? String(html || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<\/head>/i, THUMB_CSS + "</head>") : thumbHtml(html)) : ""), [on, html, js, y]);
-  const sb = js ? "allow-scripts" : "allow-same-origin";
+  /* v206: a chosen thumbnail part → drawn exactly like the Thumbnail picker (page's own script on, then scrolled to the spot) */
+  const src = useMemo(() => (on ? (y ? coverDoc(html) : js ? String(html || "") : thumbHtml(html)) : ""), [on, html, js, y]);
+  const sb = y ? "allow-scripts allow-same-origin" : js ? "allow-scripts" : "allow-same-origin";
   /* v204: a page that still looks empty (a loading screen, content made by its script) gets a designed "poster" card instead —
      its headline, text, button and picture taken from the page itself, in its own colour */
   const [poster, setPoster] = useState(false);
-  const chk = (e) => { if (y) { try { e.currentTarget.contentWindow.scrollTo(0, y); } catch { /* */ } return; } if (!js && !poster && looksBlank(e.currentTarget)) setPoster(true); };
+  const chk = (e) => { if (y) { const w = e.currentTarget.contentWindow; [900, 2200, 4000].forEach((t) => setTimeout(() => { try { setY(w, y); } catch { /* */ } }, t)); return; } if (!js && !poster && looksBlank(e.currentTarget)) setPoster(true); };
   /* v125: mobile = the page drawn at phone width (390px) inside a phone — used by Projects → Landing pages */
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
   /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */
   const cv = !mobile && /data-lb-canvas="1"/.test(String(html || "").slice(0, 200000)), col = useRef(null);
   useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : null; if (!el) return; const set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
-  if (poster) return <Poster html={html} mobile={mobile} />;
+  if (poster && !y) return <Poster html={html} mobile={mobile} />;
   if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe key={js ? "js" : "t"} ref={fr} title="phone preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div></div>;
   if (mobile) {
     /* scripts stay off; same-origin only to measure the page height, so the hover scroll stops exactly at the end of the page */
     const fit = (e) => { unhide(e.currentTarget); loaded(); try { const f = e.currentTarget, b = f.contentDocument.body, h = Math.max(0, ...[...b.children].map((x) => x.getBoundingClientRect().bottom)), k = f.parentNode.clientWidth / 390, box = f.parentNode.clientHeight / k; f.style.setProperty("--sc", -Math.max(0, Math.min(h, 2600) - box) + "px"); f.style.setProperty("--sd", Math.max(2, Math.min(9, (h - box) / 400)) + "s"); } catch { /* ignore */ } };
     return <div className="thumb m" ref={ref}><div className="thumb-ph" />{on && <iframe key={js ? "js" : "t"} ref={fr} title="mobile preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (js) { loaded(); if (fr.current) fr.current.classList.add("on"); return; } fit(e); chk(e); }} />}</div>;
   }
-  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe key={js ? "js" : "t"} ref={fr} title="preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div>;
+  return <div className="thumb" ref={ref}>{img ? <img className="thumb-img" src={img} alt="" decoding="async" /> : <div className="thumb-ph" />}{on && <iframe key={(js ? "js" : "t") + (y ? "y" + y : "")} ref={fr} title="preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (y) chk(e); else if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if ((js || y) && fr.current) fr.current.classList.add("on"); }} />}</div>;
 }
 
 

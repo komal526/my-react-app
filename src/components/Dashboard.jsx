@@ -27,7 +27,6 @@ const LMS = lazy(() => import("./LMS.jsx"));
 const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
 const RestoreProjects = lazy(() => import("./RestoreProjects.jsx"));
-const StudioHub = lazy(() => import("./StudioHub.jsx"));
 const CoverPicker = lazy(() => import("./CoverPicker.jsx"));
 const FollowUps = lazy(() => import("./FollowUps.jsx"));
 const Consultant = lazy(() => import("./Consultant.jsx"));
@@ -187,7 +186,8 @@ export default function Dashboard({ user, onLogout }) {
     return { type: hs === "landing" ? "landing" : hs ? "website" : o.type || "landing", studio: hs, name: o.name || "", prompt: o.prompt || "", tab: true }; });
   const studioTab = (o = {}) => { try { localStorage.setItem("lb_studio_go", JSON.stringify(o)); } catch { /* ignore */ } const w = window.open(appUrl() + "#/studio" + (o.studio ? "/" + o.studio : ""), "_blank"); if (!w) setStudio(o); };
   /* v175: the AI Studio menu (Landing Page · Website · Clone) opens that studio in its own tab */
-  const navTo = (k) => { if (k === "st-canvas") { newCanvas(); return; } if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
+  const navTo = (k) => { if (k === "studio") { studioTab({}); return; }   /* v206: menu → AI Studio = the real AI Studio (the chooser with the 4 studios) */
+    if (k === "st-canvas") { newCanvas(); return; } if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
   /* the studio finished: save → your projects · editor → opens it (kept in Drafts until saved) · draft → Drafts */
   const studioDone = (n, pages, t, how = "editor") => {
     if (studio && studio.tab) history.replaceState(null, "", location.pathname + location.search);
@@ -332,6 +332,8 @@ export default function Dashboard({ user, onLogout }) {
       }, editing ? 12000 : 2500);
     });
   }, [projects, openId, canvasId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v206: crecapo.tech/ai-studio opened directly → the AI Studio chooser right here */
+  useEffect(() => { if (view === "studio") { setView("pages"); setStudio({ type: "landing", studio: "", name: "", prompt: "" }); } }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   /* v202: "Make it phone-friendly" — adds the phone setting (viewport) to every page of the project; a live site updates by itself */
   const VP = '<meta name="viewport" content="width=device-width, initial-scale=1">';
   const addVp = (h) => (/<meta[^>]+name=["']?viewport/i.test(h) ? h.replace(/<meta[^>]+name=["']?viewport["']?[^>]*>/i, VP) : /<head[^>]*>/i.test(h) ? h.replace(/<head([^>]*)>/i, "<head$1>" + VP) : VP + h);
@@ -344,7 +346,7 @@ export default function Dashboard({ user, onLogout }) {
       const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(f); });
       let url = ""; try { url = (await imgPut(data)) || ""; } catch { url = ""; }
       if (!url) url = await shrinkDataUrl(data, 900, 160000);
-      patch(p.id, { cover: url, coverY: undefined }); setCoverP(null); setToast("🖼 Card picture changed for “" + p.name + "”"); };
+      patch(p.id, { cover: url, coverY: undefined }); setCoverP(null); setToast("🖼 Thumbnail changed for “" + p.name + "”"); };
     inp.click();
   };
   const pickCover = (p, reset) => { if (reset) { patch(p.id, { cover: "", coverY: undefined }); return; } setCoverP(p); };
@@ -599,11 +601,10 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WaBrowser />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "studio" && <StudioHub onGo={navTo} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
-      {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Card now shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}
+      {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); setToast("↺ Thumbnail shows the top of the page again"); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Thumbnail saved — the card shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}
       {ai && <Suspense fallback={null}><Consultant open={!!ai} initial={ai} onClose={() => setAi(null)} projects={listed} events={evs} leads={leads} integ={integ} user={user} onCreate={(n, pages, t) => { if (!full()) create(n, pages, t); }} onStudio={(o) => { setAi(null); studioTab(o); }} /></Suspense>}
       {peek && (() => { const p = projects.find((x) => x.id === peek.id); return p ? <ProjectPeek p={p} onAi={() => aiProject(p)} onClose={() => setPeek(null)} onEdit={() => { setPeek(null); setOpenId(p.id); }} onTab={() => openPreview(p)}
         onSave={p.unsaved ? () => { if (saveDraft(p.id)) setPeek(null); } : null} onDiscard={p.unsaved ? () => { if (window.confirm(`Delete the unsaved "${p.name}"?`)) { discardDraft(p.id); setPeek(null); } } : null} onPublish={() => { setPeek(null); setModal({ type: "publish", id: p.id }); }} /> : null; })()}

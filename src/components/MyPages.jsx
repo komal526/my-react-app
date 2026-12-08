@@ -446,10 +446,10 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
                 <div className="pm-i" onClick={act(onPublish, p)}><i>🚀</i>{p.status === "published" ? "Republish" : "Publish"}</div>
                 <div className="pm-i" onClick={act(onRename, p)}><i>✍️</i>Rename</div>
                 <div className="pm-i" onClick={act(onDuplicate, p)}><i>⧉</i>Duplicate</div>
-                {onSaveTpl && <div className="pm-i" onClick={act(onSaveTpl, p)}><i>★</i>Template</div>}
+                {onSaveTpl && <div className="pm-i" onClick={act(onSaveTpl, p)}><i>★</i>Save as template</div>}
                 {onSaveForms && <div className="pm-i" onClick={act(onSaveForms, p)} title="Save its forms in Forms"><i>📋</i>Save forms</div>}
-                {onCover && <div className="pm-i" onClick={act(onCover, p)} title="Choose the picture this card shows"><i>🖼</i>Card picture</div>}
-                {onCover && (p.cover || p.coverY) && <div className="pm-i" onClick={act((x) => onCover(x, true), p)} title="Show the page on the card again"><i>↺</i>Show page</div>}
+                {onCover && <div className="pm-i" onClick={act(onCover, p)} title="Choose what this project's card shows"><i>🖼</i>Thumbnail</div>}
+                
                 {onDomain && p.status === "published" && <div className="pm-i" onClick={act(onDomain, p)}><i>🌐</i>Domain</div>}
                 {p.status === "published" && <div className="pm-i" onClick={act(onUnpublish, p)}><i>⏸</i>Unpublish</div>}
                 {onShare && <div className="pm-i pm-wide pj-mshare" onClick={act(onShare, p)}><i>🎁</i>Share with users</div>}
