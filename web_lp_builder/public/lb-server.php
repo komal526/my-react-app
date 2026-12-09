@@ -158,6 +158,8 @@ $d = json_decode($raw ? $raw : '{}', true);
 if (!is_array($d)) $d = array();
 $act = isset($d['action']) ? $d['action'] : (isset($_GET['action']) ? $_GET['action'] : 'info');
 $cfg = jread($DATA . '/config.json', array());
+/* v210: WhatsApp Business — Meta's webhook (?wa=hook) and the campaign timer (?wa=tick) need no login; Meta's own signature is checked inside */
+if (isset($_GET['wa'])) { if (!file_exists(__DIR__ . '/lb-wa.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-wa.php is missing"}'; exit; } define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_public((string)$_GET['wa'], (string)$raw); exit; }
 /* Lead API for outside apps (GET ?api=…, key-authenticated) */
 if (isset($_GET['api'])) { if (!file_exists(__DIR__ . '/lb-api.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-api.php is missing"}'; exit; } require __DIR__ . '/lb-api.php'; }
 
@@ -686,6 +688,8 @@ if (isset($ME['access']) && is_array($ME['access'])) {
   if ($act === 'domain' && empty($d['remove']) && !in_array('customdomain', $ME['access'], true)) fail('NO_ACCESS: Connecting your own domain isn\'t switched on for your account — ask your admin.');
 }
 
+/* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent) — only for the Crecapo team, checked inside */
+if (strpos((string)$act, 'wb_') === 0) { if (!file_exists(__DIR__ . '/lb-wa.php')) fail('lb-wa.php is missing next to lb-server.php — push all files to GitHub and run lb-deploy again.'); define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_private($act, $d, $ME, $IS_ADMIN); }
 /* v114: WhatsApp key — only for a logged-in account (these ran before the login check, so the key was saved under no account) */
 if ($IS_ADMIN && !file_exists(wa_file($DATA, $ME['uid'])) && file_exists(wa_file($DATA, ''))) { $w0 = jread(wa_file($DATA, ''), array()); if (!empty($w0['enc'])) { jwrite(wa_file($DATA, $ME['uid']), $w0); jwrite(wa_file($DATA, 'admin'), $w0); @chmod(wa_file($DATA, $ME['uid']), 0600); } @unlink(wa_file($DATA, '')); }
 if ($act === 'wa_get') { $w = jread(wa_file($DATA, $ME['uid']), array()); out(array('ok' => true, 'wa' => $w ? array('url' => $w['url'], 'hdr' => $w['hdr'], 'tail' => $w['tail']) : null)); }

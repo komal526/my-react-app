@@ -1,0 +1,231 @@
+// v210 — WhatsApp Inbox: every customer chat, replies, templates, media, AI agent on/off and human takeover
+import { useEffect, useMemo, useRef, useState } from "react";
+import { wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
+import { TplSend } from "./WaTemplates.jsx";
+
+const EMOJI = ["😊", "🙏", "👍", "🎉", "❤️", "😀", "😂", "🔥", "✅", "👉", "📞", "📍", "🙂", "😍", "👋", "💯", "⭐", "📅", "💬", "🚀", "🤝", "😅", "🎁", "⏰"];
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
+
+function Avatar({ c, s = 44 }) { return <span className="wbi-av" style={{ width: s, height: s, background: colorOf(c.p), fontSize: s * 0.36 }}>{initials(c.n, c.p)}</span>; }
+function Ticks({ st }) {
+  if (st === "failed") return <i className="wbi-tk bad" title="Not sent">!</i>;
+  if (st === "pending") return <i className="wbi-tk">🕓</i>;
+  const two = st === "delivered" || st === "read";
+  return <svg className={"wbi-tk " + (st === "read" ? "read" : "")} width={two ? 17 : 12} height="11" viewBox={two ? "0 0 17 11" : "0 0 12 11"} aria-label={st}><path d="M1 6l3 3 7-8" fill="none" stroke="currentColor" strokeWidth="1.6" />{two && <path d="M6 9l1 0 7-8" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>;
+}
+function Media({ m }) {
+  const [u, setU] = useState(""), [e, setE] = useState("");
+  const isImg = m.ty === "image" || m.ty === "sticker";
+  useEffect(() => { if (!isImg || !m.md) return; let on = true; mediaUrl(m.md).then((x) => on && setU(x)).catch((x) => on && setE(x.message)); return () => { on = false; }; }, [m.md, isImg]);
+  const open = () => mediaUrl(m.md).then((x) => { const a = document.createElement("a"); a.href = x; a.target = "_blank"; if (m.ty === "document") a.download = (m.md && m.md.name) || "file"; a.click(); }).catch((x) => setE(x.message));
+  if (!m.md) return null;
+  if (isImg) return <div className={"wbi-img" + (m.ty === "sticker" ? " st" : "")} onClick={open}>{u ? <img src={u} alt="" /> : <span>{e || "Loading photo…"}</span>}</div>;
+  const ic = { video: "🎥", audio: "🎤", document: "📄" }[m.ty] || "📎";
+  return <button className="wbi-file" onClick={open}><b>{ic}</b><span>{(m.md && m.md.name) || (m.ty === "audio" ? "Voice message" : m.ty === "video" ? "Video" : "File")}<small>{e || "Click to open"}</small></span></button>;
+}
+
+export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }) {
+  const [convs, setConvs] = useState({}), [open, setOpen] = useState(() => { try { return sessionStorage.getItem("lb_wa_open") || ""; } catch { return ""; } });
+  const [msgs, setMsgs] = useState([]), [stats, setStats] = useState(null), [total, setTotal] = useState(0);
+  const [q, setQ] = useState(""), [flt, setFlt] = useState("all"), [text, setText] = useState(""), [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [toast, setToast] = useState(""), [emo, setEmo] = useState(false), [menu, setMenu] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false), [newChat, setNewChat] = useState(false), [hist, setHist] = useState(false), [info, setInfo] = useState(true), [aiBusy, setAiBusy] = useState(false);
+  const [aiOn, setAiOn] = useState(!!(me.ai && me.ai.on));
+  const since = useRef(0), openRef = useRef(open), scroller = useRef(null), fileIn = useRef(null), stick = useRef(true);
+  openRef.current = open;
+
+  const flash = (t) => { setToast(t); setTimeout(() => setToast(""), 2600); };
+  const poll = async (full, withStats) => {
+    try {
+      const o = openRef.current, r = await wb("poll", { since: full ? 0 : since.current, open: o, full: full ? 1 : 0, stats: withStats ? 1 : 0 });
+      since.current = r.now;
+      if (r.convs.length) setConvs((m) => { const n = full ? {} : { ...m }; r.convs.forEach((c) => { n[c.p] = c; }); return n; });
+      if (r.msgs && o === openRef.current) setMsgs(r.msgs);
+      if (r.stats) { setStats(r.stats); setTotal(r.total); }
+      if (r.running) wb("tick").catch(() => {});
+      setErr("");
+    } catch (e) { setErr(e.message); }
+  };
+  useEffect(() => { poll(true, true); const t = setInterval(() => { if (!document.hidden) poll(false, false); }, 3500); const t2 = setInterval(() => { if (!document.hidden) poll(false, true); }, 15000); return () => { clearInterval(t); clearInterval(t2); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { sessionStorage.setItem("lb_wa_open", open); } catch { /* */ } setMsgs([]); stick.current = true; if (open) { wb("poll", { since: 0, open }).then((r) => { if (openRef.current === open) setMsgs(r.msgs || []); }).catch(() => {}); if (convs[open] && convs[open].un) wb("read", { p: open }).then(() => setConvs((m) => (m[open] ? { ...m, [open]: { ...m[open], un: 0 } } : m))).catch(() => {}); } setText(""); setFile(null); setMenu(false); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [msgs]);
+  useEffect(() => { if (open && convs[open] && convs[open].un && !document.hidden) { wb("read", { p: open }).catch(() => {}); setConvs((m) => ({ ...m, [open]: { ...m[open], un: 0 } })); } }, [convs, open]);
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, "");
+    return Object.values(convs).filter((c) => {
+      if (s && !((c.n || "").toLowerCase().includes(s) || (digits && c.p.includes(digits)) || (c.last || "").toLowerCase().includes(s))) return false;
+      if (flt === "unread") return c.un > 0; if (flt === "human") return c.hand || c.human; if (flt === "ai") return c.ai && !c.human && aiOn; if (flt === "star") return c.star; if (flt === "out") return c.opt === "out";
+      return true;
+    }).sort((a, b) => b.t - a.t);
+  }, [convs, q, flt, aiOn]);
+  const unreadAll = useMemo(() => Object.values(convs).reduce((n, c) => n + (c.un ? 1 : 0), 0), [convs]);
+  const cur = open ? convs[open] || { p: open, n: "", cnt: 0, un: 0, lastIn: 0, ai: false } : null;
+  const left = cur ? windowLeft(cur.lastIn) : 0;
+
+  const setConv = async (set) => { if (!cur) return; try { const r = await wb("conv", { p: cur.p, set }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); return r.conv; } catch (e) { flash(e.message); } };
+  const send = async () => {
+    if (!cur || busy || (!text.trim() && !file)) return;
+    setBusy(true); setErr("");
+    try {
+      const body = { p: cur.p, text: text.trim() };
+      if (file) { if (file.size > 16e6) throw new Error("The file must be under 16 MB."); body.media = { b64: await fileB64(file), mime: file.type || "application/octet-stream", name: file.name }; }
+      const r = await wb("send", body); setMsgs((m) => [...m, r.msg]); setText(""); setFile(null); stick.current = true; poll(false, false);
+    } catch (e) { if (/^More than 24 hours/.test(e.message) || e.code === "WINDOW") { setErr(e.message); setTplOpen(true); } else setErr(e.message); }
+    setBusy(false);
+  };
+  const aiSuggest = async () => {
+    if (!cur) return; setAiBusy(true);
+    try { const r = await wb("ai_test", { msgs: msgs.slice(-20).map((m) => ({ d: m.d, tx: m.tx || (m.ty !== "text" ? `[${m.ty}]` : "") })), cname: cur.n }); setText(r.reply); } catch (e) { flash(e.message); }
+    setAiBusy(false);
+  };
+  const toggleGlobalAi = async () => { const v = !aiOn; setAiOn(v); try { await wb("ai_save", { ai: { on: v } }); reloadMe(); flash(v ? "AI agent is ON — it replies to chats that have AI switched on" : "AI agent is OFF for the whole inbox"); } catch (e) { setAiOn(!v); flash(e.message); } };
+
+  /* KPI cards: last 7 days vs the 7 days before */
+  const kp = useMemo(() => {
+    const sum = (from, to, key) => { let n = 0; for (let i = from; i < to; i++) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); n += (stats && stats[d] && stats[d][key]) || 0; } return n; };
+    const row = (key) => { const a = sum(0, 7, key), b = sum(7, 14, key); return [a, b ? Math.round(((a - b) / b) * 100) : null]; };
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10); return ((stats && stats[d]) || {}); });
+    return { sent: row("out"), del: row("delivered"), read: row("read"), rep: row("in"), days };
+  }, [stats]);
+
+  const grouped = useMemo(() => { const out = []; let day = ""; msgs.forEach((m) => { const d = new Date(m.ts).toDateString(); if (d !== day) { day = d; out.push({ day: dayLabel(m.ts), key: "d" + m.ts }); } out.push(m); }); return out; }, [msgs]);
+  const campCount = useMemo(() => msgs.filter((m) => m.by === "campaign").length, [msgs]);
+
+  return (
+    <div className="wbi">
+      <div className="wbi-kpis">
+        <Kpi c="b" ic="💬" l="Total conversations" v={k(total || Object.keys(convs).length)} />
+        <Kpi c="g" ic="➤" l="Messages sent" v={k(kp.sent[0])} t={kp.sent[1]} />
+        <Kpi c="p" ic="✓✓" l="Delivered" v={k(kp.del[0])} t={kp.del[1]} />
+        <Kpi c="m" ic="👁" l="Read" v={k(kp.read[0])} t={kp.read[1]} />
+        <Kpi c="o" ic="↩" l="Replies" v={k(kp.rep[0])} t={kp.rep[1]} />
+      </div>
+      {!me.connected && <div className="wbi-warn"><b>WhatsApp isn't connected yet.</b> Chats appear here once your number is connected. <button onClick={() => go("connect")}>Connect now →</button></div>}
+      <div className={"wbi-grid" + (open ? " has-open" : "") + (info ? "" : " no-info")}>
+        {/* ---- chat list ---- */}
+        <aside className="wbi-list">
+          <div className="wbi-search"><span>⌕</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, number or message" /><button className="wbi-new" title="New chat" onClick={() => setNewChat(true)}>＋</button></div>
+          <div className="wbi-flt">{FILTERS.map(([f, l]) => <button key={f} className={flt === f ? "on" : ""} onClick={() => setFlt(f)}>{l}{f === "unread" && unreadAll ? <b>{unreadAll}</b> : null}</button>)}</div>
+          <div className="wbi-items">
+            {list.map((c) => (
+              <button key={c.p} className={"wbi-it" + (c.p === open ? " on" : "")} onClick={() => setOpen(c.p)}>
+                <Avatar c={c} />
+                <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b><small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
+                  {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
+                  <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span></span>
+              </button>
+            ))}
+            {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
+          </div>
+          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot">🤖</span><div><b>AI Agent</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies automatically` : "Auto-reply is off for this inbox"}</small></div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
+        </aside>
+
+        {/* ---- conversation ---- */}
+        <div className="wbi-chat">
+          {!cur ? <div className="wbi-pick"><div className="wbi-pick-art">💬</div><h3>WhatsApp inbox</h3><p>Pick a chat on the left, or start a new one with an approved template.</p></div> : <>
+            <div className="wbi-ch">
+              <button className="wbi-back" onClick={() => setOpen("")} aria-label="Back">‹</button>
+              <Avatar c={cur} s={42} />
+              <div className="wbi-ch-who"><b>{cur.n || fmtPhone(cur.p)}</b><small>{fmtPhone(cur.p)} · {left ? <span className="ok">● Chat window open · {fmtLeft(left)} left</span> : <span className="mut">Template only (24h window closed)</span>}</small></div>
+              {cur.human ? <button className="wbi-take on" onClick={() => setConv({ ai: true }).then(() => flash("AI is answering this chat again"))}>🤖 Give back to AI</button>
+                : <button className="wbi-take" onClick={() => setConv({ take: true }).then(() => flash("You took over — AI is paused for this chat"))}>👤 Take Over</button>}
+              <label className="wbi-aisw"><span>AI Agent</span><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></label>
+              <div className="wbi-more"><button onClick={() => setMenu(!menu)} aria-label="More">⋮</button>
+                {menu && <div className="wbi-menu" onMouseLeave={() => setMenu(false)}>
+                  <button onClick={() => { const n = window.prompt("Contact name", cur.n || ""); if (n !== null) setConv({ n }); setMenu(false); }}>✏️ Rename contact</button>
+                  <button onClick={() => { setConv({ star: !cur.star }); setMenu(false); }}>{cur.star ? "☆ Remove star" : "★ Star chat"}</button>
+                  <button onClick={() => { setConv({ opt: cur.opt === "out" ? "in" : "out" }); setMenu(false); }}>{cur.opt === "out" ? "✅ Mark as opted in" : "⛔ Mark as opted out"}</button>
+                  <button onClick={() => { setInfo(!info); setMenu(false); }}>{info ? "Hide contact panel" : "Show contact panel"}</button>
+                </div>}
+              </div>
+            </div>
+            {cur.hand && <div className="wbi-handbar">🙋 <b>{cur.handWhy || "This customer needs a person"}.</b> AI stopped replying. <button onClick={() => setConv({ take: true })}>I'll handle it</button></div>}
+            {cur.opt === "out" && <div className="wbi-handbar out">⛔ This customer sent STOP — don't send templates or campaigns unless they write again.</div>}
+            <div className="wbi-msgs" ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+              {grouped.map((m) => m.day ? <div key={m.key} className="wbi-day"><span>{m.day}</span></div> : (
+                <div key={m.id} className={"wbi-b " + (m.d === "out" ? "out" : "in") + (m.st === "failed" ? " fail" : "")}>
+                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
+                  {m.ref && <span className="wbi-tag">From ad: {m.ref}</span>}
+                  <Media m={m} />
+                  {m.geo && <a className="wbi-geo" href={`https://maps.google.com/?q=${m.geo[0]},${m.geo[1]}`} target="_blank" rel="noopener">📍 Open location</a>}
+                  {m.tx && <p>{m.tx}</p>}
+                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && <em>{m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
+                  {m.er && <span className="wbi-er">{m.er}</span>}
+                </div>))}
+              {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
+            </div>
+            <div className="wbi-quick">
+              <button onClick={() => setTplOpen(true)}>📋 Use Template</button>
+              <button disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}>🖼 Send Media</button>
+              <button disabled={aiBusy || !msgs.length} onClick={aiSuggest}>✨ {aiBusy ? "Writing…" : "AI Reply"}</button>
+            </div>
+            {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}>×</button></div>}
+            {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}>×</button></div>}
+            <div className={"wbi-comp" + (left ? "" : " locked")}>
+              <button className="wbi-cbtn" disabled={!left} onClick={() => fileIn.current && fileIn.current.click()} aria-label="Attach">📎</button>
+              <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,video/mp4,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onChange={(e) => { setFile(e.target.files[0] || null); e.target.value = ""; }} />
+              {left ? <textarea rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…"} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+                : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
+              <div className="wbi-emo"><button className="wbi-cbtn" disabled={!left} onClick={() => setEmo(!emo)} aria-label="Emoji">🙂</button>{emo && <div className="wbi-emopop">{EMOJI.map((x) => <button key={x} onClick={() => { setText((t) => t + x); setEmo(false); }}>{x}</button>)}</div>}</div>
+              <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>
+            </div>
+          </>}
+        </div>
+
+        {/* ---- contact panel ---- */}
+        {cur && info && <aside className="wbi-info">
+          <div className="wbi-card">
+            <div className="wbi-card-h"><b>Contact Details</b></div>
+            <div className="wbi-prof"><Avatar c={cur} s={58} /><div><b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
+              <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div></div></div>
+            <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div><div><b>{left ? fmtLeft(left) : "—"}</b><small>Window left</small></div></div>
+          </div>
+          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Agent Control</b><small>{!aiOn ? "The AI agent is off for the inbox" : cur.human ? `Handled by ${cur.agent || "a person"}` : cur.ai ? "AI handles replies automatically" : "AI is off for this chat"}</small></div><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></div>
+          <div className="wbi-card"><div className="wbi-card-h"><b>Conversation Actions</b></div>
+            <div className="wbi-acts">
+              <button onClick={() => setTplOpen(true)}>📋 Send Template</button>
+              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], schedule: true, name: "Message to " + (cur.n || fmtPhone(cur.p)) })}>📅 Schedule Message</button>
+              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], name: "" })}>📣 Create Campaign</button>
+              <button onClick={() => setHist(true)}>🕘 View History</button>
+            </div>
+          </div>
+          <div className="wbi-card"><div className="wbi-card-h"><b>Notes</b><small>Only your team sees this</small></div>
+            <textarea key={cur.p} className="wbi-note" defaultValue={cur.note || ""} placeholder="e.g. Wants a demo on Monday, budget ₹5k" onBlur={(e) => { if (e.target.value !== (cur.note || "")) setConv({ note: e.target.value }).then(() => flash("Note saved")); }} />
+          </div>
+          <div className="wbi-card"><div className="wbi-card-h"><b>Quick Stats</b><small>Last 7 days</small></div><Spark days={kp.days} /></div>
+        </aside>}
+      </div>
+
+      {tplOpen && cur && <TplSend tpls={tpls} loadTpls={loadTpls} contact={cur} onClose={() => setTplOpen(false)} onSent={(m) => { setTplOpen(false); setErr(""); setMsgs((x) => [...x, m]); poll(false, false); flash("Template sent"); }} go={go} />}
+      {newChat && <NewChat onClose={() => setNewChat(false)} onOpen={async (p, n) => { try { const r = await wb("conv", { p, set: n ? { n } : {} }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); setOpen(r.conv.p); setNewChat(false); setTplOpen(true); } catch (e) { flash(e.message); } }} />}
+      {hist && cur && <History msgs={msgs} cur={cur} onClose={() => setHist(false)} />}
+      {toast && <div className="wbz-toast">{toast}</div>}
+    </div>
+  );
+}
+
+export function Switch({ on, onClick, label }) { return <button type="button" role="switch" aria-checked={!!on} className={"wbz-sw" + (on ? " on" : "")} onClick={onClick}>{label && <span>{label}</span>}<i /></button>; }
+function Kpi({ c, ic, l, v, t }) { return <div className={"wbi-kpi " + c}><span className="wbi-kic">{ic}</span><div><small>{l}</small><b>{v}{t !== null && t !== undefined && <em className={t < 0 ? "dn" : ""}>{t < 0 ? "↓" : "↑"} {Math.abs(t)}%</em>}</b></div></div>; }
+function Spark({ days }) {
+  const vals = days.map((d) => (d.out || 0) + (d.in || 0)), mx = Math.max(1, ...vals), W = 240, H = 64;
+  const pts = vals.map((v, i) => [8 + (i * (W - 16)) / 6, H - 8 - (v / mx) * (H - 18)]);
+  return <div className="wbi-spark"><svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"><defs><linearGradient id="wbsp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#3d6bff" stopOpacity=".28" /><stop offset="1" stopColor="#3d6bff" stopOpacity="0" /></linearGradient></defs><path d={`M${pts.map((p) => p.join(" ")).join(" L")} L${W - 8} ${H} L8 ${H}Z`} fill="url(#wbsp)" /><polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#3d6bff" strokeWidth="2.2" />{pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#fff" stroke="#3d6bff" strokeWidth="1.8" />)}</svg><div className="wbi-spark-l"><span>{vals.reduce((a, b) => a + b, 0)} messages</span><span>in + out</span></div></div>;
+}
+function NewChat({ onClose, onOpen }) {
+  const [p, setP] = useState(""), [n, setN] = useState("");
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg sm" onClick={(e) => e.stopPropagation()}>
+    <h3>New chat</h3><p className="wbz-sub">WhatsApp lets businesses start a chat only with an approved template. After the customer replies, you can chat freely for 24 hours.</p>
+    <label className="wbz-f"><span>WhatsApp number</span><input autoFocus value={p} onChange={(e) => setP(e.target.value)} placeholder="98765 43210 or +91 98765 43210" /></label>
+    <label className="wbz-f"><span>Name (optional)</span><input value={n} onChange={(e) => setN(e.target.value)} placeholder="Priya Sharma" /></label>
+    <div className="wbz-row"><button className="wbz-btn ghost" onClick={onClose}>Cancel</button><button className="wbz-btn" disabled={p.replace(/\D/g, "").length < 10} onClick={() => onOpen(p, n.trim())}>Continue → choose template</button></div>
+  </div></div>;
+}
+function History({ msgs, cur, onClose }) {
+  const ev = msgs.filter((m) => m.ty === "template" || m.by === "ai" || m.st === "failed");
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg" onClick={(e) => e.stopPropagation()}>
+    <h3>History · {cur.n || fmtPhone(cur.p)}</h3><p className="wbz-sub">Templates, campaigns, AI replies and failed messages in this chat.</p>
+    <div className="wbz-hist">{ev.length ? ev.slice().reverse().map((m) => <div key={m.id}><span>{new Date(m.ts).toLocaleString()}</span><b>{m.by === "campaign" ? "📣 " + (m.camp || "Campaign") : m.ty === "template" ? "📋 " + m.tpl : m.by === "ai" ? "🤖 AI reply" : "Message"}</b><em className={m.st}>{m.st === "failed" ? "Failed" : m.st}</em><p>{(m.tx || "").slice(0, 140)}{m.er ? " — " + m.er : ""}</p></div>) : <p className="wbz-sub">Nothing yet.</p>}</div>
+    <div className="wbz-row"><button className="wbz-btn" onClick={onClose}>Close</button></div>
+  </div></div>;
+}

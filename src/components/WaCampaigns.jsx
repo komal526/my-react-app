@@ -1,0 +1,183 @@
+// v210 — WhatsApp campaigns: approved template + contacts from Crecapo (leads, WhatsApp chats, pasted list),
+// personalised variables, send now or schedule, pause / resume / cancel, and live Sent · Delivered · Read · Failed · Replies.
+import { useEffect, useMemo, useState } from "react";
+import { wb, varCount, langName, fmtPhone, k } from "./waKit.js";
+import { WaBubble, toForm } from "./WaTemplates.jsx";
+
+const ST = { draft: ["Draft", "mut"], scheduled: ["Scheduled", "warn"], running: ["Sending", "run"], paused: ["Paused", "warn"], done: ["Completed", "ok"], cancelled: ["Cancelled", "bad"] };
+const pick = (d, re) => { const key = Object.keys(d || {}).find((x) => re.test(x)); return key ? d[key] : ""; };
+const leadPhone = (l) => String(pick(l.data, /phone|tel|mobile|whats/i) || "").replace(/\D/g, "");
+const leadName = (l) => String(pick(l.data, /name/i) || "");
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const toLocal = (s) => { const d = new Date(s * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDraft, go }) {
+  const [camps, setCamps] = useState(null), [edit, setEdit] = useState(null), [view, setView] = useState(null), [msg, setMsg] = useState(""), [busy, setBusy] = useState("");
+  const load = () => wb("camps").then((r) => setCamps(r.camps)).catch((e) => { setMsg(e.message); setCamps([]); });
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (draft) { setEdit({ name: draft.name || "", recips: draft.recips || [], at: draft.schedule ? Math.floor(Date.now() / 1000) + 3600 : 0, mode: draft.schedule ? "schedule" : "now" }); clearDraft(); } }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = camps && camps.some((c) => c.st === "running" || c.st === "scheduled");
+  /* sending → tick + refresh every 5 s; otherwise refresh every 15 s so delivered / read / replies keep updating */
+  useEffect(() => { const t = setInterval(() => { if (document.hidden) return; if (live) wb("tick").catch(() => {}).finally(load); else load(); }, live ? 5000 : 15000); return () => clearInterval(t); }, [live]);
+  const act = async (c, d) => {
+    if (d === "cancel" && !window.confirm(`Cancel "${c.name}"? People not sent yet won't get it.`)) return;
+    if (d === "delete" && !window.confirm(`Delete "${c.name}"?`)) return;
+    setBusy(c.id + d); try { await wb("camp_act", { id: c.id, do: d }); await load(); } catch (e) { setMsg(e.message); } setBusy("");
+  };
+  const dup = async (c) => { setBusy(c.id + "dup"); try { const r = await wb("camp", { id: c.id }); setEdit({ name: c.name + " (copy)", tpl: c.tpl, lang: c.lang, vars: c.vars, hdr: c.hdr, btn: c.btn, recips: r.camp.r.map((x) => ({ p: x.p, n: x.n })) }); } catch (e) { setMsg(e.message); } setBusy(""); };
+  if (edit) return <Wizard me={me} init={edit} tpls={tpls} loadTpls={loadTpls} leads={leads} go={go} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />;
+  const tot = (camps || []).reduce((a, c) => { const x = c.k || {}; a.s += x.sent || 0; a.d += x.delivered || 0; a.r += x.read || 0; a.f += x.failed || 0; a.p += x.replies || 0; return a; }, { s: 0, d: 0, r: 0, f: 0, p: 0 });
+  return (
+    <div className="wbc">
+      <div className="wbc-top">
+        <div className="wbc-sum">{[["Campaigns", (camps || []).length, "b"], ["Sent", tot.s, "g"], ["Delivered", tot.d, "p"], ["Read", tot.r, "m"], ["Replies", tot.p, "o"], ["Failed", tot.f, "r"]].map(([l, v, c]) => <div key={l} className={"wbc-s " + c}><small>{l}</small><b>{k(v)}</b></div>)}</div>
+        <button className="wbz-btn" onClick={() => setEdit({})}>＋ New campaign</button>
+      </div>
+      {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}
+      {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> before sending campaigns. <button onClick={() => go("connect")}>Connect →</button></div>}
+      <div className="wbc-list">
+        {(camps || []).map((c) => { const x = c.k || {}, [lab, cls] = ST[c.st] || [c.st, "mut"], done = (x.sent || 0) + (x.failed || 0) + (x.skip || 0); return (
+          <div key={c.id} className="wbc-row">
+            <div className="wbc-r1" onClick={() => setView(c)}>
+              <div className="wbc-n"><b>{c.name}</b><small>📋 {c.tpl} · {langName(c.lang)} · {c.st === "scheduled" ? "Sends " + new Date(c.at * 1000).toLocaleString() : "Created " + new Date(c.created * 1000).toLocaleDateString()} · by {c.by}</small></div>
+              <span className={"wbz-pill " + cls}>{c.st === "running" && <i className="wbc-dot" />}{lab}</span>
+            </div>
+            <div className="wbc-prog" title={`${done} of ${x.total} processed`}><i style={{ width: pct(done, x.total) + "%" }} /></div>
+            <div className="wbc-stats" onClick={() => setView(c)}>
+              <span><small>Contacts</small><b>{x.total || 0}</b></span><span className="g"><small>Sent</small><b>{x.sent || 0}</b></span><span className="p"><small>Delivered</small><b>{x.delivered || 0}<em>{pct(x.delivered, x.sent)}%</em></b></span>
+              <span className="m"><small>Read</small><b>{x.read || 0}<em>{pct(x.read, x.sent)}%</em></b></span><span className="o"><small>Replies</small><b>{x.replies || 0}</b></span><span className="r"><small>Failed</small><b>{x.failed || 0}</b></span>
+            </div>
+            <div className="wbc-acts">
+              {(c.st === "running" || c.st === "scheduled") && <button disabled={!!busy} onClick={() => act(c, "pause")}>⏸ Pause</button>}
+              {c.st === "paused" && <button disabled={!!busy} onClick={() => act(c, "resume")}>▶ Resume</button>}
+              {["running", "scheduled", "paused"].includes(c.st) && <button className="bad" disabled={!!busy} onClick={() => act(c, "cancel")}>✕ Cancel</button>}
+              {c.st === "draft" && <button onClick={async () => { const r = await wb("camp", { id: c.id }); setEdit({ ...c, recips: r.camp.r.map((y) => ({ p: y.p, n: y.n })) }); }}>✏️ Edit</button>}
+              {(c.st === "done" || c.st === "paused") && x.failed > 0 && <button disabled={!!busy} onClick={() => act(c, "retry")}>↻ Retry failed</button>}
+              <button disabled={!!busy} onClick={() => dup(c)}>⧉ Duplicate</button>
+              <button onClick={() => setView(c)}>📊 Report</button>
+              {(c.st === "draft" || c.st === "cancelled") && <button className="bad" disabled={!!busy} onClick={() => act(c, "delete")}>🗑</button>}
+            </div>
+          </div>); })}
+        {camps && !camps.length && <div className="wbt-empty"><b>No campaigns yet.</b><span>Send an approved template to many people at once — leads from your forms, WhatsApp chats or a pasted list.</span><button className="wbz-btn" onClick={() => setEdit({})}>＋ Create your first campaign</button></div>}
+        {!camps && <div className="wbt-empty">Loading…</div>}
+      </div>
+      {view && <Report c={view} onClose={() => setView(null)} />}
+    </div>
+  );
+}
+
+function Report({ c, onClose }) {
+  const [d, setD] = useState(null), [f, setF] = useState("all"), [err, setErr] = useState("");
+  useEffect(() => { const ld = () => wb("camp", { id: c.id }).then((r) => setD(r.camp)).catch((e) => setErr(e.message)); ld(); const t = setInterval(ld, 6000); return () => clearInterval(t); }, [c.id]);
+  const x = (d && d.k) || c.k || {};
+  const rows = d ? d.r.filter((r) => f === "all" || (f === "replied" ? r.rep : f === "delivered" ? r.s === "delivered" || r.s === "read" : r.s === f)) : [];
+  const csv = () => { const lines = [["Phone", "Name", "Status", "Replied", "Error"], ...d.r.map((r) => ["+" + r.p, r.n, r.s, r.rep ? "yes" : "", r.er])].map((l) => l.map((v) => `"${String(v || "").replace(/"/g, '""')}"`).join(",")).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines], { type: "text/csv" })); a.download = c.name.replace(/[^\w]+/g, "_") + ".csv"; a.click(); };
+  const S = { q: "Waiting", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Failed", skip: "Skipped" };
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg wide" onClick={(e) => e.stopPropagation()}>
+    <h3>{c.name}</h3><p className="wbz-sub">📋 {c.tpl} · {(ST[(d || c).st] || [""])[0]}</p>
+    <div className="wbc-big">{[["Sent", x.sent, "g"], ["Delivered", x.delivered, "p"], ["Read", x.read, "m"], ["Replies", x.replies, "o"], ["Failed", x.failed, "r"], ["Waiting", x.q, "b"]].map(([l, v, cl]) => <div key={l} className={"wbc-s " + cl}><small>{l}</small><b>{v || 0}</b>{l !== "Sent" && l !== "Waiting" && <em>{pct(v, x.sent)}%</em>}</div>)}</div>
+    {err && <div className="wbi-err">{err}</div>}
+    <div className="wbc-rep">
+      <div><div className="wbt-fl">{[["all", "All"], ["read", "Read"], ["delivered", "Delivered"], ["sent", "Sent only"], ["replied", "Replied"], ["failed", "Failed"], ["skip", "Skipped"]].map(([key, l]) => <button key={key} className={f === key ? "on" : ""} onClick={() => setF(key)}>{l}</button>)}</div>
+        <div className="wbc-tbl">{!d ? <p className="wbz-sub">Loading…</p> : rows.slice(0, 500).map((r) => <div key={r.p}><b>{r.n || "—"}</b><span>{fmtPhone(r.p)}</span><em className={r.s}>{S[r.s] || r.s}{r.rep ? " · replied" : ""}</em>{r.er && <small>{r.er}</small>}</div>)}{d && rows.length > 500 && <p className="wbz-sub">Showing 500 of {rows.length} — download the CSV for everyone.</p>}</div></div>
+      <div className="wbc-log"><b>Activity</b>{d && (d.log || []).slice().reverse().map((l, i) => <p key={i}><small>{new Date(l[0] * 1000).toLocaleString()}</small>{l[1]}</p>)}</div>
+    </div>
+    <div className="wbz-row"><button className="wbz-btn ghost" disabled={!d} onClick={csv}>⬇ Download CSV</button><button className="wbz-btn" onClick={onClose}>Close</button></div>
+  </div></div>;
+}
+
+const SRC = [["name", "First name"], ["fullname", "Full name"], ["phone", "Phone number"], ["text", "Same text for everyone"], ["col", "A field from the lead / list"]];
+function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
+  const ok = tpls.filter((t) => t.status === "APPROVED");
+  const [c, setC] = useState(() => ({ name: "", tpl: "", lang: "", vars: [], hdr: null, btn: null, recips: [], consent: false, at: 0, mode: "now", ...init }));
+  const [src, setSrc] = useState(init.recips && init.recips.length ? "picked" : "leads"), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [lq, setLq] = useState(""), [lform, setLform] = useState(""), [paste, setPaste] = useState(""), [chats, setChats] = useState(null);
+  const t = ok.find((x) => x.name === c.tpl && x.lang === c.lang), fm = t ? toForm(t) : null, nv = fm ? varCount(fm.body) : 0;
+  const hdrNeeds = fm && (fm.header.type === "text" ? (fm.header.text || "").includes("{{1}}") : ["image", "video", "document"].includes(fm.header.type));
+  const urlBtn = fm && fm.buttons.find((b) => b.type === "URL" && b.url.includes("{{1}}"));
+  const up = (o) => setC((x) => ({ ...x, ...o }));
+  useEffect(() => { if (!t) return; setC((x) => ({ ...x, vars: Array.from({ length: nv }, (_, i) => (x.vars && x.vars[i]) || (i === 0 ? { src: "name", fb: "there" } : { src: "text", v: "" })), hdr: hdrNeeds ? x.hdr || { type: fm.header.type, src: "text", v: "" } : null, btn: urlBtn ? x.btn || { src: "text", v: "" } : null })); }, [c.tpl, c.lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (src === "chats" && !chats) wb("poll", { since: 0 }).then((r) => setChats(r.convs)).catch(() => setChats([])); }, [src, chats]);
+
+  const withPhone = useMemo(() => leads.filter((l) => leadPhone(l).length >= 10), [leads]);
+  const forms = useMemo(() => [...new Set(withPhone.map((l) => l.form).filter(Boolean))], [withPhone]);
+  const shownLeads = useMemo(() => withPhone.filter((l) => (!lform || l.form === lform) && (!lq || JSON.stringify(l.data).toLowerCase().includes(lq.toLowerCase()))), [withPhone, lform, lq]);
+  const picked = useMemo(() => new Set(c.recips.map((r) => String(r.p).replace(/\D/g, "").slice(-10))), [c.recips]);
+  const has = (p) => picked.has(String(p).replace(/\D/g, "").slice(-10));
+  const add = (list) => { const n = [...c.recips]; list.forEach((r) => { if (!has(r.p)) n.push(r); }); up({ recips: n }); };
+  const remove = (p) => up({ recips: c.recips.filter((r) => String(r.p).replace(/\D/g, "").slice(-10) !== String(p).replace(/\D/g, "").slice(-10)) });
+  const leadR = (l) => ({ p: leadPhone(l), n: leadName(l), v: Object.fromEntries(Object.entries(l.data || {}).map(([a, b]) => [a, String(b)])) });
+  const cols = useMemo(() => [...new Set(c.recips.flatMap((r) => Object.keys(r.v || {})))], [c.recips]);
+  const parsePaste = () => {
+    const rows = paste.split(/\r?\n/).map((l) => l.trim()).filter(Boolean); if (!rows.length) return;
+    const head = rows[0].split(/[,\t;]/).map((x) => x.trim()); const hasHead = head.some((h) => /phone|mobile|number|whats/i.test(h));
+    const out = [];
+    (hasHead ? rows.slice(1) : rows).forEach((ln) => { const cells = ln.split(/[,\t;]/).map((x) => x.trim()); let p = "", n = ""; const v = {};
+      if (hasHead) { cells.forEach((x, i) => { const h = head[i] || "col" + (i + 1); v[h] = x; if (/phone|mobile|number|whats/i.test(h)) p = x; else if (/name/i.test(h) && !n) n = x; }); }
+      else cells.forEach((x) => { if (!p && x.replace(/\D/g, "").length >= 10) p = x; else if (!n) n = x; });
+      if (p.replace(/\D/g, "").length >= 10) out.push({ p: p.replace(/[^\d+]/g, ""), n, v }); });
+    add(out); setPaste("");
+  };
+  const csvFile = (f) => { if (!f) return; const r = new FileReader(); r.onload = () => setPaste(String(r.result)); r.readAsText(f); };
+  const sample = c.recips[0] || { p: "919876543210", n: "Priya Sharma", v: {} };
+  const val = (s, r) => !s ? "" : s.src === "name" ? (String(r.n || "").split(/\s+/)[0] || s.fb || "there") : s.src === "fullname" ? (r.n || s.fb || "there") : s.src === "phone" ? "+" + String(r.p).replace(/\D/g, "") : s.src === "col" ? ((r.v || {})[s.v] || s.fb || "-") : s.v || "";
+  const save = async (goMode) => {
+    setBusy(goMode); setErr("");
+    try {
+      if (goMode !== "draft" && c.vars.some((v) => v.src === "text" && !String(v.v || "").trim())) throw new Error("Fill the text for every variable.");
+      if (goMode !== "draft" && hdrNeeds && fm.header.type !== "text" && !/^https:\/\//.test((c.hdr && c.hdr.v) || "")) throw new Error("Paste a https:// link for the header " + fm.header.type + ".");
+      await wb("camp_save", { go: goMode, camp: { ...c, at: goMode === "schedule" ? c.at : 0 } });
+      onSaved();
+    } catch (e) { setErr(e.message); }
+    setBusy("");
+  };
+  const varPick = (s, onChange, label, key) => <div key={key} className="wbc-var"><b>{label}</b><select value={s.src} onChange={(e) => onChange({ ...s, src: e.target.value, v: e.target.value === "col" ? cols[0] || "" : "" })}>{SRC.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>
+    {s.src === "text" && <input value={s.v || ""} onChange={(e) => onChange({ ...s, v: e.target.value })} placeholder="e.g. Sunday 7 PM" />}
+    {s.src === "col" && <select value={s.v || ""} onChange={(e) => onChange({ ...s, v: e.target.value })}>{cols.length ? cols.map((x) => <option key={x}>{x}</option>) : <option value="">Add contacts first</option>}</select>}
+    {(s.src === "name" || s.src === "fullname" || s.src === "col") && <input className="wbc-fb" value={s.fb || ""} onChange={(e) => onChange({ ...s, fb: e.target.value })} placeholder="If empty use… (there)" />}</div>;
+
+  return (
+    <div className="wbc-w">
+      <div className="wbt-b-top"><button className="wbz-btn ghost" onClick={onClose}>← Back</button><h2>{init.id ? "Edit campaign" : "New campaign"}</h2></div>
+      <div className="wbc-w-grid">
+        <div className="wbc-steps">
+          <div className="wbc-st"><h4><i>1</i>Name</h4><input className="wbc-in" value={c.name} onChange={(e) => up({ name: e.target.value })} placeholder="e.g. December Masterclass invite" /></div>
+          <div className="wbc-st"><h4><i>2</i>Approved template</h4>
+            {!ok.length ? <div className="wbi-warn">No approved templates yet. <button onClick={() => go("templates")}>Create one →</button> <button onClick={() => loadTpls(true).catch((e) => setErr(e.message))}>⟳ Sync</button></div>
+              : <div className="wbc-tpls">{ok.map((x) => <button key={x.id} className={c.tpl === x.name && c.lang === x.lang ? "on" : ""} onClick={() => up({ tpl: x.name, lang: x.lang })}><b>{x.name}</b><small>{x.cat} · {langName(x.lang)}</small></button>)}</div>}
+            <small className="wbz-sub">Only templates approved by Meta can be used. Pending or rejected ones are hidden.</small>
+          </div>
+          {t && (nv > 0 || hdrNeeds || urlBtn) && <div className="wbc-st"><h4><i>3</i>Personalise</h4>
+            {c.vars.map((s, i) => varPick(s, (n) => { const vs = [...c.vars]; vs[i] = n; up({ vars: vs }); }, `{{${i + 1}}}`, i))}
+            {hdrNeeds && (fm.header.type === "text" ? varPick(c.hdr || { src: "text" }, (n) => up({ hdr: { ...n, type: "text" } }), "Header {{1}}", "h")
+              : <label className="wbz-f"><span>Header {fm.header.type} link</span><input value={(c.hdr && c.hdr.v) || ""} onChange={(e) => up({ hdr: { type: fm.header.type, src: "text", v: e.target.value } })} placeholder="https://crecapo.tech/banner.jpg" /></label>)}
+            {urlBtn && varPick(c.btn || { src: "text" }, (n) => up({ btn: n }), `Link ending for "${urlBtn.text}"`, "b")}
+          </div>}
+          <div className="wbc-st"><h4><i>{t && (nv > 0 || hdrNeeds || urlBtn) ? 4 : 3}</i>Contacts <span className="wbc-cnt">{c.recips.length} selected</span></h4>
+            <div className="wbt-fl">{[["leads", `Leads (${withPhone.length})`], ["chats", "WhatsApp chats"], ["paste", "Paste / CSV"], ["picked", `Selected (${c.recips.length})`]].map(([key, l]) => <button key={key} className={src === key ? "on" : ""} onClick={() => setSrc(key)}>{l}</button>)}</div>
+            {src === "leads" && <div className="wbc-pick">
+              <div className="wbc-pick-bar"><input value={lq} onChange={(e) => setLq(e.target.value)} placeholder="Search leads" /><select value={lform} onChange={(e) => setLform(e.target.value)}><option value="">All forms</option>{forms.map((f) => <option key={f}>{f}</option>)}</select><button onClick={() => add(shownLeads.map(leadR))}>＋ Add all {shownLeads.length}</button></div>
+              <div className="wbc-plist">{shownLeads.slice(0, 300).map((l) => <label key={l.id}><input type="checkbox" checked={has(leadPhone(l))} onChange={(e) => (e.target.checked ? add([leadR(l)]) : remove(leadPhone(l)))} /><b>{leadName(l) || "—"}</b><span>{leadPhone(l)}</span><small>{l.form}</small></label>)}{!shownLeads.length && <p className="wbz-sub">No leads with a phone number{lq || lform ? " match" : " yet"}.</p>}</div></div>}
+            {src === "chats" && <div className="wbc-pick">
+              <div className="wbc-pick-bar"><span className="wbz-sub">People who wrote to your WhatsApp. Opted-out people are skipped.</span>{chats && <button onClick={() => add(chats.filter((x) => x.opt !== "out").map((x) => ({ p: x.p, n: x.n })))}>＋ Add all</button>}</div>
+              <div className="wbc-plist">{!chats ? <p className="wbz-sub">Loading…</p> : chats.map((x) => <label key={x.p} className={x.opt === "out" ? "off" : ""}><input type="checkbox" disabled={x.opt === "out"} checked={has(x.p)} onChange={(e) => (e.target.checked ? add([{ p: x.p, n: x.n }]) : remove(x.p))} /><b>{x.n || "—"}</b><span>{fmtPhone(x.p)}</span><small>{x.opt === "out" ? "opted out" : ""}</small></label>)}</div></div>}
+            {src === "paste" && <div className="wbc-pick"><textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"name,phone,city\nPriya Sharma,9876543210,Shimla\nRahul,+91 98765 11111,Mandi\n\n…or just one number per line"} />
+              <div className="wbc-pick-bar"><label className="wbz-btn ghost sm">⬆ Upload CSV<input type="file" hidden accept=".csv,.txt" onChange={(e) => csvFile(e.target.files[0])} /></label><button onClick={parsePaste} disabled={!paste.trim()}>＋ Add these contacts</button></div></div>}
+            {src === "picked" && <div className="wbc-pick"><div className="wbc-pick-bar"><span className="wbz-sub">{c.recips.length} contacts</span>{c.recips.length > 0 && <button onClick={() => up({ recips: [] })}>Clear all</button>}</div>
+              <div className="wbc-plist">{c.recips.slice(0, 500).map((r) => <label key={r.p}><b>{r.n || "—"}</b><span>{r.p}</span><button className="wbt-x" onClick={() => remove(r.p)}>×</button></label>)}</div></div>}
+          </div>
+          <div className="wbc-st"><h4><i>✓</i>When</h4>
+            <div className="wbt-seg">{[["now", "Send now"], ["schedule", "Schedule"]].map(([m, l]) => <button key={m} className={c.mode === m ? "on" : ""} onClick={() => up({ mode: m, at: m === "schedule" && !c.at ? Math.floor(Date.now() / 1000) + 3600 : c.at })}>{l}</button>)}</div>
+            {c.mode === "schedule" && <input type="datetime-local" className="wbc-in" value={c.at ? toLocal(c.at) : ""} onChange={(e) => up({ at: Math.floor(new Date(e.target.value).getTime() / 1000) })} />}
+            <label className="wbc-consent"><input type="checkbox" checked={!!c.consent} onChange={(e) => up({ consent: e.target.checked })} /><span>These people agreed to get WhatsApp messages from us (opt-in). People who send <b>STOP</b> are skipped automatically.</span></label>
+          </div>
+          {err && <div className="wbi-err">{err}</div>}
+          <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy} onClick={() => save("draft")}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
+            <button className="wbz-btn wa" disabled={!!busy || !t || !c.recips.length || !c.consent || !me.connected} onClick={() => save(c.mode === "schedule" ? "schedule" : "now")}>{busy && busy !== "draft" ? "Starting…" : c.mode === "schedule" ? `Schedule for ${c.recips.length} contacts` : `Send to ${c.recips.length} contacts`}</button></div>
+        </div>
+        <div className="wbt-b-prev"><div className="wbt-phone"><div className="wbt-ph-top"><span className="wbt-ph-av">{(me.vname || "C")[0]}</span><div><b>{me.vname || "Crecapo"}</b><small>Business account</small></div></div>
+          <div className="wbt-chatbg tall">{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wbz-sub" style={{ textAlign: "center", marginTop: 40 }}>Pick a template to see the preview</p>}</div></div>
+          <small className="wbz-sub">Preview for {sample.n || fmtPhone(sample.p)}{c.recips.length ? "" : " (sample)"}</small></div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,95 @@
+// v210 — shared bits for the WhatsApp Business pages: server calls, a tiny QR code maker, formatting helpers
+import { phpCall, acctSrv } from "../lib.js";
+
+export const wb = (action, o = {}) => phpCall(acctSrv(), { action: "wb_" + action, ...o });
+
+/* ---------- phone / time ---------- */
+export const fmtPhone = (p) => { const s = String(p || ""); if (s.startsWith("91") && s.length === 12) return "+91 " + s.slice(2, 7) + " " + s.slice(7); return s ? "+" + s : ""; };
+export const initials = (n, p) => { const w = String(n || "").trim().split(/\s+/).filter(Boolean); return w.length ? (w[0][0] + (w[1] ? w[1][0] : "")).toUpperCase() : String(p || "").slice(-2); };
+const COLORS = ["#25d366", "#128c7e", "#34b7f1", "#7f66ff", "#ff7a59", "#f5a623", "#e0457b", "#00a884", "#5b8def", "#c056e0"];
+export const colorOf = (p) => { let h = 0; for (const ch of String(p)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+export const hhmm = (ts) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+export const listTime = (ts) => {
+  if (!ts) return ""; const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return hhmm(ts);
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  if (now - d < 6 * 864e5) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+};
+export const dayLabel = (ts) => { const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); if (d.toDateString() === now.toDateString()) return "Today"; if (d.toDateString() === y.toDateString()) return "Yesterday"; return d.toLocaleDateString([], { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }); };
+export const windowLeft = (lastIn) => { const left = 24 * 3600e3 - (Date.now() - (lastIn || 0)); return lastIn && left > 0 ? left : 0; };
+export const fmtLeft = (ms) => { const h = Math.floor(ms / 3600e3), m = Math.floor((ms % 3600e3) / 60e3); return h ? `${h}h ${m}m` : `${m}m`; };
+export const k = (n) => (n >= 1e5 ? (n / 1e3).toFixed(0) + "K" : n >= 1e4 ? (n / 1e3).toFixed(1) + "K" : String(n || 0));
+export const QUALITY = { GREEN: ["High", "ok"], YELLOW: ["Medium", "warn"], RED: ["Low", "bad"], UNKNOWN: ["Not rated yet", "mut"] };
+export const LIMITS = { TIER_50: "50 / 24h", TIER_250: "250 / 24h", TIER_1K: "1K / 24h", TIER_10K: "10K / 24h", TIER_100K: "100K / 24h", TIER_UNLIMITED: "Unlimited" };
+
+/* ---------- templates ---------- */
+export const tplBody = (t) => { const b = (t.components || []).find((c) => String(c.type).toUpperCase() === "BODY"); return b ? b.text || (t.cat === "AUTHENTICATION" ? "{{1}} is your verification code. For your security, do not share this code." : "") : ""; };
+export const tplPart = (t, type) => (t.components || []).find((c) => String(c.type).toUpperCase() === type) || null;
+export const varCount = (s) => { const m = String(s || "").match(/\{\{(\d+)\}\}/g); return m ? Math.max(...m.map((x) => +x.replace(/\D/g, ""))) : 0; };
+export const fillVars = (s, vals) => String(s || "").replace(/\{\{(\d+)\}\}/g, (m, i) => (vals[+i - 1] !== undefined && vals[+i - 1] !== "" ? vals[+i - 1] : m));
+export const REASONS = {
+  INVALID_FORMAT: "The template format is wrong — check variables ({{1}} in order, not at the very start or end) and the sample values.",
+  INCORRECT_CATEGORY: "Meta thinks the category is wrong — e.g. an offer must be Marketing, not Utility.",
+  ABUSIVE_CONTENT: "Meta found words it doesn't allow.",
+  SCAM: "Meta thought it looks like a scam — avoid shortened links and big promises.",
+  TAG_CONTENT_MISMATCH: "The text doesn't match the chosen category or language.",
+  PROMOTIONAL: "It is promotional — use the Marketing category.",
+};
+export const STATUS_PILL = { APPROVED: ["Approved", "ok"], PENDING: ["Pending", "warn"], IN_APPEAL: ["In appeal", "warn"], REJECTED: ["Rejected", "bad"], PAUSED: ["Paused", "warn"], DISABLED: ["Disabled", "bad"], DRAFT: ["Draft", "mut"], DELETED: ["Deleted", "mut"] };
+export const LANGS = [["en", "English"], ["en_US", "English (US)"], ["en_GB", "English (UK)"], ["hi", "Hindi"], ["pa", "Punjabi"], ["bn", "Bengali"], ["gu", "Gujarati"], ["mr", "Marathi"], ["ta", "Tamil"], ["te", "Telugu"], ["kn", "Kannada"], ["ml", "Malayalam"], ["ur", "Urdu"], ["ar", "Arabic"], ["es", "Spanish"], ["fr", "French"], ["de", "German"]];
+export const langName = (c) => (LANGS.find((l) => l[0] === c) || [c, c])[1];
+
+/* read a picked file as base64 (without the data: prefix) */
+export const fileB64 = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(f); });
+
+/* media of a message → a blob URL (cached), loaded from the server which fetches it from Meta */
+const mediaCache = new Map();
+export function mediaUrl(md) {
+  const key = md.local || md.id; if (mediaCache.has(key)) return mediaCache.get(key);
+  const pr = wb("media", md.local ? { local: md.local } : { id: md.id }).then((r) => { const bin = atob(r.b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([a], { type: r.mime || "application/octet-stream" })); });
+  pr.catch(() => mediaCache.delete(key)); mediaCache.set(key, pr); return pr;
+}
+
+/* ---------- QR code (byte mode, error correction M) — for "Scan to chat" ---------- */
+const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26];
+const BLK = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
+const rawMods = (v) => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
+const dataCw = (v) => Math.floor(rawMods(v) / 8) - ECC[v] * BLK[v];
+const gmul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; } return z & 0xff; };
+const rsDiv = (deg) => { const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1; for (let i = 0; i < deg; i++) { for (let j = 0; j < deg; j++) { r[j] = gmul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; } root = gmul(root, 2); } return r; };
+const rsRem = (data, div) => { const r = div.map(() => 0); for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => { r[i] ^= gmul(c, f); }); } return r; };
+export function qrMatrix(text) {
+  const bytes = Array.from(new TextEncoder().encode(text));
+  let ver = 1; for (; ver <= 20; ver++) if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCw(ver) * 8) break;
+  if (ver > 20) throw new Error("Text too long for a QR code");
+  const bits = []; const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+  put(4, 4); put(bytes.length, ver < 10 ? 8 : 16); bytes.forEach((b) => put(b, 8));
+  const cap = dataCw(ver) * 8; put(0, Math.min(4, cap - bits.length)); put(0, (8 - (bits.length % 8)) % 8);
+  for (let p = 0xec; bits.length < cap; p ^= 0xec ^ 0x11) put(p, 8);
+  const data = []; for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  /* error correction blocks, interleaved */
+  const nb = BLK[ver], el = ECC[ver], raw = Math.floor(rawMods(ver) / 8), nShort = nb - (raw % nb), sLen = Math.floor(raw / nb), div = rsDiv(el), blocks = [];
+  for (let i = 0, kk = 0; i < nb; i++) { const dat = data.slice(kk, kk + sLen - el + (i < nShort ? 0 : 1)); kk += dat.length; const ec = rsRem(dat, div); if (i < nShort) dat.push(0); blocks.push(dat.concat(ec)); }
+  const cw = []; for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== sLen - el || j >= nShort) cw.push(b[i]); });
+  const size = ver * 4 + 17, M = Array.from({ length: size }, () => new Array(size).fill(false)), F = Array.from({ length: size }, () => new Array(size).fill(false));
+  const set = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+  for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  const finder = (x, y) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)), xx = x + dx, yy = y + dy; if (xx >= 0 && xx < size && yy >= 0 && yy < size) set(xx, yy, d !== 2 && d !== 4); } };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  if (ver > 1) { const na = Math.floor(ver / 7) + 2, step = Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2, pos = [6]; for (let p = size - 7; pos.length < na; p -= step) pos.splice(1, 0, p);
+    pos.forEach((a, i) => pos.forEach((b, j) => { if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) return; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); })); }
+  const fmt = (mask) => { const dd = (0 << 3) | mask; let r = dd; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const b = ((dd << 10) | r) ^ 0x5412, g = (i) => ((b >>> i) & 1) === 1;
+    for (let i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) set(size - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) set(8, size - 15 + i, g(i)); set(8, size - 8, true); };
+  fmt(0);
+  if (ver >= 7) { let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25); const b = (ver << 12) | r; for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) === 1, a = size - 11 + (i % 3), c = Math.floor(i / 3); set(a, c, bit); set(c, a, bit); } }
+  let i = 0; for (let right = size - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) { const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - v : v; if (!F[y][x] && i < cw.length * 8) { M[y][x] = ((cw[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; } } }
+  const inv = (m, x, y) => [(x + y) % 2 === 0, y % 2 === 0, x % 3 === 0, (x + y) % 3 === 0, (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, ((x * y) % 2) + ((x * y) % 3) === 0, (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (((x + y) % 2) + ((x * y) % 3)) % 2 === 0][m];
+  const apply = (m) => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!F[y][x] && inv(m, x, y)) M[y][x] = !M[y][x]; };
+  const score = () => { let s = 0, dark = 0; for (let y = 0; y < size; y++) { let run = 1, runC = 1; for (let x = 0; x < size; x++) { if (M[y][x]) dark++; if (x) { if (M[y][x] === M[y][x - 1]) { run++; if (run === 5) s += 3; else if (run > 5) s++; } else run = 1; if (M[x][y] === M[x - 1][y]) { runC++; if (runC === 5) s += 3; else if (runC > 5) s++; } else runC = 1; } if (x && y && M[y][x] === M[y][x - 1] && M[y][x] === M[y - 1][x] && M[y][x] === M[y - 1][x - 1]) s += 3; } } return s + Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10; };
+  let best = 0, bs = Infinity; for (let m = 0; m < 8; m++) { apply(m); fmt(m); const sc = score(); if (sc < bs) { bs = sc; best = m; } apply(m); }
+  apply(best); fmt(best);
+  return M;
+}
+export function qrSvgPath(text) { const M = qrMatrix(text); let d = ""; M.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x + 4} ${y + 4}h1v1h-1z`; })); return { d, n: M.length + 8 }; }

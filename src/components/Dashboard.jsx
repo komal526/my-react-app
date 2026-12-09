@@ -24,7 +24,7 @@ const Calendar = lazy(() => import("./Calendar.jsx"));
 const Settings = lazy(() => import("./Settings.jsx"));
 const Pixels = lazy(() => import("./Pixels.jsx"));
 const LMS = lazy(() => import("./LMS.jsx"));
-const WaBrowser = lazy(() => import("./WaBrowser.jsx"));
+const WhatsAppBiz = lazy(() => import("./WhatsApp.jsx"));   /* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent); WhatsApp Web stays inside it */
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
 const RestoreProjects = lazy(() => import("./RestoreProjects.jsx"));
 const CoverPicker = lazy(() => import("./CoverPicker.jsx"));
@@ -599,7 +599,7 @@ export default function Dashboard({ user, onLogout }) {
           : <div className="panel adm-locked"><b>🔒 Admin panel</b><p className="mut">{me ? "Only the admin can open this page." : "Loading…"}</p></div>)}
         {view === "domains" && <Domains projects={listed} onPatch={patch} onPatchPage={patchPage} onInteg={onInteg} onOpen={setOpenId} integ={integ} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onPublish={(p) => setModal({ type: "publish", id: p.id })} me={me} focus={domFocus} />}
         {view === "lms" && <LMS user={user} />}
-        {view === "whatsapp" && <WaBrowser />}
+        {view === "whatsapp" && <WhatsAppBiz leads={leads} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
