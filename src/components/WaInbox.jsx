@@ -150,7 +150,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
                   <Media m={m} />
                   {m.geo && <a className="wbi-geo" href={`https://maps.google.com/?q=${m.geo[0]},${m.geo[1]}`} target="_blank" rel="noopener">📍 Open location</a>}
                   {m.tx && <p>{m.tx}</p>}
-                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && <em>{m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
+                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && <em>{m.by === "phone" ? "📱 from phone" : m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
                   {m.er && <span className="wbi-er">{m.er}</span>}
                 </div>))}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}

@@ -74,8 +74,8 @@ function wb_api($method, $path, $body = null, $tok = null, $raw = false) {
 /* ---------- storage ---------- */
 function wb_mfile($p) { return wb_dir() . '/m/' . substr(hash('sha256', 'p:' . $p), 0, 24) . '.json'; }
 function wb_msgs($p) { return jread(wb_mfile($p), array()); }
-function wb_add_msg($p, $m) { jmutate(wb_mfile($p), array(), function (&$v) use ($m) { $v[] = $m; if (count($v) > 4000) $v = array_slice($v, -4000); }); }
-function wb_conv_new($p) { return array('p' => $p, 'n' => '', 't' => 0, 'last' => '', 'dir' => '', 'un' => 0, 'ai' => null, 'human' => false, 'hand' => false, 'opt' => '', 'lastIn' => 0, 'cnt' => 0, 'aiN' => 0, 'u' => 0); }
+function wb_add_msg($p, $m) { jmutate(wb_mfile($p), array(), function (&$v) use ($m) { $n = count($v); $v[] = $m; if ($n && $v[$n - 1]['ts'] > $m['ts']) usort($v, function ($a, $b) { return $a['ts'] - $b['ts']; }); if (count($v) > 4000) $v = array_slice($v, -4000); }); }
+function wb_conv_new($p) { static $names = null; if ($names === null) $names = jread(wb_dir() . '/contacts.json', array()); return array('p' => $p, 'n' => isset($names[$p]) ? $names[$p] : '', 't' => 0, 'last' => '', 'dir' => '', 'un' => 0, 'ai' => null, 'human' => false, 'hand' => false, 'opt' => '', 'lastIn' => 0, 'cnt' => 0, 'aiN' => 0, 'u' => 0); }
 function wb_conv($p, $fn) {
   return jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($p, $fn) {
     $c = isset($all[$p]) ? $all[$p] : wb_conv_new($p);
@@ -219,12 +219,9 @@ function wb_ai_maybe($p, $text) {
 }
 
 /* ---------- incoming webhook events ---------- */
-function wb_in_msg($v, $names) {
-  $c = wb_cfg(); $p = wb_phone(isset($v['from']) ? $v['from'] : '', ''); $w = isset($v['id']) ? (string)$v['id'] : '';
-  if ($p === '' || $w === '') return null;
-  if (wb_wid_get($w)) return null;   /* Meta sent the same event again */
-  wb_wid_put($w, array($p, '', -1, time()));
-  $ty = isset($v['type']) ? $v['type'] : 'text'; $m = array('id' => wb_id(), 'w' => $w, 'd' => 'in', 'ts' => isset($v['timestamp']) ? (int)$v['timestamp'] * 1000 : wb_ms(), 'ty' => $ty, 'tx' => '');
+/* one WhatsApp message (webhook / history / echo) → the inbox format */
+function wb_parse($v, $dir) {
+  $w = isset($v['id']) ? (string)$v['id'] : ''; $ty = isset($v['type']) ? $v['type'] : 'text'; $m = array('id' => wb_id(), 'w' => $w, 'd' => $dir, 'ts' => isset($v['timestamp']) ? (int)$v['timestamp'] * 1000 : wb_ms(), 'ty' => $ty, 'tx' => '');
   if ($ty === 'text') $m['tx'] = $v['text']['body'];
   elseif (in_array($ty, array('image', 'video', 'audio', 'document', 'sticker'), true)) { $o = $v[$ty]; $m['tx'] = isset($o['caption']) ? $o['caption'] : ''; $m['md'] = array('id' => $o['id'], 'mime' => isset($o['mime_type']) ? $o['mime_type'] : '', 'name' => isset($o['filename']) ? $o['filename'] : ''); }
   elseif ($ty === 'button') { $m['tx'] = $v['button']['text']; $m['ty'] = 'text'; }
@@ -235,6 +232,23 @@ function wb_in_msg($v, $names) {
   else { $m['tx'] = '(This message type is not supported in the inbox yet — open WhatsApp on the phone to see it.)'; $m['ty'] = 'text'; }
   if (isset($v['context']['id'])) $m['re'] = $v['context']['id'];
   if (isset($v['referral']['headline'])) $m['ref'] = mb_substr($v['referral']['headline'], 0, 120);
+  return $m;
+}
+/* v212 (WhatsApp Business app + Crecapo together): old chats from the phone (history) and messages typed on the phone (echoes) */
+function wb_import($p, $v, $dir, $by) {
+  $w = isset($v['id']) ? (string)$v['id'] : ''; if ($p === '' || $w === '' || wb_wid_get($w)) return false;
+  wb_wid_put($w, array($p, '', -1, time()));
+  $m = wb_parse($v, $dir); if ($dir === 'out') { $m['by'] = $by; $m['st'] = 'sent'; if (isset($v['history_context']['status'])) { $hs = strtolower($v['history_context']['status']); if (in_array($hs, array('delivered', 'read', 'sent'), true)) $m['st'] = $hs; } }
+  wb_add_msg($p, $m);
+  wb_conv($p, function (&$cv) use ($m, $dir) { if ($m['ts'] >= $cv['t']) { $cv['t'] = $m['ts']; $cv['last'] = wb_preview($m); $cv['dir'] = $dir; } $cv['cnt']++; if ($dir === 'in' && $m['ts'] > $cv['lastIn']) $cv['lastIn'] = $m['ts']; if ($cv['ai'] === null) $cv['ai'] = false; });
+  return true;
+}
+function wb_in_msg($v, $names) {
+  $c = wb_cfg(); $p = wb_phone(isset($v['from']) ? $v['from'] : '', ''); $w = isset($v['id']) ? (string)$v['id'] : '';
+  if ($p === '' || $w === '') return null;
+  if (wb_wid_get($w)) return null;   /* Meta sent the same event again */
+  wb_wid_put($w, array($p, '', -1, time()));
+  $m = wb_parse($v, 'in');
   wb_add_msg($p, $m); wb_stat('in');
   $txt = trim($m['tx']); $up = strtoupper($txt);
   $optOut = in_array($up, array('STOP', 'UNSUBSCRIBE', 'STOP ALL', 'OPT OUT', 'OPTOUT', 'CANCEL'), true);
@@ -306,6 +320,15 @@ function wb_public($what, $raw) {
       $names = array(); foreach (isset($v['contacts']) ? $v['contacts'] : array() as $k) if (isset($k['wa_id'])) $names[$k['wa_id']] = isset($k['profile']['name']) ? $k['profile']['name'] : '';
       foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = $r[1]; }
       foreach (isset($v['statuses']) ? $v['statuses'] : array() as $s) wb_in_status($s);
+    } elseif ($f === 'smb_message_echoes') {   /* you replied from the WhatsApp Business app on the phone */
+      foreach (isset($v['message_echoes']) ? $v['message_echoes'] : array() as $m) wb_import(wb_phone(isset($m['to']) ? $m['to'] : '', ''), $m, 'out', 'phone');
+    } elseif ($f === 'history') {   /* up to 6 months of old chats, sent once after connecting with the QR scan */
+      $biz = preg_replace('/\D/', '', isset($c['display']) ? $c['display'] : '');
+      foreach (isset($v['history']) ? $v['history'] : array() as $h) foreach (isset($h['threads']) ? $h['threads'] : array() as $th) { $cp = wb_phone(isset($th['id']) ? $th['id'] : '', ''); foreach (isset($th['messages']) ? $th['messages'] : array() as $m) { $fr = preg_replace('/\D/', '', isset($m['from']) ? $m['from'] : ''); wb_import($cp, $m, ($biz !== '' && $fr === $biz) || ($fr !== '' && $fr !== $cp) ? 'out' : 'in', 'phone'); } }
+    } elseif ($f === 'smb_app_state_sync') {   /* contact names saved on the phone */
+      $names = array(); foreach (isset($v['state_sync']) ? $v['state_sync'] : array() as $x) if (isset($x['contact']['phone_number'])) { $pp = wb_phone($x['contact']['phone_number'], ''); $nm = isset($x['contact']['full_name']) ? $x['contact']['full_name'] : (isset($x['contact']['first_name']) ? $x['contact']['first_name'] : ''); if ($pp !== '' && $nm !== '' && (!isset($x['action']) || $x['action'] !== 'remove')) $names[$pp] = mb_substr($nm, 0, 60); }
+      if ($names) { jmutate(wb_dir() . '/contacts.json', array(), function (&$a) use ($names) { foreach ($names as $k2 => $v2) $a[$k2] = $v2; });
+        jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($names) { $now = wb_ms(); foreach ($names as $k2 => $v2) if (isset($all[$k2]) && ($all[$k2]['n'] === '' || !empty($all[$k2]['nAuto']))) { $all[$k2]['n'] = $v2; $all[$k2]['nAuto'] = false; $all[$k2]['u'] = $now; } }); }
     } elseif ($f === 'message_template_status_update') wb_in_tpl($v);
     elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
   }
@@ -452,13 +475,76 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     if (empty($c['verify']) || empty($c['tick'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); if (empty($x['tick'])) $x['tick'] = bin2hex(random_bytes(16)); return $x; });
     $ai = wb_ai_cfg($c); $hl = jread(wb_dir() . '/hook-last.json', array());
     $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'me' => $who,
-      'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '',
+      'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '', 'config_id' => isset($c['config_id']) ? $c['config_id'] : '', 'mode' => isset($c['mode']) ? $c['mode'] : '',
+      'tpl_count' => count(jread(wb_dir() . '/tpls.json', array())), 'conv_count' => count(wb_convs()),
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
       'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)ai_platform());
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; }
     out($o);
+  }
+  /* v212: the Meta app (one time, super admin): App ID + Embedded Signup Configuration ID + App Secret */
+  if ($act === 'wb_app') {
+    if (!$IS_ADMIN) fail('Only the super admin can set up the Meta app.');
+    $aid = preg_replace('/\D/', '', (string)(isset($d['app_id']) ? $d['app_id'] : '')); $cid = preg_replace('/\D/', '', (string)(isset($d['config_id']) ? $d['config_id'] : ''));
+    $sec = trim((string)(isset($d['app_secret']) ? $d['app_secret'] : ''));
+    if (strlen($aid) < 8) fail('Paste the App ID (Meta → your app → App settings → Basic, at the top).');
+    if (strlen($cid) < 8) fail('Paste the Configuration ID (Meta → your app → Facebook Login for Business → Configurations → WhatsApp Embedded Signup).');
+    if ($sec !== '' && !preg_match('/^[a-f0-9]{32}$/', $sec)) fail('The App Secret is a 32-letter code from App settings → Basic.');
+    if ($sec === '' && empty($c['app_secret'])) fail('Paste the App Secret (App settings → Basic → Show).');
+    $secPlain = $sec !== '' ? $sec : ai_dec($c['app_secret'], $DATA);
+    list(, $j, $err) = wb_api('GET', $aid . '?fields=id,name', null, $aid . '|' . $secPlain);   /* app token = id|secret — proves both are right */
+    if ($err !== '') fail('Meta did not accept this App ID + App Secret: ' . $err);
+    wb_cfg_mut(function (&$x) use ($aid, $cid, $sec, $DATA, $j) { $x['app_id'] = $aid; $x['config_id'] = $cid; if ($sec !== '') $x['app_secret'] = ai_enc($sec, $DATA); $x['app_name'] = isset($j['name']) ? $j['name'] : ''; });
+    out(array('ok' => true, 'app_name' => isset($j['name']) ? $j['name'] : ''));
+  }
+  /* v212: Embedded Signup — the Facebook pop-up (with the QR scan for the WhatsApp Business app) gives a one-time code; the server turns it into a token */
+  if ($act === 'wb_embed') {
+    if (!$IS_ADMIN) fail('Only the super admin can connect the WhatsApp number.');
+    if (empty($c['app_id']) || empty($c['app_secret'])) fail('Set up the Meta app first (step 1).');
+    $code = trim((string)(isset($d['code']) ? $d['code'] : '')); if (strlen($code) < 10) fail('Meta did not send the login code — try again.');
+    $sec = ai_dec($c['app_secret'], $DATA); $appTok = $c['app_id'] . '|' . $sec;
+    list(, $j, $err) = wb_api('GET', 'oauth/access_token?client_id=' . rawurlencode($c['app_id']) . '&client_secret=' . rawurlencode($sec) . '&code=' . rawurlencode($code), null, $appTok);
+    if ($err !== '' || empty($j['access_token'])) fail('Meta did not give a token for this login: ' . ($err ?: 'no token') . ' — try connecting again.');
+    $tok = $j['access_token'];
+    $waba = preg_replace('/\D/', '', (string)(isset($d['waba_id']) ? $d['waba_id'] : '')); $pid = preg_replace('/\D/', '', (string)(isset($d['phone_id']) ? $d['phone_id'] : ''));
+    if ($waba === '') {   /* the pop-up didn't tell us the account → ask Meta which WhatsApp account this login was given */
+      list(, $dj) = wb_api('GET', 'debug_token?input_token=' . rawurlencode($tok), null, $appTok);
+      foreach (isset($dj['data']['granular_scopes']) ? $dj['data']['granular_scopes'] : array() as $gs) if ($gs['scope'] === 'whatsapp_business_management' && !empty($gs['target_ids'])) $waba = (string)$gs['target_ids'][0];
+      if ($waba === '') fail('No WhatsApp Business Account was shared in the pop-up. Connect again and pick your business + number.');
+    }
+    list(, $pj, $err) = wb_api('GET', $waba . '/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type,is_on_biz_app,last_onboarded_time,code_verification_status', null, $tok);
+    if ($err !== '') fail('Could not read the phone numbers: ' . $err);
+    $nums = isset($pj['data']) ? $pj['data'] : array(); $ph = null;
+    foreach ($nums as $n) if ($pid !== '' && (string)$n['id'] === $pid) $ph = $n;
+    if (!$ph && $nums) { usort($nums, function ($a, $b) { return strcmp(isset($b['last_onboarded_time']) ? $b['last_onboarded_time'] : '', isset($a['last_onboarded_time']) ? $a['last_onboarded_time'] : ''); }); $ph = $nums[0]; }
+    if (!$ph) fail('This WhatsApp account has no phone number yet. Connect again and add your number in the pop-up.');
+    $pid = (string)$ph['id']; $coex = !empty($ph['is_on_biz_app']); $notes = array();
+    $pin = isset($c['pin']) ? ai_dec($c['pin'], $DATA) : ''; if ($pin === '') $pin = (string)random_int(100000, 999999);
+    if (!$coex && (!isset($ph['platform_type']) || $ph['platform_type'] !== 'CLOUD_API')) {   /* a new number must be registered once on the Cloud API (6-digit two-step PIN) */
+      list(, , $rerr) = wb_api('POST', $pid . '/register', array('messaging_product' => 'whatsapp', 'pin' => $pin), $tok);
+      if ($rerr !== '') $notes[] = 'Register: ' . $rerr;
+    }
+    $hook = $BASE . '/lb-server.php?wa=hook';
+    list(, , $serr) = wb_api('POST', $waba . '/subscribed_apps', array('override_callback_uri' => $hook, 'verify_token' => $c['verify']), $tok);
+    if ($serr !== '') { list(, , $serr) = wb_api('POST', $waba . '/subscribed_apps', array(), $tok); if ($serr === '') $notes[] = 'Messages come to the app webhook (set the Callback URL in Meta once).'; }
+    if ($coex) { wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'smb_app_state_sync'), $tok); wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'history'), $tok); }
+    $c = wb_cfg_mut(function (&$x) use ($pid, $waba, $tok, $ph, $serr, $coex, $pin, $DATA) {
+      $x['phone_id'] = $pid; $x['waba_id'] = $waba; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4); $x['pin'] = ai_enc($pin, $DATA);
+      $x['display'] = isset($ph['display_phone_number']) ? $ph['display_phone_number'] : ''; $x['vname'] = isset($ph['verified_name']) ? $ph['verified_name'] : '';
+      $x['quality'] = isset($ph['quality_rating']) ? $ph['quality_rating'] : ''; $x['limit'] = isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : '';
+      $x['sub_ok'] = $serr === ''; $x['mode'] = $coex ? 'coex' : 'cloud'; $x['connected_at'] = time(); return $x;
+    });
+    out(array('ok' => true, 'display' => $c['display'], 'vname' => $c['vname'], 'coex' => $coex, 'sub_ok' => $c['sub_ok'], 'notes' => $notes));
+  }
+  /* v212: quick test — Meta's ready-made "hello_world" template to your own phone */
+  if ($act === 'wb_test') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter your WhatsApp number.');
+    $own = false; foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === 'hello_world' && $t['status'] === 'APPROVED') $own = $t['lang'];
+    list($w, $err) = wb_deliver($p, 'template', array('name' => 'hello_world', 'lang' => $own ? $own : 'en_US', 'body' => array()), $who);
+    if ($err !== '') fail($err);
+    out(array('ok' => true));
   }
   if ($act === 'wb_connect') {
     if (!$IS_ADMIN) fail('Only the super admin can connect or change the WhatsApp number.');
@@ -489,6 +575,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     wb_cfg_mut(function (&$x) use ($j) { foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; });
     out(array('ok' => true));
   }
+  if ($act === 'wb_cc') { if (!$IS_ADMIN) fail('Only the super admin can change this.'); $v = preg_replace('/\D/', '', (string)(isset($d['cc']) ? $d['cc'] : '')); if ($v === '' || strlen($v) > 4) fail('Country code: 1 to 4 digits, e.g. 91'); wb_cfg_mut(function (&$x) use ($v) { $x['cc'] = $v; }); out(array('ok' => true)); }
   if ($act === 'wb_team') {
     if (!$IS_ADMIN) fail('Only the super admin can change who uses WhatsApp.');
     $l = array(); foreach (isset($d['emails']) && is_array($d['emails']) ? $d['emails'] : array() as $e) { $e = strtolower(trim((string)$e)); if (filter_var($e, FILTER_VALIDATE_EMAIL)) $l[] = $e; }
