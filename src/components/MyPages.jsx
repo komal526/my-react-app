@@ -349,7 +349,7 @@ function MobilePop({ p, subs, onClose, onTab, onFixMobile }) {
   </div>, document.body);
 }
 
-export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, onFixMobile, onCover, sharedBlock = null }) {
+export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, onFixMobile, onCover, sharedBlock = null, draftDays }) {
   /* free subdomains (slug → name.crecapo.tech) so each card shows its real live address */
   const [subs, setSubs] = useState(subsCache);
   useEffect(() => {
@@ -420,7 +420,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
             <div className="cb">
               <div className="ct"><b>{p.name}</b></div>
               {(() => { const live = p.status === "published" ? liveAddr(p, subs) : "", ds = domainState(p, subs);
-                return <div className={"pc-st " + (live ? "on" : "")}><i />{live ? "Live" : p.unsaved ? <b className="pc-unsaved">Draft · not saved</b> : "Not live"}
+                return <div className={"pc-st " + (live ? "on" : "")}><i />{live ? "Live" : p.unsaved ? <b className="pc-unsaved">Draft · not saved{(p.kept || p.recovered) && draftDays ? <em className="pc-ttl" title="Drafts untouched for 30 days are deleted for good"> · deletes in {draftDays(p)} day{draftDays(p) === 1 ? "" : "s"}</em> : null}</b> : "Not live"}
                   {live ? <a className="pc-live" href={live} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} title="Open the live website">{live.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗</a> : <span className="mut">· not live yet</span>}
                   {live && ds === "needs" && onDomain && <span className="pc-need" title="Only on the temporary link — give it a domain">no domain</span>}</div>; })()}
               {p.unsaved ? <div className="db-cardbtns" onClick={(e) => e.stopPropagation()}>

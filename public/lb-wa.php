@@ -1,0 +1,690 @@
+<?php
+/* v210 — WhatsApp Business for the Crecapo team (official Meta WhatsApp Cloud API).
+   Customer → Meta → webhook (lb-server.php?wa=hook) → this file → lb-data/wab → Inbox
+   Inbox / AI agent / campaigns → this file → Cloud API → Meta → customer.
+   The Meta access token, the app secret and the AI key are saved ENCRYPTED on this server only; the browser never gets them.
+   Data lives on the VPS (like projects), so it doesn't use the Supabase quota. Loaded by lb-server.php only. */
+if (!defined('LB_WA')) { http_response_code(404); exit; }
+
+function wb_dir() {
+  global $DATA; $d = $DATA . '/wab';
+  if (!is_dir($d . '/m')) { @mkdir($d . '/m', 0700, true); @mkdir($d . '/camp', 0700, true); @mkdir($d . '/media', 0700, true); @mkdir($d . '/wid', 0700, true); }
+  return $d;
+}
+function wb_cfg() { return jread(wb_dir() . '/cfg.json', array()); }
+function wb_cfg_mut($fn) { $f = wb_dir() . '/cfg.json'; $r = jmutate($f, array(), $fn); @chmod($f, 0600); return $r; }
+function wb_graph() { return rtrim(getenv('LB_GRAPH_URL') ?: 'https://graph.facebook.com/v21.0', '/'); }
+function wb_tok($c = null) { global $DATA; if ($c === null) $c = wb_cfg(); return empty($c['tok']) ? '' : ai_dec($c['tok'], $DATA); }
+function wb_ms() { return (int)round(microtime(true) * 1000); }
+function wb_id() { return bin2hex(random_bytes(6)); }
+function wb_phone($v, $cc = '91') {
+  $p = preg_replace('/\D/', '', (string)$v); $p = ltrim($p, '0');
+  if (strlen($p) === 10) $p = $cc . $p;
+  return (strlen($p) >= 8 && strlen($p) <= 15) ? $p : '';
+}
+
+/* ---------- Meta Graph API ---------- */
+function wb_meta_err($j, $code) {
+  $e = isset($j['error']) && is_array($j['error']) ? $j['error'] : array();
+  $m = isset($e['error_user_msg']) ? $e['error_user_msg'] : (isset($e['error_data']['details']) ? $e['error_data']['details'] : (isset($e['message']) ? $e['message'] : 'HTTP ' . $code));
+  $c = isset($e['code']) ? (int)$e['code'] : 0;
+  $hint = array(
+    190 => 'The Meta access token expired or is wrong — paste a new permanent token in Connect.',
+    10 => 'The token does not have permission for this — give the System User "whatsapp_business_messaging" and "whatsapp_business_management".',
+    200 => 'The token does not have permission for this — give the System User "whatsapp_business_messaging" and "whatsapp_business_management".',
+    131047 => 'More than 24 hours since this customer last wrote — send an approved template instead.',
+    131026 => 'This number can\'t receive the message (not on WhatsApp, old app, or hasn\'t accepted the new terms).',
+    131051 => 'WhatsApp does not support this message type.',
+    132001 => 'This template does not exist in this language, or it is not approved yet.',
+    132000 => 'The number of template variables does not match the template.',
+    132012 => 'A template variable is in the wrong format.',
+    131056 => 'Too many messages to this number too quickly — wait a little.',
+    130429 => 'Meta rate limit reached — try again in a minute.',
+    131031 => 'The WhatsApp account is locked or restricted by Meta.',
+    131048 => 'Spam limit — too many people blocked or reported these messages. Slow down and improve the template.',
+    131049 => 'Meta did not deliver this marketing message (per-person marketing limit). Try again on another day.',
+    131050 => 'This customer stopped marketing messages from you.',
+    133010 => 'This phone number is not registered on the Cloud API yet.',
+    368 => 'Meta has temporarily blocked this account for policy reasons.',
+    80007 => 'Meta rate limit for this WhatsApp account — try again later.',
+  );
+  $t = isset($hint[$c]) ? $hint[$c] : '';
+  return $t !== '' ? $t . ' (Meta: ' . $m . ')' : 'Meta: ' . $m . ($c ? ' (#' . $c . ')' : '');
+}
+function wb_api($method, $path, $body = null, $tok = null, $raw = false) {
+  if ($tok === null) $tok = wb_tok();
+  if ($tok === '') return array(0, array(), 'WhatsApp is not connected yet — open WhatsApp → Connect.');
+  $url = preg_match('#^https?://#', $path) ? $path : wb_graph() . '/' . ltrim($path, '/');
+  $h = array('Authorization: Bearer ' . $tok);
+  $o = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_CUSTOMREQUEST => $method);
+  if ($body !== null) {
+    if (is_array($body) && isset($body['__multipart'])) { unset($body['__multipart']); $o[CURLOPT_POSTFIELDS] = $body; }
+    else { $h[] = 'Content-Type: application/json'; $o[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
+  }
+  $o[CURLOPT_HTTPHEADER] = $h;
+  $ch = curl_init($url); curl_setopt_array($ch, $o);
+  $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); $ct = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); curl_close($ch);
+  if ($r === false) return array(0, array(), 'Could not reach Meta: ' . ($err ?: 'no answer'));
+  if ($raw && $code < 400) return array($code, array('bytes' => $r, 'mime' => $ct), '');
+  $j = json_decode((string)$r, true); if (!is_array($j)) $j = array();
+  if ($code >= 400 || isset($j['error'])) return array($code, $j, wb_meta_err($j, $code));
+  return array($code, $j, '');
+}
+
+/* ---------- storage ---------- */
+function wb_mfile($p) { return wb_dir() . '/m/' . substr(hash('sha256', 'p:' . $p), 0, 24) . '.json'; }
+function wb_msgs($p) { return jread(wb_mfile($p), array()); }
+function wb_add_msg($p, $m) { jmutate(wb_mfile($p), array(), function (&$v) use ($m) { $v[] = $m; if (count($v) > 4000) $v = array_slice($v, -4000); }); }
+function wb_conv_new($p) { return array('p' => $p, 'n' => '', 't' => 0, 'last' => '', 'dir' => '', 'un' => 0, 'ai' => null, 'human' => false, 'hand' => false, 'opt' => '', 'lastIn' => 0, 'cnt' => 0, 'aiN' => 0, 'u' => 0); }
+function wb_conv($p, $fn) {
+  return jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($p, $fn) {
+    $c = isset($all[$p]) ? $all[$p] : wb_conv_new($p);
+    $r = $fn($c); $c['u'] = wb_ms(); $all[$p] = $c; return $r === null ? $c : $r;
+  });
+}
+function wb_convs() { return jread(wb_dir() . '/convs.json', array()); }
+/* wamid → [phone, campaign id, recipient index, time] — split into 16 small files so a big campaign stays fast */
+function wb_wfile($w) { return wb_dir() . '/wid/' . substr(md5($w), 0, 1) . '.json'; }
+function wb_wid_get($w) { $a = jread(wb_wfile($w), array()); return isset($a[$w]) ? $a[$w] : null; }
+function wb_wid_put($w, $v) { wb_wid_many(array($w => $v)); }
+function wb_wid_many($all) {
+  $by = array(); foreach ($all as $w => $v) $by[wb_wfile($w)][$w] = $v;
+  foreach ($by as $f => $set) jmutate($f, array(), function (&$a) use ($set) { foreach ($set as $w => $v) $a[$w] = $v; if (count($a) > 6000) { uasort($a, function ($x, $y) { return $x[3] - $y[3]; }); $a = array_slice($a, -5000, null, true); } });
+}
+function wb_stat($k, $n = 1) { jmutate(wb_dir() . '/stats.json', array(), function (&$s) use ($k, $n) { $d = gmdate('Y-m-d'); if (!isset($s[$d])) $s[$d] = array(); $s[$d][$k] = (isset($s[$d][$k]) ? $s[$d][$k] : 0) + $n; if (count($s) > 120) $s = array_slice($s, -100, null, true); }); }
+function wb_preview($m) {
+  $t = isset($m['tx']) ? $m['tx'] : '';
+  if ($t === '' && isset($m['ty'])) { $ic = array('image' => '📷 Photo', 'video' => '🎥 Video', 'audio' => '🎤 Voice', 'document' => '📄 Document', 'sticker' => '🙂 Sticker', 'location' => '📍 Location', 'contacts' => '👤 Contact', 'template' => '📋 Template'); $t = isset($ic[$m['ty']]) ? $ic[$m['ty']] : $m['ty']; }
+  return mb_substr(preg_replace('/\s+/', ' ', $t), 0, 90);
+}
+/* a message status only moves forward: sent → delivered → read (failed can come any time) */
+function wb_rank($s) { $r = array('pending' => 0, 'q' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3, 'failed' => 4); return isset($r[$s]) ? $r[$s] : 0; }
+
+/* ---------- who may use it: the super admin + the team emails the admin added ---------- */
+function wb_is_team($ME, $IS_ADMIN) {
+  if ($IS_ADMIN) return true;
+  $c = wb_cfg(); $em = strtolower(isset($ME['email']) ? (string)$ME['email'] : '');
+  return $em !== '' && isset($c['team']) && in_array($em, $c['team'], true);
+}
+
+/* ---------- sending ---------- */
+function wb_send_raw($c, $p, $payload) {
+  $payload = array_merge(array('messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => $p), $payload);
+  list($code, $j, $err) = wb_api('POST', $c['phone_id'] . '/messages', $payload, wb_tok($c));
+  $w = isset($j['messages'][0]['id']) ? $j['messages'][0]['id'] : '';
+  if ($err === '' && $w === '') $err = 'Meta did not return a message id.';
+  return array($w, $err);
+}
+/* builds the template payload: body {{1}} {{2}} …, a header (text variable or picture/video/PDF link), a URL-button variable */
+function wb_tpl_payload($name, $lang, $body, $hdr = null, $btn = null) {
+  $cs = array();
+  if (is_array($hdr) && !empty($hdr['type'])) {
+    if ($hdr['type'] === 'text' && isset($hdr['v']) && $hdr['v'] !== '') $cs[] = array('type' => 'header', 'parameters' => array(array('type' => 'text', 'text' => (string)$hdr['v'])));
+    elseif (in_array($hdr['type'], array('image', 'video', 'document'), true) && !empty($hdr['v'])) $cs[] = array('type' => 'header', 'parameters' => array(array('type' => $hdr['type'], $hdr['type'] => array('link' => (string)$hdr['v']))));
+  }
+  if ($body) { $ps = array(); foreach ($body as $v) $ps[] = array('type' => 'text', 'text' => (string)$v === '' ? '-' : (string)$v); $cs[] = array('type' => 'body', 'parameters' => $ps); }
+  if (is_string($btn) && $btn !== '') $cs[] = array('type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => array(array('type' => 'text', 'text' => $btn)));
+  $t = array('name' => $name, 'language' => array('code' => $lang));
+  if ($cs) $t['components'] = $cs;
+  return array('type' => 'template', 'template' => $t);
+}
+function wb_tpl_text($name, $lang, $vars) {
+  foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) {
+    $s = ''; foreach ($t['components'] as $cmp) if (strtoupper($cmp['type']) === 'BODY' && isset($cmp['text'])) $s = $cmp['text'];
+    return preg_replace_callback('/\{\{(\d+)\}\}/', function ($m) use ($vars) { $i = (int)$m[1] - 1; return isset($vars[$i]) ? $vars[$i] : $m[0]; }, $s);
+  }
+  return '';
+}
+/* one place that sends any message, saves it in the chat and remembers its id for delivery/read ticks */
+function wb_deliver($p, $kind, $data, $by, $camp = null) {
+  $c = wb_cfg(); if (empty($c['phone_id'])) return array('', 'WhatsApp is not connected yet — open WhatsApp → Connect.', null);
+  $m = wb_send_one($c, $p, $kind, $data, $by);
+  if ($m['st'] === 'sent') { wb_wid_put($m['w'], array($p, $camp ? $camp[0] : '', $camp ? $camp[1] : -1, time())); wb_stat('out'); }
+  wb_add_msg($p, $m);
+  wb_conv($p, function (&$cv) use ($m) { wb_conv_out($cv, $m, null); });
+  return array(isset($m['w']) ? $m['w'] : '', $m['st'] === 'failed' ? $m['er'] : '', $m);
+}
+function wb_conv_out(&$cv, $m, $camp) {
+  $cv['t'] = $m['ts']; $cv['last'] = wb_preview($m); $cv['dir'] = 'out'; $cv['cnt']++;
+  if ($m['by'] !== 'ai' && $m['by'] !== 'campaign' && $m['by'] !== 'system') $cv['aiN'] = 0;
+  if ($camp) { $cv['lc'] = array($camp[0], $camp[1], time(), isset($m['w']) ? $m['w'] : ''); unset($cv['lcR']); if ($cv['n'] === '' && !empty($camp[2])) $cv['n'] = $camp[2]; }
+}
+function wb_send_one($c, $p, $kind, $data, $by) {
+  $m = array('id' => wb_id(), 'd' => 'out', 'ts' => wb_ms(), 'by' => $by, 'st' => 'pending');
+  if ($kind === 'text') { $payload = array('type' => 'text', 'text' => array('body' => $data['text'], 'preview_url' => true)); $m['ty'] = 'text'; $m['tx'] = $data['text']; }
+  elseif ($kind === 'media') { $t = $data['type']; $o = array('id' => $data['mid']); if ($data['cap'] !== '' && $t !== 'audio') $o['caption'] = $data['cap']; if ($t === 'document') $o['filename'] = $data['name']; $payload = array('type' => $t, $t => $o); $m['ty'] = $t; $m['tx'] = $data['cap']; $m['md'] = array('id' => $data['mid'], 'mime' => $data['mime'], 'name' => $data['name'], 'local' => $data['local']); }
+  else { $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], isset($data['hdr']) ? $data['hdr'] : null, isset($data['btn']) ? $data['btn'] : null); $m['ty'] = 'template'; $m['tpl'] = $data['name']; $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']); }
+  list($w, $err) = wb_send_raw($c, $p, $payload);
+  if ($err === '') { $m['st'] = 'sent'; $m['w'] = $w; } else { $m['st'] = 'failed'; $m['er'] = $err; }
+  return $m;
+}
+function wb_upload_media($c, $bytes, $mime, $name) {
+  $tmp = tempnam(sys_get_temp_dir(), 'wbm'); file_put_contents($tmp, $bytes);
+  list($code, $j, $err) = wb_api('POST', $c['phone_id'] . '/media', array('__multipart' => 1, 'messaging_product' => 'whatsapp', 'type' => $mime, 'file' => new CURLFile($tmp, $mime, $name)), wb_tok($c));
+  @unlink($tmp);
+  return array(isset($j['id']) ? $j['id'] : '', $err !== '' ? $err : (isset($j['id']) ? '' : 'Meta did not accept the file.'));
+}
+
+/* ---------- AI agent ---------- */
+function wb_ai_defaults() {
+  return array('on' => false, 'name' => 'Sunny', 'biz' => 'Crecapo', 'about' => '', 'prompt' => "You are {{agent_name}}, the friendly sales & support executive of {{business_name}}.\nWelcome customers, understand what they need, explain our products simply, collect their name and requirement, and offer a demo or a call with the team.\nNever say you are an AI or a bot.",
+    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true);
+}
+function wb_ai_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(wb_ai_defaults(), isset($c['ai']) && is_array($c['ai']) ? $c['ai'] : array()); }
+function wb_ai_system($ai, $cname) {
+  $p = str_replace(array('{{agent_name}}', '{{business_name}}', '{{customer_name}}'), array($ai['name'], $ai['biz'], $cname !== '' ? $cname : 'the customer'), $ai['prompt']);
+  $lang = $ai['lang'] === 'Same as the customer' ? 'Reply in the same language the customer writes in (Hindi, Hinglish or English).' : 'Reply in ' . $ai['lang'] . '.';
+  return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '')
+    . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
+}
+function wb_ai_reply($c, $ai, $history, $cname) {
+  global $DATA;
+  $sys = wb_ai_system($ai, $cname);
+  $msgs = array(); foreach ($history as $h) { $r = $h[0] === 'in' ? 'user' : 'assistant'; if ($msgs && $msgs[count($msgs) - 1]['role'] === $r) $msgs[count($msgs) - 1]['content'] .= "\n" . $h[1]; else $msgs[] = array('role' => $r, 'content' => $h[1]); }
+  while ($msgs && $msgs[0]['role'] !== 'user') array_shift($msgs);
+  if (!$msgs) return '';
+  if (getenv('LB_WA_AI_URL')) {   /* testing only: an OpenAI-style mock */
+    $ch = curl_init(getenv('LB_WA_AI_URL')); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => array('Content-Type: application/json'), CURLOPT_POSTFIELDS => json_encode(array('messages' => array_merge(array(array('role' => 'system', 'content' => $sys)), $msgs)))));
+    $j = json_decode((string)curl_exec($ch), true); curl_close($ch); return isset($j['choices'][0]['message']['content']) ? trim($j['choices'][0]['message']['content']) : '';
+  }
+  $mods = ai_models();
+  if (!empty($c['ai_key'])) { $k = ai_dec($c['ai_key'], $DATA); $prov = $ai['provider'] ?: 'openai'; $model = $ai['model'] ?: $mods[$prov]; }
+  else { $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }
+  if ($k === '' || !isset($mods[$prov])) return '';
+  return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
+}
+function wb_handoff_kind($text) {
+  $t = mb_strtolower($text);
+  if (preg_match('/\b(human|agent|person|executive|representative|real person|call me|talk to (someone|team)|manager|staff)\b|इंसान|किसी से बात|कॉल करो|call karo|baat karni|baat karao/u', $t)) return 'ask';
+  if (preg_match('/\b(complain|complaint|refund|fraud|scam|worst|cheated|not working|angry|disappointed|bad service|useless)\b|शिकायत|धोखा|पैसे वापस|bekar|bakwas/u', $t)) return 'complain';
+  return '';
+}
+/* runs after an incoming customer text: hand over to a person when needed, otherwise the AI replies */
+function wb_ai_maybe($p, $text) {
+  $c = wb_cfg(); $ai = wb_ai_cfg($c); if (empty($ai['on'])) return;
+  $cv = wb_convs(); $cv = isset($cv[$p]) ? $cv[$p] : null;
+  if (!$cv || $cv['ai'] === false || !empty($cv['human']) || $cv['opt'] === 'out') return;
+  $k = wb_handoff_kind($text);
+  $over = (int)$ai['h_after'] > 0 && (int)$cv['aiN'] >= (int)$ai['h_after'];
+  if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain']) || $over) {
+    wb_conv($p, function (&$x) use ($k, $over) { $x['ai'] = false; $x['hand'] = true; $x['handWhy'] = $over ? 'AI reply limit reached' : ($k === 'ask' ? 'Customer asked for a person' : 'Customer complained'); });
+    if (trim($ai['h_msg']) !== '') wb_deliver($p, 'text', array('text' => $ai['h_msg']), 'ai');
+    return;
+  }
+  $hist = array(); foreach (array_slice(wb_msgs($p), -max(5, min(40, (int)$ai['memory']))) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t === '' && isset($m['ty']) && $m['ty'] !== 'text') $t = '[' . $m['ty'] . ']'; if ($t !== '' && (!isset($m['st']) || $m['st'] !== 'failed')) $hist[] = array($m['d'], $t); }
+  $reply = wb_ai_reply($c, $ai, $hist, $cv['n']);
+  if ($reply === '') return;
+  wb_deliver($p, 'text', array('text' => mb_substr($reply, 0, 4000)), 'ai');
+  wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; });
+}
+
+/* ---------- incoming webhook events ---------- */
+function wb_in_msg($v, $names) {
+  $c = wb_cfg(); $p = wb_phone(isset($v['from']) ? $v['from'] : '', ''); $w = isset($v['id']) ? (string)$v['id'] : '';
+  if ($p === '' || $w === '') return null;
+  if (wb_wid_get($w)) return null;   /* Meta sent the same event again */
+  wb_wid_put($w, array($p, '', -1, time()));
+  $ty = isset($v['type']) ? $v['type'] : 'text'; $m = array('id' => wb_id(), 'w' => $w, 'd' => 'in', 'ts' => isset($v['timestamp']) ? (int)$v['timestamp'] * 1000 : wb_ms(), 'ty' => $ty, 'tx' => '');
+  if ($ty === 'text') $m['tx'] = $v['text']['body'];
+  elseif (in_array($ty, array('image', 'video', 'audio', 'document', 'sticker'), true)) { $o = $v[$ty]; $m['tx'] = isset($o['caption']) ? $o['caption'] : ''; $m['md'] = array('id' => $o['id'], 'mime' => isset($o['mime_type']) ? $o['mime_type'] : '', 'name' => isset($o['filename']) ? $o['filename'] : ''); }
+  elseif ($ty === 'button') { $m['tx'] = $v['button']['text']; $m['ty'] = 'text'; }
+  elseif ($ty === 'interactive') { $i = $v['interactive']; $m['tx'] = isset($i['button_reply']['title']) ? $i['button_reply']['title'] : (isset($i['list_reply']['title']) ? $i['list_reply']['title'] : ''); $m['ty'] = 'text'; }
+  elseif ($ty === 'location') { $l = $v['location']; $m['tx'] = trim((isset($l['name']) ? $l['name'] . ' ' : '') . (isset($l['address']) ? $l['address'] : '')); $m['geo'] = array($l['latitude'], $l['longitude']); }
+  elseif ($ty === 'contacts') { $k = $v['contacts'][0]; $m['tx'] = (isset($k['name']['formatted_name']) ? $k['name']['formatted_name'] : 'Contact') . (isset($k['phones'][0]['phone']) ? ' · ' . $k['phones'][0]['phone'] : ''); }
+  elseif ($ty === 'reaction') { $m['tx'] = isset($v['reaction']['emoji']) ? $v['reaction']['emoji'] : ''; }
+  else { $m['tx'] = '(This message type is not supported in the inbox yet — open WhatsApp on the phone to see it.)'; $m['ty'] = 'text'; }
+  if (isset($v['context']['id'])) $m['re'] = $v['context']['id'];
+  if (isset($v['referral']['headline'])) $m['ref'] = mb_substr($v['referral']['headline'], 0, 120);
+  wb_add_msg($p, $m); wb_stat('in');
+  $txt = trim($m['tx']); $up = strtoupper($txt);
+  $optOut = in_array($up, array('STOP', 'UNSUBSCRIBE', 'STOP ALL', 'OPT OUT', 'OPTOUT', 'CANCEL'), true);
+  $optIn = in_array($up, array('START', 'SUBSCRIBE', 'OPT IN', 'OPTIN', 'YES'), true);
+  $name = isset($names[$v['from']]) ? $names[$v['from']] : '';
+  $lc = wb_conv($p, function (&$cv) use ($m, $name, $optOut, $optIn, $c) {
+    if ($cv['cnt'] === 0 && $cv['ai'] === null) { $ai = wb_ai_cfg($c); $cv['ai'] = !empty($ai['new_on']); }
+    if ($name !== '' && ($cv['n'] === '' || !empty($cv['nAuto']))) { $cv['n'] = $name; $cv['nAuto'] = true; }
+    $cv['t'] = $m['ts']; $cv['lastIn'] = wb_ms(); $cv['last'] = wb_preview($m); $cv['dir'] = 'in'; $cv['un']++; $cv['cnt']++;
+    if ($optOut) $cv['opt'] = 'out'; elseif ($optIn) $cv['opt'] = 'in';
+    $lc = isset($cv['lc']) ? $cv['lc'] : null; if ($lc && $lc[2] > time() - 7 * 86400 && empty($cv['lcR'])) { $cv['lcR'] = 1; return $lc; } return false;
+  });
+  if ($lc && $lc[0] !== '') wb_camp_ev($lc[0], $lc[1], isset($lc[3]) ? $lc[3] : '', 'rep');
+  if ($optOut) { wb_deliver($p, 'text', array('text' => 'You won\'t get any more messages from us. Reply START anytime to subscribe again.'), 'system'); return null; }
+  return ($m['ty'] === 'text' && $txt !== '') ? array($p, $txt) : null;
+}
+function wb_in_status($s) {
+  $w = isset($s['id']) ? (string)$s['id'] : ''; $st = isset($s['status']) ? $s['status'] : ''; if ($w === '' || !in_array($st, array('sent', 'delivered', 'read', 'failed'), true)) return;
+  $map = wb_wid_get($w); if (!$map) return;
+  $er = ''; if ($st === 'failed' && isset($s['errors'][0])) $er = wb_meta_err(array('error' => array('code' => $s['errors'][0]['code'], 'message' => isset($s['errors'][0]['error_data']['details']) ? $s['errors'][0]['error_data']['details'] : (isset($s['errors'][0]['title']) ? $s['errors'][0]['title'] : 'failed'))), 400);
+  $p = $map[0]; $changed = false;
+  jmutate(wb_mfile($p), array(), function (&$v) use ($w, $st, $er, &$changed) {
+    for ($i = count($v) - 1, $n = 0; $i >= 0 && $n < 600; $i--, $n++) if (isset($v[$i]['w']) && $v[$i]['w'] === $w) { if (wb_rank($st) > wb_rank($v[$i]['st'])) { $v[$i]['st'] = $st; if ($er !== '') $v[$i]['er'] = $er; $changed = true; } break; }
+  });
+  if ($changed && ($st === 'delivered' || $st === 'read')) wb_stat($st);
+  if ($map[1] !== '' && $map[2] >= 0) wb_camp_ev($map[1], $map[2], $w, $st, $er);
+}
+function wb_in_tpl($v) {
+  $id = isset($v['message_template_id']) ? (string)$v['message_template_id'] : ''; $ev = isset($v['event']) ? strtoupper($v['event']) : '';
+  jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($id, $v, $ev) {
+    foreach ($ts as &$t) if ($t['id'] === $id || ($t['name'] === (isset($v['message_template_name']) ? $v['message_template_name'] : '') && $t['lang'] === (isset($v['message_template_language']) ? $v['message_template_language'] : ''))) {
+      if ($ev !== '') $t['status'] = $ev === 'PENDING_DELETION' ? 'DELETED' : $ev; $t['reason'] = isset($v['reason']) && $v['reason'] !== 'NONE' ? $v['reason'] : ''; $t['u'] = time();
+    }
+  });
+}
+function wb_public($what, $raw) {
+  global $DATA;
+  while (ob_get_level()) ob_end_clean();
+  $c = wb_cfg();
+  if ($what === 'tick') {   /* cron: every minute → scheduled & running campaigns go out even when nobody has Crecapo open */
+    header('Content-Type: application/json');
+    if (empty($c['tick']) || !hash_equals((string)$c['tick'], isset($_GET['t']) ? (string)$_GET['t'] : '')) { http_response_code(403); echo '{"ok":false}'; exit; }
+    @set_time_limit(70); $n = wb_tick(50); echo json_encode(array('ok' => true, 'sent' => $n)); exit;
+  }
+  if ($what !== 'hook') { http_response_code(404); exit; }
+  if ($_SERVER['REQUEST_METHOD'] === 'GET') {   /* Meta checks the webhook: hub.mode / hub.verify_token / hub.challenge (PHP turns the dots into _) */
+    $mode = isset($_GET['hub_mode']) ? $_GET['hub_mode'] : ''; $tk = isset($_GET['hub_verify_token']) ? (string)$_GET['hub_verify_token'] : '';
+    if ($mode === 'subscribe' && !empty($c['verify']) && hash_equals((string)$c['verify'], $tk)) { header('Content-Type: text/plain'); echo isset($_GET['hub_challenge']) ? preg_replace('/[^A-Za-z0-9_-]/', '', (string)$_GET['hub_challenge']) : ''; wb_cfg_mut(function (&$x) { $x['verified_at'] = time(); }); exit; }
+    http_response_code(403); header('Content-Type: text/plain'); echo 'Verify token does not match'; exit;
+  }
+  /* every POST must be signed by Meta with your App Secret (X-Hub-Signature-256) */
+  $secret = !empty($c['app_secret']) ? ai_dec($c['app_secret'], $DATA) : '';
+  $sig = isset($_SERVER['HTTP_X_HUB_SIGNATURE_256']) ? (string)$_SERVER['HTTP_X_HUB_SIGNATURE_256'] : '';
+  if ($secret === '' || !hash_equals('sha256=' . hash_hmac('sha256', $raw, $secret), $sig)) {
+    @file_put_contents(wb_dir() . '/hook-bad.log', date('c') . ' bad signature from ' . (isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '?') . "\n", FILE_APPEND);
+    http_response_code(401); header('Content-Type: text/plain'); echo $secret === '' ? 'App secret not saved in Crecapo' : 'Bad signature'; exit;
+  }
+  /* answer Meta at once (it retries slow webhooks), then do the work */
+  http_response_code(200); header('Content-Type: text/plain'); echo 'EVENT_RECEIVED';
+  if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); else { @ob_flush(); @flush(); }
+  ignore_user_abort(true); @set_time_limit(120);
+  $j = json_decode($raw, true); if (!is_array($j) || !isset($j['entry'])) exit;
+  jwrite(wb_dir() . '/hook-last.json', array('t' => time()));
+  $ask = array();
+  foreach ($j['entry'] as $e) foreach (isset($e['changes']) ? $e['changes'] : array() as $ch) {
+    $v = isset($ch['value']) ? $ch['value'] : array(); $f = isset($ch['field']) ? $ch['field'] : '';
+    if ($f === 'messages') {
+      if (!empty($c['phone_id']) && isset($v['metadata']['phone_number_id']) && (string)$v['metadata']['phone_number_id'] !== (string)$c['phone_id']) continue;   /* another number on the same app */
+      $names = array(); foreach (isset($v['contacts']) ? $v['contacts'] : array() as $k) if (isset($k['wa_id'])) $names[$k['wa_id']] = isset($k['profile']['name']) ? $k['profile']['name'] : '';
+      foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = $r[1]; }
+      foreach (isset($v['statuses']) ? $v['statuses'] : array() as $s) wb_in_status($s);
+    } elseif ($f === 'message_template_status_update') wb_in_tpl($v);
+    elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
+  }
+  wb_tick(6);
+  foreach ($ask as $p => $t) wb_ai_maybe($p, $t);
+  exit;
+}
+
+/* ---------- campaigns ---------- */
+function wb_camp_file($id) { return wb_dir() . '/camp/' . preg_replace('/[^a-f0-9]/', '', $id) . '.json'; }
+/* delivery ticks & replies of a campaign are appended to a small log (fast even for 20,000 people) and added up when the campaign is read */
+function wb_camp_ev($id, $i, $w, $st, $er = '') { $f = wb_camp_file($id); if (!file_exists($f)) return; @file_put_contents(preg_replace('/\.json$/', '.st', $f), (int)$i . "\t" . preg_replace('/\s/', '', (string)$w) . "\t" . $st . "\t" . preg_replace('/[\t\r\n]+/', ' ', mb_substr($er, 0, 300)) . "\n", FILE_APPEND | LOCK_EX); }
+function wb_camp_load($id) {
+  $f = wb_camp_file($id); $cp = jread($f, array()); if (!$cp) return null;
+  $lf = preg_replace('/\.json$/', '.st', $f);
+  if (file_exists($lf)) foreach (explode("\n", (string)file_get_contents($lf)) as $ln) {
+    $x = explode("\t", $ln); if (count($x) < 3) continue; $i = (int)$x[0]; if (!isset($cp['r'][$i])) continue; $r = &$cp['r'][$i];
+    if ($x[2] === 'rep') { if ($x[1] === '' || !isset($r['w']) || $r['w'] === $x[1]) $r['rep'] = 1; unset($r); continue; }
+    if (isset($r['w']) && $r['w'] === $x[1] && wb_rank($x[2]) > wb_rank($r['s'])) { $r['s'] = $x[2]; if (isset($x[3]) && $x[3] !== '') $r['er'] = $x[3]; }
+    unset($r);
+  }
+  wb_camp_count($cp); return $cp;
+}
+function wb_camp_count(&$cp) {
+  $k = array('total' => count($cp['r']), 'q' => 0, 'sent' => 0, 'delivered' => 0, 'read' => 0, 'failed' => 0, 'skip' => 0, 'replies' => 0);
+  foreach ($cp['r'] as $r) { $s = $r['s']; if ($s === 'q') $k['q']++; elseif ($s === 'skip') $k['skip']++; elseif ($s === 'failed') $k['failed']++; else { $k['sent']++; if ($s === 'delivered' || $s === 'read') $k['delivered']++; if ($s === 'read') $k['read']++; } if (!empty($r['rep'])) $k['replies']++; }
+  $cp['k'] = $k;
+}
+function wb_camp_mut($id, $fn) { $f = wb_camp_file($id); if (!file_exists($f)) return null; return jmutate($f, array(), function (&$cp) use ($fn) { $r = $fn($cp); return $r === null ? $cp : $r; }); }
+function wb_camp_log(&$cp, $t) { $cp['log'][] = array(time(), $t); if (count($cp['log']) > 200) $cp['log'] = array_slice($cp['log'], -200); }
+function wb_var($src, $r) {
+  $s = isset($src['src']) ? $src['src'] : 'text'; $fb = isset($src['fb']) ? (string)$src['fb'] : '';
+  if ($s === 'name') { $n = trim(isset($r['n']) ? $r['n'] : ''); $n = $n !== '' ? preg_split('/\s+/', $n)[0] : ''; return $n !== '' ? $n : ($fb !== '' ? $fb : 'there'); }
+  if ($s === 'fullname') { $n = trim(isset($r['n']) ? $r['n'] : ''); return $n !== '' ? $n : ($fb !== '' ? $fb : 'there'); }
+  if ($s === 'phone') return '+' . $r['p'];
+  if ($s === 'col') { $k = isset($src['v']) ? $src['v'] : ''; $v = isset($r['v'][$k]) ? trim((string)$r['v'][$k]) : ''; return $v !== '' ? $v : ($fb !== '' ? $fb : '-'); }
+  return isset($src['v']) ? (string)$src['v'] : '';
+}
+/* sends the next people of running campaigns in small batches; stops after $secs seconds. Only one runs at a time. */
+function wb_tick($secs) {
+  $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
+  $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
+  foreach (jread(wb_dir() . '/camps.json', array()) as $meta) {
+    if (microtime(true) > $end) break;
+    if (!in_array($meta['st'], array('running', 'scheduled'), true)) continue;
+    $id = $meta['id'];
+    while (microtime(true) < $end) {
+      $cp = jread(wb_camp_file($id), array()); if (!$cp) break;
+      if ($cp['st'] === 'scheduled') { if ($cp['at'] > $now) break; wb_camp_mut($id, function (&$x) { if ($x['st'] === 'scheduled') { $x['st'] = 'running'; wb_camp_log($x, 'Started sending'); } }); wb_camp_meta($id, 'running'); continue; }
+      if ($cp['st'] !== 'running') break;
+      if (empty($c['phone_id']) || empty($c['tok'])) { wb_camp_mut($id, function (&$x) { $x['st'] = 'paused'; wb_camp_log($x, 'Paused: WhatsApp is not connected'); }); wb_camp_meta($id, 'paused'); break; }
+      $todo = array(); foreach ($cp['r'] as $i => $r) { if ($r['s'] === 'q') { $todo[] = $i; if (count($todo) >= 25) break; } }
+      if (!$todo) { wb_camp_mut($id, function (&$x) { if ($x['st'] === 'running') { $x['st'] = 'done'; $x['done'] = time(); wb_camp_log($x, 'Finished sending'); } }); wb_camp_meta($id, 'done'); break; }
+      $convs = wb_convs(); $res = array(); $wids = array(); $cps = array(); $nOk = 0; $stop = '';
+      foreach ($todo as $i) {
+        if (microtime(true) > $end) break;
+        $r = $cp['r'][$i];
+        if (isset($convs[$r['p']]) && $convs[$r['p']]['opt'] === 'out') { $res[$i] = array('skip', '', 'Opted out (sent STOP)'); continue; }
+        $body = array(); foreach ($cp['vars'] as $vs) $body[] = wb_var($vs, $r);
+        $hdr = !empty($cp['hdr']['type']) ? array('type' => $cp['hdr']['type'], 'v' => $cp['hdr']['type'] === 'text' ? wb_var($cp['hdr'], $r) : (isset($cp['hdr']['v']) ? $cp['hdr']['v'] : '')) : null;
+        $btn = !empty($cp['btn']) ? wb_var($cp['btn'], $r) : null;
+        $m = wb_send_one($c, $r['p'], 'template', array('name' => $cp['tpl'], 'lang' => $cp['lang'], 'body' => $body, 'hdr' => $hdr, 'btn' => $btn), 'campaign');
+        $m['camp'] = $cp['name'];
+        wb_add_msg($r['p'], $m);
+        $ok = $m['st'] === 'sent'; $res[$i] = array($ok ? 'sent' : 'failed', $ok ? $m['w'] : '', $ok ? '' : $m['er']);
+        if ($ok) { $wids[$m['w']] = array($r['p'], $id, $i, time()); $nOk++; }
+        $cps[$r['p']] = array($m, array($id, $i, isset($r['n']) ? $r['n'] : ''));
+        $sent++;
+        if (!$ok && preg_match('/token expired|not connected|locked or restricted|blocked this account|permission/i', $m['er'])) { $stop = $m['er']; break; }
+        usleep(40000);
+      }
+      if ($wids) wb_wid_many($wids);
+      if ($nOk) wb_stat('out', $nOk);
+      if ($cps) jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($cps) { $now = wb_ms(); foreach ($cps as $p => $x) { $cv = isset($all[$p]) ? $all[$p] : wb_conv_new($p); wb_conv_out($cv, $x[0], $x[1]); $cv['u'] = $now; $all[$p] = $cv; } });
+      wb_camp_mut($id, function (&$x) use ($res, $stop) { foreach ($res as $i => $v) { $x['r'][$i]['s'] = $v[0]; $x['r'][$i]['w'] = $v[1]; $x['r'][$i]['t'] = time(); if ($v[2] !== '') $x['r'][$i]['er'] = $v[2]; else unset($x['r'][$i]['er']); } if ($stop !== '' && $x['st'] === 'running') { $x['st'] = 'paused'; wb_camp_log($x, 'Paused: ' . $stop); } });
+      if ($stop !== '') { wb_camp_meta($id, 'paused'); break; }
+    }
+  }
+  flock($lk, LOCK_UN); fclose($lk);
+  return $sent;
+}
+function wb_camp_meta($id, $st) { jmutate(wb_dir() . '/camps.json', array(), function (&$l) use ($id, $st) { foreach ($l as &$m) if ($m['id'] === $id) $m['st'] = $st; }); }
+function wb_camp_public($cp, $full) {
+  $o = $cp; unset($o['r']); if (!$full) unset($o['log']);
+  if ($full) { $o['r'] = array(); foreach ($cp['r'] as $r) $o['r'][] = array('p' => $r['p'], 'n' => isset($r['n']) ? $r['n'] : '', 's' => $r['s'], 'er' => isset($r['er']) ? $r['er'] : '', 'rep' => !empty($r['rep']), 't' => isset($r['t']) ? $r['t'] : 0); }
+  return $o;
+}
+
+/* ---------- templates ---------- */
+function wb_tpl_norm($t) {
+  $o = array('id' => (string)$t['id'], 'name' => $t['name'], 'lang' => $t['language'], 'cat' => isset($t['category']) ? $t['category'] : '', 'status' => isset($t['status']) ? $t['status'] : '', 'reason' => isset($t['rejected_reason']) && $t['rejected_reason'] !== 'NONE' ? $t['rejected_reason'] : '', 'components' => isset($t['components']) ? $t['components'] : array(), 'quality' => isset($t['quality_score']['score']) ? $t['quality_score']['score'] : '', 'u' => time());
+  return $o;
+}
+function wb_tpl_build($t, $c) {
+  global $DATA;
+  $cat = strtoupper(isset($t['cat']) ? $t['cat'] : 'MARKETING'); if (!in_array($cat, array('MARKETING', 'UTILITY', 'AUTHENTICATION'), true)) fail('Choose a category.');
+  if ($cat === 'AUTHENTICATION') return array($cat, array(array('type' => 'BODY', 'add_security_recommendation' => true), array('type' => 'FOOTER', 'code_expiration_minutes' => max(1, min(90, (int)(isset($t['expiry']) ? $t['expiry'] : 10)))), array('type' => 'BUTTONS', 'buttons' => array(array('type' => 'OTP', 'otp_type' => 'COPY_CODE', 'text' => 'Copy code')))));
+  $cs = array(); $h = isset($t['header']) && is_array($t['header']) ? $t['header'] : array('type' => 'none');
+  if ($h['type'] === 'text' && trim($h['text']) !== '') { $x = array('type' => 'HEADER', 'format' => 'TEXT', 'text' => mb_substr(trim($h['text']), 0, 60)); if (strpos($x['text'], '{{1}}') !== false) $x['example'] = array('header_text' => array(trim(isset($h['ex']) && $h['ex'] !== '' ? $h['ex'] : 'Komal'))); $cs[] = $x; }
+  elseif (in_array($h['type'], array('image', 'video', 'document'), true)) {
+    $hd = isset($h['handle']) ? (string)$h['handle'] : '';
+    if ($hd === '' && !empty($h['b64'])) {   /* sample file → Meta's resumable upload → a handle Meta keeps with the template */
+      if (empty($c['app_id'])) fail('To add a picture / video / PDF header, add your Meta App ID in WhatsApp → Connect first.');
+      $bytes = base64_decode(preg_replace('/[^A-Za-z0-9+\/=]/', '', $h['b64'])); $mime = isset($h['mime']) ? $h['mime'] : 'image/jpeg';
+      if (strlen($bytes) > 15000000) fail('The sample file is too big (max 15 MB).');
+      list(, $j, $err) = wb_api('POST', $c['app_id'] . '/uploads?file_length=' . strlen($bytes) . '&file_type=' . rawurlencode($mime), array(), wb_tok($c)); if ($err !== '') fail('Sample upload: ' . $err);
+      $ch = curl_init(wb_graph() . '/' . $j['id']); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array('Authorization: OAuth ' . wb_tok($c), 'file_offset: 0', 'Content-Type: application/octet-stream'), CURLOPT_POSTFIELDS => $bytes));
+      $u = json_decode((string)curl_exec($ch), true); curl_close($ch); $hd = isset($u['h']) ? $u['h'] : ''; if ($hd === '') fail('Meta did not accept the sample file.');
+    }
+    if ($hd === '') fail('Add a sample picture / video / PDF for the header.');
+    $cs[] = array('type' => 'HEADER', 'format' => strtoupper($h['type']), 'example' => array('header_handle' => array($hd)));
+  }
+  $body = trim(isset($t['body']) ? $t['body'] : ''); if ($body === '') fail('Write the message text.'); if (mb_strlen($body) > 1024) fail('The message text can be at most 1024 characters.');
+  preg_match_all('/\{\{(\d+)\}\}/', $body, $mm); $nv = $mm[1] ? max(array_map('intval', $mm[1])) : 0;
+  for ($i = 1; $i <= $nv; $i++) if (strpos($body, '{{' . $i . '}}') === false) fail('Variables must go in order: {{1}}, {{2}}, {{3}}… ({{' . $i . '}} is missing).');
+  $b = array('type' => 'BODY', 'text' => $body);
+  if ($nv) { $ex = array(); for ($i = 0; $i < $nv; $i++) $ex[] = isset($t['ex'][$i]) && trim($t['ex'][$i]) !== '' ? trim($t['ex'][$i]) : ($i === 0 ? 'Komal' : 'sample ' . ($i + 1)); $b['example'] = array('body_text' => array($ex)); }
+  $cs[] = $b;
+  if (isset($t['footer']) && trim($t['footer']) !== '') $cs[] = array('type' => 'FOOTER', 'text' => mb_substr(trim($t['footer']), 0, 60));
+  $bs = array();
+  foreach (isset($t['buttons']) && is_array($t['buttons']) ? array_slice($t['buttons'], 0, 10) : array() as $x) {
+    $tx = mb_substr(trim(isset($x['text']) ? $x['text'] : ''), 0, 25); if ($tx === '') continue;
+    if ($x['type'] === 'URL') { $u = trim($x['url']); if (!preg_match('#^https?://#', $u)) fail('Button "' . $tx . '": the link must start with https://'); $o = array('type' => 'URL', 'text' => $tx, 'url' => $u); if (strpos($u, '{{1}}') !== false) $o['example'] = array(str_replace('{{1}}', isset($x['ex']) && $x['ex'] !== '' ? $x['ex'] : 'demo', $u)); $bs[] = $o; }
+    elseif ($x['type'] === 'PHONE_NUMBER') { $ph = wb_phone($x['phone'], isset($c['cc']) ? $c['cc'] : '91'); if ($ph === '') fail('Button "' . $tx . '": add a phone number.'); $bs[] = array('type' => 'PHONE_NUMBER', 'text' => $tx, 'phone_number' => '+' . $ph); }
+    else $bs[] = array('type' => 'QUICK_REPLY', 'text' => $tx);
+  }
+  if ($bs) $cs[] = array('type' => 'BUTTONS', 'buttons' => $bs);
+  return array($cat, $cs);
+}
+
+/* ---------- logged-in actions (wb_*) ---------- */
+function wb_private($act, $d, $ME, $IS_ADMIN) {
+  global $DATA, $BASE;
+  if (!wb_is_team($ME, $IS_ADMIN)) {
+    if ($act === 'wb_me') out(array('ok' => true, 'team' => false));
+    fail('NO_ACCESS: WhatsApp Business is only for the Crecapo team.');
+  }
+  @set_time_limit(120);
+  $c = wb_cfg(); $cc = isset($c['cc']) ? $c['cc'] : '91';
+  $who = trim(isset($ME['name']) && $ME['name'] !== '' ? $ME['name'] : (isset($ME['email']) ? $ME['email'] : 'Team'));
+  $hook = $BASE . '/lb-server.php?wa=hook';
+
+  if ($act === 'wb_me') {
+    if (empty($c['verify']) || empty($c['tick'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); if (empty($x['tick'])) $x['tick'] = bin2hex(random_bytes(16)); return $x; });
+    $ai = wb_ai_cfg($c); $hl = jread(wb_dir() . '/hook-last.json', array());
+    $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'me' => $who,
+      'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '',
+      'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
+      'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
+      'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)ai_platform());
+    if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; }
+    out($o);
+  }
+  if ($act === 'wb_connect') {
+    if (!$IS_ADMIN) fail('Only the super admin can connect or change the WhatsApp number.');
+    if (!empty($d['remove'])) { wb_cfg_mut(function (&$x) { unset($x['tok'], $x['tok_tail'], $x['sub_ok']); }); out(array('ok' => true)); }
+    $pid = preg_replace('/\D/', '', (string)(isset($d['phone_id']) ? $d['phone_id'] : '')); $wid = preg_replace('/\D/', '', (string)(isset($d['waba_id']) ? $d['waba_id'] : '')); $aid = preg_replace('/\D/', '', (string)(isset($d['app_id']) ? $d['app_id'] : ''));
+    if (strlen($pid) < 8) fail('Paste the Phone number ID (a long number from Meta → WhatsApp → API Setup).');
+    if (strlen($wid) < 8) fail('Paste the WhatsApp Business Account ID.');
+    $tok = trim((string)(isset($d['token']) ? $d['token'] : '')); if ($tok === '') $tok = wb_tok($c); if (strlen($tok) < 30) fail('Paste the permanent access token (System User token).');
+    $sec = trim((string)(isset($d['app_secret']) ? $d['app_secret'] : ''));
+    if ($sec !== '' && !preg_match('/^[a-f0-9]{32}$/', $sec)) fail('The App Secret is a 32-letter code from Meta → App settings → Basic.');
+    if ($sec === '' && empty($c['app_secret'])) fail('Paste the App Secret (Meta → App settings → Basic) — it proves messages really come from Meta.');
+    list(, $j, $err) = wb_api('GET', $pid . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,name_status', null, $tok);
+    if ($err !== '') fail('Meta did not accept these details: ' . $err);
+    list(, , $serr) = wb_api('POST', $wid . '/subscribed_apps', array(), $tok);   /* without this Meta never sends incoming messages */
+    $c = wb_cfg_mut(function (&$x) use ($pid, $wid, $aid, $tok, $sec, $j, $serr, $DATA, $d) {
+      $x['phone_id'] = $pid; $x['waba_id'] = $wid; $x['app_id'] = $aid; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4);
+      if ($sec !== '') $x['app_secret'] = ai_enc($sec, $DATA);
+      $x['display'] = isset($j['display_phone_number']) ? $j['display_phone_number'] : ''; $x['vname'] = isset($j['verified_name']) ? $j['verified_name'] : '';
+      $x['quality'] = isset($j['quality_rating']) ? $j['quality_rating'] : ''; $x['limit'] = isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '';
+      $x['sub_ok'] = $serr === ''; $x['connected_at'] = time();
+      if (isset($d['cc']) && preg_match('/^\d{1,4}$/', (string)$d['cc'])) $x['cc'] = (string)$d['cc'];
+      return $x;
+    });
+    out(array('ok' => true, 'display' => $c['display'], 'vname' => $c['vname'], 'sub_ok' => $c['sub_ok'], 'sub_err' => $serr));
+  }
+  if ($act === 'wb_refresh') {
+    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier'); if ($err !== '') fail($err);
+    wb_cfg_mut(function (&$x) use ($j) { foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; });
+    out(array('ok' => true));
+  }
+  if ($act === 'wb_team') {
+    if (!$IS_ADMIN) fail('Only the super admin can change who uses WhatsApp.');
+    $l = array(); foreach (isset($d['emails']) && is_array($d['emails']) ? $d['emails'] : array() as $e) { $e = strtolower(trim((string)$e)); if (filter_var($e, FILTER_VALIDATE_EMAIL)) $l[] = $e; }
+    wb_cfg_mut(function (&$x) use ($l) { $x['team'] = array_values(array_unique($l)); }); out(array('ok' => true, 'team_list' => array_values(array_unique($l))));
+  }
+
+  /* ----- inbox ----- */
+  if ($act === 'wb_poll') {
+    $since = (int)(isset($d['since']) ? $d['since'] : 0); $open = wb_phone(isset($d['open']) ? $d['open'] : '', '');
+    $all = wb_convs(); $out = array(); $now = wb_ms();
+    foreach ($all as $p => $cv) if ($cv['u'] > $since) $out[] = $cv;
+    usort($out, function ($a, $b) { return $b['t'] - $a['t']; }); if ($since === 0) $out = array_slice($out, 0, 3000);
+    $r = array('ok' => true, 'now' => $now, 'convs' => $out);
+    if ($open !== '') { clearstatcache(); $mf = wb_mfile($open); if ($since === 0 || !empty($d['full']) || (file_exists($mf) && filemtime($mf) * 1000 >= $since - 2000)) $r['msgs'] = array_slice(wb_msgs($open), -500); }
+    if (!empty($d['stats'])) { $s = jread(wb_dir() . '/stats.json', array()); $r['stats'] = $s; $r['total'] = count($all); }
+    $hasRun = false; foreach (jread(wb_dir() . '/camps.json', array()) as $m) if (in_array($m['st'], array('running', 'scheduled'), true)) $hasRun = true;
+    $r['running'] = $hasRun;
+    out($r);
+  }
+  if ($act === 'wb_tick') { out(array('ok' => true, 'sent' => wb_tick(8))); }
+  if ($act === 'wb_read') {
+    $p = wb_phone($d['p'], ''); $lastIn = '';
+    foreach (array_reverse(array_slice(wb_msgs($p), -50)) as $m) if ($m['d'] === 'in' && !empty($m['w'])) { $lastIn = $m['w']; break; }
+    wb_conv($p, function (&$cv) { $cv['un'] = 0; });
+    if ($lastIn !== '' && !empty($c['phone_id'])) wb_api('POST', $c['phone_id'] . '/messages', array('messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $lastIn));   /* blue ticks for the customer */
+    out(array('ok' => true));
+  }
+  if ($act === 'wb_conv') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter a valid WhatsApp number with country code.');
+    $set = isset($d['set']) && is_array($d['set']) ? $d['set'] : array();
+    $cv = wb_conv($p, function (&$cv) use ($set, $who) {
+      if (array_key_exists('ai', $set)) { $cv['ai'] = (bool)$set['ai']; if ($set['ai']) { $cv['human'] = false; $cv['hand'] = false; $cv['aiN'] = 0; } }
+      if (!empty($set['take'])) { $cv['human'] = true; $cv['ai'] = false; $cv['hand'] = false; $cv['agent'] = $who; }
+      if (array_key_exists('release', $set)) { $cv['human'] = false; $cv['agent'] = ''; }
+      if (isset($set['n'])) { $cv['n'] = mb_substr(trim((string)$set['n']), 0, 60); $cv['nAuto'] = false; }
+      if (isset($set['opt']) && in_array($set['opt'], array('in', 'out', ''), true)) $cv['opt'] = $set['opt'];
+      if (isset($set['note'])) $cv['note'] = mb_substr((string)$set['note'], 0, 2000);
+      if (isset($set['star'])) $cv['star'] = (bool)$set['star'];
+      if (isset($set['done'])) $cv['done'] = (bool)$set['done'];
+    });
+    out(array('ok' => true, 'conv' => $cv));
+  }
+  if ($act === 'wb_send') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter a valid WhatsApp number with country code.');
+    $all = wb_convs(); $cv = isset($all[$p]) ? $all[$p] : wb_conv_new($p);
+    $open = $cv['lastIn'] > 0 && (wb_ms() - $cv['lastIn']) < 24 * 3600 * 1000;
+    if (!empty($d['tpl'])) {
+      if ($cv['opt'] === 'out') fail('This customer opted out (sent STOP). Don\'t message them unless they write to you again.');
+      $t = $d['tpl']; $ok = false; foreach (jread(wb_dir() . '/tpls.json', array()) as $x) if ($x['name'] === $t['name'] && $x['lang'] === $t['lang'] && $x['status'] === 'APPROVED') $ok = true;
+      if (!$ok) fail('Only templates approved by Meta can be sent.');
+      $body = array(); foreach (isset($t['body']) && is_array($t['body']) ? $t['body'] : array() as $v) $body[] = mb_substr((string)$v, 0, 1000);
+      list($w, $err, $m) = wb_deliver($p, 'template', array('name' => $t['name'], 'lang' => $t['lang'], 'body' => $body, 'hdr' => isset($t['hdr']) ? $t['hdr'] : null, 'btn' => isset($t['btn']) ? (string)$t['btn'] : null), $who);
+    } else {
+      if (!$open) fail('WINDOW: More than 24 hours since this customer last wrote (or they never wrote). WhatsApp only allows an approved template now — click "Use template".');
+      if (!empty($d['media'])) {
+        $md = $d['media']; $mime = (string)$md['mime']; $name = preg_replace('/[^\w. -]/u', '', (string)$md['name']) ?: 'file';
+        $bytes = base64_decode(preg_replace('/[^A-Za-z0-9+\/=]/', '', (string)$md['b64'])); if ($bytes === '' || strlen($bytes) > 16000000) fail('The file must be under 16 MB.');
+        $type = preg_match('#^image/(jpeg|png)$#', $mime) ? 'image' : (preg_match('#^video/(mp4|3gpp)$#', $mime) ? 'video' : (preg_match('#^audio/#', $mime) ? 'audio' : 'document'));
+        list($mid, $err) = wb_upload_media($c, $bytes, $mime, $name); if ($err !== '') fail($err);
+        $local = wb_id(); file_put_contents(wb_dir() . '/media/' . $local . '.bin', $bytes); file_put_contents(wb_dir() . '/media/' . $local . '.mime', $mime);
+        list($w, $err, $m) = wb_deliver($p, 'media', array('type' => $type, 'mid' => $mid, 'cap' => mb_substr(trim((string)(isset($d['text']) ? $d['text'] : '')), 0, 1000), 'mime' => $mime, 'name' => $name, 'local' => $local), $who);
+      } else {
+        $text = trim((string)(isset($d['text']) ? $d['text'] : '')); if ($text === '') fail('Type a message.');
+        list($w, $err, $m) = wb_deliver($p, 'text', array('text' => mb_substr($text, 0, 4096)), $who);
+      }
+    }
+    if ($err !== '') fail($err);
+    out(array('ok' => true, 'msg' => $m));
+  }
+  if ($act === 'wb_media') {
+    $id = (string)(isset($d['id']) ? $d['id'] : ''); $local = (string)(isset($d['local']) ? $d['local'] : '');
+    if ($local !== '' && preg_match('/^[a-f0-9]{12}$/', $local) && file_exists(wb_dir() . '/media/' . $local . '.bin')) out(array('ok' => true, 'mime' => (string)@file_get_contents(wb_dir() . '/media/' . $local . '.mime'), 'b64' => base64_encode(file_get_contents(wb_dir() . '/media/' . $local . '.bin'))));
+    if (!preg_match('/^\d{5,30}$/', $id)) fail('Bad media');
+    $cf = wb_dir() . '/media/m' . $id; if (file_exists($cf . '.bin')) out(array('ok' => true, 'mime' => (string)@file_get_contents($cf . '.mime'), 'b64' => base64_encode(file_get_contents($cf . '.bin'))));
+    list(, $j, $err) = wb_api('GET', $id); if ($err !== '') fail('This file is no longer on Meta (they keep files about 30 days). ' . $err);
+    list(, $b, $err) = wb_api('GET', $j['url'], null, null, true); if ($err !== '') fail($err);
+    file_put_contents($cf . '.bin', $b['bytes']); file_put_contents($cf . '.mime', isset($j['mime_type']) ? $j['mime_type'] : $b['mime']);
+    out(array('ok' => true, 'mime' => isset($j['mime_type']) ? $j['mime_type'] : $b['mime'], 'b64' => base64_encode($b['bytes'])));
+  }
+
+  /* ----- templates ----- */
+  if ($act === 'wb_tpls') {
+    if (!empty($d['sync'])) {
+      if (empty($c['waba_id'])) fail('Connect WhatsApp first.');
+      $list = array(); $url = $c['waba_id'] . '/message_templates?fields=id,name,language,status,category,components,rejected_reason,quality_score&limit=200';
+      for ($i = 0; $i < 15 && $url; $i++) { list(, $j, $err) = wb_api('GET', $url); if ($err !== '') fail($err); foreach (isset($j['data']) ? $j['data'] : array() as $t) $list[] = wb_tpl_norm($t); $url = isset($j['paging']['next']) ? $j['paging']['next'] : ''; }
+      jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($list) { $drafts = array_values(array_filter($ts, function ($t) { return !empty($t['local']); })); $ts = array_merge($drafts, $list); });
+    }
+    out(array('ok' => true, 'tpls' => jread(wb_dir() . '/tpls.json', array())));
+  }
+  if ($act === 'wb_tpl_save') {
+    $t = isset($d['tpl']) && is_array($d['tpl']) ? $d['tpl'] : array();
+    $name = strtolower(trim((string)(isset($t['name']) ? $t['name'] : ''))); $name = preg_replace('/[^a-z0-9_]/', '_', $name);
+    if (!preg_match('/^[a-z0-9_]{1,512}$/', $name) || trim($name, '_') === '') fail('Template name: only small letters, numbers and _ (e.g. webinar_reminder).');
+    $lang = preg_replace('/[^A-Za-z_]/', '', (string)(isset($t['lang']) ? $t['lang'] : 'en')) ?: 'en';
+    list($cat, $cs) = wb_tpl_build($t, $c);
+    $editId = isset($t['id']) ? (string)$t['id'] : ''; $isMeta = $editId !== '' && preg_match('/^\d+$/', $editId);
+    $src = $t; if (isset($src['header']['b64'])) unset($src['header']['b64'], $src['header']['fname']);
+    $draft = array('id' => $isMeta ? $editId : ($editId !== '' ? $editId : 'local-' . wb_id()), 'name' => $name, 'lang' => $lang, 'cat' => $cat, 'status' => 'DRAFT', 'reason' => '', 'components' => $cs, 'local' => true, 'u' => time(), 'src' => $src);
+    if (empty($d['submit'])) {
+      if ($isMeta) fail('A template already sent to Meta can only be changed by submitting it again.');
+      jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($draft) { foreach ($ts as $i => $x) if ($x['id'] === $draft['id']) { $ts[$i] = $draft; return; } array_unshift($ts, $draft); });
+      out(array('ok' => true, 'tpl' => $draft));
+    }
+    if (empty($c['waba_id'])) fail('Connect WhatsApp first.');
+    if ($isMeta) { list(, $j, $err) = wb_api('POST', $editId, array('category' => $cat, 'components' => $cs)); $newId = $editId; }
+    else { list(, $j, $err) = wb_api('POST', $c['waba_id'] . '/message_templates', array('name' => $name, 'language' => $lang, 'category' => $cat, 'components' => $cs)); $newId = isset($j['id']) ? (string)$j['id'] : ''; }
+    if ($err !== '') fail($err);
+    $saved = array('id' => $newId, 'name' => $name, 'lang' => $lang, 'cat' => isset($j['category']) ? $j['category'] : $cat, 'status' => isset($j['status']) ? $j['status'] : 'PENDING', 'reason' => '', 'components' => $cs, 'u' => time());
+    jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($saved, $editId) { $ts = array_values(array_filter($ts, function ($x) use ($saved, $editId) { return $x['id'] !== $editId && $x['id'] !== $saved['id']; })); array_unshift($ts, $saved); });
+    out(array('ok' => true, 'tpl' => $saved));
+  }
+  if ($act === 'wb_tpl_del') {
+    $id = (string)(isset($d['id']) ? $d['id'] : ''); $ts = jread(wb_dir() . '/tpls.json', array()); $t = null; foreach ($ts as $x) if ($x['id'] === $id) $t = $x; if (!$t) fail('Template not found.');
+    if (empty($t['local'])) { list(, , $err) = wb_api('DELETE', $c['waba_id'] . '/message_templates?name=' . rawurlencode($t['name']) . '&hsm_id=' . rawurlencode($t['id'])); if ($err !== '') fail($err); }
+    jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($id) { $ts = array_values(array_filter($ts, function ($x) use ($id) { return $x['id'] !== $id; })); });
+    out(array('ok' => true));
+  }
+
+  /* ----- campaigns ----- */
+  if ($act === 'wb_camps') {
+    $o = array(); foreach (jread(wb_dir() . '/camps.json', array()) as $m) { $cp = wb_camp_load($m['id']); if ($cp) $o[] = wb_camp_public($cp, false); }
+    out(array('ok' => true, 'camps' => $o));
+  }
+  if ($act === 'wb_camp') { $cp = wb_camp_load((string)$d['id']); if (!$cp) fail('Campaign not found.'); out(array('ok' => true, 'camp' => wb_camp_public($cp, true))); }
+  if ($act === 'wb_camp_save') {
+    $x = isset($d['camp']) && is_array($d['camp']) ? $d['camp'] : array(); $go = isset($d['go']) ? (string)$d['go'] : 'draft';
+    $name = mb_substr(trim((string)(isset($x['name']) ? $x['name'] : '')), 0, 80); if ($name === '') fail('Give the campaign a name.');
+    $tpl = (string)(isset($x['tpl']) ? $x['tpl'] : ''); $lang = (string)(isset($x['lang']) ? $x['lang'] : ''); $tp = null;
+    foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $tpl && $t['lang'] === $lang) $tp = $t;
+    if ($go !== 'draft') { if (!$tp) fail('Choose a template.'); if ($tp['status'] !== 'APPROVED') fail('Only templates approved by Meta can be used in a campaign. "' . $tpl . '" is ' . strtolower($tp['status']) . '.'); if (empty($x['consent'])) fail('Tick the box to confirm these people agreed to get WhatsApp messages from you (opt-in). WhatsApp requires it.'); }
+    $convs = wb_convs(); $rs = array(); $seen = array();
+    foreach (isset($x['recips']) && is_array($x['recips']) ? array_slice($x['recips'], 0, 20000) : array() as $r) {
+      $p = wb_phone(isset($r['p']) ? $r['p'] : '', $cc); if ($p === '' || isset($seen[$p])) continue; $seen[$p] = 1;
+      $v = array(); if (isset($r['v']) && is_array($r['v'])) foreach (array_slice($r['v'], 0, 30, true) as $k => $vv) $v[mb_substr((string)$k, 0, 40)] = mb_substr((string)$vv, 0, 300);
+      $o = array('p' => $p, 'n' => mb_substr(trim((string)(isset($r['n']) ? $r['n'] : '')), 0, 60), 'v' => $v, 's' => 'q');
+      if (isset($convs[$p]) && $convs[$p]['opt'] === 'out') { $o['s'] = 'skip'; $o['er'] = 'Opted out (sent STOP)'; }
+      $rs[] = $o;
+    }
+    if ($go !== 'draft' && !$rs) fail('Add at least one contact with a WhatsApp number.');
+    $vars = array(); foreach (isset($x['vars']) && is_array($x['vars']) ? array_slice($x['vars'], 0, 20) : array() as $v) $vars[] = array('src' => (string)$v['src'], 'v' => mb_substr((string)(isset($v['v']) ? $v['v'] : ''), 0, 500), 'fb' => mb_substr((string)(isset($v['fb']) ? $v['fb'] : ''), 0, 60));
+    $at = (int)(isset($x['at']) ? $x['at'] : 0); if ($go === 'schedule' && $at < time() + 60) fail('Pick a time at least 1 minute from now.');
+    $id = isset($x['id']) && preg_match('/^[a-f0-9]{12}$/', (string)$x['id']) ? (string)$x['id'] : wb_id();
+    $f = wb_camp_file($id); $old = jread($f, array());
+    if ($old && !in_array($old['st'], array('draft', 'scheduled'), true)) fail('This campaign already started — duplicate it to send again.');
+    $cp = array('id' => $id, 'name' => $name, 'tpl' => $tpl, 'lang' => $lang, 'cat' => $tp ? $tp['cat'] : '', 'vars' => $vars, 'hdr' => isset($x['hdr']) && is_array($x['hdr']) ? array('type' => (string)$x['hdr']['type'], 'src' => isset($x['hdr']['src']) ? (string)$x['hdr']['src'] : 'text', 'v' => mb_substr((string)(isset($x['hdr']['v']) ? $x['hdr']['v'] : ''), 0, 1000), 'fb' => '') : null,
+      'btn' => isset($x['btn']) && is_array($x['btn']) && !empty($x['btn']['src']) ? array('src' => (string)$x['btn']['src'], 'v' => mb_substr((string)(isset($x['btn']['v']) ? $x['btn']['v'] : ''), 0, 300), 'fb' => '') : null,
+      'r' => $rs, 'st' => $go === 'now' ? 'running' : ($go === 'schedule' ? 'scheduled' : 'draft'), 'at' => $go === 'now' ? time() : $at, 'created' => $old ? $old['created'] : time(), 'by' => $who, 'log' => $old ? $old['log'] : array(), 'consent' => !empty($x['consent']));
+    wb_camp_log($cp, $go === 'now' ? 'Started by ' . $who . ' (' . count($rs) . ' contacts)' : ($go === 'schedule' ? 'Scheduled by ' . $who . ' for ' . gmdate('Y-m-d H:i', $at) . ' UTC' : 'Saved as draft by ' . $who));
+    jwrite($f, $cp); @unlink(preg_replace('/\.json$/', '.st', $f));
+    jmutate(wb_dir() . '/camps.json', array(), function (&$l) use ($cp) { $l = array_values(array_filter($l, function ($m) use ($cp) { return $m['id'] !== $cp['id']; })); array_unshift($l, array('id' => $cp['id'], 'st' => $cp['st'])); });
+    if ($go === 'now') wb_tick(8);
+    out(array('ok' => true, 'camp' => wb_camp_public(wb_camp_load($id), false)));
+  }
+  if ($act === 'wb_camp_act') {
+    $id = (string)$d['id']; $do = (string)$d['do']; $cp = wb_camp_load($id); if (!$cp) fail('Campaign not found.'); $failedNow = array(); foreach ($cp['r'] as $i => $r) if ($r['s'] === 'failed') $failedNow[$i] = isset($r['er']) ? $r['er'] : '';
+    if ($do === 'delete') { if (!in_array($cp['st'], array('draft', 'cancelled'), true)) fail('Only drafts and cancelled campaigns can be deleted — finished ones stay as history.'); @unlink(wb_camp_file($id)); jmutate(wb_dir() . '/camps.json', array(), function (&$l) use ($id) { $l = array_values(array_filter($l, function ($m) use ($id) { return $m['id'] !== $id; })); }); out(array('ok' => true)); }
+    $new = array('pause' => 'paused', 'resume' => 'running', 'cancel' => 'cancelled', 'retry' => 'running'); if (!isset($new[$do])) fail('Unknown action');
+    $cp = wb_camp_mut($id, function (&$x) use ($do, $new, $who, $failedNow) {
+      if ($do === 'pause' && !in_array($x['st'], array('running', 'scheduled'), true)) return $x;
+      if ($do === 'resume' && $x['st'] !== 'paused') return $x;
+      if ($do === 'cancel' && in_array($x['st'], array('done', 'cancelled'), true)) return $x;
+      if ($do === 'retry') { $n = 0; foreach ($failedNow as $i => $er) if (!preg_match('/opted|stopped marketing|can\'t receive/i', $er)) { $x['r'][$i]['s'] = 'q'; $x['r'][$i]['w'] = ''; unset($x['r'][$i]['er']); $n++; } if (!$n) return $x; wb_camp_log($x, 'Retry of ' . $n . ' failed by ' . $who); }
+      if ($do === 'resume' && $x['at'] > time()) $x['st'] = 'scheduled'; else $x['st'] = $new[$do];
+      if ($do !== 'retry') wb_camp_log($x, ucfirst($do === 'cancel' ? 'cancelled' : $do . 'd') . ' by ' . $who);
+      return $x;
+    });
+    wb_camp_meta($id, $cp['st']);
+    if ($cp['st'] === 'running') wb_tick(6);
+    out(array('ok' => true, 'camp' => wb_camp_public(wb_camp_load($id), false)));
+  }
+
+  /* ----- AI agent ----- */
+  if ($act === 'wb_ai_save') {
+    $a = isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array(); $def = wb_ai_defaults(); $o = array();
+    foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' ? 12000 : 400)); }
+    $o['memory'] = max(5, min(40, $o['memory'])); $o['h_after'] = max(0, min(50, $o['h_after']));
+    if (!in_array($o['provider'], array('', 'openai', 'claude', 'gemini', 'deepseek'), true)) $o['provider'] = '';
+    $key = trim((string)(isset($d['key']) ? $d['key'] : ''));
+    wb_cfg_mut(function (&$x) use (&$o, $key, $d, $DATA) {
+      if ($key !== '') { $x['ai_key'] = ai_enc($key, $DATA); $o['last4'] = substr($key, -4); }
+      if (!empty($d['nokey'])) { unset($x['ai_key']); $o['last4'] = ''; }
+      elseif (isset($x['ai']['last4']) && $key === '') $o['last4'] = $x['ai']['last4'];
+      $x['ai'] = $o;
+    });
+    out(array('ok' => true, 'ai' => $o));
+  }
+  if ($act === 'wb_ai_test') {
+    $ai = array_merge(wb_ai_cfg($c), isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array());
+    $h = array(); foreach (isset($d['msgs']) && is_array($d['msgs']) ? array_slice($d['msgs'], -30) : array() as $m) $h[] = array($m['d'] === 'in' ? 'in' : 'out', mb_substr((string)$m['tx'], 0, 2000));
+    $last = $h ? $h[count($h) - 1][1] : ''; $k = wb_handoff_kind($last);
+    if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain'])) out(array('ok' => true, 'reply' => $ai['h_msg'], 'handoff' => $k === 'ask' ? 'Customer asked for a person' : 'Customer complained'));
+    if (empty($c['ai_key']) && !ai_platform() && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
+    $r = wb_ai_reply($c, $ai, $h, isset($d['cname']) ? (string)$d['cname'] : '');
+    if ($r === '') fail('The AI returned nothing — check the API key and model.');
+    out(array('ok' => true, 'reply' => $r));
+  }
+  fail('Unknown WhatsApp action');
+}

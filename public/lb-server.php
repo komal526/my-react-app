@@ -158,6 +158,8 @@ $d = json_decode($raw ? $raw : '{}', true);
 if (!is_array($d)) $d = array();
 $act = isset($d['action']) ? $d['action'] : (isset($_GET['action']) ? $_GET['action'] : 'info');
 $cfg = jread($DATA . '/config.json', array());
+/* v210: WhatsApp Business — Meta's webhook (?wa=hook) and the campaign timer (?wa=tick) need no login; Meta's own signature is checked inside */
+if (isset($_GET['wa'])) { if (!file_exists(__DIR__ . '/lb-wa.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-wa.php is missing"}'; exit; } define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_public((string)$_GET['wa'], (string)$raw); exit; }
 /* Lead API for outside apps (GET ?api=…, key-authenticated) */
 if (isset($_GET['api'])) { if (!file_exists(__DIR__ . '/lb-api.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-api.php is missing"}'; exit; } require __DIR__ . '/lb-api.php'; }
 
@@ -312,6 +314,15 @@ function lb_geo($DATA, $ip) {
   $j = $code === 200 ? json_decode((string)$b, true) : null; if (!is_array($j) || empty($j['country_code'])) return null;
   $g = array('country' => clean_str(isset($j['country']) ? $j['country'] : '', 60), 'cc' => strtoupper(clean_str($j['country_code'], 3)), 'region' => clean_str(isset($j['region']) ? $j['region'] : '', 80), 'city' => clean_str(isset($j['city']) ? $j['city'] : '', 80),
     'lat' => isset($j['latitude']) ? round((float)$j['latitude'], 2) : null, 'lon' => isset($j['longitude']) ? round((float)$j['longitude'], 2) : null, 'src' => 'ip');
+  /* v205: a second, independent lookup. If the two disagree about the STATE, no state is saved (an honest "not sure"
+     is better than a wrong one — mobile data often comes out of another state's network) */
+  $c2 = curl_init('http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,regionName,countryCode');
+  curl_setopt_array($c2, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_USERAGENT => 'Crecapo'));
+  $b2 = curl_exec($c2); $code2 = curl_getinfo($c2, CURLINFO_HTTP_CODE); curl_close($c2); $j2 = $code2 === 200 ? json_decode((string)$b2, true) : null;
+  if (is_array($j2) && isset($j2['status']) && $j2['status'] === 'success' && !empty($j2['regionName']) && $g['region'] !== '') {
+    $n = function ($x) { return preg_replace('/[^a-z]/', '', strtolower(str_replace(array('National Capital Territory of ', 'NCT of '), '', $x))); };
+    if ($n($j2['regionName']) !== $n($g['region'])) { $g['region'] = ''; $g['city'] = ''; $g['unsure'] = true; }
+  }
   jmutate($cf, array(), function (&$c) use ($k, $g) { $c[$k] = array('t' => time(), 'g' => $g); if (count($c) > 8000) $c = array_slice($c, -6000, null, true); });
   return $g;
 }
@@ -328,6 +339,9 @@ if ($act === 'lead') {
   if (!$l) fail('No lead');
   $data = array();
   if (isset($l['data']) && is_array($l['data'])) foreach (array_slice($l['data'], 0, 40, true) as $fk => $fv) $data[clean_str($fk, 60)] = clean_str($fv, 4000);
+  /* v211: an EMPTY form is never saved — also for pages published before the browser check existed (tracking / consent fields don't count) */
+  $filled = 0; foreach ($data as $fk => $fv) { $v = trim((string)$fv); if ($v === '' || preg_match('/^(utm_|gclid|fbclid|_|lb_|page$|source$|ref$|referrer$|consent|agree|terms|privacy|geo|city_auto|state_auto|country_auto)/i', $fk) || preg_match('/^(on|off|yes|no|true|false|0|1|-|\+?\d{1,4})$/i', $v)) continue; $filled++; }
+  if (!$filled && empty($l['payment'])) fail('EMPTY: Please fill the form before submitting.');
   $lead = array(
     'lid' => preg_replace('/[^A-Za-z0-9]/', '', clean_str(isset($l['lid']) ? $l['lid'] : uniqid('L'), 40)),
     'form' => clean_str(isset($l['form']) ? $l['form'] : 'Form', 120), 'formId' => clean_str(isset($l['formId']) ? $l['formId'] : '', 40),
@@ -677,6 +691,8 @@ if (isset($ME['access']) && is_array($ME['access'])) {
   if ($act === 'domain' && empty($d['remove']) && !in_array('customdomain', $ME['access'], true)) fail('NO_ACCESS: Connecting your own domain isn\'t switched on for your account — ask your admin.');
 }
 
+/* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent) — only for the Crecapo team, checked inside */
+if (strpos((string)$act, 'wb_') === 0) { if (!file_exists(__DIR__ . '/lb-wa.php')) fail('lb-wa.php is missing next to lb-server.php — push all files to GitHub and run lb-deploy again.'); define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_private($act, $d, $ME, $IS_ADMIN); }
 /* v114: WhatsApp key — only for a logged-in account (these ran before the login check, so the key was saved under no account) */
 if ($IS_ADMIN && !file_exists(wa_file($DATA, $ME['uid'])) && file_exists(wa_file($DATA, ''))) { $w0 = jread(wa_file($DATA, ''), array()); if (!empty($w0['enc'])) { jwrite(wa_file($DATA, $ME['uid']), $w0); jwrite(wa_file($DATA, 'admin'), $w0); @chmod(wa_file($DATA, $ME['uid']), 0600); } @unlink(wa_file($DATA, '')); }
 if ($act === 'wa_get') { $w = jread(wa_file($DATA, $ME['uid']), array()); out(array('ok' => true, 'wa' => $w ? array('url' => $w['url'], 'hdr' => $w['hdr'], 'tail' => $w['tail']) : null)); }

@@ -8171,3 +8171,7 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
   .dash .wbi-grid,.dash .wbi-grid.no-info{grid-template-columns:1fr;height:calc(100vh - 140px)}.dash .wbi-grid.has-open .wbi-list{display:none}.dash .wbi-grid:not(.has-open) .wbi-chat{display:none}.dash .wbi-back{display:block}
   .dash .wbz-cols2,.dash .wbt-cats,.dash .wbt-send,.dash .wbc-rep,.dash .wba{grid-template-columns:1fr}.dash .wbc-var{grid-template-columns:1fr}.dash .wbz .wbc-var .wbc-fb{grid-column:auto}.dash .wbc-plist label{grid-template-columns:24px 1fr 110px}.dash .wbc-plist small{display:none}
   .dash .wbt-phone{width:100%}.dash .wbz .wbt-q{width:100%}.dash .wbc-tbl>div{grid-template-columns:1fr 1fr}}
+/* v211: drafts auto-delete countdown · forms parked with drafts */
+.dash .pc-ttl{font-style:normal;font-weight:600;opacity:.8}
+.dash .fm-parked{background:#fff8e6;border:1px solid #ffe3a3;color:#6b4a00;border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 14px}
+.dash .wbz-why{display:flex;gap:14px;align-items:flex-start;font-weight:500;line-height:1.55}.dash .wbz-why span{flex:1}.dash .wbz-why code{background:#fff;border-radius:5px;padding:1px 5px;font-size:12px}.dash .wbz-why button{flex:none;border:0;background:#fff;color:#b42318;border-radius:9px;padding:7px 12px;font-weight:800;cursor:pointer}

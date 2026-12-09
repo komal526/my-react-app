@@ -31,7 +31,14 @@ export default function WhatsApp({ leads = [] }) {
   const go = (t) => { setTab(t); try { sessionStorage.setItem("lb_wa_tab", t); } catch { /* private mode */ } };
 
   if (!me) return <div className="wbz wbz-boot"><WaLogo s={54} /><span>Opening WhatsApp…</span></div>;
-  if (!me.team) return <Suspense fallback={null}>{me.failed && err && !/NO_ACCESS|only for the Crecapo team/i.test(err) ? <div className="wbz-err">{err}</div> : null}<WaBrowser /></Suspense>;
+  if (!me.team) {
+    /* v211: say exactly why WhatsApp Business couldn't open (old server file on the VPS, or no PHP on localhost) */
+    const why = !me.failed || /NO_ACCESS|only for the Crecapo team/i.test(err) ? null
+      : /unknown action/i.test(err) ? <><b>The server on {location.host} is still running the OLD lb-server.php.</b> The new server files (<code>public/lb-server.php</code> and <code>public/lb-wa.php</code>) haven't reached it yet. Replace both files in your project, then <code>git add -A</code> → commit → <code>git push</code> → <code>lb-deploy</code>, and press Ctrl+Shift+R.</>
+      : /didn't answer correctly|lb-server\.php was not found|Couldn't reach/i.test(err) ? <><b>{/^(localhost|127\.)/.test(location.hostname) ? "localhost has no PHP server" : "The PHP server didn't answer"}.</b> WhatsApp Business runs on your server (lb-server.php). {/^(localhost|127\.)/.test(location.hostname) ? "Test it on crecapo.tech/whatsapp after lb-deploy — on npm run dev the PHP files are not run." : "Run lb-deploy again; if it stays, send this message."}</>
+      : <><b>WhatsApp Business couldn't open:</b> {err}</>;
+    return <Suspense fallback={null}>{why && <div className="wbz-err wbz-why"><span>{why}</span><button onClick={() => { setMe(null); load(); }}>Try again</button></div>}<WaBrowser /></Suspense>;
+  }
 
   const shared = { me, reloadMe: load, tpls: tpls || [], tplsLoaded: tpls !== null, loadTpls, go };
   return (

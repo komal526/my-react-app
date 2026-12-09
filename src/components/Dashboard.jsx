@@ -383,12 +383,32 @@ export default function Dashboard({ user, onLogout }) {
   const toDraft = (p) => {
     if (p.status === "published" && !window.confirm(`"${p.name}" is live. Move it to Drafts? The live website stays online — unpublish it first if you want it offline.`)) return;
     window.lbDeleted && window.lbDeleted(p.id);   /* v201: leaves the saved list on every device (it is in Drafts now) */
-    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages) } : x)));
+    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), drafted: Date.now() } : x)));
     setToast("📝 “" + p.name + "” moved to Drafts — open Drafts to save it back");
   };
   const keepDraft = (id) => { setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, kept: true } : p))); setToast("📝 Kept in Drafts — save it to your projects any time"); };
-  const saveDraft = (id) => { if (projects.filter((p) => !p.unsaved).length >= projLimit()) return alert(`Your plan allows ${limitText()} projects. Delete one to save this one.`), false; setProjects((ps) => ps.map(({ recovered, ...p }) => (p.id === id ? { ...p, unsaved: false, orig: undefined, kept: undefined, updated: Date.now() } : { ...p, ...(recovered ? { recovered } : {}) }))); setToast("✓ Saved to your projects"); return true; };
+  /* v211: saving a draft back works in ONE click — the "deleted" mark is replaced by a newer "brought back" mark on every device */
+  const saveDraft = (id) => { if (projects.filter((p) => !p.unsaved).length >= projLimit()) return alert(`Your plan allows ${limitText()} projects. Delete one to save this one.`), false; window.lbRestored && window.lbRestored(id); setProjects((ps) => ps.map(({ recovered, ...p }) => (p.id === id ? { ...p, unsaved: false, orig: undefined, kept: undefined, drafted: undefined, updated: Date.now() } : { ...p, ...(recovered ? { recovered } : {}) }))); setToast("✓ Saved to your projects"); return true; };
   const discardDraft = (id) => setProjects((ps) => ps.filter((p) => p.id !== id));
+  /* v211: deleting drafts for good (by you, or by itself 30 days after the last change) also deletes the forms that ONLY those
+     drafts used — their leads stay in Leads CRM. Forms used by any other project are never touched. */
+  const formIdsIn = (list) => { const s0 = new Set(); list.forEach((p) => p.pages.forEach((pg) => { const re = /data-lb-form-id="([\w-]+)"/g; let x; while ((x = re.exec(pg.html || ""))) s0.add(x[1]); })); return s0; };
+  const purgeDrafts = (ids) => {
+    const gone = new Set(ids), all = projRef.current || projects, used = formIdsIn(all.filter((p) => !gone.has(p.id))), own = formIdsIn(all.filter((p) => gone.has(p.id)));
+    const drop = forms.filter((f) => own.has(f.id) && !used.has(f.id));
+    drop.forEach((f) => window.lbDeleted && window.lbDeleted(f.id));
+    if (drop.length) onSaveForms(forms.filter((f) => !drop.some((d) => d.id === f.id)));
+    ids.forEach((id) => window.lbDeleted && window.lbDeleted(id));
+    setProjects((ps) => ps.filter((p) => !gone.has(p.id)));
+    return drop.length;
+  };
+  const DRAFT_DAYS = 30;
+  const draftAge = (p) => Date.now() - Math.max(p.drafted || 0, p.updated || 0);
+  useEffect(() => {   /* every draft gets a date; drafts untouched for 30 days are deleted for good */
+    if (projects.some((p) => p.unsaved && !p.drafted)) { setProjects((ps) => ps.map((p) => (p.unsaved && !p.drafted ? { ...p, drafted: Date.now() } : p))); return; }
+    const old = projects.filter((p) => p.unsaved && (p.kept || p.recovered) && p.id !== openId && draftAge(p) > DRAFT_DAYS * 864e5).map((p) => p.id);
+    if (old.length) { const nf = purgeDrafts(old); setToast(`🧹 ${old.length} draft${old.length === 1 ? "" : "s"} older than ${DRAFT_DAYS} days deleted${nf ? ` (and ${nf} form${nf === 1 ? "" : "s"} only they used)` : ""}`); }
+  }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
   /* "Use design": a fresh, independent project in MY account (the admin's original is never touched) */
   const useShared = async (sh) => {
     setShBusy(sh.id);
@@ -413,7 +433,7 @@ export default function Dashboard({ user, onLogout }) {
     if (p.unsaved) { if (!window.confirm(`Delete "${p.name}" for good? This can't be undone.`)) return; setProjects((ps) => ps.filter((x) => x.id !== p.id)); return; }
     if (!window.confirm(`Move "${p.name}" to Drafts?${p.status === "published" ? " The live website stays online — unpublish it first if you want it offline." : ""}\n\nYou can bring it back from Drafts any time, or delete it for good there.`)) return;
     window.lbDeleted && window.lbDeleted(p.id);
-    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: Date.now() } : x)));
+    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: Date.now(), drafted: Date.now() } : x)));
     setToast("🗑 “" + p.name + "” moved to Drafts — delete it for good from Drafts if you don't need it");
   };
   const rename = (p) => { const n = window.prompt("Name", p.name); if (n && n.trim()) patch(p.id, { name: n.trim() }); };
@@ -582,13 +602,13 @@ export default function Dashboard({ user, onLogout }) {
         {view !== "lms" && view !== "whatsapp" && <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
-        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onFixMobile={fixMobile} onCover={pickCover} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => window.confirm(`Delete "${p.name}" for good? It is removed from Drafts and can't be brought back here.`) && discardDraft(p.id)} leads={leads} events={evs} user={user}
+        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onFixMobile={fixMobile} onCover={pickCover} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => { if (!window.confirm(`Delete "${p.name}" for good? It is removed from Drafts and can't be brought back here.\n\nForms used only by this draft are deleted too (their leads stay in Leads CRM).`)) return; const nf = purgeDrafts([p.id]); setToast(`🗑 “${p.name}” deleted for good${nf ? ` with ${nf} form${nf === 1 ? "" : "s"} only it used` : ""}`); }} draftDays={(p) => Math.max(1, Math.ceil(DRAFT_DAYS - draftAge(p) / 864e5))} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl} onSaveForms={adoptProjectForms}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
         {view === "import" && <ImportPage admin={!!(me && me.role === "admin")} onTemplate={() => setView("templates")} onBack={() => setView("pages")} onFile={importFile} />}
         {view === "templates" && <Templates admin={!!(me && me.role === "admin")} projects={listed} mine={myTpl} onDeleteMine={(id) => putTpl(myTpl.filter((x) => x.id !== id))} onUse={(t) => applyTpl(t)} onSave={(t) => applyTpl(t, true)} />}
-        {view === "forms" && <Forms forms={forms} onUsePage={useFormOnPages} onSave={onSaveForms} onLive={onLiveForm} projects={listed} leads={leads} onAddToPage={addFormToPage} onLeads={() => setView("leads")} integ={integ} onIntegrations={() => setView("integrations")} />}
+        {view === "forms" && <Forms draftProjects={projects.filter((p) => p.unsaved)} forms={forms} onUsePage={useFormOnPages} onSave={onSaveForms} onLive={onLiveForm} projects={listed} leads={leads} onAddToPage={addFormToPage} onLeads={() => setView("leads")} integ={integ} onIntegrations={() => setView("integrations")} />}
         {view === "calendar" && <Calendar events={cal} onSave={onSaveCal} leads={leads} projects={listed} integ={integ} onInteg={onInteg} onAddToPage={addHtmlToPage} onPatchLead={patchLead} onDeleteLead={deleteLead} />}
         {view === "integrations" && <Integrations key={igTile} initial={igTile} integ={integ} onChange={onInteg} />}
         {view === "followups" && <FollowUps leads={leads} setLeads={(list) => { setLeads(list); saveLeads(E, list); }} onPipeline={() => { localStorage.setItem("lb_leads_view", "pipeline"); setView("leads"); }} />}

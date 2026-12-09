@@ -240,20 +240,23 @@ const asked = new Set();
    Anything else is never dropped: every copy that comes from the cloud is JOINED with this browser's list. */
 const DELK = "lb_dels_";
 const dels = () => { try { return (email && JSON.parse(_get.call(localStorage, DELK + email) || "{}")) || {}; } catch { return {}; } };
-export const isDeleted = (id) => !!(id && (dels()[id] || (tombs("lb_forms_")[id]) || (tombs("lb_cal_")[id])));
-const putDels = (d) => { if (!email) return; const keep = Object.entries(d).sort((a, b) => b[1] - a[1]).slice(0, 2000); try { localStorage.setItem(DELK + email, JSON.stringify(Object.fromEntries(keep))); } catch { /* full */ } };
-if (typeof window !== "undefined") window.lbDeleted = (id) => { if (!id) return; asked.add(id); putDels({ ...dels(), [id]: Date.now() }); };
+/* v211: a deletion is stored as +time, a "brought back" (saved again from Drafts) as -time. The newest one wins on every device,
+   so a project saved back from Drafts can't be removed again by an older "deleted" mark from the cloud. */
+const isDel = (d, id) => (Number(d[id]) || 0) > 0;
+export const isDeleted = (id) => !!(id && (isDel(dels(), id) || (tombs("lb_forms_")[id]) || (tombs("lb_cal_")[id])));
+const putDels = (d) => { if (!email) return; const keep = Object.entries(d).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2000); try { localStorage.setItem(DELK + email, JSON.stringify(Object.fromEntries(keep))); } catch { /* full */ } };
+if (typeof window !== "undefined") { window.lbDeleted = (id) => { if (!id) return; asked.add(id); putDels({ ...dels(), [id]: Date.now() }); }; window.lbRestored = (id) => { if (!id) return; asked.delete(id); putDels({ ...dels(), [id]: -Date.now() }); }; }
 function strictJoin(p, cv, lv) {
-  if (p === DELK) { const c = parse(cv), l = parse(lv); return c && l && typeof c === "object" && typeof l === "object" ? JSON.stringify({ ...c, ...l }) : null; }
+  if (p === DELK) { const c = parse(cv), l = parse(lv); if (!(c && l && typeof c === "object" && typeof l === "object")) return null; const o = { ...c }; Object.entries(l).forEach(([k2, v2]) => { if (!(k2 in o) || Math.abs(Number(v2) || 0) >= Math.abs(Number(o[k2]) || 0)) o[k2] = v2; }); return JSON.stringify(o); }
   if (!STRICT.includes(p)) return null;
   const c = parse(cv), l = parse(lv); if (!Array.isArray(c) || !Array.isArray(l)) return null;
   const d = dels(), out = new Map();
-  c.forEach((x) => { const id = idOf(x); if (id && !d[id]) out.set(id, x); });
-  l.forEach((x) => { const id = idOf(x); if (!id || d[id]) return; const o = out.get(id); if (!o || stamp(x) > stamp(o)) out.set(id, x); });
+  c.forEach((x) => { const id = idOf(x); if (id && !isDel(d, id)) out.set(id, x); });
+  l.forEach((x) => { const id = idOf(x); if (!id || isDel(d, id)) return; const o = out.get(id); if (!o || stamp(x) > stamp(o)) out.set(id, x); });
   return JSON.stringify([...out.values()]);
 }
 /* a form brought back (Recover forms, undo) is no longer "deleted" */
-function undel(ck, ov, v) { if (!STRICT.includes(ck)) return; const d = dels(), o = new Set((parse(ov) || []).map(idOf)), back = (parse(v) || []).map(idOf).filter((id) => id && d[id] && !o.has(id)); if (!back.length) return; back.forEach((id) => delete d[id]); setTimeout(() => putDels(d), 0); }
+function undel(ck, ov, v) { if (!STRICT.includes(ck)) return; const d = dels(), o = new Set((parse(ov) || []).map(idOf)), back = (parse(v) || []).map(idOf).filter((id) => id && isDel(d, id) && !o.has(id)); if (!back.length) return; back.forEach((id) => { d[id] = -Date.now(); asked.delete(id); }); setTimeout(() => putDels({ ...dels(), ...Object.fromEntries(back.map((id) => [id, d[id]])) }), 0); }
 function keepUnseen(ck, ov, v) {
   if (!UNION.includes(ck) || ov == null || ov === v) return v;
   const o = parse(ov), n = parse(v), st = seen.get(ck) || new Set(); if (!Array.isArray(o) || !Array.isArray(n)) return v;
@@ -399,7 +402,7 @@ export async function pullCloud() {
       _set.call(localStorage, SYNCED(key), hash(next)); changed.push(key);
       if (next !== x.value) pending.set(key, next);
     }
-    if (changed.includes(DELK)) { const d = dels(); STRICT.forEach((k) => { const lv = localStorage.getItem(k + email), l = parse(lv); if (!Array.isArray(l)) return; const n = l.filter((x) => !d[idOf(x)]); if (n.length === l.length) return; const nv = JSON.stringify(n); try { _set.call(localStorage, k + email, nv); } catch { return; } pending.set(k, nv); setLW(k); changed.push(k); }); }
+    if (changed.includes(DELK)) { const d = dels(); STRICT.forEach((k) => { const lv = localStorage.getItem(k + email), l = parse(lv); if (!Array.isArray(l)) return; const n = l.filter((x) => !isDel(d, idOf(x))); if (n.length === l.length) return; const nv = JSON.stringify(n); try { _set.call(localStorage, k + email, nv); } catch { return; } pending.set(k, nv); setLW(k); changed.push(k); }); }
     if (pending.size) flush();
     if (changed.length) window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: changed }));
     return changed;
