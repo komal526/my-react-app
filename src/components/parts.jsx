@@ -158,7 +158,8 @@ export function Thumb({ html, img, mobile, y = 0 }) {
   /* v131: phone width → the right zoom before the page is drawn, so it fills the card at once (no shrink-then-grow) */
   /* v199: a page made in Landing Page Canvas is phone-width — shown as a phone screen in the MIDDLE of the card (it sat off to one side) */
   const cv = !mobile && /data-lb-canvas="1"/.test(String(html || "").slice(0, 200000)), col = useRef(null);
-  useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : null; if (!el) return; const set = () => el.style.setProperty("--s", el.clientWidth / 390); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
+  /* v208: a computer-view card scales the page to the card's real width (bigger screens → no empty strip on the right) */
+  useLayoutEffect(() => { const el = mobile ? ref.current : cv ? col.current : ref.current; if (!el) return; const W0 = mobile || cv ? 390 : 1280; const set = () => el.style.setProperty("--s", el.clientWidth / W0); set(); const ro = window.ResizeObserver ? new ResizeObserver(set) : null; if (ro) ro.observe(el); return () => ro && ro.disconnect(); }, [mobile, cv]);
   if (poster && !y) return <Poster html={html} mobile={mobile} />;
   if (cv) return <div className="thumb cvt" ref={ref}><div className="thumb-ph" /><div className="cvt-col" ref={col}>{on && <iframe key={js ? "js" : "t"} ref={fr} title="phone preview" srcDoc={src} sandbox={sb} tabIndex={-1} loading="eager" onLoad={(e) => { if (!js) { unhide(e.currentTarget); chk(e); } loaded(); if (js && fr.current) fr.current.classList.add("on"); }} />}</div></div>;
   if (mobile) {

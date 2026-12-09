@@ -320,7 +320,8 @@ if(W.LB_PREVIEW){
  },true);
  if(W.LB_HASH)setTimeout(function(){scrollToId(W.LB_HASH)},120);
 }
-d.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-lb-burger]:not([data-lb-mbtn])');if(b){e.preventDefault();var h=b.closest('header,[data-lb-header]')||b.parentNode;if(h&&h.classList)h.classList.toggle('lb-open')}});
+/* v207: the page's <html> also carries data-lb-burger (menu setting) — it must not count as a ☰ button (it blocked every link, e.g. a sticky bar's #register) */
+d.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-lb-burger]:not([data-lb-mbtn]):not(html)');if(b&&b!==d.documentElement){e.preventDefault();var h=b.closest('header,[data-lb-header]')||b.parentNode;if(h&&h.classList)h.classList.toggle('lb-open')}});
 all('[data-lb-preloader]').forEach(function(p){var go=function(){p.classList.add('lb-gone');setTimeout(function(){p.style.display='none'},600)};if(d.readyState==='complete')setTimeout(go,300);else W.addEventListener('load',go);setTimeout(go,4000)});
 all('[data-lb-tabs]').forEach(function(t){var b=all('[data-lb-tab]',t),p=all('[data-lb-pane]',t);function show(i){b.forEach(function(x,j){x.classList.toggle('lb-on',i===j)});p.forEach(function(x,j){x.style.display=i===j?'':'none'})}b.forEach(function(x,i){x.addEventListener('click',function(e){e.preventDefault();show(i)})});show(0)});
 all('[data-lb-slider]').forEach(function(s){var tr=s.querySelector('[data-lb-track]');if(!tr)return;var n=tr.children.length,i=0,dots=s.querySelector('[data-lb-dots]');
@@ -393,6 +394,14 @@ function lbSubmit(e,f){
  var lead=f.__lead;
  if(!lead){var data={};Array.prototype.forEach.call(f.elements,function(el,i){if(!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||/^(submit|button|reset|file|password)$/.test(el.type))return;if(el.hasAttribute('data-lb-cc'))return;var k=el.name||labelOf(el,i);if(el.hasAttribute('data-lb-phone')){var nn=natOf(el);if(nn)data[k]='+'+ccOf(el)+' '+nn;return}
   if(el.type==='checkbox'||el.type==='radio'){if(el.checked)data[k]=data[k]?data[k]+', '+(el.value==='on'?'Yes':el.value):(el.value==='on'?'Yes':el.value)}else if(el.value!=='')data[k]=el.value});
+  /* v207: an EMPTY form is never sent (no thank-you pop-up, no empty lead) — the visitor is asked to fill it; a form with an
+     email / phone field needs at least one of them */
+  var vis=function(el){return el.getClientRects().length&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&!/^(hidden|submit|button|reset|file|password)$/.test(el.type)&&!el.hasAttribute('data-lb-cc')};
+  var ask=function(el){try{el.setCustomValidity('Please fill this in.');el.reportValidity();el.addEventListener('input',function(){el.setCustomValidity('')},{once:true});setTimeout(function(){el.setCustomValidity('')},3000)}catch(_){}};
+  var full=Object.keys(data).filter(function(k){var v=String(data[k]).trim();return v&&v!=='Yes'});
+  if(!full.length){var fe=Array.prototype.find.call(f.elements,function(el){return vis(el)&&el.type!=='checkbox'&&el.type!=='radio'});if(fe)ask(fe);if(btn)btn.disabled=false;f.__lbBusy=0;return}
+  var cfs=Array.prototype.filter.call(f.elements,function(el){return vis(el)&&(el.type==='email'||el.type==='tel'||el.hasAttribute('data-lb-phone')||/(e-?mail|phone|mobile|whats)/i.test((el.name||'')+' '+(el.placeholder||'')))});
+  if(cfs.length&&!cfs.some(function(el){return el.hasAttribute('data-lb-phone')?!!natOf(el):!!String(el.value).trim()})){ask(cfs[0]);if(btn)btn.disabled=false;f.__lbBusy=0;return}
   lead={lid:'L'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),form:f.getAttribute('data-lb-form')||'Form',formId:f.getAttribute('data-lb-form-id')||'',page:cur,url:location.href,data:data,ts:Date.now()};
   if(W.__lbGeo)lead.geo=W.__lbGeo;
   if(pay)lead.payment={status:'pending',amount:+pay.amount,mode:pay.mode,currency:'INR'};

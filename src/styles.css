@@ -7873,3 +7873,10 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 .cp-side input[type=range]{writing-mode:vertical-lr;direction:ltr;width:18px;accent-color:#f5b301;cursor:pointer}
 .cp-side small{font:700 12px Inter,sans-serif;color:#3b3f74}
 .cp-nudge{display:none}
+/* v208: Projects look the same on every computer — 3 cards per row (like a laptop), never 4-5 squeezed cards on big screens */
+.dash .grid.pj-grid:not(.pj-phones){grid-template-columns:repeat(3,minmax(0,1fr))!important;max-width:1560px}
+@media (max-width:1100px){.dash .grid.pj-grid:not(.pj-phones){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:640px){.dash .grid.pj-grid:not(.pj-phones){grid-template-columns:1fr!important}}
+.dash .grid.pj-grid:not(.pj-phones) .thumb{height:auto!important;aspect-ratio:1280/545}
+.dash .grid.pj-grid:not(.pj-phones) .thumb:not(.m):not(.cvt):not(.tpost)>iframe{transform:scale(var(--s,.3))!important}
+.dash .grid.pj-grid:not(.pj-phones) .thumb.cvt,.dash .grid.pj-grid:not(.pj-phones) .thumb.tpost{min-height:0}
