@@ -181,7 +181,7 @@ const GROUPS = [
   /* v175: Dashboard is a main heading (opens the dashboard) with Projects + Templates under it; AI Studio has its 3 studios */
   ["dash", "grid", "Dashboard", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
   ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-clone", "copy", "Clone"], ["st-canvas", "phone", "Landing Page Canvas"]]],
-  ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
+  ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
   ["reports", "gear", "Reports & Settings", [["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]]],
