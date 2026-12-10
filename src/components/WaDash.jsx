@@ -102,7 +102,6 @@ export default function WaDash({ me, go, leads = [], onNav }) {
               <span className="wbd-qr-logo"><I n="chat" s={13} /></span>
               <span className="wbd-scan" />
             </div>
-            {!me.connected && <button className="wbd-qr-pill" onClick={() => go("connect")}>Connect →</button>}
           </div>
           <div className="wbd-qrbtn">
             <button className="wbd-b dark" onClick={() => go("connect")}><I n="gear" s={15} />{me.connected ? "Manage" : "Connect"}</button>

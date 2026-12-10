@@ -61,7 +61,6 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
           {TABS.map(([t, l, ic]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => go(t)}><TabIc n={ic} /><span>{l}</span></button>)}
         </div>
         <div className="wbz-right">
-          <button className="wbz-bell" title="Unread chats" onClick={() => go("inbox")}><TabIc n="bell" />{me.unread ? <i /> : null}</button>
           <button className={"wbz-conn2 " + (me.connected ? "ok" : "off")} onClick={() => go("connect")}>{me.connected ? <><i>✓</i>WhatsApp Connected</> : <><WaLogo s={20} />Connect WhatsApp</>}</button>
           <span className="wbz-av" title={me.me}>{ini || "C"}</span>
         </div>
