@@ -1,18 +1,21 @@
-// LaunchBuilder v219 — app colour themes.
-// The super admin picks one theme in Settings → it is saved on the server and every account sees it.
-// A theme = main colour (menu, buttons, dark parts) + accent colour (highlights, badges, second bar).
+// LaunchBuilder v223 — app colour themes + light / dark.
+// • The super admin picks the workspace theme in Settings (saved on the server, every account starts with it).
+// • Anyone can pick their own theme with the colour dots in the top bar (saved in this browser only).
+// • Light / dark is each person's own choice (the moon button in the top bar).
+// A theme = main colour n (buttons, dark parts) + accent y (highlights) + optional sidebar colour s.
 // A white-label workspace keeps its own colours (they win over the theme).
 import { defaultServerUrl } from "./lib.js";
 
 export const THEMES = [
   { id: "emerald", name: "Emerald", n: "#075f45", y: "#a6e535" },
-  { id: "forest", name: "Forest & sun", n: "#0f766e", y: "#facc15" },
-  { id: "mint", name: "Mint night", n: "#1e293b", y: "#34d399" },
-  { id: "cyan", name: "Cyan night", n: "#1e293b", y: "#22d3ee" },
-  { id: "sunset", name: "Sunset", n: "#1f2937", y: "#f97316" },
-  { id: "indigo", name: "Indigo & coral", n: "#2f2b6e", y: "#ff7a59" },
+  { id: "midnight", name: "Midnight + Orange", n: "#1e293b", y: "#f97316", s: "#0f172a" },
+  { id: "greengold", name: "Green + Gold", n: "#065f46", y: "#f5b82e", s: "#1b3a31" },
+  { id: "mint", name: "Midnight + Mint", n: "#1e293b", y: "#2dd4a0", s: "#0f172a" },
+  { id: "slate", name: "Slate + Cyan", n: "#334155", y: "#22d3ee", s: "#2b3647" },
   { id: "classic", name: "Navy & gold", n: "#121852", y: "#f5b301" },
 ];
+/* the four dots in the top bar */
+export const QUICK = ["midnight", "greengold", "mint", "slate"];
 export const DEFAULT_THEME = "emerald";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -21,17 +24,20 @@ const hex = (c) => "#" + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).
 const mix = (a, b, t) => hex(rgb(a).map((v, i) => v * (1 - t) + rgb(b)[i] * t));
 const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 
-/* everything the CSS needs, worked out from the two colours */
-export function themeVars(t) {
-  const n = HEX.test(t.n) ? t.n : "#075f45", y = HEX.test(t.y) ? t.y : "#a6e535";
+/* everything the CSS needs, worked out from the colours (dark = the dark look: the main colour is lifted so buttons still stand out) */
+export function themeVars(t, dark = false) {
+  let n = HEX.test(t.n) ? t.n : "#075f45"; const y = HEX.test(t.y) ? t.y : "#a6e535";
+  const s = HEX.test(t.s || "") ? t.s : mix(n, "#000000", 0.3);
+  if (dark) n = mix(n, "#ffffff", lum(n) < 0.1 ? 0.4 : 0.2);   /* dark look: lift the main colour so buttons and links still read on dark cards */
   const n2 = mix(n, "#000000", 0.22), y2 = mix(y, "#ffffff", 0.38);
   /* text on the accent colour: dark (a very dark shade of the accent) unless the accent itself is dark */
   const onY = lum(y) > 0.32 ? mix(y, "#000000", 0.82) : "#ffffff";
-  return { "--lb-n": n, "--lb-n2": n2, "--lb-nr": rgb(n).join(","), "--lb-n2r": rgb(n2).join(","), "--lb-y": y, "--lb-y2": y2, "--lb-yr": rgb(y).join(","), "--lb-on-y": onY };
+  return { "--lb-n": n, "--lb-n2": n2, "--lb-nr": rgb(n).join(","), "--lb-n2r": rgb(n2).join(","), "--lb-y": y, "--lb-y2": y2, "--lb-yr": rgb(y).join(","), "--lb-on-y": onY,
+    "--lb-sb": s, "--lb-sb2": mix(s, "#000000", 0.35) };
 }
 
 const tenantColours = () => !!(window.LB_TENANT && window.LB_TENANT.color);
-let CUR = null;
+let CUR = null, CFG = null;
 export const currentTheme = () => CUR;
 
 export function findTheme(cfg) {
@@ -39,31 +45,38 @@ export function findTheme(cfg) {
   return all.find((t) => t.id === (cfg && cfg.active)) || THEMES.find((t) => t.id === DEFAULT_THEME);
 }
 
+/* my own pick (top-bar dots) — wins over the workspace theme on this browser */
+const PK = "lb_theme_me";
+export const myTheme = () => { try { return localStorage.getItem(PK) || ""; } catch { return ""; } };
+export function setMyTheme(id) { try { if (id) localStorage.setItem(PK, id); else localStorage.removeItem(PK); } catch { /* private window */ } applyCurrent(); }
+const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...((CFG && CFG.custom) || [])]; return all.find((t) => t.id === mine) || findTheme(CFG); };
+
 /* put the theme on <html> (or take it off for a white-label workspace) */
 export function applyTheme(t) {
   CUR = t; const st = document.documentElement.style;
-  const v = themeVars(t);
-  Object.keys(v).forEach((k) => (tenantColours() ? st.removeProperty(k) : st.setProperty(k, v[k])));
+  const v = themeVars(t, getMode() === "dark");
+  Object.keys(v).forEach((k) => (tenantColours() && !/--lb-sb/.test(k) ? st.removeProperty(k) : st.setProperty(k, v[k])));
   document.documentElement.dataset.theme = tenantColours() ? "brand" : t.id;
   window.dispatchEvent(new CustomEvent("lb-theme", { detail: t }));
 }
+const applyCurrent = () => applyTheme(pickNow());
 
 const CK = "lb_theme_v1";
 export function loadThemeCache() { try { return JSON.parse(localStorage.getItem(CK)) || null; } catch { return null; } }
 
 /* start: show the last theme at once (no flash), then ask the server for the current one */
 export function initTheme() {
-  const c = loadThemeCache(); applyTheme(findTheme(c));
+  CFG = loadThemeCache(); applyCurrent();
   fetch(defaultServerUrl() + "?action=theme_get", { cache: "no-store" }).then((r) => r.json()).then((j) => {
-    if (!j || !j.ok) return; const cfg = j.theme || {};
-    try { localStorage.setItem(CK, JSON.stringify(cfg)); } catch { /* full */ }
-    applyTheme(findTheme(cfg));
+    if (!j || !j.ok) return; CFG = j.theme || {};
+    try { localStorage.setItem(CK, JSON.stringify(CFG)); } catch { /* full */ }
+    applyCurrent();
   }).catch(() => {});
 }
-export function rememberTheme(cfg) { try { localStorage.setItem(CK, JSON.stringify(cfg)); } catch { /* full */ } applyTheme(findTheme(cfg)); }
+export function rememberTheme(cfg) { CFG = cfg; try { localStorage.setItem(CK, JSON.stringify(cfg)); } catch { /* full */ } applyCurrent(); }
 
-/* v222: light / dark look — each person's own choice (saved in this browser) */
+/* light / dark look — each person's own choice (saved in this browser) */
 const MK = "lb_mode_v1";
-export const getMode = () => { try { return localStorage.getItem(MK) === "dark" ? "dark" : "light"; } catch { return "light"; } };
-export function setMode(m) { try { localStorage.setItem(MK, m); } catch { /* private window */ } document.documentElement.dataset.mode = m; window.dispatchEvent(new CustomEvent("lb-mode", { detail: m })); }
-setMode(getMode());
+export function getMode() { try { return localStorage.getItem(MK) === "dark" ? "dark" : "light"; } catch { return "light"; } }
+export function setMode(m) { try { localStorage.setItem(MK, m); } catch { /* private window */ } document.documentElement.dataset.mode = m; if (CUR) applyCurrent(); window.dispatchEvent(new CustomEvent("lb-mode", { detail: m })); }
+document.documentElement.dataset.mode = getMode();

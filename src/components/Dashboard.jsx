@@ -1,5 +1,5 @@
 // LaunchBuilder v66 — Dashboard.jsx
-import { getMode, setMode } from "../theme.js";
+import { getMode, setMode, THEMES, QUICK, myTheme, setMyTheme, currentTheme } from "../theme.js";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { Sidebar, NewModal, PublishModal, republishLive } from "./parts.jsx";
 import { ShareModal, SharedWithMe } from "./ShareDesigns.jsx";
@@ -105,6 +105,17 @@ function Search({ projects, forms, cal, onOpenProject, onGo }) {
   );
 }
 
+/* v223: the colour dots in the top bar — my own theme (this browser); the workspace default is set in Settings */
+function ThemeDots() {
+  const [cur, setCur] = useState(() => (currentTheme() || {}).id);
+  useEffect(() => { const f = (e) => setCur(e.detail.id); window.addEventListener("lb-theme", f); return () => window.removeEventListener("lb-theme", f); }, []);
+  if (window.LB_TENANT && window.LB_TENANT.color) return null;
+  const list = THEMES.filter((t) => QUICK.includes(t.id));
+  return <div className="tb2-dots" role="group" aria-label="Colour theme">{list.map((t) => (
+    <button key={t.id} className={"tb2-dot" + (cur === t.id ? " on" : "")} title={t.name + (cur === t.id && myTheme() ? " — click again for the workspace colours" : "")} aria-label={t.name}
+      style={{ "--g": `linear-gradient(135deg, ${t.s || t.n} 50%, ${t.y} 50%)` }} onClick={() => setMyTheme(cur === t.id && myTheme() === t.id ? "" : t.id)} />))}</div>;
+}
+
 /* v222: light / dark switch in the top bar (the same choice as Settings → Appearance) */
 function ModeBtn() {
   const [m, setM] = useState(getMode);
@@ -128,7 +139,7 @@ function TopBar({ full = true, title = "", onHome = () => {}, user, newLeads, on
       </div>}
       {!full && <span className="tb2-date"><Icon n="calendar" s={15} /><b>{new Date().toLocaleDateString("en-IN", { weekday: "long" })}</b><span>{new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span></span>}
       <Search projects={projects} forms={forms} cal={cal} onOpenProject={onOpenProject} onGo={onGo} />
-      <ModeBtn />
+      <ThemeDots /><ModeBtn />
       <button className={"tb2-bell" + (newLeads ? " dot" : "")} onClick={onLeads} title={newLeads ? newLeads + " new leads" : "Leads"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg></button>
       {!full && <div className="tb2-me" onClick={(e) => { e.stopPropagation(); setUm(!um); }}><span className="av">{(user.name || "U")[0].toUpperCase()}</span><b>{first}</b><Icon n="chevd" s={14} />
         {um && <div className="tb2-dd" role="menu" onClick={(e) => e.stopPropagation()}>

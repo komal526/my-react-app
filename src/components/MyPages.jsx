@@ -179,7 +179,7 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
             const R = 34, C = 2 * Math.PI * R;
             return (
               <div key={l} className="jy-sw">
-                <button className={"jy-step " + k} onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s" }}>
+                <button className={"jy-step " + k} onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s", "--q": i * 1.5 + "s" }}>
                   <small>STEP {i + 1}</small>
                   <span className="jy-ring">
                     <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -187,11 +187,11 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
                       <circle cx="50" cy="50" r={R} className="jy-trk" />
                       <circle cx="50" cy="50" r={R} className="jy-arc" strokeDasharray={`${(part * C).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 50 50)" />
                     </svg>
-                    <i className="jy-ic"><Icon n={ic} s={18} /></i>
+                    <i className="jy-ic"><Icon n={ic} s={20} /></i><i className="jy-ping" />
                   </span>
                   <b><CountUp to={v} /></b><span className="jy-l">{l}</span>{tr(t)}
                 </button>
-                {i < 3 && <div className={"jy-link " + links[i][2]} style={{ "--d": i * 0.5 + "s" }}><i className="jy-dots" /><i className="jy-run" /><em><b>{links[i][0]}</b>{links[i][1]}</em></div>}
+                {i < 3 && <div className={"jy-link " + links[i][2]} style={{ "--d": i * 1.5 + 0.6 + "s" }}><i className="jy-dots" /><i className="jy-run" /><i className="jy-run r2" /><em><b>{links[i][0]}</b>{links[i][1]}</em></div>}
               </div>);
           })}
         </div>

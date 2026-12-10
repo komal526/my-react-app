@@ -1293,7 +1293,7 @@ if ($act === 'theme_save') {
     $id = isset($t['id']) ? (string)$t['id'] : ''; if (!$n || !$y || !preg_match('/^c-[a-z0-9]{4,20}$/', $id)) continue;
     $custom[] = array('id' => $id, 'name' => clean_str(isset($t['name']) && trim($t['name']) !== '' ? $t['name'] : 'My theme', 40), 'n' => $n, 'y' => $y);
   }
-  $act0 = isset($d['active']) ? (string)$d['active'] : 'emerald'; if (!preg_match('/^(emerald|forest|mint|cyan|sunset|royal|indigo|classic|c-[a-z0-9]{4,20})$/', $act0)) $act0 = 'emerald';
+  $act0 = isset($d['active']) ? (string)$d['active'] : 'emerald'; if (!preg_match('/^(emerald|midnight|greengold|mint|slate|forest|cyan|sunset|royal|indigo|classic|c-[a-z0-9]{4,20})$/', $act0)) $act0 = 'emerald';
   $th = array('active' => $act0, 'custom' => $custom, 'by' => $ME['email'], 't' => time());
   jwrite($DATA . '/theme.json', $th); out(array('ok' => true, 'theme' => $th));
 }
