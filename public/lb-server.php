@@ -344,6 +344,16 @@ if ($act === 'lead') {
   /* v211: an EMPTY form is never saved — also for pages published before the browser check existed (tracking / consent fields don't count) */
   $filled = 0; foreach ($data as $fk => $fv) { $v = trim((string)$fv); if ($v === '' || preg_match('/^(utm_|gclid|fbclid|_|lb_|page$|source$|ref$|referrer$|consent|agree|terms|privacy|geo|city_auto|state_auto|country_auto)/i', $fk) || preg_match('/^(on|off|yes|no|true|false|0|1|-|\+?\d{1,4})$/i', $v)) continue; $filled++; }
   if (!$filled && empty($l['payment'])) fail('EMPTY: Please fill the form before submitting.');
+  /* v221: placeholder picks ("Select…", "Choose…") don't count, and a form that asks for a name / email / phone needs at least one of them */
+  $real = 0; $hasC = false; $okC = false;
+  foreach ($data as $fk => $fv) {
+    $v = trim((string)$fv); $isC = preg_match('/(name|e-?mail|phone|mobile|whats|contact|number|नाम|फ़ोन|फोन)/iu', $fk);
+    if ($isC) $hasC = true;
+    if ($v === '' || preg_match('/^(select|choose|pick|--+|please select|select an? .*|choose an? .*|-- ?select ?--)$/i', $v) || preg_match('/^(utm_|gclid|fbclid|_|lb_|page$|source$|ref$|referrer$|consent|agree|terms|privacy|geo)/i', $fk)) continue;
+    $real++;
+    if ($isC) { $dg = preg_replace('/\D/', '', $v); if (preg_match('/(phone|mobile|whats|number|contact|फ़ोन|फोन)/iu', $fk) ? strlen($dg) >= 7 : (preg_match('/e-?mail/i', $fk) ? strpos($v, '@') !== false : mb_strlen(preg_replace('/[^\p{L}]/u', '', $v)) >= 2)) $okC = true; }
+  }
+  if (empty($l['payment']) && (!$real || ($hasC && !$okC))) fail('EMPTY: Please fill in your name, phone or email before submitting.');
   $lead = array(
     'lid' => preg_replace('/[^A-Za-z0-9]/', '', clean_str(isset($l['lid']) ? $l['lid'] : uniqid('L'), 40)),
     'form' => clean_str(isset($l['form']) ? $l['form'] : 'Form', 120), 'formId' => clean_str(isset($l['formId']) ? $l['formId'] : '', 40),

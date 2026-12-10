@@ -8803,8 +8803,8 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 
 /* v220 studio: the dropdown list is white with dark text (it used to show the select's blue shade) */
 .sv select option,.sv-plang select option{background:#fff!important;color:#111827!important}
-.sv-wave.w1{border-bottom-color:rgba(var(--lb-yr),.38)!important}
-.sv-wave.w3{border-top-color:rgba(var(--lb-yr),.28)!important}
+.sv:not(.sv-light) .sv-wave.w1{border-bottom-color:rgba(var(--lb-yr),.38)!important}
+.sv:not(.sv-light) .sv-wave.w3{border-top-color:rgba(var(--lb-yr),.28)!important}
 /* v220: the Clone studio was removed — 3 studio cards */
 .sh-cards{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1200px}
 @media (max-width:1100px){.sh-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -8869,3 +8869,84 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 .dash .wbn-ph-tip{font-size:9px!important;padding:5px 6px 2px!important}
 .dash .wbn-how{gap:14px!important}
 .dash>nav.sb3 .sb3-user .av{background:var(--lb-y)!important;color:var(--lb-on-y)!important}
+
+/* =====================================================================
+   v221 — dashboard: a little smaller ("zoomed out") and tighter spacing
+   ===================================================================== */
+.dash .dh-home,.dash .tb2:not(.slim){zoom:.9}
+.dash .tb2:not(.slim){margin-bottom:12px!important}
+.dash .lq{margin-bottom:10px!important;padding:11px 14px 15px!important}
+.dash .kp{margin-bottom:10px!important}
+.dash .kp-c{padding:12px 18px!important}
+.dash .kp-st{padding:9px 18px!important}
+.dash .jx{margin-bottom:12px!important}
+.dash .dh-home .db-row2{gap:12px!important;margin-top:0!important;grid-template-columns:minmax(0,1.3fr) 130px minmax(0,1fr)!important}
+@media (max-width:1500px){.dash .dh-home .db-row2{grid-template-columns:minmax(0,1.3fr) 100px minmax(0,1fr)!important}}
+@media (max-width:1100px){.dash .dh-home .db-row2{grid-template-columns:minmax(0,1fr)!important}}
+.dash .dh-home .db-card,.dash .dh-home .ai-card{margin-bottom:0}
+
+/* Smart Analytics — compact, like the reference: rings close together, big soft halo on Leads */
+.dash .jx{position:relative;grid-template-columns:minmax(0,1fr) 236px!important;overflow:visible!important}
+.dash .jx-main{padding:12px 18px 14px!important}
+.dash .jx-flow{margin:14px 0 2px!important;grid-template-columns:1fr 1fr 1fr auto!important}
+.dash .jx-step{width:92px!important;gap:1px!important}
+.dash .jx-step b{margin-top:6px!important;font-size:21px!important}
+.dash .jx-step span{font-size:11.5px!important}
+.dash .jr{width:56px!important;height:56px!important}
+.dash .jr-ic{width:36px!important;height:36px!important}
+.dash .jr-bg,.dash .jr-arc{stroke-width:4.5!important}
+.dash .jr.cta .jr-bg,.dash .jr.sub .jr-bg{stroke:#eceef3!important}
+.dash .jr.lead .jr-halo{inset:-17px!important;background:rgba(34,197,94,.17)!important;animation:jrHalo2 2.8s ease-in-out infinite!important}
+@keyframes jrHalo2{0%,100%{transform:scale(.94);opacity:1}50%{transform:scale(1.06);opacity:.7}}
+.dash .jx-link{height:56px!important;margin:0 2px!important}
+.dash .jx-dash{top:27px!important;border-top:2px dashed #d3d7df!important}
+.dash .jx-dot{top:23px!important;width:9px!important;height:9px!important;animation:jxRun2 2.6s cubic-bezier(.45,.05,.55,.95) infinite!important;animation-delay:var(--d)!important}
+@keyframes jxRun2{0%{left:6px;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:calc(100% - 15px);opacity:0}}
+.dash .jx-link em{top:36px!important;font-size:10.5px!important}
+.dash .jx-gauge{padding:12px 16px 14px!important;gap:2px!important;border-top-right-radius:18px;border-bottom-right-radius:18px}
+.dash .jx-gauge svg{width:150px!important;height:86px!important}
+.dash .jx-gauge strong{font-size:24px!important;margin-top:-4px!important}
+.dash .jx-fu{margin-top:4px!important;padding:4px 10px!important;font-size:11px!important}
+.dash .jx-ask{height:34px!important;margin-top:8px!important}
+/* the animated dotted border around Smart Analytics */
+.dash .jx-ants{position:absolute;inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);pointer-events:none;overflow:visible;z-index:1}
+.dash .jx-ants rect{x:1px;y:1px;width:calc(100% - 2px);height:calc(100% - 2px);rx:22px;ry:22px;fill:none;stroke:rgba(var(--lb-nr),.45);stroke-width:1.6;stroke-dasharray:2 7;stroke-linecap:round;animation:jxAnts 1.6s linear infinite}
+@keyframes jxAnts{to{stroke-dashoffset:-18}}
+.dash .jx{border-color:#e9ecf1!important}
+@media (prefers-reduced-motion:reduce){.dash .jx-ants rect{animation:none}}
+
+/* launch bar line: one smooth, seamless flow (no hard edges) with a soft glow travelling across */
+.dash .lq-line{height:3px!important;bottom:6px!important;left:14px!important;right:14px!important;border-radius:3px;
+  background:linear-gradient(90deg,var(--lb-n) 0%,var(--lb-y) 25%,var(--lb-n) 50%,var(--lb-y) 75%,var(--lb-n) 100%)!important;background-size:640px 100%!important;background-repeat:repeat-x!important;
+  animation:lqFlow 9s linear infinite!important;opacity:1!important;overflow:hidden}
+.dash .lq-line::after{content:"";position:absolute;top:-3px;bottom:-3px;width:140px;left:-140px;border-radius:9px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);filter:blur(2px);animation:lqGlint 3.6s cubic-bezier(.45,.05,.35,1) infinite}
+@keyframes lqFlow{from{background-position:0 0}to{background-position:640px 0}}
+@keyframes lqGlint{0%{left:-140px}70%,100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.dash .lq-line,.dash .lq-line::after{animation:none!important}}
+
+/* no more three-colour gradient text anywhere — one solid colour */
+.app .qb-aib span,.hx h2 span,.tb2-name,.ais-main h1 em,.dash .la-hero h2 em,.dash .v3 .la-hero h2 em,.sh-tt h1 em{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;-webkit-text-fill-color:currentColor!important;animation:none!important}
+.app .qb-aib span{color:var(--lb-n)!important}
+.hx h2 span,.dash .la-hero h2 em{color:var(--lb-y)!important}
+.tb2-name{color:inherit!important}
+.ais-main h1 em{color:var(--lb-n)!important}
+
+/* AI Studio home ("What do you want to create?") — cleaner, one theme colour */
+.sv-light .sv-logo b,.sv-light .sv-logo small{color:#fff!important}
+.sh-tt h1 em{color:color-mix(in srgb,var(--lb-n) 78%,var(--lb-y))!important;font-size:1.2em!important}
+.sh-tt h1 em .sv-sw{color:var(--lb-y)!important}
+.sh-tt p{color:#475569!important}
+.sh-card,.sh-card.h-landing,.sh-card.h-website,.sh-card.h-canvas{--c:var(--lb-n);--t:rgba(var(--lb-nr),.06);background:#fff!important;border:1.5px solid #e6e9ef!important;border-radius:22px!important;box-shadow:0 10px 30px -18px rgba(15,23,42,.35)!important}
+.sh-card .sh-art{background:linear-gradient(180deg,rgba(var(--lb-nr),.07),rgba(var(--lb-nr),.02));border-radius:20px 20px 0 0}
+.sh-card:hover{transform:translateY(-6px)!important;border-color:var(--lb-n)!important;box-shadow:0 22px 44px -18px rgba(var(--lb-nr),.45)!important}
+.sh-badge{box-shadow:0 10px 22px -10px rgba(var(--lb-nr),.5)!important}
+.sh-foot{background:#fff!important;border-top:1px solid #eef0f4!important;border-radius:0 0 20px 20px}
+.sh-ic{background:rgba(var(--lb-nr),.07)!important;box-shadow:inset 0 0 0 1.5px rgba(var(--lb-nr),.15)!important}
+.sh-txt b{color:#0f172a!important}.sh-txt small{color:#64748b!important}
+.sh-go,.sh-card.h-landing .sh-go{background:var(--lb-n)!important;color:var(--lb-y)!important;box-shadow:0 8px 18px -8px rgba(var(--lb-nr),.8)!important}
+.sh-chip.c1{background:var(--lb-n)!important;color:var(--lb-y)!important}.sh-chip.c2{color:var(--lb-n)!important}
+.sh-orbit{border-color:rgba(var(--lb-yr),.55)!important}
+.sh-tip{color:#334155!important}
+html body .dash .jx .jx-gauge button.jx-ask svg{width:14px!important;height:14px!important;min-width:14px!important;max-width:14px!important;flex:none!important}
+.dash .jx,.dash .jx-main{background:#fff!important;background-image:none!important}.dash .jx-main::before,.dash .jx-main::after,.dash .jx::before,.dash .jx::after{display:none!important}.dash .jx-gauge{background:#fcfcfe!important}
+.dash .jx{z-index:8}.dash .kp,.dash .lq{position:relative;z-index:8}

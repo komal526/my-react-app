@@ -168,6 +168,7 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
   const tr = (v) => <em className={"jx-tr" + (v < 0 ? " down" : v ? "" : " flat")}>{v ? (v > 0 ? "↑ " : "↓ ") + Math.abs(v) + "%" : "no change"}</em>;
   return (
     <div className="jx">
+      <svg className="jx-ants" aria-hidden="true"><rect /></svg>
       <div className="jx-main">
         <div className="jx-h"><h3>Smart Analytics</h3><span className="jx-live"><i />LIVE</span><span className="jx-sub">Visitor journey, last {days === 1 ? "24 hours" : days + " days"}</span>
           <label className="jx-range"><span>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span><Icon n="chevd" s={13} /><select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period">{[[1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
@@ -585,7 +586,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
   );
 
   return (
-    <div onClick={() => setMenu(null)}>
+    <div className="dh-home" onClick={() => setMenu(null)}>
       {/* v219: new top — launch bar, numbers with project status, visitor journey + conversion gauge */}
       <LaunchBar onNew={onNew} onConsult={onConsult} leads7={st.wLeads} />
       <StatBoard st={st} onViewAll={onViewAll} onLeads={onLeads} onAnalytics={onAnalytics} />

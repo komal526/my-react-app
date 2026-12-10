@@ -18,25 +18,25 @@ const pillOf = (g, nm) => g === "Layout" ? "layout" : g === "Media" ? "media" : 
   : g === "Basic" ? (/Button|Hyperlink/.test(nm) ? "cta" : nm === "Icon" ? "media" : "text") : /Call to action|Banner|Payment button/.test(nm) ? "cta" : "prebuilt";
 const TABS = [["add", "plus", "Add"], ["layers", "layers", "Layers"], ["pages", "pages", "Pages"], ["site", "globe", "Site"], ["edit", "pen", "Edit"]];
 
-/* v220: "My forms" is one dropdown (search + pick) instead of a long list in the middle of the elements */
-function FormPick({ forms, onAdd, onDragStart, onDragEnd }) {
+/* v220/v221: "My forms" and "My booking calendars" are one dropdown each (search + pick) instead of long lists between the elements */
+function Pick({ items, word = "form", icon = "form", sub, onAdd, onDragStart, onDragEnd }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [sel, setSel] = useState(null), box = useRef(null);
   useEffect(() => { if (!open) return undefined; const f = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); }; window.addEventListener("mousedown", f); return () => window.removeEventListener("mousedown", f); }, [open]);
-  const cur = sel && forms.find((f) => f.id === sel.id);
-  const list = forms.filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const cur = sel && items.find((f) => f.id === sel.id);
+  const list = items.filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="fpk" ref={box}>
       <button type="button" className={"fpk-btn" + (open ? " on" : "")} onClick={() => setOpen(!open)}>
-        <Icon n="form" s={15} /><span>{cur ? cur.name : `Choose a form (${forms.length})`}</span><Icon n="chevd" s={13} /></button>
+        <Icon n={icon} s={15} /><span>{cur ? cur.name : `Choose a ${word} (${items.length})`}</span><Icon n="chevd" s={13} /></button>
       {open && <div className="fpk-pop">
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search forms…" />
+        {items.length > 5 && <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${word}s…`} />}
         <div className="fpk-list">{list.map((f) => (
           <button type="button" key={f.id} className={"fpk-it" + (cur && cur.id === f.id ? " on" : "")} onClick={() => { setSel(f); setOpen(false); setQ(""); }}>
-            <b>{f.name}</b><small>{f.fields.length} fields</small></button>))}
-          {!list.length && <p className="fpk-none">No form matches “{q}”</p>}</div>
+            <b>{f.name}</b><small>{sub(f)}</small></button>))}
+          {!list.length && <p className="fpk-none">Nothing matches “{q}”</p>}</div>
       </div>}
       {cur && <div className="mf fpk-sel" draggable title="Drag onto the page, or press Add" onDragStart={(e) => onDragStart(cur, e)} onDragEnd={onDragEnd}>
-        <Icon n="form" s={16} /><div><b>{cur.name}</b><span>{cur.fields.length} fields · stays linked</span></div>
+        <Icon n={icon} s={16} /><div><b>{cur.name}</b><span>{sub(cur)} · stays linked</span></div>
         <button type="button" className="fpk-add" onClick={() => onAdd(cur)}>＋ Add</button></div>}
     </div>
   );
@@ -580,14 +580,13 @@ export default function Editor({ page, user, forms = [], events = [], onAddForm,
             </div>}
             {!qq && (pill === "all" || pill === "apps") && events.length > 0 && <div className="lg">
               <button className={"lg-h" + (shut.has("My calendars") ? " shut" : "")} onClick={() => setShut((s) => { const n = new Set(s); n.has("My calendars") ? n.delete("My calendars") : n.add("My calendars"); return n; })}><span>My booking calendars</span><em>{events.length}</em><Icon n="chevd" s={13} /></button>
-              {!shut.has("My calendars") && <div className="myforms">{events.map((ev) => (
-                <div key={ev.id} className="mf" draggable title="Drag onto the page, or click to add" onClick={() => addEl(`<section data-lb-name="Calendar section" style="padding:64px 24px"><div data-lb-calendar="${ev.id}" data-lb-name="Calendar: ${ev.name.replace(/"/g, "")}">${bookingWidget(ev, integ)}</div></section>`)}
-                  onDragStart={(e) => { drag.current = { html: `<div data-lb-calendar="${ev.id}" data-lb-name="Calendar: ${ev.name.replace(/"/g, "")}">${bookingWidget(ev, integ)}</div>` }; e.dataTransfer.setData("text/plain", "n"); }} onDragEnd={() => { drag.current = null; hideInd(); }}>
-                  <Icon n="calendar" s={16} /><div><b>{ev.name}</b><span>{ev.duration} min · {ev.days.length} days{ev.pay && ev.pay.enabled ? ` · ₹${ev.pay.amount}` : ""}</span></div></div>))}</div>}
+              {!shut.has("My calendars") && <Pick items={events} word="calendar" icon="calendar" sub={(ev) => `${ev.duration} min · ${ev.days.length} days${ev.pay && ev.pay.enabled ? ` · ₹${ev.pay.amount}` : ""}`}
+                onAdd={(ev) => addEl(`<section data-lb-name="Calendar section" style="padding:64px 24px"><div data-lb-calendar="${ev.id}" data-lb-name="Calendar: ${ev.name.replace(/"/g, "")}">${bookingWidget(ev, integ)}</div></section>`)}
+                onDragStart={(ev, e) => { drag.current = { html: `<div data-lb-calendar="${ev.id}" data-lb-name="Calendar: ${ev.name.replace(/"/g, "")}">${bookingWidget(ev, integ)}</div>` }; e.dataTransfer.setData("text/plain", "n"); }} onDragEnd={() => { drag.current = null; hideInd(); }} />}
             </div>}
             {!qq && (pill === "all" || pill === "apps") && <div className="lg">
               <button className={"lg-h" + (shut.has("My forms") ? " shut" : "")} onClick={() => setShut((s) => { const n = new Set(s); n.has("My forms") ? n.delete("My forms") : n.add("My forms"); return n; })}><span>My forms</span><em>{forms.length}</em><Icon n="chevd" s={13} /></button>
-              {!shut.has("My forms") && (forms.length ? <FormPick forms={forms} onAdd={(f) => addEl(`<section data-lb-name="Form section" style="padding:64px 24px">${formHtml(f, integ)}</section>`)}
+              {!shut.has("My forms") && (forms.length ? <Pick items={forms} word="form" icon="form" sub={(f) => f.fields.length + " fields"} onAdd={(f) => addEl(`<section data-lb-name="Form section" style="padding:64px 24px">${formHtml(f, integ)}</section>`)}
                   onDragStart={(f, e) => { drag.current = { html: formHtml(f, integ) }; e.dataTransfer.setData("text/plain", "n"); }} onDragEnd={() => { drag.current = null; hideInd(); }} />
                 : <p className="hint pad">No saved forms yet. Create them in Dashboard → <b>Forms</b> (with templates), then add them here.</p>)}
             </div>}

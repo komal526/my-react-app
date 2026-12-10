@@ -398,7 +398,7 @@ function lbSubmit(e,f){
      email / phone field needs at least one of them */
   var vis=function(el){return el.getClientRects().length&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&!/^(hidden|submit|button|reset|file|password)$/.test(el.type)&&!el.hasAttribute('data-lb-cc')};
   var ask=function(el){try{el.setCustomValidity('Please fill this in.');el.reportValidity();el.addEventListener('input',function(){el.setCustomValidity('')},{once:true});setTimeout(function(){el.setCustomValidity('')},3000)}catch(_){}};
-  var full=Object.keys(data).filter(function(k){var v=String(data[k]).trim();return v&&v!=='Yes'});
+  var full=Object.keys(data).filter(function(k){var v=String(data[k]).trim();return v&&v!=='Yes'&&!/^(select|choose|pick|--+|please select|select an? .*|choose an? .*)$/i.test(v)});
   if(!full.length){var fe=Array.prototype.find.call(f.elements,function(el){return vis(el)&&el.type!=='checkbox'&&el.type!=='radio'});if(fe)ask(fe);if(btn)btn.disabled=false;f.__lbBusy=0;return}
   var cfs=Array.prototype.filter.call(f.elements,function(el){return vis(el)&&(el.type==='email'||el.type==='tel'||el.hasAttribute('data-lb-phone')||/(e-?mail|phone|mobile|whats)/i.test((el.name||'')+' '+(el.placeholder||'')))});
   if(cfs.length&&!cfs.some(function(el){return el.hasAttribute('data-lb-phone')?!!natOf(el):!!String(el.value).trim()})){ask(cfs[0]);if(btn)btn.disabled=false;f.__lbBusy=0;return}
