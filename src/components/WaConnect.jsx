@@ -95,10 +95,21 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
       {/* ---- the scanner ---- */}
       <div className="wbn-hero">
         <div className="wbn-scanner">
-          <div className={"wbd-qr big" + (me.connected ? "" : " off")}>
-            <i className="c1" /><i className="c2" /><i className="c3" /><i className="c4" />
-            {qr ? <svg viewBox={`0 0 ${qr.n} ${qr.n}`} shapeRendering="crispEdges"><rect width={qr.n} height={qr.n} fill="#fff" /><path d={qr.d} fill="#13251c" /></svg> : <svg viewBox="0 0 41 41" shapeRendering="crispEdges"><rect width="41" height="41" fill="#fff" /><path d={qrSvgPath("https://crecapo.tech/whatsapp").d} fill="#13251c" /></svg>}
-            <span className="wbd-scan" />
+          {/* v218: the scanner inside a phone — like scanning with WhatsApp Business */}
+          <div className={"wbn-ph" + (me.connected ? " on" : "")}>
+            <span className="wbn-ph-notch" /><span className="wbn-ph-btn" />
+            <div className="wbn-ph-scr">
+              <div className="wbn-ph-top"><span>‹</span><b>{me.connected ? "Chat with us" : "Scan QR code"}</b><i>⋮</i></div>
+              <div className="wbn-ph-cam">
+                <div className={"wbd-qr big" + (me.connected ? "" : " off")}>
+                  <i className="c1" /><i className="c2" /><i className="c3" /><i className="c4" />
+                  {qr ? <svg viewBox={`0 0 ${qr.n} ${qr.n}`} shapeRendering="crispEdges"><rect width={qr.n} height={qr.n} fill="#fff" /><path d={qr.d} fill="#13251c" /></svg> : <svg viewBox="0 0 41 41" shapeRendering="crispEdges"><rect width="41" height="41" fill="#fff" /><path d={qrSvgPath("https://crecapo.tech/whatsapp").d} fill="#13251c" /></svg>}
+                  <span className="wbd-scan" />
+                </div>
+              </div>
+              <p className="wbn-ph-tip">{me.connected ? "Point your camera at the code" : "Open WhatsApp Business → scan the code"}</p>
+              <div className="wbn-ph-bar"><span /></div>
+            </div>
           </div>
           <b>{me.connected ? "Scan to chat with you" : "Scan to connect"}</b>
           <small>{me.connected ? "Customers scan this to open a WhatsApp chat with your number." : "The real QR opens in the Facebook window — scan it with WhatsApp Business on your phone."}</small>
@@ -120,7 +131,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
             <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
             {!appReady && <p className="wbz-sub warn">⚠ One-time step first: open <b>Meta app setup</b> below.</p>}
             {appReady && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
-            {flow && <div className={flow.st === "ok" ? "wbz-ok" : flow.st === "x" ? "wbi-err" : "wbz-note"}>{flow.t}</div>}
+            {flow && <div className={flow.st === "ok" ? "wbz-ok" : flow.st === "x" ? "wbi-err" : "wbz-note"}>{flow.t}{flow.st === "work" && <button className="wba-link" style={{ marginLeft: 10 }} onClick={() => setFlow({ st: "x", t: "Stopped. If no Facebook window opened, allow pop-ups for this site (icon at the right of the address bar) and click Connect again." })}>Cancel</button>}</div>}
           </>}
         </div>
       </div>

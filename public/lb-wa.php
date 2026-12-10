@@ -168,7 +168,7 @@ function wb_upload_media($c, $bytes, $mime, $name) {
 /* ---------- AI agent ---------- */
 function wb_ai_defaults() {
   return array('on' => false, 'name' => 'Sunny', 'biz' => 'Crecapo', 'about' => '', 'prompt' => "You are {{agent_name}}, the friendly sales & support executive of {{business_name}}.\nWelcome customers, understand what they need, explain our products simply, collect their name and requirement, and offer a demo or a call with the team.\nNever say you are an AI or a bot.",
-    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true, 'faqs' => '[]', 'collect' => true, 'demo' => '');
+    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true, 'faqs' => '[]', 'collect' => true, 'demo' => '', 'score' => true);
 }
 function wb_ai_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(wb_ai_defaults(), isset($c['ai']) && is_array($c['ai']) ? $c['ai'] : array()); }
 function wb_ai_system($ai, $cname) {
@@ -178,6 +178,7 @@ function wb_ai_system($ai, $cname) {
   $goal = "\n\nRULES: Ask at most ONE question per reply. Don't push a demo in the very first reply — first understand what they need (2-3 messages).";
   if (!empty($ai['demo'])) $goal .= " When they are interested, share this booking / demo link: " . $ai['demo'];
   if (!empty($ai['collect'])) $goal .= "\nCOLLECT DETAILS: naturally, one at a time, learn the customer's name, what they need, and their email. As soon as you know at least their name and need, add ONE extra line at the very end of that reply, exactly: [[LEAD]]{\"name\":\"…\",\"email\":\"…\",\"need\":\"…\"} (empty string if unknown). Never mention this line, never show JSON otherwise.";
+  if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]hot|warm|cold — a reason in 3-8 words. hot = wants to buy / asked price, demo, booking or payment / ready now; warm = interested, asking questions, not decided; cold = just browsing, not interested, wrong number or no need. Never mention this line.";
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
 }
@@ -212,6 +213,89 @@ function wb_handoff_kind($text) {
   if (preg_match('/\b(complain|complaint|refund|fraud|scam|worst|cheated|not working|angry|disappointed|bad service|useless)\b|शिकायत|धोखा|पैसे वापस|bekar|bakwas/u', $t)) return 'complain';
   return '';
 }
+/* v219: the AI adds a hidden [[SCORE]]hot|reason line → the chat is marked Hot / Warm / Cold */
+function wb_ai_score(&$reply) {
+  if (!preg_match('/\[\[SCORE\]\]\s*(hot|warm|cold)\b\s*[|:\-—]*\s*([^\n\[]*)/i', $reply, $m)) return null;
+  $reply = trim(preg_replace('/\s*\[\[SCORE\]\][^\n]*/i', '', $reply));
+  return array(strtolower($m[1]), mb_substr(trim($m[2]), 0, 120));
+}
+/* saves a score on the chat; returns true when the chat just became hot */
+function wb_set_temp($p, $temp, $why, $by) {
+  if (!in_array($temp, array('hot', 'warm', 'cold'), true)) return false;
+  $was = ''; wb_conv($p, function (&$x) use ($temp, $why, $by, &$was) { $was = isset($x['temp']) ? $x['temp'] : ''; $x['temp'] = $temp; $x['tempWhy'] = $why; $x['tempBy'] = $by; $x['tempT'] = time(); });
+  if ($temp === 'hot' && $was !== 'hot') { $cv = wb_convs(); if (isset($cv[$p])) wb_alert('hot', $cv[$p], $why); return true; }
+  return false;
+}
+/* the same rule the dashboard uses when no score was given yet */
+function wb_temp_rule($c, $now = null) {
+  if ($now === null) $now = wb_ms(); $D = 864e5; $age = $c['lastIn'] ? $now - $c['lastIn'] : INF;
+  if ($c['opt'] === 'out' || !$c['lastIn']) return 'cold';
+  if (!empty($c['lead']) && $age < 7 * $D) return 'hot';
+  $intent = '/price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|enroll|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i';
+  if ($age < 2 * $D && ($c['cnt'] >= 4 || preg_match($intent, (string)$c['last']) || !empty($c['hand']))) return 'hot';
+  return $age < 7 * $D ? 'warm' : 'cold';
+}
+/* "Score with AI" button: reads the chat and decides hot / warm / cold */
+function wb_score_chat($c, $p, $cname) {
+  $hist = array(); foreach (array_slice(wb_msgs($p), -30) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t !== '') $hist[] = array($m['d'], $t); }
+  if (!$hist) return array('', '');
+  $ai = wb_ai_cfg($c);
+  $ai['prompt'] = "You are a sales manager for {{business_name}}. Read the WhatsApp chat between our team (assistant) and a customer (user) and judge how likely the customer is to buy.";
+  $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
+  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]hot|warm|cold — a reason in 3-8 words.");
+  $r = wb_ai_reply($c, $ai, $hist, $cname); $sc = wb_ai_score($r);
+  return $sc ? $sc : array('', '');
+}
+
+/* ---------- v219: alerts on your own WhatsApp (new lead, hot lead, needs a person, new chat) ---------- */
+function wb_alert_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(array('on' => false, 'to' => '', 'new' => false, 'lead' => true, 'hot' => true, 'hand' => true, 'tpl' => '', 'lang' => 'en'), isset($c['alert']) && is_array($c['alert']) ? $c['alert'] : array()); }
+function wb_alert($kind, $cv, $detail = '', $force = false) {
+  $c = wb_cfg(); $al = wb_alert_cfg($c);
+  if (!$force && (empty($al['on']) || empty($al[$kind]))) return '';
+  if (empty($c['phone_id']) || empty($c['tok'])) return 'WhatsApp is not connected.';
+  $title = array('new' => '💬 New WhatsApp chat', 'lead' => '📋 New lead from WhatsApp', 'hot' => '🔥 Hot lead on WhatsApp', 'hand' => '🙋 A customer needs a person', 'test' => '✅ Test alert from Crecapo')[$kind];
+  $who = trim(($cv['n'] !== '' ? $cv['n'] . ' · ' : '') . '+' . $cv['p']);
+  if ($detail === '' && !empty($cv['lead']['need'])) $detail = $cv['lead']['need'];
+  if ($detail === '') $detail = (string)$cv['last'];
+  $detail = mb_substr(preg_replace('/\s+/', ' ', $detail), 0, 300);
+  $convs = wb_convs(); $errs = array();
+  foreach (array_slice(array_filter(array_map('trim', explode(',', (string)$al['to']))), 0, 5) as $raw) {
+    $to = wb_phone($raw, isset($c['cc']) ? $c['cc'] : '91'); if ($to === '' || $to === $cv['p'] && $kind !== 'test') continue;
+    $open = isset($convs[$to]) && $convs[$to]['lastIn'] > 0 && wb_ms() - $convs[$to]['lastIn'] < 23.5 * 3600 * 1000;
+    if ($open) $payload = array('type' => 'text', 'text' => array('body' => $title . "\n" . $who . "\n" . $detail . "\n\nOpen Crecapo → WhatsApp → Inbox to reply.", 'preview_url' => false));
+    elseif ($al['tpl'] !== '') $payload = wb_tpl_payload($al['tpl'], $al['lang'] ?: 'en', array($title, $who, $detail));
+    else { $errs[] = '+' . $to . ': message your business number once from this phone (opens a 24h window), or choose an alert template.'; continue; }
+    list(, $err) = wb_send_raw($c, $to, $payload); if ($err !== '') $errs[] = '+' . $to . ': ' . $err;
+  }
+  $e = implode(' ', $errs);
+  wb_cfg_mut(function (&$x) use ($kind, $e) { $x['alert_last'] = array(time(), $kind, $e); });
+  return $e;
+}
+
+/* ---------- v219: follow-ups — template messages N days after the customer's last message (stops when they reply) ---------- */
+function wb_drip_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(array('on' => false, 'who' => 'all', 'steps' => array()), isset($c['drip']) && is_array($c['drip']) ? $c['drip'] : array()); }
+/* sends the follow-ups that are due; returns how many went out */
+function wb_drip_tick($end) {
+  $c = wb_cfg(); $dp = wb_drip_cfg($c); if (empty($dp['on']) || !$dp['steps'] || empty($c['phone_id'])) return 0;
+  $now = wb_ms(); $sent = 0; $D = 864e5;
+  foreach (wb_convs() as $p => $cv) {
+    if (microtime(true) > $end || $sent >= 40) break;
+    if (empty($cv['fu']) || !empty($cv['fu']['x']) || $cv['opt'] === 'out' || !empty($cv['done'])) continue;
+    $i = (int)$cv['fu']['i']; if (!isset($dp['steps'][$i])) continue;
+    $st = $dp['steps'][$i]; if ($now < $cv['fu']['a'] + (float)$st['d'] * $D) continue;
+    if ($dp['who'] === 'leads' && empty($cv['lead']) && (isset($cv['temp']) ? $cv['temp'] : wb_temp_rule($cv, $now)) === 'cold') { wb_conv($p, function (&$x) { $x['fu']['x'] = 'not a lead'; }); continue; }
+    /* claim the step first, so two runs can never send it twice */
+    $ok = wb_conv($p, function (&$x) use ($i) { if (empty($x['fu']) || (int)$x['fu']['i'] !== $i || !empty($x['fu']['x'])) return false; $x['fu']['i'] = $i + 1; return true; });
+    if ($ok !== true) continue;
+    $body = array(); foreach (isset($st['vars']) && is_array($st['vars']) ? $st['vars'] : array() as $vs) $body[] = wb_var($vs, array('n' => $cv['n'], 'p' => $p, 'v' => array()));
+    list($w, $err) = wb_deliver($p, 'template', array('name' => $st['tpl'], 'lang' => $st['lang'] ?: 'en', 'body' => $body), 'follow-up');
+    wb_conv($p, function (&$x) use ($i, $err, $dp) { $x['fu']['last'] = time(); $x['fu']['n'] = (isset($x['fu']['n']) ? (int)$x['fu']['n'] : 0) + ($err === '' ? 1 : 0); if ($err !== '') $x['fu']['er'] = mb_substr($err, 0, 200); else unset($x['fu']['er']); if ($x['fu']['i'] >= count($dp['steps'])) $x['fu']['x'] = 'done'; });
+    if ($err === '') { $sent++; wb_stat('fu'); }
+    usleep(40000);
+  }
+  return $sent;
+}
+
 /* runs after an incoming customer text: hand over to a person when needed, otherwise the AI replies */
 function wb_ai_maybe($p, $text) {
   $c = wb_cfg(); $ai = wb_ai_cfg($c); if (empty($ai['on'])) return;
@@ -221,13 +305,18 @@ function wb_ai_maybe($p, $text) {
   $over = (int)$ai['h_after'] > 0 && (int)$cv['aiN'] >= (int)$ai['h_after'];
   if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain']) || $over) {
     wb_conv($p, function (&$x) use ($k, $over) { $x['ai'] = false; $x['hand'] = true; $x['handWhy'] = $over ? 'AI reply limit reached' : ($k === 'ask' ? 'Customer asked for a person' : 'Customer complained'); });
+    $cv2 = wb_convs(); if (isset($cv2[$p])) wb_alert('hand', $cv2[$p], $cv2[$p]['handWhy'] . ': ' . $text);
     if (trim($ai['h_msg']) !== '') wb_deliver($p, 'text', array('text' => $ai['h_msg']), 'ai');
     return;
   }
   $hist = array(); foreach (array_slice(wb_msgs($p), -max(5, min(40, (int)$ai['memory']))) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t === '' && isset($m['ty']) && $m['ty'] !== 'text') $t = '[' . $m['ty'] . ']'; if ($t !== '' && (!isset($m['st']) || $m['st'] !== 'failed')) $hist[] = array($m['d'], $t); }
   $reply = wb_ai_reply($c, $ai, $hist, $cv['n']);
-  $lead = wb_ai_lead($reply);
+  $sc = wb_ai_score($reply);
+  $lead = wb_ai_lead($reply); if (!$sc) $sc = wb_ai_score($reply);
+  $firstLead = $lead && empty($cv['lead']);
   if ($lead) wb_conv($p, function (&$x) use ($lead) { $old = isset($x['lead']) && is_array($x['lead']) ? $x['lead'] : array(); foreach ($lead as $k => $v) if ($v !== '') $old[$k] = $v; $old['t'] = time(); $x['lead'] = $old; if ($lead['name'] !== '' && ($x['n'] === '' || !empty($x['nAuto']))) { $x['n'] = $lead['name']; $x['nAuto'] = false; } });
+  if ($firstLead) { $cv2 = wb_convs(); if (isset($cv2[$p])) wb_alert('lead', $cv2[$p], trim($lead['need'] . ($lead['email'] !== '' ? ' · ' . $lead['email'] : ''))); }
+  if ($sc && !(isset($cv['tempBy']) && $cv['tempBy'] === 'team' && isset($cv['tempT']) && $cv['tempT'] > time() - 86400)) wb_set_temp($p, $sc[0], $sc[1], 'ai');
   if ($reply === '') return;
   wb_deliver($p, 'text', array('text' => mb_substr($reply, 0, 4000)), 'ai');
   wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; $x['aiAny'] = 1; }); wb_stat('ai');
@@ -272,11 +361,17 @@ function wb_in_msg($v, $names) {
   $lc = wb_conv($p, function (&$cv) use ($m, $name, $optOut, $optIn, $c) {
     if ($cv['cnt'] === 0 && $cv['ai'] === null) { $ai = wb_ai_cfg($c); $cv['ai'] = !empty($ai['new_on']); }
     if ($name !== '' && ($cv['n'] === '' || !empty($cv['nAuto']))) { $cv['n'] = $name; $cv['nAuto'] = true; }
+    $isNew = $cv['cnt'] === 0;
     $cv['t'] = $m['ts']; $cv['lastIn'] = wb_ms(); $cv['last'] = wb_preview($m); $cv['dir'] = 'in'; $cv['un']++; $cv['cnt']++;
+    /* v219 follow-ups: the days count again from this message (a reply stops the reminders until they go quiet again) */
+    $dp = wb_drip_cfg($c); if (!empty($dp['on']) && $dp['who'] !== 'manual' && (empty($cv['fu']) || $cv['fu']['x'] !== 'stopped')) $cv['fu'] = array('a' => wb_ms(), 'i' => 0, 'x' => '', 'n' => isset($cv['fu']['n']) ? (int)$cv['fu']['n'] : 0);
+    elseif (!empty($cv['fu']) && $cv['fu']['x'] !== 'stopped') { $cv['fu']['a'] = wb_ms(); $cv['fu']['i'] = 0; $cv['fu']['x'] = ''; }
+    $cv['isNew'] = $isNew;
     if ($optOut) $cv['opt'] = 'out'; elseif ($optIn) $cv['opt'] = 'in';
     $lc = isset($cv['lc']) ? $cv['lc'] : null; if ($lc && $lc[2] > time() - 7 * 86400 && empty($cv['lcR'])) { $cv['lcR'] = 1; return $lc; } return false;
   });
   if ($lc && $lc[0] !== '') wb_camp_ev($lc[0], $lc[1], isset($lc[3]) ? $lc[3] : '', 'rep');
+  $cvx = wb_convs(); if (isset($cvx[$p]) && !empty($cvx[$p]['isNew'])) { wb_conv($p, function (&$x) { unset($x['isNew']); }); wb_alert('new', $cvx[$p], $txt); }
   if ($optOut) { wb_deliver($p, 'text', array('text' => 'You won\'t get any more messages from us. Reply START anytime to subscribe again.'), 'system'); return null; }
   return ($m['ty'] === 'text' && $txt !== '') ? array($p, $txt) : null;
 }
@@ -422,6 +517,7 @@ function wb_tick($secs) {
       if ($stop !== '') { wb_camp_meta($id, 'paused'); break; }
     }
   }
+  if (microtime(true) < $end) $sent += wb_drip_tick($end);
   flock($lk, LOCK_UN); fclose($lk);
   return $sent;
 }
@@ -495,7 +591,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)ai_platform());
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)ai_platform(), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; }
     out($o);
   }
@@ -624,9 +720,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
       if (!empty($c['aiAny']) || (int)$c['aiN'] > 0) $o['ai']++;
       if ($now - $born < 7 * $D) $o['new7']++; elseif ($now - $born < 14 * $D) $o['newP']++;
       if ($c['un'] > 0) $o['unread']++;
-      if ($c['opt'] === 'out' || !$c['lastIn']) { $o['cold']++; continue; }
-      if (!empty($c['lead']) && $age < 7 * $D) { $o['hot']++; continue; }
-      if ($age < 2 * $D && ($c['cnt'] >= 4 || preg_match($intent, (string)$c['last']) || !empty($c['hand']))) $o['hot']++; elseif ($age < 7 * $D) $o['warm']++; else $o['cold']++;
+      $tp = !empty($c['temp']) && $c['opt'] !== 'out' && isset($c['tempT']) && $c['tempT'] * 1000 > $now - 14 * $D ? $c['temp'] : wb_temp_rule($c, $now); $o[$tp]++;
     }
     $o['msgs'] = $sum(0, 30, array('in', 'out')); $o['msgsT'] = $tr($sum(0, 7, array('in', 'out')), $sum(7, 14, array('in', 'out')));
     $o['out30'] = $sum(0, 30, array('out')); $o['read30'] = $sum(0, 30, array('read'));
@@ -656,6 +750,8 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
       if (isset($set['star'])) $cv['star'] = (bool)$set['star'];
       if (isset($set['done'])) $cv['done'] = (bool)$set['done'];
       if (!empty($set['leadSaved'])) $cv['leadSaved'] = time();
+      if (isset($set['temp']) && in_array($set['temp'], array('hot', 'warm', 'cold', ''), true)) { $cv['temp'] = $set['temp']; $cv['tempWhy'] = $set['temp'] === '' ? '' : 'Set by ' . $who; $cv['tempBy'] = 'team'; $cv['tempT'] = time(); }
+      if (isset($set['fu'])) { if ($set['fu'] === 'start') $cv['fu'] = array('a' => wb_ms(), 'i' => 0, 'x' => '', 'n' => isset($cv['fu']['n']) ? (int)$cv['fu']['n'] : 0); elseif ($set['fu'] === 'stop' && !empty($cv['fu'])) $cv['fu']['x'] = 'stopped'; }
     });
     out(array('ok' => true, 'conv' => $cv));
   }
@@ -789,6 +885,45 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     out(array('ok' => true, 'camp' => wb_camp_public(wb_camp_load($id), false)));
   }
 
+  /* ----- v219: follow-ups, phone alerts, lead score ----- */
+  if ($act === 'wb_auto_save') {
+    $out = array();
+    if (isset($d['drip']) && is_array($d['drip'])) {
+      $x = $d['drip']; $steps = array();
+      foreach (array_slice(isset($x['steps']) && is_array($x['steps']) ? $x['steps'] : array(), 0, 8) as $s2) {
+        $tn = preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($s2['tpl']) ? $s2['tpl'] : ''))); $dd = round((float)(isset($s2['d']) ? $s2['d'] : 0), 2);
+        if ($tn === '' || $dd <= 0 || $dd > 365) continue;
+        $vars = array(); foreach (array_slice(isset($s2['vars']) && is_array($s2['vars']) ? $s2['vars'] : array(), 0, 10) as $v) $vars[] = array('src' => in_array(isset($v['src']) ? $v['src'] : '', array('name', 'fullname', 'phone', 'text'), true) ? $v['src'] : 'text', 'v' => mb_substr((string)(isset($v['v']) ? $v['v'] : ''), 0, 300), 'fb' => mb_substr((string)(isset($v['fb']) ? $v['fb'] : ''), 0, 60));
+        $steps[] = array('d' => $dd, 'tpl' => $tn, 'lang' => preg_replace('/[^A-Za-z_]/', '', (string)(isset($s2['lang']) ? $s2['lang'] : 'en')) ?: 'en', 'vars' => $vars);
+      }
+      usort($steps, function ($a, $b) { return $a['d'] < $b['d'] ? -1 : ($a['d'] > $b['d'] ? 1 : 0); });
+      $out['drip'] = array('on' => !empty($x['on']), 'who' => in_array(isset($x['who']) ? $x['who'] : '', array('all', 'leads', 'manual'), true) ? $x['who'] : 'all', 'steps' => $steps);
+      /* switching on: chats from the last 30 days start counting from their customer's last message */
+      if ($out['drip']['on'] && $out['drip']['who'] !== 'manual' && $steps) jmutate(wb_dir() . '/convs.json', array(), function (&$all) { $now = wb_ms(); foreach ($all as &$cv) if (empty($cv['fu']) && $cv['lastIn'] > $now - 30 * 864e5) { $cv['fu'] = array('a' => $cv['lastIn'], 'i' => 0, 'x' => '', 'n' => 0); $cv['u'] = $now; } });
+    }
+    if (isset($d['alert']) && is_array($d['alert'])) {
+      $x = $d['alert']; $to = array(); foreach (explode(',', (string)(isset($x['to']) ? $x['to'] : '')) as $raw) { $ph = wb_phone($raw, $cc); if ($ph !== '') $to[] = $ph; }
+      $out['alert'] = array('on' => !empty($x['on']), 'to' => implode(', ', array_slice(array_unique($to), 0, 5)), 'tpl' => preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($x['tpl']) ? $x['tpl'] : ''))), 'lang' => preg_replace('/[^A-Za-z_]/', '', (string)(isset($x['lang']) ? $x['lang'] : 'en')) ?: 'en');
+      foreach (array('new', 'lead', 'hot', 'hand') as $k2) $out['alert'][$k2] = !empty($x[$k2]);
+      if ($out['alert']['on'] && !$to) fail('Add the WhatsApp number that should get the alerts.');
+    }
+    wb_cfg_mut(function (&$cf) use ($out) { foreach ($out as $k2 => $v) $cf[$k2] = $v; });
+    out(array('ok' => true) + $out);
+  }
+  if ($act === 'wb_alert_test') {
+    $al = wb_alert_cfg($c); if (trim($al['to']) === '') fail('Save the alert number first.');
+    $e = wb_alert('test', array('p' => '919999999999', 'n' => 'Test customer', 'last' => 'Hi, I want the price list', 'lead' => array()), 'This is how lead alerts will look on your phone.', true);
+    if ($e !== '') fail($e); out(array('ok' => true));
+  }
+  if ($act === 'wb_score') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); $all = wb_convs(); if (!isset($all[$p])) fail('Chat not found.');
+    $sc = array('', '');
+    if (!empty($c['ai_key']) || ai_platform() || getenv('LB_WA_AI_URL')) $sc = wb_score_chat($c, $p, $all[$p]['n']);
+    if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity (add an AI key for smarter scores)');
+    wb_set_temp($p, $sc[0], $sc[1], 'ai'); $all = wb_convs();
+    out(array('ok' => true, 'conv' => $all[$p]));
+  }
+
   /* ----- AI agent ----- */
   if ($act === 'wb_ai_save') {
     $a = isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array(); $def = wb_ai_defaults(); $o = array();
@@ -811,9 +946,9 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain'])) out(array('ok' => true, 'reply' => $ai['h_msg'], 'handoff' => $k === 'ask' ? 'Customer asked for a person' : 'Customer complained'));
     if (empty($c['ai_key']) && !ai_platform() && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
     $r = wb_ai_reply($c, $ai, $h, isset($d['cname']) ? (string)$d['cname'] : '');
-    $lead = wb_ai_lead($r);
+    $sc = wb_ai_score($r); $lead = wb_ai_lead($r); if (!$sc) $sc = wb_ai_score($r);
     if ($r === '' && !$lead) fail('The AI returned nothing — check the API key and model.');
-    out(array('ok' => true, 'reply' => $r, 'lead' => $lead));
+    out(array('ok' => true, 'reply' => $r, 'lead' => $lead, 'score' => $sc ? array('t' => $sc[0], 'why' => $sc[1]) : null));
   }
   fail('Unknown WhatsApp action');
 }

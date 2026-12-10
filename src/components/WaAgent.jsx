@@ -1,26 +1,58 @@
 // v210 — AI agent for WhatsApp: who it is, what it knows, which AI it uses, memory, and when it hands the chat to a person.
 import { useEffect, useRef, useState } from "react";
-import { wb } from "./waKit.js";
+import { wb, tplBody, varCount, langName } from "./waKit.js";
 import { Switch } from "./WaInbox.jsx";
 import { WaPhone } from "./WaPhone.jsx";
 
+const TEMP = { hot: "🔥 Hot", warm: "🌤 Warm", cold: "❄️ Cold" };
 const TONES = ["Friendly", "Professional", "Warm & caring", "Short & direct", "Enthusiastic sales"];
 const LANG = ["Same as the customer", "English", "Hindi", "Hinglish (Hindi in English letters)", "Punjabi"];
 const PROV = [["", "Crecapo AI (platform key)"], ["openai", "OpenAI (ChatGPT)"], ["claude", "Anthropic (Claude)"], ["gemini", "Google (Gemini)"], ["deepseek", "DeepSeek"]];
 const MODELS = { openai: "gpt-4o-mini", claude: "claude-sonnet-5-5", gemini: "gemini-flash-latest", deepseek: "deepseek-chat" };
 const DEFAULT_PROMPT = "You are {{agent_name}}, the friendly sales & support executive of {{business_name}}.\nWelcome customers, understand what they need, explain our products simply, collect their name and requirement, and offer a demo or a call with the team.\nNever say you are an AI or a bot.";
 
-export default function WaAgent({ me, reloadMe }) {
+/* v219: one follow-up step — "after N days send template X" */
+function StepRow({ st, i, tpls, onChange, onDel }) {
+  const t = tpls.find((x) => x.name === st.tpl && x.lang === st.lang) || tpls.find((x) => x.name === st.tpl);
+  const n = t ? varCount(tplBody(t)) : 0, vars = st.vars || [];
+  const setVar = (j, o) => { const v = [...vars]; while (v.length < n) v.push({ src: "name", v: "", fb: "there" }); v[j] = { ...v[j], ...o }; onChange({ vars: v }); };
+  return (
+    <div className="wba-step">
+      <span className="wba-step-n">{i + 1}</span>
+      <label className="wba-step-d">After<input type="number" min="1" max="365" value={st.d} onChange={(e) => onChange({ d: +e.target.value })} />days</label>
+      <select value={t ? t.name + "|" + t.lang : st.tpl ? st.tpl + "|" + (st.lang || "en") : ""} onChange={(e) => { const [name, lang] = e.target.value.split("|"); const tt = tpls.find((x) => x.name === name && x.lang === lang); onChange({ tpl: name, lang, vars: Array.from({ length: tt ? varCount(tplBody(tt)) : 0 }, (_, j) => (j === 0 ? { src: "name", v: "", fb: "there" } : { src: "text", v: "", fb: "" })) }); }}>
+        <option value="">Choose an approved template…</option>
+        {st.tpl && !t && <option value={st.tpl + "|" + (st.lang || "en")}>{st.tpl} (not approved yet)</option>}
+        {tpls.map((x) => <option key={x.id} value={x.name + "|" + x.lang}>{x.name} · {langName(x.lang)}</option>)}
+      </select>
+      <button className="wbt-x" onClick={onDel} aria-label="Remove step">×</button>
+      {t && <p className="wba-step-pv">{tplBody(t).slice(0, 140)}</p>}
+      {n > 0 && <div className="wba-step-vars">{Array.from({ length: n }, (_, j) => { const v = vars[j] || { src: j === 0 ? "name" : "text", v: "", fb: "there" }; return (
+        <span key={j}><em>{`{{${j + 1}}}`}</em><select value={v.src} onChange={(e) => setVar(j, { src: e.target.value })}><option value="name">Customer's first name</option><option value="fullname">Full name</option><option value="text">Fixed text</option></select>
+          {v.src === "text" ? <input value={v.v} onChange={(e) => setVar(j, { v: e.target.value })} placeholder="e.g. 20% off this week" /> : <input value={v.fb} onChange={(e) => setVar(j, { fb: e.target.value })} placeholder="if no name: there" title="Used when the name is not known" />}</span>); })}</div>}
+    </div>
+  );
+}
+
+export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
+  const D0 = { on: false, who: "all", steps: [] }, A0 = { on: false, to: "", new: false, lead: true, hot: true, hand: true, tpl: "", lang: "en" };
+  const [drip, setDrip] = useState(() => ({ ...D0, ...(me.drip || {}) })), [al, setAl] = useState(() => ({ ...A0, ...(me.alert || {}) })), [atMsg, setAtMsg] = useState("");
+  const upD = (o) => { setDrip((x) => ({ ...x, ...o })); setDirty(true); }, upA = (o) => { setAl((x) => ({ ...x, ...o })); setDirty(true); };
+  const approved = tpls.filter((t) => t.status === "APPROVED");
   const [a, setA] = useState(() => ({ ...me.ai })), [key, setKey] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [dirty, setDirty] = useState(false);
   const [chat, setChat] = useState([]), [inp, setInp] = useState(""), [thinking, setThinking] = useState(false), [terr, setTerr] = useState("");
   const pr = useRef(null), box = useRef(null);
   const up = (o) => { setA((x) => ({ ...x, ...o })); setDirty(true); };
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [chat, thinking]);
-  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, key: key.trim() }); setA(r.ai); setKey(""); setDirty(false); await reloadMe(); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, key: key.trim() }); const r2 = await wb("auto_save", { drip, alert: al }); setA(r.ai); setDrip({ ...D0, ...r2.drip }); setAl({ ...A0, ...r2.alert }); setKey(""); setDirty(false); await reloadMe(); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const cancel = () => { setA({ ...me.ai }); setDrip({ ...D0, ...(me.drip || {}) }); setAl({ ...A0, ...(me.alert || {}) }); setKey(""); setDirty(false); };
+  const testAlert = async () => { setAtMsg("Sending…"); try { if (dirty) await save(); await wb("alert_test"); setAtMsg("✓ Test alert sent — check WhatsApp on that phone"); } catch (e) { setAtMsg("⚠ " + e.message); } };
+  const makeAlertTpl = async () => { setAtMsg("Sending the template to Meta…"); try { await wb("tpl_save", { submit: 1, tpl: { name: "lead_alert", lang: "en", cat: "UTILITY", body: "{{1}}\nContact: {{2}}\nDetails: {{3}}\n\nOpen Crecapo to reply.", ex: ["New lead from WhatsApp", "Ritu · +91 98111 00001", "Wants a landing page"] } }); upA({ tpl: "lead_alert", lang: "en" }); loadTpls && loadTpls(false); setAtMsg("✓ Template \"lead_alert\" sent to Meta — usually approved in minutes. Press Save."); } catch (e) { setAtMsg("⚠ " + e.message); } };
+  const steps = drip.steps || [], setSteps = (l) => upD({ steps: l });
   const ins = (v) => { const el = pr.current, s = el ? el.selectionStart : a.prompt.length; up({ prompt: a.prompt.slice(0, s) + v + a.prompt.slice(s) }); };
   const test = async () => {
     const t = inp.trim(); if (!t || thinking) return; const next = [...chat, { d: "in", tx: t }]; setChat(next); setInp(""); setThinking(true); setTerr("");
-    try { const r = await wb("ai_test", { ai: a, msgs: next }); setChat([...next, { d: "out", tx: r.reply, hand: r.handoff, lead: r.lead }]); } catch (e) { setTerr(e.message); }
+    try { const r = await wb("ai_test", { ai: a, msgs: next }); setChat([...next, { d: "out", tx: r.reply, hand: r.handoff, lead: r.lead, score: r.score }]); } catch (e) { setTerr(e.message); }
     setThinking(false);
   };
   const faqs = (() => { try { const x = JSON.parse(a.faqs || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } })();
@@ -31,8 +63,8 @@ export default function WaAgent({ me, reloadMe }) {
     <div className="wba wba2">
       <div className="wba-top">
         <span className={"wba-dot" + (a.on ? " on" : "")} />
-        <div><b>{a.name || "AI agent"} · {a.on ? "On" : "Off"}</b><small>{msg || (dirty ? "You have unsaved changes" : a.on ? "Replying automatically in chats where AI is switched on" : "Switch it on below, then Save")}</small></div>
-        <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={() => { setA({ ...me.ai }); setKey(""); setDirty(false); }}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
+        <div><b>{a.name || "AI Chat Buddy"} · {a.on ? "On" : "Off"}</b><small>{msg || (dirty ? "You have unsaved changes" : a.on ? "Replying automatically in chats where AI is switched on" : "Switch it on below, then Save")}</small></div>
+        <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
       </div>
 
       <div className="wba-col">
@@ -48,6 +80,16 @@ export default function WaAgent({ me, reloadMe }) {
             <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove">×</button></div>)}
             {!faqs.length && <button className="wba-empty" onClick={() => setFaqs([{ q: "What is the price?", a: "" }, { q: "What are your timings?", a: "" }])}>＋ Add your first questions</button>}</div>
         </div>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
+          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
+          {drip.on && <>
+            <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
+            <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
+            {steps.length < 8 && <button className="wba-link" onClick={() => setSteps([...steps, { d: (steps.length ? +steps[steps.length - 1].d : 0) + 3, tpl: "", lang: "en", vars: [] }])}>＋ Add a step</button>}
+            {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
+            <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
+          </>}
+        </div>
       </div>
 
       <div className="wba-col mid">
@@ -55,6 +97,7 @@ export default function WaAgent({ me, reloadMe }) {
           {Tg("on", "Reply automatically", "In chats where AI is switched on (Inbox → AI Agent).")}
           {Tg("new_on", "Switch AI on for every new chat", "New customers get replies until a person takes over.")}
           {Tg("collect", "Collect name, need & email", "Saved on the chat — add it to Leads CRM with one click.")}
+          {Tg("score", "Mark leads Hot / Warm / Cold", "After every reply the AI rates the chat — see it in the Inbox and on the Dashboard.")}
           <label className="wbz-f"><span>Demo / booking link <em>(shared when they're interested)</em></span><input value={a.demo} onChange={(e) => up({ demo: e.target.value })} placeholder="https://crecapo.tech/book" /></label>
           <div className="wbz-cols2"><label className="wbz-f"><span>Tone</span><select value={a.tone} onChange={(e) => up({ tone: e.target.value })}>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label className="wbz-f"><span>Language</span><select value={a.lang} onChange={(e) => up({ lang: e.target.value })}>{LANG.map((x) => <option key={x}>{x}</option>)}</select></label></div>
@@ -63,6 +106,22 @@ export default function WaAgent({ me, reloadMe }) {
           {Tg("h_ask", "Customer asks for a person", "\"talk to someone\", \"call me\", \"इंसान से बात\"…")}
           {Tg("h_complain", "Customer complains", "\"refund\", \"not working\", \"शिकायत\"…")}
           <label className="wbz-f"><span>Message when handing over</span><input value={a.h_msg} onChange={(e) => up({ h_msg: e.target.value })} /></label>
+        </div>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">6</i>Alerts on your phone</h4><Switch on={!!al.on} onClick={() => upA({ on: !al.on })} /></div>
+          <p className="wbz-sub">Get a WhatsApp message on your own phone when something needs you.</p>
+          {al.on && <>
+            <label className="wbz-f"><span>Your WhatsApp number(s) <em>(comma between numbers)</em></span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>
+            <div className="wba-chk">{[["lead", "📋 New lead (details collected)"], ["hot", "🔥 Chat becomes Hot"], ["hand", "🙋 Customer needs a person"], ["new", "💬 Every new chat"]].map(([k2, l]) => <label key={k2}><input type="checkbox" checked={!!al[k2]} onChange={() => upA({ [k2]: !al[k2] })} />{l}</label>)}</div>
+            <label className="wbz-f"><span>Alert template <em>(needed when your phone hasn't messaged the business number in 24 h)</em></span>
+              <select value={al.tpl ? al.tpl + "|" + al.lang : ""} onChange={(e) => { const [tpl, lang] = e.target.value.split("|"); upA({ tpl: tpl || "", lang: lang || "en" }); }}>
+                <option value="">None — only inside the 24-hour window</option>
+                {al.tpl && !tpls.some((t) => t.name === al.tpl) && <option value={al.tpl + "|" + al.lang}>{al.tpl}</option>}
+                {tpls.filter((t) => t.status !== "REJECTED" && t.status !== "DELETED" && varCount(tplBody(t)) === 3).map((t) => <option key={t.id} value={t.name + "|" + t.lang}>{t.name} · {t.status === "APPROVED" ? "approved" : String(t.status).toLowerCase()}</option>)}
+              </select></label>
+            <div className="wba-albtns">{!tpls.some((t) => t.name === "lead_alert") && <button className="wbz-btn ghost sm" onClick={makeAlertTpl}>＋ Create the alert template</button>}<button className="wbz-btn wa sm" onClick={testAlert}>Send a test alert</button></div>
+            {atMsg && <p className={"wbz-sub" + (atMsg[0] === "⚠" ? " warn" : "")}>{atMsg}</p>}
+            <p className="wbz-sub">Tip: send "Hi" from your phone to your business number once a day — then alerts come as normal messages, free.</p>
+          </>}
         </div>
         <div className="wbz-card">
           <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
@@ -87,7 +146,7 @@ export default function WaAgent({ me, reloadMe }) {
         <small className="wbz-sub">Chat as a customer — uses your unsaved changes. Nothing is sent.</small>
         <WaPhone ref={box} name={a.biz || "Business"} input={<div className="wba-ph-in"><input value={inp} onChange={(e) => setInp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && test()} placeholder="Message as the customer" /><button onClick={test} disabled={thinking}>➤</button></div>}>
           {!chat.length && <p className="wba-hint">Type a message as the customer</p>}
-          {chat.map((m, i) => <div key={i} className={"wbi-b " + (m.d === "out" ? "out" : "in")}>{m.tx && <p>{m.tx}</p>}{m.hand && <span className="wbi-tag">🙋 Handoff: {m.hand}</span>}{m.lead && <span className="wbi-tag ai">📋 Lead saved: {[m.lead.name, m.lead.email, m.lead.need].filter(Boolean).join(" · ")}</span>}</div>)}
+          {chat.map((m, i) => <div key={i} className={"wbi-b " + (m.d === "out" ? "out" : "in")}>{m.tx && <p>{m.tx}</p>}{m.hand && <span className="wbi-tag">🙋 Handoff: {m.hand}</span>}{m.lead && <span className="wbi-tag ai">📋 Lead saved: {[m.lead.name, m.lead.email, m.lead.need].filter(Boolean).join(" · ")}</span>}{m.score && <span className={"wbi-temp " + m.score.t}>{TEMP[m.score.t]} · {m.score.why}</span>}</div>)}
           {thinking && <div className="wbi-b out typing"><p>typing…</p></div>}{terr && <div className="wbi-err">{terr}</div>}
         </WaPhone>
       </div>

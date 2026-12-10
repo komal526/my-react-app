@@ -88,7 +88,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
-  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Agent", "Automate replies with AI", 0], ["funnel", "funnel", "Follow-up Funnel", "Nurture leads & drive conversions", 0]];
+  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["funnel", "funnel", "Follow-up Funnel", "Nurture leads & drive conversions", 0]];
 
   return (
     <div className="wbd">
@@ -147,7 +147,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
             <span><Robot /></span>
           </div>
           <div className="wbd-heat">
-            {[["Hot Leads", "hot", "flame", "#e5532b", "Wrote in the last 2 days and asked about price / demo"], ["Warm Leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold Leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
+            {[["Hot Leads", "hot", "flame", "#e5532b", "Rated hot by the AI, or asked about price / demo"], ["Warm Leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold Leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
               <div key={key} title={tip}><span className="wbd-hic" style={{ color: col, background: col + "18" }}><I n={ic} s={15} /></span><b>{l}</b><strong>{x[key] || 0}</strong><em style={{ color: col, background: col + "18" }}>{pc(x[key])}%</em><i><s style={{ width: pc(x[key]) + "%", background: col }} /></i></div>
             ))}
           </div>

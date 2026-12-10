@@ -176,6 +176,8 @@ if ($act === 'font') {
 /* v193: SITE TEMPLATES — imported by the super admin, shown to every account in Templates (anyone can read, only the admin can add) */
 function gtpl_dir($DATA) { $d = $DATA . '/gtpl'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
 function gtpl_key($k) { $k = (string)$k; return preg_match('/^g-[a-z0-9-]{3,70}$/', $k) ? $k : ''; }
+/* v219: the app colour theme — anyone can read it (it's shown before login too), only the super admin can change it */
+if ($act === 'theme_get') { header('Cache-Control: no-cache'); out(array('ok' => true, 'theme' => jread($DATA . '/theme.json', array('active' => 'emerald', 'custom' => array())))); }
 if ($act === 'gtpl_list') { header('Cache-Control: no-cache'); out(array('ok' => true, 'list' => jread(gtpl_dir($DATA) . '/index.json', array()), 'hidden' => jread(gtpl_dir($DATA) . '/hidden.json', array()))); }
 if ($act === 'gtpl_file') {
   $k = gtpl_key(isset($_GET['k']) ? $_GET['k'] : ''); $p = isset($_GET['p']) ? (string)$_GET['p'] : 'html'; $dir = gtpl_dir($DATA);
@@ -1271,6 +1273,19 @@ if ($act === 'subdel') {
 function lb_remember_forms($ME, $DATA, $ids) {
   if (!$ids) return; $uid = $ME['uid'];
   jmutate($DATA . '/formowners.json', array(), function (&$fo) use ($ids, $uid) { foreach (array_slice($ids, 0, 2000) as $fid) if (is_string($fid) && preg_match('/^[\w-]{3,40}$/', $fid) && !isset($fo[$fid])) $fo[$fid] = $uid; });
+}
+if ($act === 'theme_save') {
+  if (!$IS_ADMIN) fail('Only the super admin can change the colour theme.');
+  $hx = function ($v) { $v = strtolower(trim((string)$v)); return preg_match('/^#[0-9a-f]{6}$/', $v) ? $v : ''; };
+  $custom = array();
+  foreach (array_slice(isset($d['custom']) && is_array($d['custom']) ? $d['custom'] : array(), 0, 24) as $t) {
+    if (!is_array($t)) continue; $n = $hx(isset($t['n']) ? $t['n'] : ''); $y = $hx(isset($t['y']) ? $t['y'] : '');
+    $id = isset($t['id']) ? (string)$t['id'] : ''; if (!$n || !$y || !preg_match('/^c-[a-z0-9]{4,20}$/', $id)) continue;
+    $custom[] = array('id' => $id, 'name' => clean_str(isset($t['name']) && trim($t['name']) !== '' ? $t['name'] : 'My theme', 40), 'n' => $n, 'y' => $y);
+  }
+  $act0 = isset($d['active']) ? (string)$d['active'] : 'emerald'; if (!preg_match('/^(emerald|royal|indigo|classic|c-[a-z0-9]{4,20})$/', $act0)) $act0 = 'emerald';
+  $th = array('active' => $act0, 'custom' => $custom, 'by' => $ME['email'], 't' => time());
+  jwrite($DATA . '/theme.json', $th); out(array('ok' => true, 'theme' => $th));
 }
 if ($act === 'gtpl_save') {
   if (!$IS_ADMIN) fail('Only the super admin can add templates.');

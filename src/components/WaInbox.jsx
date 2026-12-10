@@ -4,7 +4,25 @@ import { wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, 
 import { TplSend } from "./WaTemplates.jsx";
 
 const EMOJI = ["😊", "🙏", "👍", "🎉", "❤️", "😀", "😂", "🔥", "✅", "👉", "📞", "📍", "🙂", "😍", "👋", "💯", "⭐", "📅", "💬", "🚀", "🤝", "😅", "🎁", "⏰"];
-const FILTERS = [["all", "All"], ["unread", "Unread"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["warm", "🌤 Warm"], ["cold", "❄️ Cold"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
+/* v219: Hot / Warm / Cold — the AI's score, or the same activity rule the dashboard uses */
+const TEMP = { hot: "🔥 Hot", warm: "🌤 Warm", cold: "❄️ Cold" };
+export const tempOf = (c, now = Date.now()) => {
+  if (c.opt === "out") return "cold";
+  if (c.temp && c.tempT && c.tempT * 1000 > now - 14 * 864e5) return c.temp;
+  const age = c.lastIn ? now - c.lastIn : Infinity;
+  if (!c.lastIn) return "cold"; if (c.lead && age < 7 * 864e5) return "hot";
+  if (age < 2 * 864e5 && (c.cnt >= 4 || /price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i.test(c.last || "") || c.hand)) return "hot";
+  return age < 7 * 864e5 ? "warm" : "cold";
+};
+const fuText = (c, me) => {
+  const f = c.fu, steps = (me.drip && me.drip.steps) || [];
+  if (!f) return null;
+  if (f.x === "stopped") return ["Stopped", "mut"]; if (f.x === "done") return [`All ${steps.length} sent`, "ok"]; if (f.x) return ["Not sent — " + f.x, "mut"];
+  const st = steps[f.i]; if (!st) return ["Waiting", "mut"];
+  const at = f.a + st.d * 864e5;
+  return [`Step ${f.i + 1} of ${steps.length} · ${new Date(at).toLocaleDateString([], { day: "numeric", month: "short" })}`, "on"];
+};
 
 function Avatar({ c, s = 44 }) { return <span className="wbi-av" style={{ width: s, height: s, background: colorOf(c.p), fontSize: s * 0.36 }}>{initials(c.n, c.p)}</span>; }
 function Ticks({ st }) {
@@ -55,7 +73,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
     const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, "");
     return Object.values(convs).filter((c) => {
       if (s && !((c.n || "").toLowerCase().includes(s) || (digits && c.p.includes(digits)) || (c.last || "").toLowerCase().includes(s))) return false;
-      if (flt === "unread") return c.un > 0; if (flt === "human") return c.hand || c.human; if (flt === "ai") return c.ai && !c.human && aiOn; if (flt === "star") return c.star; if (flt === "out") return c.opt === "out";
+      if (flt === "unread") return c.un > 0; if (flt === "human") return c.hand || c.human; if (flt === "ai") return c.ai && !c.human && aiOn; if (flt === "star") return c.star; if (flt === "out") return c.opt === "out"; if (flt === "hot" || flt === "warm" || flt === "cold") return tempOf(c) === flt;
       return true;
     }).sort((a, b) => b.t - a.t);
   }, [convs, q, flt, aiOn]);
@@ -105,12 +123,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 <Avatar c={c} />
                 <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b><small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
                   {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
-                  <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span></span>
+                  <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
+                  {(c.temp || c.opt === "out") && <span className="wbi-it-r3">{c.opt === "out" ? <i className="wbi-temp out">⛔ Opted out</i> : <i className={"wbi-temp " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i>}</span>}</span>
               </button>
             ))}
             {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
           </div>
-          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot">🤖</span><div><b>AI Agent</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies automatically` : "Auto-reply is off for this inbox"}</small></div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
+          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies automatically` : "Auto-reply is off for this inbox"}</small></div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
         </aside>
 
         {/* ---- conversation ---- */}
@@ -128,7 +147,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <div className="wbi-ch-who"><b>{cur.n || fmtPhone(cur.p)}</b><small>{fmtPhone(cur.p)} · {left ? <span className="ok">● Chat window open · {fmtLeft(left)} left</span> : <span className="mut">Template only (24h window closed)</span>}</small></div>
               {cur.human ? <button className="wbi-take on" onClick={() => setConv({ ai: true }).then(() => flash("AI is answering this chat again"))}>🤖 Give back to AI</button>
                 : <button className="wbi-take" onClick={() => setConv({ take: true }).then(() => flash("You took over — AI is paused for this chat"))}>👤 Take Over</button>}
-              <label className="wbi-aisw"><span>AI Agent</span><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></label>
+              <label className="wbi-aisw"><span>AI Chat Buddy</span><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></label>
               <div className="wbi-more"><button onClick={() => setMenu(!menu)} aria-label="More">⋮</button>
                 {menu && <div className="wbi-menu" onMouseLeave={() => setMenu(false)}>
                   <button onClick={() => { const n = window.prompt("Contact name", cur.n || ""); if (n !== null) setConv({ n }); setMenu(false); }}>✏️ Rename contact</button>
@@ -143,12 +162,12 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             <div className="wbi-msgs" ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
               {grouped.map((m) => m.day ? <div key={m.key} className="wbi-day"><span>{m.day}</span></div> : (
                 <div key={m.id} className={"wbi-b " + (m.d === "out" ? "out" : "in") + (m.st === "failed" ? " fail" : "")}>
-                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
+                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "follow-up" && <span className="wbi-tag fu">⏰ Follow-up</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
                   {m.ref && <span className="wbi-tag">From ad: {m.ref}</span>}
                   <Media m={m} />
                   {m.geo && <a className="wbi-geo" href={`https://maps.google.com/?q=${m.geo[0]},${m.geo[1]}`} target="_blank" rel="noopener">📍 Open location</a>}
                   {m.tx && <p>{m.tx}</p>}
-                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && <em>{m.by === "phone" ? "📱 from phone" : m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
+                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && m.by !== "follow-up" && <em>{m.by === "phone" ? "📱 from phone" : m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
                   {m.er && <span className="wbi-er">{m.er}</span>}
                 </div>))}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
@@ -183,7 +202,20 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             {cur.lead.name && <p><span>Name</span>{cur.lead.name}</p>}{cur.lead.email && <p><span>Email</span>{cur.lead.email}</p>}{cur.lead.need && <p><span>Needs</span>{cur.lead.need}</p>}
             {addLead && <button className="wbz-btn wa sm" disabled={!!cur.leadSaved} onClick={() => { addLead({ id: "wa" + cur.p + Date.now().toString(36), ts: Date.now(), form: "WhatsApp", status: "new", data: { Name: cur.lead.name || cur.n || "", Phone: "+" + cur.p, Email: cur.lead.email || "", Need: cur.lead.need || "" } }); setConv({ leadSaved: 1 }).then(() => flash("Added to Leads CRM ✓")); }}>{cur.leadSaved ? "✓ In Leads CRM" : "＋ Add to Leads CRM"}</button>}
           </div>}
-          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Agent Control</b><small>{!aiOn ? "The AI agent is off for the inbox" : cur.human ? `Handled by ${cur.agent || "a person"}` : cur.ai ? "AI handles replies automatically" : "AI is off for this chat"}</small></div><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></div>
+          <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
+            <div className="wbi-tbtns">{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
+            {cur.tempWhy && <p className="wbi-why">“{cur.tempWhy}”</p>}
+            <button className="wba-link" disabled={aiBusy} onClick={async () => { setAiBusy(true); try { const r = await wb("score", { p: cur.p }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); flash("AI says: " + TEMP[r.conv.temp]); } catch (e) { flash(e.message); } setAiBusy(false); }}>✨ {aiBusy ? "Reading the chat…" : "Score this chat with AI"}</button>
+          </div>
+          <div className="wbi-card wbi-fu"><div className="wbi-card-h"><b>⏰ Follow-ups</b>{(() => { const f = fuText(cur, me); return f ? <small className={f[1]}>{f[0]}</small> : <small>{me.drip && me.drip.on ? "Not started" : "Off"}</small>; })()}</div>
+            {!(me.drip && me.drip.on && (me.drip.steps || []).length) ? <p className="wbi-why">Set up reminders in <button className="wba-link" onClick={() => go("ai-agent")}>AI Chat Buddy → Follow-up messages</button>.</p>
+              : cur.fu && !cur.fu.x ? <button className="wbz-btn ghost sm" onClick={() => setConv({ fu: "stop" }).then(() => flash("Follow-ups stopped for this chat"))}>⏹ Stop follow-ups</button>
+                : <button className="wbz-btn wa sm" disabled={cur.opt === "out"} onClick={() => setConv({ fu: "start" }).then(() => flash("Follow-ups started — days count from now"))}>▶ Start follow-ups</button>}
+            {cur.fu && cur.fu.er && <p className="wbi-why bad">Last try failed: {cur.fu.er}</p>}
+          </div>
+          <div className={"wbi-card wbi-opt" + (cur.opt === "out" ? " out" : "")}><div><b>{cur.opt === "out" ? "⛔ Opted out" : "✅ Gets your messages"}</b><small>{cur.opt === "out" ? "No templates, campaigns or follow-ups go to this number. They can write START to join again." : "Templates, campaigns and follow-ups can be sent. They can write STOP anytime."}</small></div>
+            <button className={"wbi-optbtn" + (cur.opt === "out" ? " back" : "")} onClick={() => setConv({ opt: cur.opt === "out" ? "in" : "out" }).then(() => flash(cur.opt === "out" ? "Opted in again" : "Opted out — no more marketing messages"))}>{cur.opt === "out" ? "Opt in again" : "Opt out"}</button></div>
+          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{!aiOn ? "The AI agent is off for the inbox" : cur.human ? `Handled by ${cur.agent || "a person"}` : cur.ai ? "AI handles replies automatically" : "AI is off for this chat"}</small></div><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></div>
           <div className="wbi-card"><div className="wbi-card-h"><b>Conversation Actions</b></div>
             <div className="wbi-acts">
               <button onClick={() => setTplOpen(true)}>📋 Send Template</button>

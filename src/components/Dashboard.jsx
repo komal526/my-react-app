@@ -109,23 +109,24 @@ function TopBar({ full = true, title = "", onHome = () => {}, user, newLeads, on
   const first = (user.name || "").split(" ")[0] || "there";
   return (
     <div className={"tb2" + (full ? "" : " slim")}>
-      {full ? <div className="tb2-hi">
-        <h1>{hi}, <span className="tb2-name">{first}</span> <span className="tb2-wave">👋</span></h1>
+      {full ? <div className="tb2-hi tb2-hi2">
+        <small className="tb2-day">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(/^(\w+) /, "$1, ")}</small>
+        <h1>{hi}, <span className="tb2-name">{first}</span></h1>
       </div> : <div className="tb2-hi tb2-crumb">
         <button className="tb2-home" onClick={onHome}><Icon n="grid" s={15} /><span>Dashboard</span></button>
         {title && <><i className="tb2-sl">/</i><b>{title}</b></>}
       </div>}
-      <span className="tb2-date"><Icon n="calendar" s={15} /><b>{new Date().toLocaleDateString("en-IN", { weekday: "long" })}</b><span>{new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span></span>
+      {!full && <span className="tb2-date"><Icon n="calendar" s={15} /><b>{new Date().toLocaleDateString("en-IN", { weekday: "long" })}</b><span>{new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span></span>}
       <Search projects={projects} forms={forms} cal={cal} onOpenProject={onOpenProject} onGo={onGo} />
-      <button className="tb2-bell" onClick={onLeads} title="Leads"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg></button>
-      <div className="tb2-me" onClick={(e) => { e.stopPropagation(); setUm(!um); }}><span className="av">{(user.name || "U")[0].toUpperCase()}</span><b>{first}</b><Icon n="chevd" s={14} />
+      <button className={"tb2-bell" + (newLeads ? " dot" : "")} onClick={onLeads} title={newLeads ? newLeads + " new leads" : "Leads"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg></button>
+      {!full && <div className="tb2-me" onClick={(e) => { e.stopPropagation(); setUm(!um); }}><span className="av">{(user.name || "U")[0].toUpperCase()}</span><b>{first}</b><Icon n="chevd" s={14} />
         {um && <div className="tb2-dd" role="menu" onClick={(e) => e.stopPropagation()}>
           <div className="tb2-ddh"><span className="av">{(user.name || "U")[0].toUpperCase()}</span><div><b>{user.name}</b><small>{user.email}</small></div></div>
           {[["gear", "Settings", onSettings], ["eye", "Tracking Pixels", () => onGo("pixels")], ["apps", "Integrations", () => onGo("integrations")]].map(([ic, l, fn]) => (
             <button key={l} role="menuitem" onClick={() => { setUm(false); fn(); }}><Icon n={ic} s={16} /><span>{l}</span></button>))}
           <i className="tb2-sep" />
           <button role="menuitem" className="out" onClick={() => { setUm(false); onLogout(); }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg><span>Log out</span></button>
-        </div>}</div>
+        </div>}</div>}
     </div>
   );
 }
@@ -409,11 +410,23 @@ export default function Dashboard({ user, onLogout }) {
   };
   const DRAFT_DAYS = 30;
   const draftAge = (p) => Date.now() - Math.max(p.drafted || 0, p.updated || 0);
+  /* v219: the countdown on each draft ("deletes in 28 days" → "5 hours" → "12 min") and deleting at the exact moment */
+  const [dNow, setDNow] = useState(Date.now());
+  const draftLeft = (p) => DRAFT_DAYS * 864e5 - draftAge(p);
+  const draftLeftText = (p) => { const ms = Math.max(0, draftLeft(p)), H = 3600e3; if (ms > 24 * H) { const d = Math.ceil(ms / 864e5); return d + " day" + (d === 1 ? "" : "s"); } if (ms > H) { const h = Math.ceil(ms / H); return h + " hour" + (h === 1 ? "" : "s"); } const m = Math.max(1, Math.ceil(ms / 60e3)); return m + " min"; };
+  useEffect(() => {
+    const ds = projects.filter((p) => p.unsaved && (p.kept || p.recovered) && p.drafted); if (!ds.length) return undefined;
+    const soon = Math.min(...ds.map(draftLeft));
+    /* re-check every minute (the label counts down), and exactly when the next draft runs out */
+    const iv = setInterval(() => setDNow(Date.now()), 60e3);
+    const to = soon > 0 && soon < 3600e3 ? setTimeout(() => setDNow(Date.now()), soon + 500) : 0;
+    return () => { clearInterval(iv); clearTimeout(to); };
+  }, [projects, dNow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   /* every draft gets a date; drafts untouched for 30 days are deleted for good */
     if (projects.some((p) => p.unsaved && !p.drafted)) { setProjects((ps) => ps.map((p) => (p.unsaved && !p.drafted ? { ...p, drafted: Date.now() } : p))); return; }
     const old = projects.filter((p) => p.unsaved && (p.kept || p.recovered) && p.id !== openId && draftAge(p) > DRAFT_DAYS * 864e5).map((p) => p.id);
     if (old.length) { const nf = purgeDrafts(old); setToast(`🧹 ${old.length} draft${old.length === 1 ? "" : "s"} older than ${DRAFT_DAYS} days deleted${nf ? ` (and ${nf} form${nf === 1 ? "" : "s"} only they used)` : ""}`); }
-  }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects, dNow]); // eslint-disable-line react-hooks/exhaustive-deps
   /* "Use design": a fresh, independent project in MY account (the admin's original is never touched) */
   const useShared = async (sh) => {
     setShBusy(sh.id);
@@ -607,7 +620,7 @@ export default function Dashboard({ user, onLogout }) {
         {view !== "lms" && view !== "whatsapp" && <TopBar full={view === "pages"} title={({ projects: "All projects", websites: "Websites", import: "Import HTML", lms: "Academy · Courses", finder: "Lead Finder", admin: "Admin panel" })[view] || (PAGES.find(([k]) => k === view) || [])[2] || ""} onHome={() => setView("pages")} user={user} newLeads={leads.filter((l) => l.status === "new").length}
           onLeads={() => setView("leads")} onSettings={() => setView("settings")} onLogout={onLogout} um={um} setUm={setUm} onGo={setView} projects={listed} forms={forms} cal={cal} onOpenProject={setOpenId} />}
         {acc && !canView(view) && <div className="panel no-acc"><span>🔒</span><h3>No parts of the builder are switched on for your account yet</h3><p className="mut">Ask your admin to give you access.</p></div>}
-        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onFixMobile={fixMobile} onCover={pickCover} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => { if (!window.confirm(`Delete "${p.name}" for good? It is removed from Drafts and can't be brought back here.\n\nForms used only by this draft are deleted too (their leads stay in Leads CRM).`)) return; const nf = purgeDrafts([p.id]); setToast(`🗑 “${p.name}” deleted for good${nf ? ` with ${nf} form${nf === 1 ? "" : "s"} only it used` : ""}`); }} draftDays={(p) => Math.max(1, Math.ceil(DRAFT_DAYS - draftAge(p) / 864e5))} leads={leads} events={evs} user={user}
+        {["pages", "websites", "landings", "projects"].includes(view) && canView(view) && <MyPages onFixMobile={fixMobile} onCover={pickCover} onView={(p) => (p.unsaved ? setPeek(p) : openPreview(p))} onViewAll={(w) => setView(w || "projects")} mode={view === "websites" ? "website" : view === "landings" ? "landing" : view === "projects" ? "all" : "dash"} query="" projects={listed} drafts={drafts} kind0={pjKind} onSaveDraft={(p) => saveDraft(p.id)} onToDraft={toDraft} sharedBlock={<SharedWithMe shared={shared} onUse={useShared} busyId={shBusy} />} onShare={me && (me.role === "admin" || me.role === "owner") ? (p) => setShareOpen(p && p.id ? p.id : true) : undefined} onDiscardDraft={(p) => { if (!window.confirm(`Delete "${p.name}" for good? It is removed from Drafts and can't be brought back here.\n\nForms used only by this draft are deleted too (their leads stay in Leads CRM).`)) return; const nf = purgeDrafts([p.id]); setToast(`🗑 “${p.name}” deleted for good${nf ? ` with ${nf} form${nf === 1 ? "" : "s"} only it used` : ""}`); }} draftDays={draftLeftText} leads={leads} events={evs} user={user}
           onOpen={setOpenId} onCanvas={(p) => (/lb-canvas-doc/.test((p.pages[0] || {}).html || "") ? openCanvas(p.id) : toCanvas(p.name + " (canvas)", p.pages.slice(0, 1).map((x) => ({ ...x, id: uid() })), "landing"))} onNew={startNew} onImport={() => setView("import")} onRename={rename} onDuplicate={duplicate}
           onPublish={(p) => setModal({ type: "publish", id: p.id })} onUnpublish={(p) => patch(p.id, { status: "draft" })} onDelete={remove} onPreview={openPreview} onMobile={(p) => openPreview(p, "mobile")} onSaveTpl={saveAsTpl} onSaveForms={adoptProjectForms}
           onLeads={() => setView("leads")} onAnalytics={() => setView("analytics")} onTemplates={() => setView("templates")} onConsult={consultOpen} onUseTpl={applyTpl} onDomain={(p) => { setDomFocus({ id: p.id, ts: Date.now() }); setView("domains"); }} />}
@@ -626,7 +639,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
+        {view === "settings" && <Settings admin={!!(me && me.role === "admin")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
       {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); setToast("↺ Thumbnail shows the top of the page again"); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Thumbnail saved — the card shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}

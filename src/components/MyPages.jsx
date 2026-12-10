@@ -89,6 +89,115 @@ function SmartInsights({ events, leads, onAsk, onAnalytics, onGo }) {
   );
 }
 
+/* ---------- v219 dashboard top: launch bar · numbers · visitor journey ---------- */
+function LaunchBar({ onNew, onConsult, leads7 }) {
+  const chips = [["▲", "Landing Pages"], ["●", "Websites"], ["◉", (leads7 > 0 ? "+" + leads7 : "0") + " Leads", "g"], ["", "Analytics"], ["", "Publish"], ["", "Conversions"], ["↑", "Growth", "y"]];
+  const row = chips.map(([i, t, c], k) => <span key={k} className={"lq-chip" + (c ? " " + c : "")}>{i && <i>{i}</i>}{t}</span>);
+  return (
+    <div className="lq">
+      <span className="lq-ic" aria-hidden="true"><Icon n="sparkle" s={20} /></span>
+      <div className="lq-t"><b>What are we launching today?</b><small>Landing pages and websites with AI, in minutes</small></div>
+      <div className="lq-mq" aria-hidden="true"><div className="lq-track">{row}{row}</div></div>
+      <button className="lq-plan" onClick={() => onConsult && onConsult({ tab: "plan" })}><span>✦</span>Plan with AI</button>
+      <button className="lq-new" onClick={() => onNew("landing")}><b>＋</b>Create New Project</button>
+      <i className="lq-line" aria-hidden="true" />
+    </div>
+  );
+}
+
+function StatBoard({ st, onViewAll, onLeads, onAnalytics }) {
+  const share = (v) => (st.total ? Math.round((v / st.total) * 100) : 0);
+  const cells = [
+    ["Total projects", st.total, st.tTotal ? "+" + st.tTotal : "0", st.tTotal > 0 ? "up" : "", "this week", "projects"],
+    ["Landing pages", st.landing, share(st.landing) + "%", "", "of all projects", "landings"],
+    ["Websites", st.website, share(st.website) + "%", "", "of all projects", "websites"],
+    ["Total leads", st.leads, (st.tLeads > 0 ? "↑ " : st.tLeads < 0 ? "↓ " : "") + Math.abs(st.tLeads) + "%", st.tLeads > 0 ? "up" : st.tLeads < 0 ? "down" : "", "vs last week", "leads"],
+    ["Total views", st.views, (st.tViews > 0 ? "↑ " : st.tViews < 0 ? "↓ " : "") + Math.abs(st.tViews) + "%", st.tViews > 0 ? "up" : st.tViews < 0 ? "down" : "", "vs last week", "analytics"]];
+  const go = (k) => (k === "leads" ? onLeads && onLeads() : k === "analytics" ? onAnalytics && onAnalytics() : onViewAll && onViewAll(k));
+  const T = Math.max(1, st.total), w = (v) => (v / T) * 100;
+  return (
+    <div className="kp">
+      <div className="kp-row">
+        {cells.map(([l, v, b, c, sub, k], i) => (
+          <button key={l} className="kp-c" style={{ "--d": i * 0.06 + "s" }} onClick={() => go(k)}>
+            <span className="kp-l">{l}</span>
+            <span className="kp-v"><b><CountUp to={v} /></b><em className={c}>{b}</em></span>
+            <small>{sub}</small>
+          </button>))}
+      </div>
+      <div className="kp-st">
+        <b>Project status</b>
+        <div className="kp-bar">
+          <i className="p" style={{ width: st.total ? w(st.pub) + "%" : "0%" }} />
+          <i className="d" style={{ width: st.total ? w(st.draft) + "%" : "0%" }} />
+          <i className="c" style={{ width: st.total ? Math.max(st.dom ? 2 : 0, w(st.dom)) + "%" : "100%" }} />
+        </div>
+        <span className="kp-lg"><i className="p" />Published <b>{st.pub}</b></span>
+        <span className="kp-lg"><i className="d" />Draft <b>{st.draft}</b></span>
+        <span className="kp-lg"><i className="c" />Custom domain <b>{st.dom}</b></span>
+        <button className="kp-dom" onClick={() => onViewAll && onViewAll("domains")}>Connect a domain →</button>
+      </div>
+    </div>
+  );
+}
+
+/* one circle of the visitor journey: a ring that fills to "part" (0–1) around an icon */
+function JRing({ ic, part = 1, kind }) {
+  const R = 27, C = 2 * Math.PI * R, p = Math.max(0, Math.min(1, part));
+  return (
+    <span className={"jr " + kind}>
+      {kind === "lead" && <i className="jr-halo" />}
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r={R} className="jr-bg" />
+        <circle cx="32" cy="32" r={R} className="jr-arc" strokeDasharray={`${(p * C).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 32 32)" /></svg>
+      <span className="jr-ic"><Icon n={ic} s={18} /></span>
+    </span>
+  );
+}
+const fmtP = (v) => (v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)) + "%";
+function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
+  const [days, setDays] = useState(7), [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const m = useMemo(() => metrics(events, leads, { days, now }), [events, leads, days, now]);
+  const due = useMemo(() => fuDue(leads, now), [leads, now]);
+  const r1 = m.visitors ? (m.clicks / m.visitors) * 100 : 0, r2 = m.clicks ? Math.min(100, (m.subs / m.clicks) * 100) : 0, r3 = m.subs ? Math.min(100, (m.leads / m.subs) * 100) : m.leads ? 100 : 0;
+  const steps = [["Visitors", m.visitors, "eye", 1, "vis", m.trend.visitors], ["CTA clicks", m.clicks, "cursor", r1 / 100, "cta", m.trend.clicks], ["Form submits", m.subs, "form", r2 / 100, "sub", m.trend.subs], ["Leads", m.leads, "users", 1, "lead", m.trend.leads]];
+  const links = [[fmtP(r1) + " clicked", "red"], [fmtP(r2) + " submitted", "amber"], [fmtP(r3) + " became leads", "green"]];
+  /* gauge: half circle, the scale grows with the number so the needle never sits at the very end */
+  const conv = m.conv, top = Math.max(5, Math.ceil((conv * 1.6) / 5) * 5), a = Math.min(1, conv / top);
+  const ang = Math.PI * (1 - a), nx = 90 + 52 * Math.cos(ang), ny = 92 - 52 * Math.sin(ang), GL = Math.PI * 70;
+  const tr = (v) => <em className={"jx-tr" + (v < 0 ? " down" : v ? "" : " flat")}>{v ? (v > 0 ? "↑ " : "↓ ") + Math.abs(v) + "%" : "no change"}</em>;
+  return (
+    <div className="jx">
+      <div className="jx-main">
+        <div className="jx-h"><h3>Smart Analytics</h3><span className="jx-live"><i />LIVE</span><span className="jx-sub">Visitor journey, last {days === 1 ? "24 hours" : days + " days"}</span>
+          <label className="jx-range"><span>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span><Icon n="chevd" s={13} /><select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period">{[[1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
+        <div className="jx-flow">
+          {steps.map(([l, v, ic, part, k, t], i) => (
+            <div key={l} className="jx-sw">
+              <button className="jx-step" onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s" }}>
+                <JRing ic={ic} part={part} kind={k} />
+                <b><CountUp to={v} /></b><span>{l}</span>{tr(t)}
+              </button>
+              {i < 3 && <div className={"jx-link " + links[i][1]} style={{ "--d": i * 0.6 + "s" }}><i className="jx-dash" /><i className="jx-dot" /><em>{links[i][0]}</em></div>}
+            </div>))}
+        </div>
+      </div>
+      <div className="jx-gauge">
+        <b className="jx-gh">Conversion rate</b>
+        <svg viewBox="0 0 180 104" aria-hidden="true">
+          <path d="M20 92 A70 70 0 0 1 160 92" className="jg-bg" />
+          <path d="M20 92 A70 70 0 0 1 160 92" className="jg-on" strokeDasharray={`${(a * GL).toFixed(1)} ${GL.toFixed(1)}`} />
+          <line x1="90" y1="92" x2={nx.toFixed(1)} y2={ny.toFixed(1)} className="jg-nd" /><circle cx="90" cy="92" r="5" className="jg-hub" /><circle cx={nx.toFixed(1)} cy={ny.toFixed(1)} r="3.5" className="jg-tip" />
+        </svg>
+        <strong>{fmtP(conv)}</strong>
+        <em className={"jx-pts" + (m.trend.conv < 0 ? " down" : "")}>{m.trend.conv ? (m.trend.conv > 0 ? "↑ " : "↓ ") + Math.abs(m.trend.conv) + " pts this week" : "same as last week"}</em>
+        <button className="jx-fu" onClick={() => onGo && onGo("followups")}>{m.fuDone} follow-ups done · {due} due now</button>
+        <button className="jx-ask" onClick={onAsk}><Icon n="sparkle" s={14} />Ask AI to improve this</button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- AI Consultant: a robot that keeps checking your pages and live numbers, and tells you what to fix ---------- */
 /* AI Consultant robot — your reference image, split into layers so each part moves on its own (pictures live in styles.css) */
 const tipKey = (t) => t.p.id + "|" + t.title.replace(/\d+/g, "#");
@@ -420,7 +529,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
             <div className="cb">
               <div className="ct"><b>{p.name}</b></div>
               {(() => { const live = p.status === "published" ? liveAddr(p, subs) : "", ds = domainState(p, subs);
-                return <div className={"pc-st " + (live ? "on" : "")}><i />{live ? "Live" : p.unsaved ? <b className="pc-unsaved">Draft · not saved{(p.kept || p.recovered) && draftDays ? <em className="pc-ttl" title="Drafts untouched for 30 days are deleted for good"> · deletes in {draftDays(p)} day{draftDays(p) === 1 ? "" : "s"}</em> : null}</b> : "Not live"}
+                return <div className={"pc-st " + (live ? "on" : "")}><i />{live ? "Live" : p.unsaved ? <b className="pc-unsaved">Draft · not saved{(p.kept || p.recovered) && draftDays ? <em className={"pc-ttl" + (/hour|min/.test(draftDays(p)) ? " soon" : "")} title="Drafts untouched for 30 days are deleted for good"> · deletes in {draftDays(p)}</em> : null}</b> : "Not live"}
                   {live ? <a className="pc-live" href={live} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} title="Open the live website">{live.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗</a> : <span className="mut">· not live yet</span>}
                   {live && ds === "needs" && onDomain && <span className="pc-need" title="Only on the temporary link — give it a domain">no domain</span>}</div>; })()}
               {p.unsaved ? <div className="db-cardbtns" onClick={(e) => e.stopPropagation()}>
@@ -477,60 +586,10 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
 
   return (
     <div onClick={() => setMenu(null)}>
-      {/* hero — compact navy banner: text · button in the centre · laptop */}
-      <div className="hb">
-        <div className="hb-l">
-          <span className="hb-pill"><Icon n="sparkle" s={13} /> AI Website &amp; Landing Page Builder</span>
-          <h2><span className="hb-w">Create High-Converting</span> <span className="hb-y">Landing Pages &amp; Websites</span></h2>
-          <div className="hb-feats">{["Drag & Drop", "Ready Templates", "Mobile Responsive", "Launch in Minutes"].map((c, i) => <span key={c} style={{ "--d": 0.35 + i * 0.08 + "s" }}><i>✓</i>{c}</span>)}</div>
-        </div>
-        <div className="hb-ctaw">
-          <svg className="hb-wave" viewBox="0 0 400 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 120 C 90 70 150 150 230 100 S 360 40 400 70" /><path d="M0 40 C 80 90 170 20 250 60 S 350 120 400 100" /></svg>
-          {[["c1", "🚀", "Landing Pages"], ["c2", "📊", "Analytics"], ["c3", "🌐", "Websites"], ["c4", "👥", "Leads"], ["c5", "🗄", "Domains"], ["c6", "⚡", "Conversions"], ["c7", "📈", "Growth"], ["c8", "☁", "Publish"]].map(([k, ic, t]) => (
-            <span key={k} className={"hb-chip " + k} aria-hidden="true"><i>{ic}</i>{t}</span>))}
-          {[...Array(8)].map((_, i) => <i key={i} className={"hb-dot d" + i} aria-hidden="true" />)}
-          <i className="hb-ray r1" /><i className="hb-ray r2" /><i className="hb-ray r3" /><i className="hb-ray r4" />
-          <button className="hb-cta hb-cta2" onClick={() => onNew("landing")}><span>Create New Project</span><b>→</b></button>
-        </div>
-        <div className="hb-fanwrap" aria-hidden="true"><div className="hx-art hb-fan">
-          {[["c1", "#f97316", "Bloom"], ["c2", "#0ea5e9", "Studio"], ["c5", "#ec4899", "Event"], ["c6", "#eab308", "Shop"]].map(([k, c, t]) => (
-            <div key={k} className={"hx-card " + k} style={{ "--c": c }}><i /><b>{t}</b><span /><span className="s" /><em /></div>))}
-          <div className="hx-lap"><div className="hx-scr"><div className="hx-nav"><i /><i /><i /></div><b>Grow Your <br />Business Online</b><span /><span className="s" /><em>Get started</em><div className="hx-plant" /></div></div>
-          <div className="hx-base" /><div className="hx-ai">AI</div>
-        </div></div>
-      </div>
-
-      {/* stats: light, compact cards — icon tile left, label + number, trend at the bottom */}
-      <div className="db-stats fx">
-        {[["Total Projects", st.total, "layers", "green", projLimit() === Infinity ? Math.min(100, st.total * 10) : Math.round((st.total / projLimit()) * 100), st.tTotal ? `↑ +${st.tTotal} this week` : `${st.total}/${limitText(projLimit())} used`, !!st.tTotal, null],
-          ["Landing Pages", st.landing, "pages", "orange", st.total ? Math.round((st.landing / st.total) * 100) : 0, `${st.total ? Math.round((st.landing / st.total) * 100) : 0}% of projects`, false, "landings"],
-          ["Websites", st.website, "globe", "blue", st.total ? Math.round((st.website / st.total) * 100) : 0, `${st.total ? Math.round((st.website / st.total) * 100) : 0}% of projects`, false, "websites"],
-          ["Total Leads", st.leads, "users", "purple", st.leads ? Math.round((st.wLeads / st.leads) * 100) : 0, st.tLeads ? `${st.tLeads > 0 ? "↑ +" : "↓ "}${Math.abs(st.tLeads)}%` : `+${st.wLeads} this week`, st.tLeads > 0 || (!st.tLeads && st.wLeads > 0), "leads"],
-          ["Total Views", st.views, "eye", "pink", st.views ? Math.round((st.wViews / st.views) * 100) : 0, st.tViews ? `${st.tViews > 0 ? "↑ +" : "↓ "}${Math.abs(st.tViews)}%` : `${st.wViews} this week`, st.tViews > 0 || (!st.tViews && st.wViews > 0), "analytics"]].map(([l, v, ic, c, bar, sub, up, go], i) => (
-          <div key={l} className={"fx-stat fx-" + c + (go ? " click" : "")} style={{ "--d": i * 0.07 + "s" }} onClick={go === "leads" ? onLeads : go === "analytics" ? onAnalytics : go ? () => onViewAll && onViewAll(go) : undefined}>
-            <span className="fx-orb"><Icon n={ic} s={22} /></span>
-            <div className="fx-txt"><span className="fx-lbl">{l}</span><b className="fx-num"><CountUp to={v} /></b></div>
-            <small className={"fx-sub" + (up ? " up" : "")}>{sub}</small>
-            <div className="fx-bar"><i style={{ width: Math.max(6, Math.min(100, bar)) + "%" }} /></div>
-          </div>))}
-      </div>
-
-      {/* progress · chart · Smart Insights */}
-      <div className="db-row3">
-        <div className="db-card db-progc"><h3>Project Progress</h3>
-          <div className="db-ringwrap"><i className="db-halo" /><Donut parts={[{ v: st.pub, c: "#7c4dff" }, { v: st.draft, c: "#f5b301" }]} /></div>
-          <div className="db-legend">
-            {[["Published", st.pub, "#7c4dff"], ["Draft", st.draft, "#f5b301"], ["Custom domain", st.dom, "#10b981"]].map(([l, v, c], i) => (
-              <div key={l} className="db-lr" style={{ "--c": c, "--d": 0.3 + i * 0.12 + "s" }}>
-                <div className="db-lt"><i />{l}<b>{v}</b></div>
-                <div className="db-lb"><span style={{ width: (st.total ? Math.max(4, (v / st.total) * 100) : 4) + "%" }} /></div>
-              </div>))}
-          </div>
-        </div>
-        <div className="db-card"><div className="db-ch"><h3>Views &amp; Leads Overview</h3><span className="db-leg"><i className="v" />Views<i className="l" />Leads</span><span className="db-wk">This week</span></div><LineChart days={st.days} />
-          {(() => { const v = st.days.reduce((n, d) => n + d.views, 0), l = st.days.reduce((n, d) => n + d.leads, 0); return <div className="db-tot"><span><i className="v" /><b>{v}</b> views</span><span><i className="l" /><b>{l}</b> leads</span><span><b>{v ? ((l / v) * 100).toFixed(1) : "0.0"}%</b> conversion</span><span className="mut">last 7 days</span></div>; })()}</div>
-        <SmartInsights events={events} leads={leads} onAsk={() => onConsult && onConsult({ tab: "ask", ask: "Why isn't my page performing well?" })} onAnalytics={onAnalytics} onGo={(v) => onViewAll && onViewAll(v)} />
-      </div>
+      {/* v219: new top — launch bar, numbers with project status, visitor journey + conversion gauge */}
+      <LaunchBar onNew={onNew} onConsult={onConsult} leads7={st.wLeads} />
+      <StatBoard st={st} onViewAll={onViewAll} onLeads={onLeads} onAnalytics={onAnalytics} />
+      <Journey events={events} leads={leads} onAsk={() => onConsult && onConsult({ tab: "ask", ask: "Why isn't my page performing well?" })} onAnalytics={onAnalytics} onGo={(v) => onViewAll && onViewAll(v)} />
 
       {/* AI Consultant suggestions · featured templates */}
       <div className="db-row2">

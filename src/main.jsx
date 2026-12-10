@@ -3,6 +3,8 @@ import { bigReady } from "./bigstore.js";   /* v199: projects live in the browse
 import { StrictMode, Component } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import { initTheme } from "./theme.js";   /* v219: the app colour theme (picked by the super admin) */
+initTheme();
 import App from "./App.jsx";
 
 /* if something on the screen crashes, show the reason and a way out — never an endless "Loading…" */
@@ -19,7 +21,7 @@ class Guard extends Component {
           <b style={{ color: "#b91c1c", fontSize: 18 }}>Something went wrong on this screen</b>
           <p style={{ color: "#475569" }}>Your projects are safe (they are saved in this browser and in the cloud). Press the button to reload. If it happens again, send a screenshot of this box.</p>
           <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, background: "#f8fafc", border: "1px solid #e5e7eb", padding: 12, borderRadius: 10, maxHeight: 260, overflow: "auto" }}>{String((e && (e.stack || e.message)) || e).slice(0, 2500)}</pre>
-          <button onClick={reset} style={{ padding: "10px 18px", borderRadius: 10, border: 0, background: "#0f1238", color: "#f5b301", fontWeight: 700, cursor: "pointer" }}>Reload {""}</button>
+          <button onClick={reset} style={{ padding: "10px 18px", borderRadius: 10, border: 0, background: "var(--lb-n)", color: "var(--lb-y)", fontWeight: 700, cursor: "pointer" }}>Reload {""}</button>
         </div>
       </div>
     );
