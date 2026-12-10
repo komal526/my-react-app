@@ -624,7 +624,7 @@ export default function Dashboard({ user, onLogout }) {
           : <div className="panel adm-locked"><b>🔒 Admin panel</b><p className="mut">{me ? "Only the admin can open this page." : "Loading…"}</p></div>)}
         {view === "domains" && <Domains projects={listed} onPatch={patch} onPatchPage={patchPage} onInteg={onInteg} onOpen={setOpenId} integ={integ} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onPublish={(p) => setModal({ type: "publish", id: p.id })} me={me} focus={domFocus} />}
         {view === "lms" && <LMS user={user} />}
-        {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} />}
+        {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>

@@ -168,13 +168,17 @@ function wb_upload_media($c, $bytes, $mime, $name) {
 /* ---------- AI agent ---------- */
 function wb_ai_defaults() {
   return array('on' => false, 'name' => 'Sunny', 'biz' => 'Crecapo', 'about' => '', 'prompt' => "You are {{agent_name}}, the friendly sales & support executive of {{business_name}}.\nWelcome customers, understand what they need, explain our products simply, collect their name and requirement, and offer a demo or a call with the team.\nNever say you are an AI or a bot.",
-    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true);
+    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true, 'faqs' => '[]', 'collect' => true, 'demo' => '');
 }
 function wb_ai_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(wb_ai_defaults(), isset($c['ai']) && is_array($c['ai']) ? $c['ai'] : array()); }
 function wb_ai_system($ai, $cname) {
   $p = str_replace(array('{{agent_name}}', '{{business_name}}', '{{customer_name}}'), array($ai['name'], $ai['biz'], $cname !== '' ? $cname : 'the customer'), $ai['prompt']);
   $lang = $ai['lang'] === 'Same as the customer' ? 'Reply in the same language the customer writes in (Hindi, Hinglish or English).' : 'Reply in ' . $ai['lang'] . '.';
-  return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '')
+  $fq = ''; $fl = json_decode(isset($ai['faqs']) ? (string)$ai['faqs'] : '[]', true); if (is_array($fl)) foreach ($fl as $x) if (!empty($x['q']) && !empty($x['a'])) $fq .= "Q: " . trim($x['q']) . "\nA: " . trim($x['a']) . "\n";
+  $goal = "\n\nRULES: Ask at most ONE question per reply. Don't push a demo in the very first reply — first understand what they need (2-3 messages).";
+  if (!empty($ai['demo'])) $goal .= " When they are interested, share this booking / demo link: " . $ai['demo'];
+  if (!empty($ai['collect'])) $goal .= "\nCOLLECT DETAILS: naturally, one at a time, learn the customer's name, what they need, and their email. As soon as you know at least their name and need, add ONE extra line at the very end of that reply, exactly: [[LEAD]]{\"name\":\"…\",\"email\":\"…\",\"need\":\"…\"} (empty string if unknown). Never mention this line, never show JSON otherwise.";
+  return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
 }
 function wb_ai_reply($c, $ai, $history, $cname) {
@@ -192,6 +196,15 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   else { $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }
   if ($k === '' || !isset($mods[$prov])) return '';
   return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
+}
+/* v214: the AI adds a hidden [[LEAD]]{…} line when it has learned the customer's details → saved on the chat, removed from the message */
+function wb_ai_lead(&$reply) {
+  if (!preg_match('/\[\[LEAD\]\]\s*(\{.*?\})/s', $reply, $m)) return null;
+  $reply = trim(preg_replace('/\[\[LEAD\]\].*$/s', '', $reply));
+  $j = json_decode($m[1], true); if (!is_array($j)) return null;
+  $o = array(); foreach (array('name', 'email', 'need') as $k) $o[$k] = isset($j[$k]) ? mb_substr(trim((string)$j[$k]), 0, 200) : '';
+  if ($o['email'] !== '' && !filter_var($o['email'], FILTER_VALIDATE_EMAIL)) $o['email'] = '';
+  return ($o['name'] !== '' || $o['need'] !== '') ? $o : null;
 }
 function wb_handoff_kind($text) {
   $t = mb_strtolower($text);
@@ -213,6 +226,8 @@ function wb_ai_maybe($p, $text) {
   }
   $hist = array(); foreach (array_slice(wb_msgs($p), -max(5, min(40, (int)$ai['memory']))) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t === '' && isset($m['ty']) && $m['ty'] !== 'text') $t = '[' . $m['ty'] . ']'; if ($t !== '' && (!isset($m['st']) || $m['st'] !== 'failed')) $hist[] = array($m['d'], $t); }
   $reply = wb_ai_reply($c, $ai, $hist, $cv['n']);
+  $lead = wb_ai_lead($reply);
+  if ($lead) wb_conv($p, function (&$x) use ($lead) { $old = isset($x['lead']) && is_array($x['lead']) ? $x['lead'] : array(); foreach ($lead as $k => $v) if ($v !== '') $old[$k] = $v; $old['t'] = time(); $x['lead'] = $old; if ($lead['name'] !== '' && ($x['n'] === '' || !empty($x['nAuto']))) { $x['n'] = $lead['name']; $x['nAuto'] = false; } });
   if ($reply === '') return;
   wb_deliver($p, 'text', array('text' => mb_substr($reply, 0, 4000)), 'ai');
   wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; $x['aiAny'] = 1; }); wb_stat('ai');
@@ -610,6 +625,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
       if ($now - $born < 7 * $D) $o['new7']++; elseif ($now - $born < 14 * $D) $o['newP']++;
       if ($c['un'] > 0) $o['unread']++;
       if ($c['opt'] === 'out' || !$c['lastIn']) { $o['cold']++; continue; }
+      if (!empty($c['lead']) && $age < 7 * $D) { $o['hot']++; continue; }
       if ($age < 2 * $D && ($c['cnt'] >= 4 || preg_match($intent, (string)$c['last']) || !empty($c['hand']))) $o['hot']++; elseif ($age < 7 * $D) $o['warm']++; else $o['cold']++;
     }
     $o['msgs'] = $sum(0, 30, array('in', 'out')); $o['msgsT'] = $tr($sum(0, 7, array('in', 'out')), $sum(7, 14, array('in', 'out')));
@@ -639,6 +655,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
       if (isset($set['note'])) $cv['note'] = mb_substr((string)$set['note'], 0, 2000);
       if (isset($set['star'])) $cv['star'] = (bool)$set['star'];
       if (isset($set['done'])) $cv['done'] = (bool)$set['done'];
+      if (!empty($set['leadSaved'])) $cv['leadSaved'] = time();
     });
     out(array('ok' => true, 'conv' => $cv));
   }
@@ -775,7 +792,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
   /* ----- AI agent ----- */
   if ($act === 'wb_ai_save') {
     $a = isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array(); $def = wb_ai_defaults(); $o = array();
-    foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' ? 12000 : 400)); }
+    foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' || $k === 'faqs' ? 12000 : 400)); }
     $o['memory'] = max(5, min(40, $o['memory'])); $o['h_after'] = max(0, min(50, $o['h_after']));
     if (!in_array($o['provider'], array('', 'openai', 'claude', 'gemini', 'deepseek'), true)) $o['provider'] = '';
     $key = trim((string)(isset($d['key']) ? $d['key'] : ''));
@@ -794,8 +811,9 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain'])) out(array('ok' => true, 'reply' => $ai['h_msg'], 'handoff' => $k === 'ask' ? 'Customer asked for a person' : 'Customer complained'));
     if (empty($c['ai_key']) && !ai_platform() && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
     $r = wb_ai_reply($c, $ai, $h, isset($d['cname']) ? (string)$d['cname'] : '');
-    if ($r === '') fail('The AI returned nothing — check the API key and model.');
-    out(array('ok' => true, 'reply' => $r));
+    $lead = wb_ai_lead($r);
+    if ($r === '' && !$lead) fail('The AI returned nothing — check the API key and model.');
+    out(array('ok' => true, 'reply' => $r, 'lead' => $lead));
   }
   fail('Unknown WhatsApp action');
 }

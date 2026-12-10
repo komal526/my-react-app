@@ -21,7 +21,7 @@ const TabIc = ({ n }) => {
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 };
 
-export default function WhatsApp({ leads = [], onNav }) {
+export default function WhatsApp({ leads = [], onNav, addLead }) {
   const [me, setMe] = useState(null), [err, setErr] = useState("");
   const [tab, setTab] = useState(() => waTabFromUrl());   /* v213: the address decides the tab: /whatsapp = dashboard, /whatsapp/inbox … */
   const box = useRef(null);
@@ -56,20 +56,20 @@ export default function WhatsApp({ leads = [], onNav }) {
   return (
     <div className="wbz" ref={box}>
       <header className="wbz-top">
-        <div className="wbz-brand"><WaLogo s={36} /><div><b>WhatsApp Business</b><small>{me.connected ? me.display : "Official Cloud API"}</small></div></div>
+        <div className="wbz-brand"><WaLogo s={40} /><div><b>WhatsApp Business</b><small>{me.connected ? `${me.vname || "Your number"} · ${me.display}` : "Official WhatsApp Cloud API"}</small></div></div>
         <div className="wbz-nav" role="tablist">
           {TABS.map(([t, l, ic]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => go(t)}><TabIc n={ic} /><span>{l}</span></button>)}
         </div>
         <div className="wbz-right">
           <button className="wbz-bell" title="Unread chats" onClick={() => go("inbox")}><TabIc n="bell" />{me.unread ? <i /> : null}</button>
-          <button className={"wbz-conn " + (me.connected ? "ok" : "off")} onClick={() => go("connect")}>{me.connected ? <><i>✓</i>Connected</> : <><i>!</i>Connect WhatsApp</>}</button>
+          <button className={"wbz-conn2 " + (me.connected ? "ok" : "off")} onClick={() => go("connect")}>{me.connected ? <><i>✓</i>WhatsApp Connected</> : <><WaLogo s={20} />Connect WhatsApp</>}</button>
           <span className="wbz-av" title={me.me}>{ini || "C"}</span>
         </div>
       </header>
       <div className={"wbz-win t-" + tab}>
       <Suspense fallback={<div className="wbz-loading">Loading…</div>}>
         {tab === "dashboard" && <WaDash {...shared} leads={leads} onNav={onNav} />}
-        {tab === "inbox" && <WaInbox {...shared} onCampaign={(c) => { setDraft(c); go("campaigns"); }} />}
+        {tab === "inbox" && <WaInbox {...shared} addLead={addLead} onCampaign={(c) => { setDraft(c); go("campaigns"); }} />}
         {tab === "templates" && <WaTemplates {...shared} />}
         {tab === "campaigns" && <WaCampaigns {...shared} leads={leads} draft={draft} clearDraft={() => setDraft(null)} />}
         {tab === "ai-agent" && <WaAgent {...shared} />}

@@ -18,22 +18,38 @@ const I = ({ n, s = 20 }) => {
 
 /* a ring with a value inside and a small dot that travels around it */
 function Ring({ label, value, pct, trend, icon, color, title }) {
-  const R = 44, C = 2 * Math.PI * R, p = Math.max(0.04, Math.min(1, pct || 0));
+  const R = 41, C = 2 * Math.PI * R, p = Math.max(0.04, Math.min(0.97, pct || 0)), ang = (p * 360 - 90) * Math.PI / 180;
   return (
     <div className="wbd-ring" title={title}>
       <small>{label}</small>
       <div className="wbd-rg">
         <svg viewBox="0 0 100 100"><defs><linearGradient id={"g" + icon} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={color[0]} /><stop offset="1" stopColor={color[1]} /></linearGradient></defs>
-          <circle cx="50" cy="50" r={R} fill="none" stroke="#e7efe9" strokeWidth="7" />
-          <circle className="wbd-arc" cx="50" cy="50" r={R} fill="none" stroke={`url(#g${icon})`} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${C * p} ${C}`} transform="rotate(-90 50 50)" />
-          <g className="wbd-orbit"><circle cx="50" cy={50 - R} r="3.6" fill="#fff" stroke={color[1]} strokeWidth="2" /></g>
+          <circle cx="50" cy="50" r={R} fill="none" stroke={color[0] + "26"} strokeWidth="8" />
+          <circle className="wbd-arc" cx="50" cy="50" r={R} fill="none" stroke={`url(#g${icon})`} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${C * p} ${C}`} transform="rotate(-90 50 50)" />
+          <circle cx={50 + R * Math.cos(ang)} cy={50 + R * Math.sin(ang)} r="2.3" fill="#fff" stroke={color[1]} strokeWidth="1.6" />
+          <g className="wbd-orbit"><circle cx="50" cy="1.5" r="2.4" fill={color[1]} opacity=".85" /></g>
         </svg>
-        <div className="wbd-rv"><i style={{ background: color[0] + "22", color: color[1] }}><I n={icon} s={15} /></i><b>{kfmt(value)}</b></div>
+        <div className="wbd-rv"><i style={{ background: `linear-gradient(135deg, ${color[0]}, ${color[1]})` }}><I n={icon} s={14} /></i><b>{value.toLocaleString("en-IN")}</b></div>
       </div>
       <span className={"wbd-tr" + (trend < 0 ? " dn" : "")}>{trend < 0 ? "↘" : "↗"} {trend > 0 ? "+" : ""}{trend}%</span>
     </div>
   );
 }
+
+/* a friendly robot with a headset (AI Chat Buddy) */
+const Robot = () => (
+  <svg viewBox="0 0 120 120" aria-hidden="true">
+    <circle cx="60" cy="60" r="56" fill="#e9f8ef" />
+    <path d="M30 112c2-20 14-30 30-30s28 10 30 30" fill="#2fbf71" /><path d="M48 90h24v8a12 12 0 0 1-24 0z" fill="#e9f8ef" opacity=".55" />
+    <rect x="58" y="20" width="4" height="10" rx="2" fill="#0b5e46" /><circle cx="60" cy="18" r="4.5" fill="#2fbf71" />
+    <rect x="32" y="30" width="56" height="46" rx="18" fill="#2fbf71" /><rect x="39" y="38" width="42" height="30" rx="12" fill="#0f3d2e" />
+    <ellipse cx="51" cy="52" rx="4.5" ry="5.5" fill="#5ef0a0" className="wbd-eye" /><ellipse cx="69" cy="52" rx="4.5" ry="5.5" fill="#5ef0a0" className="wbd-eye" />
+    <path d="M53 61q7 5 14 0" stroke="#5ef0a0" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+    <path d="M28 54a32 32 0 0 1 64 0" stroke="#0b5e46" strokeWidth="4" fill="none" /><rect x="22" y="48" width="10" height="18" rx="5" fill="#0b5e46" /><rect x="88" y="48" width="10" height="18" rx="5" fill="#0b5e46" />
+    <path d="M93 66q0 14-16 16" stroke="#0b5e46" strokeWidth="3" fill="none" /><circle cx="76" cy="82" r="3.5" fill="#0b5e46" />
+    <circle cx="60" cy="97" r="7" fill="#fff" /><path d="M57 97.5l2 2 4-4.5" stroke="#2fbf71" strokeWidth="2" fill="none" strokeLinecap="round" />
+  </svg>
+);
 
 const STAGES = [["New Lead", "user"], ["Contacted", "chat"], ["Interested", "star"], ["Follow-up", "cal"], ["Converted", "check"]];
 const rankOf = (l) => (l.status === "won" ? 4 : l.status === "qualified" ? (l.fu || (l.fuLog && l.fuLog.length) ? 3 : 2) : l.status === "contacted" || l.status === "lost" ? 1 : 0);
@@ -110,7 +126,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
       <div className="wbd-buddy">
         <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total} chats sorted by how ready they are to buy</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
         <div className="wbd-bb">
-          <div className="wbd-bot" style={{ "--h": pc(x.hot) + "%", "--w": pc(x.hot) + pc(x.warm) + "%" }}><span>🤖</span></div>
+          <div className="wbd-bot" style={{ "--h": pc(x.hot) + "%", "--w": pc(x.hot) + pc(x.warm) + "%" }}><span><Robot /></span></div>
           <div className="wbd-heat">
             {[["Hot leads", "hot", "flame", "#e5532b", "Wrote in the last 2 days and asked about price / demo"], ["Warm leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
               <div key={key} title={tip}><span className="wbd-hic" style={{ color: col, background: col + "18" }}><I n={ic} s={15} /></span><b>{l}</b><strong>{x[key] || 0}</strong><em style={{ color: col, background: col + "18" }}>{pc(x[key])}%</em><i><s style={{ width: pc(x[key]) + "%", background: col }} /></i></div>

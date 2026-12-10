@@ -24,7 +24,7 @@ function Media({ m }) {
   return <button className="wbi-file" onClick={open}><b>{ic}</b><span>{(m.md && m.md.name) || (m.ty === "audio" ? "Voice message" : m.ty === "video" ? "Video" : "File")}<small>{e || "Click to open"}</small></span></button>;
 }
 
-export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }) {
+export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, addLead }) {
   const [convs, setConvs] = useState({}), [open, setOpen] = useState(() => { try { return sessionStorage.getItem("lb_wa_open") || ""; } catch { return ""; } });
   const [msgs, setMsgs] = useState([]), [stats, setStats] = useState(null), [total, setTotal] = useState(0);
   const [q, setQ] = useState(""), [flt, setFlt] = useState("all"), [text, setText] = useState(""), [file, setFile] = useState(null);
@@ -94,11 +94,10 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
 
   return (
     <div className="wbi">
-      {!me.connected && <div className="wbi-warn"><b>WhatsApp isn't connected yet.</b> Chats appear here once your number is connected. <button onClick={() => go("connect")}>Connect now →</button></div>}
       <div className={"wbi-grid" + (open ? " has-open" : "") + (info ? "" : " no-info")}>
         {/* ---- chat list ---- */}
         <aside className="wbi-list">
-          <div className="wbi-search"><span>⌕</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, number or message" /><button className="wbi-new" title="New chat" onClick={() => setNewChat(true)}>＋</button></div>
+          <div className="wbi-search"><label className="wbi-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" /></label><button className="wbi-new" title="Start a new chat" onClick={() => setNewChat(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button></div>
           <div className="wbi-flt">{FILTERS.map(([f, l]) => <button key={f} className={flt === f ? "on" : ""} onClick={() => setFlt(f)}>{l}{f === "unread" && unreadAll ? <b>{unreadAll}</b> : null}</button>)}</div>
           <div className="wbi-items">
             {list.map((c) => (
@@ -174,6 +173,10 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
               <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div></div></div>
             <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div><div><b>{left ? fmtLeft(left) : "—"}</b><small>Window left</small></div></div>
           </div>
+          {cur.lead && <div className="wbi-card wbi-lead"><div className="wbi-card-h"><b>📋 Lead details</b><small>found by the AI</small></div>
+            {cur.lead.name && <p><span>Name</span>{cur.lead.name}</p>}{cur.lead.email && <p><span>Email</span>{cur.lead.email}</p>}{cur.lead.need && <p><span>Needs</span>{cur.lead.need}</p>}
+            {addLead && <button className="wbz-btn wa sm" disabled={!!cur.leadSaved} onClick={() => { addLead({ id: "wa" + cur.p + Date.now().toString(36), ts: Date.now(), form: "WhatsApp", status: "new", data: { Name: cur.lead.name || cur.n || "", Phone: "+" + cur.p, Email: cur.lead.email || "", Need: cur.lead.need || "" } }); setConv({ leadSaved: 1 }).then(() => flash("Added to Leads CRM ✓")); }}>{cur.leadSaved ? "✓ In Leads CRM" : "＋ Add to Leads CRM"}</button>}
+          </div>}
           <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Agent Control</b><small>{!aiOn ? "The AI agent is off for the inbox" : cur.human ? `Handled by ${cur.agent || "a person"}` : cur.ai ? "AI handles replies automatically" : "AI is off for this chat"}</small></div><Switch on={!!cur.ai && !cur.human} onClick={() => setConv({ ai: !(cur.ai && !cur.human) })} /></div>
           <div className="wbi-card"><div className="wbi-card-h"><b>Conversation Actions</b></div>
             <div className="wbi-acts">
