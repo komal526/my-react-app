@@ -1,4 +1,5 @@
 // LaunchBuilder v66 — Dashboard.jsx
+import { getMode, setMode } from "../theme.js";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { Sidebar, NewModal, PublishModal, republishLive } from "./parts.jsx";
 import { ShareModal, SharedWithMe } from "./ShareDesigns.jsx";
@@ -104,6 +105,15 @@ function Search({ projects, forms, cal, onOpenProject, onGo }) {
   );
 }
 
+/* v222: light / dark switch in the top bar (the same choice as Settings → Appearance) */
+function ModeBtn() {
+  const [m, setM] = useState(getMode);
+  useEffect(() => { const f = (e) => setM(e.detail); window.addEventListener("lb-mode", f); return () => window.removeEventListener("lb-mode", f); }, []);
+  return <button className="tb2-bell tb2-mode" title={m === "dark" ? "Switch to light" : "Switch to dark"} aria-label="Light or dark" onClick={() => setMode(m === "dark" ? "light" : "dark")}>{m === "dark"
+    ? <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+    : <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></svg>}</button>;
+}
+
 function TopBar({ full = true, title = "", onHome = () => {}, user, newLeads, onLeads, onSettings, onLogout, um, setUm, onGo = () => {}, projects = [], forms = [], cal = [], onOpenProject = () => {} }) {
   const h = new Date().getHours(), hi = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   const first = (user.name || "").split(" ")[0] || "there";
@@ -118,6 +128,7 @@ function TopBar({ full = true, title = "", onHome = () => {}, user, newLeads, on
       </div>}
       {!full && <span className="tb2-date"><Icon n="calendar" s={15} /><b>{new Date().toLocaleDateString("en-IN", { weekday: "long" })}</b><span>{new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span></span>}
       <Search projects={projects} forms={forms} cal={cal} onOpenProject={onOpenProject} onGo={onGo} />
+      <ModeBtn />
       <button className={"tb2-bell" + (newLeads ? " dot" : "")} onClick={onLeads} title={newLeads ? newLeads + " new leads" : "Leads"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg></button>
       {!full && <div className="tb2-me" onClick={(e) => { e.stopPropagation(); setUm(!um); }}><span className="av">{(user.name || "U")[0].toUpperCase()}</span><b>{first}</b><Icon n="chevd" s={14} />
         {um && <div className="tb2-dd" role="menu" onClick={(e) => e.stopPropagation()}>

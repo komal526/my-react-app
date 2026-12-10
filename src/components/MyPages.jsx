@@ -160,40 +160,57 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
   const m = useMemo(() => metrics(events, leads, { days, now }), [events, leads, days, now]);
   const due = useMemo(() => fuDue(leads, now), [leads, now]);
   const r1 = m.visitors ? (m.clicks / m.visitors) * 100 : 0, r2 = m.clicks ? Math.min(100, (m.subs / m.clicks) * 100) : 0, r3 = m.subs ? Math.min(100, (m.leads / m.subs) * 100) : m.leads ? 100 : 0;
-  const steps = [["Visitors", m.visitors, "eye", 1, "vis", m.trend.visitors], ["CTA clicks", m.clicks, "cursor", r1 / 100, "cta", m.trend.clicks], ["Form submits", m.subs, "form", r2 / 100, "sub", m.trend.subs], ["Leads", m.leads, "users", 1, "lead", m.trend.leads]];
-  const links = [[fmtP(r1) + " clicked", "red"], [fmtP(r2) + " submitted", "amber"], [fmtP(r3) + " became leads", "green"]];
-  /* gauge: half circle, the scale grows with the number so the needle never sits at the very end */
-  const conv = Math.min(100, m.conv), top = Math.max(5, Math.ceil((conv * 1.6) / 5) * 5), a = Math.min(1, conv / top);
-  const ang = Math.PI * (1 - a), nx = 90 + 52 * Math.cos(ang), ny = 92 - 52 * Math.sin(ang), GL = Math.PI * 70;
-  const tr = (v) => <em className={"jx-tr" + (v < 0 ? " down" : v ? "" : " flat")}>{v ? (v > 0 ? "↑ " : "↓ ") + Math.abs(v) + "%" : "no change"}</em>;
+  /* v222: four step cards (like the reference) — each ring fills to its share, the dashed outer ring keeps turning */
+  const steps = [["Visitors", m.visitors, "eye", 1, "vis", m.trend.visitors], ["CTA clicks", m.clicks, "cursor", Math.max(0.06, r1 / 100), "cta", m.trend.clicks], ["Form submits", m.subs, "form", Math.max(0.06, r2 / 100), "sub", m.trend.subs], ["Leads", m.leads, "users", 1, "lead", m.trend.leads]];
+  const links = [[fmtP(r1), "clicked", "red"], [fmtP(r2), "submitted", "amber"], [fmtP(r3), "became leads", "green"]];
+  const conv = Math.min(100, m.conv), top = Math.min(100, Math.max(5, Math.ceil((conv * 1.6) / 5) * 5)), a = Math.min(1, conv / top);
+  /* gauge: centre (110,104), radius 80; ticks just outside the track */
+  const CX = 110, CY = 104, RR = 80, GL = Math.PI * RR, ang = Math.PI * (1 - a), nx = CX + 62 * Math.cos(ang), ny = CY - 62 * Math.sin(ang);
+  const ticks = Array.from({ length: 11 }, (_, i) => { const t = Math.PI * (1 - i / 10), c = Math.cos(t), s = Math.sin(t); return <line key={i} x1={CX + 95 * c} y1={CY - 95 * s} x2={CX + (i % 5 ? 100 : 103) * c} y2={CY - (i % 5 ? 100 : 103) * s} />; });
+  const tr = (v) => <em className={"jy-tr" + (v < 0 ? " down" : v ? "" : " flat")}>{v ? (v > 0 ? "↑ " : "↓ ") + Math.abs(v) + "%" : "no change"}</em>;
+  const per = days === 1 ? "Today" : days === 7 ? "This week" : `${days} days`;
   return (
-    <div className="jx">
-      <svg className="jx-ants" aria-hidden="true"><rect /></svg>
-      <div className="jx-main">
-        <div className="jx-h"><h3>Smart Analytics</h3><span className="jx-live"><i />LIVE</span><span className="jx-sub">Visitor journey, last {days === 1 ? "24 hours" : days + " days"}</span>
-          <label className="jx-range"><span>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span><Icon n="chevd" s={13} /><select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period">{[[1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
-        <div className="jx-flow">
-          {steps.map(([l, v, ic, part, k, t], i) => (
-            <div key={l} className="jx-sw">
-              <button className="jx-step" onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s" }}>
-                <JRing ic={ic} part={part} kind={k} />
-                <b><CountUp to={v} /></b><span>{l}</span>{tr(t)}
-              </button>
-              {i < 3 && <div className={"jx-link " + links[i][1]} style={{ "--d": i * 0.6 + "s" }}><i className="jx-dash" /><i className="jx-dot" /><em>{links[i][0]}</em></div>}
-            </div>))}
+    <div className="jy">
+      <div className="jy-main">
+        <div className="jy-h"><h3>Smart Analytics</h3><span className="jy-live"><i />LIVE</span><span className="jy-sub">Visitor journey</span>
+          <label className="jy-range"><span>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span><Icon n="chevd" s={13} /><select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period">{[[1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
+        <div className="jy-flow">
+          {steps.map(([l, v, ic, part, k, t], i) => {
+            const R = 34, C = 2 * Math.PI * R;
+            return (
+              <div key={l} className="jy-sw">
+                <button className={"jy-step " + k} onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s" }}>
+                  <small>STEP {i + 1}</small>
+                  <span className="jy-ring">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                      <circle cx="50" cy="50" r="47" className="jy-out" />
+                      <circle cx="50" cy="50" r={R} className="jy-trk" />
+                      <circle cx="50" cy="50" r={R} className="jy-arc" strokeDasharray={`${(part * C).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 50 50)" />
+                    </svg>
+                    <i className="jy-ic"><Icon n={ic} s={18} /></i>
+                  </span>
+                  <b><CountUp to={v} /></b><span className="jy-l">{l}</span>{tr(t)}
+                </button>
+                {i < 3 && <div className={"jy-link " + links[i][2]} style={{ "--d": i * 0.5 + "s" }}><i className="jy-dots" /><i className="jy-run" /><em><b>{links[i][0]}</b>{links[i][1]}</em></div>}
+              </div>);
+          })}
         </div>
       </div>
-      <div className="jx-gauge">
-        <b className="jx-gh">Conversion rate</b>
-        <svg viewBox="0 0 180 104" aria-hidden="true">
-          <path d="M20 92 A70 70 0 0 1 160 92" className="jg-bg" />
-          <path d="M20 92 A70 70 0 0 1 160 92" className="jg-on" strokeDasharray={`${(a * GL).toFixed(1)} ${GL.toFixed(1)}`} />
-          <line x1="90" y1="92" x2={nx.toFixed(1)} y2={ny.toFixed(1)} className="jg-nd" /><circle cx="90" cy="92" r="5" className="jg-hub" /><circle cx={nx.toFixed(1)} cy={ny.toFixed(1)} r="3.5" className="jg-tip" />
+      <div className="jy-conv">
+        <div className="jy-ch"><b>Conversion rate</b><span>{per}</span></div>
+        <svg className="jy-gauge" viewBox="0 0 220 120" aria-hidden="true">
+          <g className="jy-ticks">{ticks}</g>
+          <path d={`M${CX - RR} ${CY} A${RR} ${RR} 0 0 1 ${CX + RR} ${CY}`} className="jg2-bg" />
+          <path d={`M${CX - RR} ${CY} A${RR} ${RR} 0 0 1 ${CX + RR} ${CY}`} className="jg2-on" strokeDasharray={`${(a * GL).toFixed(1)} ${GL.toFixed(1)}`} />
+          <line x1={CX} y1={CY} x2={nx.toFixed(1)} y2={ny.toFixed(1)} className="jg2-nd" /><circle cx={CX} cy={CY} r="6" className="jg2-hub" />
+          <text x={CX - RR} y={CY + 14} textAnchor="middle">0%</text><text x={CX + RR} y={CY + 14} textAnchor="middle">{top}%</text>
         </svg>
-        <strong>{fmtP(conv)}</strong>
-        <em className={"jx-pts" + (m.trend.conv < 0 ? " down" : "")}>{m.trend.conv ? (m.trend.conv > 0 ? "↑ " : "↓ ") + Math.min(100, Math.abs(m.trend.conv)) + " pts this week" : "same as last week"}</em>
-        <button className="jx-fu" onClick={() => onGo && onGo("followups")}>{m.fuDone} follow-ups done · {due} due now</button>
-        <button className="jx-ask" onClick={onAsk}><Icon n="sparkle" s={14} />Ask AI to improve this</button>
+        <div className="jy-val"><strong>{fmtP(conv)}</strong><em className={m.trend.conv < 0 ? "down" : ""}>{m.trend.conv ? (m.trend.conv > 0 ? "↑ " : "↓ ") + Math.min(100, Math.abs(m.trend.conv)) + " pts" : "—"}</em></div>
+        <small className="jy-from">{m.leads.toLocaleString("en-IN")} leads from {m.visitors.toLocaleString("en-IN")} visitors</small>
+        <div className="jy-foot">
+          <button className="jy-fu" onClick={() => onGo && onGo("followups")}><i />{due ? `${due} follow-up${due === 1 ? "" : "s"} due now` : `${m.fuDone} follow-ups done`}<span>Open →</span></button>
+          <button className="jy-ask" onClick={onAsk}><Icon n="sparkle" s={14} />Ask AI to improve this</button>
+        </div>
       </div>
     </div>
   );
@@ -349,22 +366,22 @@ function AiLink() {
   const ys = [0.2, 0.5, 0.8].map((f) => h * f);
   const left = ys.map((y) => `M0 ${y} C ${e * 0.55} ${y}, ${e * 0.45} ${cy}, ${e} ${cy}`);
   const right = ys.map((y) => `M${w} ${y} C ${w - e * 0.55} ${y}, ${w - e * 0.45} ${cy}, ${w - e} ${cy}`);
-  const col = ["#f5b301", "#3b5bdb", "#f5b301"];
+  const col = ["var(--lb-y)", "var(--lb-n)", "var(--lb-y)"];   /* v222: theme colours */
   return (
     <div className="ai-link" ref={ref} aria-hidden="true">
       <svg className="al-lines3" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         <defs><filter id="alGlow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>
-        {[...left, ...right].map((d, i) => <path key={i} d={d} className="al-l" stroke={col[i % 3]} />)}
+        {[...left, ...right].map((d, i) => <path key={i} d={d} className="al-l" style={{ stroke: col[i % 3] }} />)}
         {[...left, ...right].map((d, i) => (
-          <circle key={"b" + i} r={i % 3 === 1 ? 5 : 6} fill={col[i % 3]} filter="url(#alGlow)">
+          <circle key={"b" + i} r={i % 3 === 1 ? 4 : 5} style={{ fill: col[i % 3] }} filter="url(#alGlow)">
             <animateMotion dur={2.6 + (i % 3) * 0.4 + "s"} begin={(i * 0.45) % 2.6 + "s"} repeatCount="indefinite" path={d} keyPoints="0;1" keyTimes="0;1" calcMode="linear" />
             <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.8;1" dur={2.6 + (i % 3) * 0.4 + "s"} begin={(i * 0.45) % 2.6 + "s"} repeatCount="indefinite" />
           </circle>))}
-        {[...left, ...right].map((d, i) => { const m = d.match(/^M([\d.]+) ([\d.]+)/); return <circle key={"e" + i} cx={m[1]} cy={m[2]} r="4" fill={col[i % 3]} className="al-end3" />; })}
+        {[...left, ...right].map((d, i) => { const m = d.match(/^M([\d.]+) ([\d.]+)/); return <circle key={"e" + i} cx={m[1]} cy={m[2]} r="4" style={{ fill: col[i % 3] }} className="al-end3" />; })}
       </svg>
       <div className="al-core3">
         <i className="al-wave" /><i className="al-wave w2" /><i className="al-wave w3" />
-        <i className="al-rng" /><span className="al-orb3"><Icon n="bolt" s={30} /></span>
+        <i className="al-rng" /><span className="al-orb3"><Icon n="bolt" s={22} /></span>
       </div>
       <b className="al-lab3">AI CORE</b>
     </div>

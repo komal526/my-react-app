@@ -8950,3 +8950,157 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 html body .dash .jx .jx-gauge button.jx-ask svg{width:14px!important;height:14px!important;min-width:14px!important;max-width:14px!important;flex:none!important}
 .dash .jx,.dash .jx-main{background:#fff!important;background-image:none!important}.dash .jx-main::before,.dash .jx-main::after,.dash .jx::before,.dash .jx::after{display:none!important}.dash .jx-gauge{background:#fcfcfe!important}
 .dash .jx{z-index:8}.dash .kp,.dash .lq{position:relative;z-index:8}
+
+/* =====================================================================
+   v222
+   ===================================================================== */
+/* 1. twice the space on the left and right of every page */
+@media (min-width:1101px){html body .dash>section{padding-left:clamp(32px,5.4vw,110px)!important;padding-right:clamp(32px,5.4vw,110px)!important}}
+
+/* 2. sidebar: main headings bold white, sub-items lighter; where you are = filled with the accent colour */
+html .dash>nav.sb3 .sb3-gh,html .dash>nav.sb3 .sb3-gh span{color:#fff!important;font-weight:800!important;font-size:13px!important;letter-spacing:-.005em}
+html .dash>nav.sb3 .sb3-gh svg{color:var(--lb-y)!important}
+html .dash>nav.sb3 .sb3-item,html .dash>nav.sb3 .sb3-item.sub{color:rgba(255,255,255,.72)!important;font-weight:500!important;font-size:13px!important}
+html .dash>nav.sb3 .sb3-item:hover{color:#fff!important;background:rgba(255,255,255,.06)!important}
+html .dash>nav.sb3 .sb3-item.on,html .dash>nav.sb3 .sb3-item.sub.on{color:var(--lb-y)!important;font-weight:700!important;background:rgba(var(--lb-yr),.12)!important;border-radius:9px}
+html .dash>nav.sb3 a.sb3-ghl.on{background:var(--lb-y)!important;border-radius:11px!important;box-shadow:0 8px 18px -10px rgba(var(--lb-yr),.8)!important}
+html .dash>nav.sb3 a.sb3-ghl.on,html .dash>nav.sb3 a.sb3-ghl.on span,html .dash>nav.sb3 a.sb3-ghl.on svg{color:var(--lb-on-y)!important}
+html .dash>nav.sb3.mini .sb3-rail .sb3-m.on{background:var(--lb-y)!important;box-shadow:none!important}
+html .dash>nav.sb3.mini .sb3-rail .sb3-m.on svg,html .dash>nav.sb3.mini .sb3-rail .sb3-m.on small{color:var(--lb-on-y)!important;filter:none!important}
+html .dash>nav.sb3 .sb3-b{background:rgba(255,255,255,.1)!important;color:#fff!important}
+/* a calmer sidebar background: the theme colour, deep and even (no bright patches) */
+html .dash>nav.sb3{background:linear-gradient(180deg,color-mix(in srgb,var(--lb-n2) 88%,#000),color-mix(in srgb,var(--lb-n2) 96%,#000))!important}
+
+/* 3. Smart Analytics — step cards + a separate Conversion rate card */
+.dash .jy{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;margin-bottom:12px;position:relative;z-index:8}
+.dash .jy-main,.dash .jy-conv{background:#fff;border:1px solid #e9ecf1;border-radius:18px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dash .jy-main{padding:14px 18px 16px;display:flex;flex-direction:column;min-width:0}
+.dash .jy-h{display:flex;align-items:center;gap:10px}
+.dash .jy-h h3{margin:0;font:800 15.5px Inter,system-ui,sans-serif;color:#0f172a}
+.dash .jy-live{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:99px;background:#fee2e2;color:#dc2626;font:800 10px Inter,sans-serif;letter-spacing:.06em}
+.dash .jy-live i{width:6px;height:6px;border-radius:50%;background:#ef4444;animation:jxBlink 1.2s ease-in-out infinite}
+.dash .jy-sub{font:500 12.5px Inter,sans-serif;color:#64748b}
+.dash .jy-range{position:relative;margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid #e3e6ee;border-radius:9px;font:700 12px Inter,sans-serif;color:#0f172a;cursor:pointer}
+.dash .jy-range select{position:absolute;inset:0;opacity:0;cursor:pointer}
+.dash .jy-flow{flex:1;display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;margin-top:14px}
+.dash .jy-sw{display:flex;align-items:center;min-width:0}
+.dash .jy-sw:last-child{flex:none}
+.dash .jy-step{all:unset;box-sizing:border-box;position:relative;flex:none;width:clamp(104px,9vw,122px);padding:10px 8px 12px;border-radius:16px;background:#f6f7f9;border:1px solid #eceef2;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;text-align:center;transition:transform .2s,box-shadow .2s;animation:kpIn .6s ease both;animation-delay:var(--d)}
+.dash .jy-step:hover{transform:translateY(-3px);box-shadow:0 14px 26px -16px rgba(15,23,42,.35)}
+.dash .jy-step::before{content:"";position:absolute;left:-4px;top:calc(10px + 15px + 40px);width:8px;height:8px;border-radius:50%;background:#c8ccd6;box-shadow:0 0 0 3px #fff}
+.dash .jy-step small{font:800 9.5px Inter,sans-serif;letter-spacing:.14em;color:#64748b}
+.dash .jy-ring{position:relative;width:80px;height:80px;margin:6px 0 4px;display:grid;place-items:center}
+.dash .jy-ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dash .jy-out{fill:none;stroke:#cfd4dd;stroke-width:1.2;stroke-dasharray:2.5 3.5;transform-origin:50px 50px;animation:jyTurn 14s linear infinite}
+.dash .jy-trk{fill:none;stroke:#e6e8ee;stroke-width:8}
+.dash .jy-arc{fill:none;stroke-width:8;stroke-linecap:round;animation:jyDraw 1.4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes jyTurn{to{transform:rotate(360deg)}}
+@keyframes jyDraw{from{stroke-dashoffset:220}to{stroke-dashoffset:0}}
+.dash .jy-ic{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#e8eaef;color:#334155}
+.dash .jy-step b{font:800 21px/1.1 Inter,system-ui,sans-serif;color:#0f172a;letter-spacing:-.02em}
+.dash .jy-l{font:600 11.5px Inter,sans-serif;color:#475569}
+.dash .jy-tr{font:800 10.5px Inter,sans-serif;font-style:normal;color:#16a34a}.dash .jy-tr.down{color:#dc2626}.dash .jy-tr.flat{color:#94a3b8;font-weight:600}
+/* each step's ring */
+.dash .jy-step.vis .jy-trk{stroke:#e6e8ee}.dash .jy-step.vis .jy-arc{stroke:var(--lb-n)}
+.dash .jy-step.vis .jy-ring svg{animation:jyTurn 10s linear infinite}
+.dash .jy-step.cta .jy-arc{stroke:#334155}
+.dash .jy-step.sub .jy-arc{stroke:var(--lb-y)}.dash .jy-step.sub .jy-ic{background:rgba(var(--lb-yr),.16);color:color-mix(in srgb,var(--lb-y) 50%,#000)}
+.dash .jy-step.cta .jy-ic svg{animation:jyTap 2.2s ease-in-out infinite}
+@keyframes jyTap{0%,100%{transform:translate(0,0)}50%{transform:translate(2px,2px) scale(.92)}}
+.dash .jy-step.sub .jy-ic svg{animation:jyBob 2.6s ease-in-out infinite}
+@keyframes jyBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.dash .jy-step.lead{background:var(--lb-n2);border-color:var(--lb-n2)}
+.dash .jy-step.lead small{color:rgba(255,255,255,.75)}.dash .jy-step.lead b{color:#fff}.dash .jy-step.lead .jy-l{color:rgba(255,255,255,.85)}.dash .jy-step.lead .jy-tr{color:var(--lb-y2)}
+.dash .jy-step.lead .jy-out{stroke:rgba(var(--lb-yr),.55)}
+.dash .jy-step.lead .jy-trk{stroke:rgba(255,255,255,.12)}.dash .jy-step.lead .jy-arc{stroke:var(--lb-y);filter:drop-shadow(0 0 5px rgba(var(--lb-yr),.7));animation:jyDraw 1.4s cubic-bezier(.2,.8,.2,1) both,jyGlow 2.4s ease-in-out 1.4s infinite}
+@keyframes jyGlow{0%,100%{opacity:1}50%{opacity:.65}}
+.dash .jy-step.lead .jy-ic{background:rgba(255,255,255,.12);color:var(--lb-y)}
+.dash .jy-step.lead::before{background:var(--lb-y)}
+.dash .jy-link{position:relative;flex:1;min-width:34px;height:80px;margin:0 6px}
+.dash .jy-dots{position:absolute;left:0;right:0;top:26px;border-top:3px dotted #c3c8d2}
+.dash .jy-link.green .jy-dots{border-top-color:rgba(var(--lb-yr),.7)}
+.dash .jy-run{position:absolute;top:23.5px;left:0;width:8px;height:8px;border-radius:50%;background:#334155;box-shadow:0 0 0 3px #fff;animation:jyRun 2.4s cubic-bezier(.45,.05,.55,.95) infinite;animation-delay:var(--d)}
+.dash .jy-link.green .jy-run{background:var(--lb-y)}
+@keyframes jyRun{0%{left:0;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:calc(100% - 8px);opacity:0}}
+.dash .jy-link em{position:absolute;left:-10px;right:-10px;top:36px;display:flex;flex-direction:column;align-items:center;font:600 10.5px Inter,sans-serif;font-style:normal;color:#64748b;line-height:1.2}
+.dash .jy-link em b{font:800 13px Inter,sans-serif}
+.dash .jy-link.red em b{color:#dc2626}.dash .jy-link.amber em b{color:#c2410c}.dash .jy-link.green em b{color:#15803d}
+/* conversion card */
+.dash .jy-conv{display:flex;flex-direction:column;overflow:hidden}
+.dash .jy-ch{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 0}
+.dash .jy-ch b{font:800 15px Inter,sans-serif;color:#0f172a}
+.dash .jy-ch span{font:700 11px Inter,sans-serif;color:#64748b;background:#f3f4f7;border:1px solid #e9ecf1;border-radius:99px;padding:3px 9px}
+.dash .jy-gauge{width:210px;height:118px;margin:6px auto 0;overflow:visible}
+.dash .jy-ticks line{stroke:#c9ced8;stroke-width:1.4;stroke-linecap:round}
+.dash .jg2-bg{fill:none;stroke:#eceef3;stroke-width:16;stroke-linecap:round}
+.dash .jg2-on{fill:none;stroke:var(--lb-y);stroke-width:16;stroke-linecap:round;filter:drop-shadow(0 3px 6px rgba(var(--lb-yr),.35));animation:jyDraw2 1.6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes jyDraw2{from{stroke-dashoffset:252}to{stroke-dashoffset:0}}
+.dash .jg2-nd{stroke:#1f2937;stroke-width:3.5;stroke-linecap:round;transform-origin:110px 104px;animation:jgSwing2 3.6s ease-in-out infinite}
+@keyframes jgSwing2{0%,100%{transform:rotate(0)}50%{transform:rotate(2.5deg)}}
+.dash .jg2-hub{fill:#1f2937;stroke:#fff;stroke-width:2.5}
+.dash .jy-gauge text{font:700 9px Inter,sans-serif;fill:#94a3b8}
+.dash .jy-val{display:flex;align-items:baseline;justify-content:center;gap:8px;margin-top:-2px}
+.dash .jy-val strong{font:800 30px/1 Inter,system-ui,sans-serif;color:#0f172a;letter-spacing:-.03em}
+.dash .jy-val em{font:800 12px Inter,sans-serif;font-style:normal;color:#16a34a}.dash .jy-val em.down{color:#dc2626}
+.dash .jy-from{display:block;text-align:center;font:500 12px Inter,sans-serif;color:#64748b;margin:3px 0 10px}
+.dash .jy-foot{margin-top:auto;padding:12px 16px 14px;border-top:1px solid #eef0f4;background:linear-gradient(180deg,rgba(var(--lb-yr),.06),transparent);display:flex;flex-direction:column;gap:8px}
+.dash .jy-fu{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:10px;background:rgba(var(--lb-yr),.14);border:1px solid rgba(var(--lb-yr),.35);font:700 12.5px Inter,sans-serif;color:#1f2937;cursor:pointer}
+.dash .jy-fu i{width:7px;height:7px;border-radius:50%;background:var(--lb-n)}
+.dash .jy-fu span{margin-left:auto;font-weight:800;color:var(--lb-n)}
+.dash .jy-ask{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border-radius:11px;background:var(--lb-n);color:#fff;font:800 13px Inter,sans-serif;cursor:pointer;transition:transform .15s}
+.dash .jy-ask:hover{transform:translateY(-1px)}
+html body .dash .jy-ask svg{width:14px!important;height:14px!important;flex:none;color:var(--lb-y)}
+@media (max-width:1200px){.dash .jy{grid-template-columns:1fr}}
+@media (max-width:760px){.dash .jy-flow{grid-template-columns:1fr 1fr;gap:12px}.dash .jy-link{display:none}.dash .jy-sw{justify-content:center}}
+@media (prefers-reduced-motion:reduce){.dash .jy *{animation:none!important}}
+
+/* 4. AI core between AI Consultant and templates: a bigger soft disc, a smaller bolt that never pops out */
+.dash .al-core3{position:relative}
+.dash .al-core3::before{inset:-30px!important;background:radial-gradient(circle,rgba(var(--lb-nr),.14),rgba(var(--lb-nr),.06) 55%,transparent 72%)!important;filter:none!important;animation:alHalo 3s ease-in-out infinite}
+.dash .al-core3::after{inset:-14px!important;border:1.5px dashed rgba(var(--lb-nr),.35)!important;animation:alSpin 18s linear infinite}
+.dash .al-orb3{width:76px!important;height:76px!important;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--lb-n) 80%,#fff),var(--lb-n2) 72%)!important;box-shadow:0 0 0 4px #fff,0 0 0 6px rgba(var(--lb-yr),.55),0 12px 26px -8px rgba(var(--lb-n2r),.7)!important;color:var(--lb-y)!important;overflow:hidden}
+.dash .al-orb3 svg{width:24px!important;height:24px!important;animation:alBolt2 2.2s ease-in-out infinite!important;filter:drop-shadow(0 0 5px rgba(var(--lb-yr),.85))!important}
+@keyframes alBolt2{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.dash .al-rng{border-left-color:var(--lb-y)!important;border-right-color:rgba(var(--lb-yr),.35)!important}
+.dash .al-lab3{background:var(--lb-n2)!important;color:var(--lb-y)!important;box-shadow:0 6px 14px -8px rgba(var(--lb-n2r),.8)!important;letter-spacing:.16em!important}
+
+/* 5. WhatsApp: the canvas colour again (no dots), roomier cards, a small animated robot that fits */
+.dash .wbz-win{background:#f5f3ee!important;border-color:#e7e3d9!important}
+.dash .wbd-cards{gap:16px!important}
+.dash .wbd-card{padding:16px 14px!important}
+.dash .wbd-bot{width:clamp(96px,15vh,140px)!important}
+.dash .wbd-bot>span.wbd-rb{inset:9%!important;background:radial-gradient(circle at 50% 40%,#fff,#eef8f2)!important;display:grid!important;place-items:center;overflow:hidden;animation:none!important}
+.dash .wbd-rb .rb4{width:112%!important;margin:0!important;transform:translateY(6%);animation:wbdBob 3.2s ease-in-out infinite}
+.dash .wbd-rb .rb4-bubble,.dash .wbd-rb .rb4-badge1,.dash .wbd-rb .rb4-badge2,.dash .wbd-rb .rb4-pad{display:none!important}
+.dash .wbd-buddy{overflow:hidden}
+
+/* 6. template builder + campaign wizard: fit the window, the phone fills the preview column (no tiny phone, no page scroll) */
+@media (min-width:1101px){
+  .dash .wbz-win:has(> .wbt-b),.dash .wbz-win:has(> .wbc-w){overflow:hidden}
+  .dash .wbt-b{height:100%;grid-template-rows:100%;align-items:stretch!important}
+  .dash .wbt-b-form{overflow:auto;min-height:0}
+  .dash .wbc-w{height:100%;display:flex;flex-direction:column}
+  .dash .wbc-w-grid{flex:1;min-height:0;grid-template-rows:100%;align-items:stretch!important}
+  .dash .wbc-w-grid>.wbc-steps{overflow:auto;min-height:0;padding-right:4px}
+  .dash .wbt-b-prev{position:relative!important;top:0!important;height:100%;min-height:0;container-type:size;justify-content:center;background:#fff;border:1px solid #ebe8e0;border-radius:18px;padding:10px}
+  .dash .wbt-b-prev .wba-phone{height:min(calc(100cqh - 64px),700px)!important;width:calc(min(calc(100cqh - 64px),700px) * .5)!important;max-width:100%;margin:0!important;flex:none}
+}
+
+/* 7. Settings → Appearance */
+.dash .th-modes{display:grid;grid-template-columns:repeat(2,minmax(0,240px));gap:12px;margin-top:12px}
+.dash .th-mo{position:relative;display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid #e8ebf2;border-radius:14px;background:#fff;cursor:pointer;text-align:left}
+.dash .th-mo.on{border-color:var(--lb-n);box-shadow:0 0 0 3px rgba(var(--lb-nr),.15)}
+.dash .th-mo-pv{display:grid;grid-template-columns:26% 1fr;grid-template-rows:1fr 1fr;gap:5px;height:70px;padding:6px;border-radius:9px;background:#f4f6fa}
+.dash .th-mo-pv i:first-child{grid-row:1/3;background:var(--lb-n2);border-radius:6px}.dash .th-mo-pv i{background:#fff;border-radius:6px;border:1px solid #e6e9f0}
+.dash .th-mo.dark .th-mo-pv{background:#0f141b}.dash .th-mo.dark .th-mo-pv i:not(:first-child){background:#1b222c;border-color:#262f3b}
+.dash .th-mo-t b{display:block;font:800 13.5px Inter,sans-serif;color:#0f172a}.dash .th-mo-t small{font:500 12px Inter,sans-serif;color:#64748b}
+.dash .th-mo em{position:absolute;top:8px;right:10px;font-style:normal;font-weight:800;color:#15803d}
+.dash .tb2-mode{background:#fff!important;border:1px solid #e6e8ef!important;color:#0f172a!important}
+
+/* 8. Dark look: the page turns dark; pictures, previews and the (already dark) menu keep their real colours */
+html[data-mode="dark"]{filter:invert(.92) hue-rotate(180deg);background:#fff}
+html[data-mode="dark"] :is(img,video,iframe,canvas,picture,.rb4,[style*="background-image"]){filter:invert(1) hue-rotate(180deg)}
+html[data-mode="dark"] .dash>nav.sb3{filter:invert(1) hue-rotate(180deg)}
+html[data-mode="dark"] .dash>nav.sb3 :is(img,video,canvas,[style*="background-image"]){filter:none}
+html[data-mode="dark"] :is(img,video,iframe,canvas,[style*="background-image"]) :is(img,video,iframe,canvas,[style*="background-image"]){filter:none}
+.dash .al-orb3{display:grid!important;place-items:center!important}.dash .al-orb3 svg{position:static!important;inset:auto!important;margin:auto!important;transform-origin:50% 50%}

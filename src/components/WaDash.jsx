@@ -2,6 +2,7 @@
 // Fits one screen — nothing scrolls.
 import { useEffect, useMemo, useState } from "react";
 import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt } from "./waKit.js";
+import RedRobot from "./Robot.jsx";   /* v222: the same (red) AI robot as the dashboard, small and animated */
 
 const LIMIT_TXT = { TIER_50: ["50", "24 hours"], TIER_250: ["250", "24 hours"], TIER_1K: ["1K", "24 hours"], TIER_10K: ["10K", "24 hours"], TIER_100K: ["100K", "24 hours"], TIER_UNLIMITED: ["Unlimited", ""] };
 const I = ({ n, s = 20 }) => {
@@ -144,7 +145,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
               <circle cx="70" cy="70" r="63" fill="none" stroke="#f1ede4" strokeWidth="9" />
               {(() => { const C = 2 * Math.PI * 63; let at = 0; return [["hot", "#e5532b"], ["warm", "#e8a317"], ["cold", "#3b82f6"]].map(([key, col]) => { const f = (x[key] || 0) / hw, len = Math.max(0, C * f - (f > 0 && f < 1 ? 8 : 0)); const el = f > 0 ? <circle key={key} cx="70" cy="70" r="63" fill="none" stroke={col} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${len} ${C}`} strokeDashoffset={-C * at} transform="rotate(-90 70 70)" /> : null; at += f; return el; }); })()}
             </svg>
-            <span><Robot /></span>
+            <span className="wbd-rb"><RedRobot mood="happy" /></span>
           </div>
           <div className="wbd-heat">
             {[["Hot Leads", "hot", "flame", "#e5532b", "Rated hot by the AI, or asked about price / demo"], ["Warm Leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold Leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (

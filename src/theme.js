@@ -6,8 +6,11 @@ import { defaultServerUrl } from "./lib.js";
 
 export const THEMES = [
   { id: "emerald", name: "Emerald", n: "#075f45", y: "#a6e535" },
-  { id: "royal", name: "Royal blue", n: "#1d4ed8", y: "#22d3ee" },
-  { id: "indigo", name: "Indigo & coral", n: "#3730a3", y: "#ff7a57" },
+  { id: "forest", name: "Forest & sun", n: "#0f766e", y: "#facc15" },
+  { id: "mint", name: "Mint night", n: "#1e293b", y: "#34d399" },
+  { id: "cyan", name: "Cyan night", n: "#1e293b", y: "#22d3ee" },
+  { id: "sunset", name: "Sunset", n: "#1f2937", y: "#f97316" },
+  { id: "indigo", name: "Indigo & coral", n: "#2f2b6e", y: "#ff7a59" },
   { id: "classic", name: "Navy & gold", n: "#121852", y: "#f5b301" },
 ];
 export const DEFAULT_THEME = "emerald";
@@ -58,3 +61,9 @@ export function initTheme() {
   }).catch(() => {});
 }
 export function rememberTheme(cfg) { try { localStorage.setItem(CK, JSON.stringify(cfg)); } catch { /* full */ } applyTheme(findTheme(cfg)); }
+
+/* v222: light / dark look — each person's own choice (saved in this browser) */
+const MK = "lb_mode_v1";
+export const getMode = () => { try { return localStorage.getItem(MK) === "dark" ? "dark" : "light"; } catch { return "light"; } };
+export function setMode(m) { try { localStorage.setItem(MK, m); } catch { /* private window */ } document.documentElement.dataset.mode = m; window.dispatchEvent(new CustomEvent("lb-mode", { detail: m })); }
+setMode(getMode());

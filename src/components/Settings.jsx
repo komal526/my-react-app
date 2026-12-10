@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { projLimit, limitText, phpCall, acctSrv } from "../lib.js";
-import { THEMES, themeVars, findTheme, loadThemeCache, rememberTheme, currentTheme } from "../theme.js";
+import { THEMES, themeVars, findTheme, loadThemeCache, rememberTheme, currentTheme, getMode, setMode } from "../theme.js";
 
 /* v219: a small picture of the app in a theme (sidebar, card, buttons) */
 function Swatch({ t }) {
@@ -60,10 +60,25 @@ function ThemePicker({ admin }) {
   );
 }
 
+/* v222: Light / Dark look — every person picks their own (it doesn't change anyone else's screen) */
+function ModePick() {
+  const [m, setM] = useState(getMode);
+  const pick = (v) => { setMode(v); setM(v); };
+  return (
+    <div className="panel th th-mode">
+      <div className="th-h"><div><b>Appearance</b><p className="mut">Light or dark screens — only for you, on this browser.</p></div></div>
+      <div className="th-modes">{[["light", "☀️", "Light", "Bright pages, dark text"], ["dark", "🌙", "Dark", "Easier on the eyes at night"]].map(([k, ic, t, d]) => (
+        <button key={k} type="button" className={"th-mo " + k + (m === k ? " on" : "")} onClick={() => pick(k)}>
+          <span className="th-mo-pv"><i /><i /><i /></span><span className="th-mo-t"><b>{ic} {t}</b><small>{d}</small></span>{m === k && <em>✓</em>}</button>))}</div>
+    </div>
+  );
+}
+
 export default function Settings({ user, count, onDeleteAll, admin }) {
   return (
     <>
       <div className="top"><div><h1>Settings</h1></div></div>
+      <ModePick />
       <ThemePicker admin={admin} />
       <div className="panel"><b>Account</b><p className="mut">{user.name} · {user.email}</p></div>
       <div className="panel"><b>Plan</b><p className="mut">Your plan: {count} of {limitText(projLimit())} projects used.</p></div>
