@@ -9162,6 +9162,75 @@ html[data-mode="dark"] .dash .wbz-brand b,html[data-mode="dark"] .dash .wbz-nav 
 html[data-mode="dark"] .dash .wbz-nav{background:#111827!important;border-color:#263247!important}
 html[data-mode="dark"] .dash .wbz-nav button.on{color:#fff!important}
 
+
+/* =====================================================================
+   v224
+   ===================================================================== */
+/* settings: theme cards show the real sidebar colour; two groups */
+.th-sw .th-side{background:var(--lb-sb)!important;border-right:0!important}
+.th-sw .th-side em{background:rgba(255,255,255,.18)!important}.th-sw .th-side em:first-child{background:var(--lb-y)!important}
+.dash .th-sec{margin:16px 0 0;font:800 11px Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#64748b}
+.dash .th-sec+.th-grid{margin-top:8px}
+.dash .th-on.ws{background:#f1f5f9;color:#475569}
+.dash .th-note.mine{background:#f8fafc;color:#334155;border:1px solid #e2e8f0}
+.dash .th-note.mine button{margin-left:6px;border:0;background:var(--lb-n);color:#fff;font:700 12px Inter,sans-serif;padding:4px 10px;border-radius:7px;cursor:pointer}
+
+/* side menu typography — like the reference: section titles bold white, items small and light, calm spacing */
+html .dash>nav.sb3{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important}
+html .dash>nav.sb3 .sb3-name b{font:800 15px/1.1 Inter,system-ui,sans-serif!important;letter-spacing:-.01em}
+html .dash>nav.sb3 .sb3-name small{font:500 10.5px Inter,sans-serif!important;color:rgba(255,255,255,.55)!important;letter-spacing:.02em;text-transform:none}
+html .dash>nav.sb3 .sb3-gh,html .dash>nav.sb3 .sb3-gh span{font:700 12.5px/1 Inter,system-ui,sans-serif!important;letter-spacing:.005em!important;color:#fff!important}
+html .dash>nav.sb3 .sb3-gh{height:clamp(24px,3.3vh,32px)!important;padding-top:0!important;padding-bottom:0!important;margin-top:clamp(1px,.6vh,8px)!important}
+html .dash>nav.sb3 .sb3-grp:first-child .sb3-gh{margin-top:0}
+html .dash>nav.sb3 .sb3-gh svg{width:15px!important;height:15px!important}
+html .dash>nav.sb3 .sb3-item,html .dash>nav.sb3 .sb3-item.sub{font:450 12.5px/1 Inter,system-ui,sans-serif!important;letter-spacing:.005em!important;color:rgba(255,255,255,.66)!important;height:clamp(21px,2.95vh,29px)!important}
+html .dash>nav.sb3 .sb3-item:hover{color:#fff!important}
+html .dash>nav.sb3 .sb3-item.on,html .dash>nav.sb3 .sb3-item.sub.on{font-weight:600!important;color:var(--lb-y)!important}
+html .dash>nav.sb3 .sb3-b,html .dash>nav.sb3 .sb3-beta{font:700 10.5px/1 Inter,sans-serif!important;padding:3px 7px!important;min-width:0!important}
+html .dash>nav.sb3 a.sb3-ghl.on{height:36px!important}
+html .dash>nav.sb3 .sb3-up b{font:700 12.5px Inter,sans-serif!important}html .dash>nav.sb3 .sb3-up small{font:500 11px Inter,sans-serif!important}
+html .dash>nav.sb3 .sb3-user b{font:700 13px Inter,sans-serif!important}html .dash>nav.sb3 .sb3-user small{font:500 11px Inter,sans-serif!important;color:rgba(255,255,255,.55)!important}
+html .dash>nav.sb3 .sb3-tree::before{background:rgba(255,255,255,.14)!important}
+html .dash>nav.sb3 .sb3-node{background:rgba(255,255,255,.14)!important}
+html .dash>nav.sb3 .sb3-tree .sb3-item:last-child .sb3-node{background:none!important;border-color:rgba(255,255,255,.14)!important}
+
+/* Smart Analytics: the 4 steps stay together (short connectors) on every screen — laptop and big desktop look the same */
+.dash .jy-flow{display:flex!important;align-items:center;justify-content:center;gap:0}
+.dash .jy-sw{flex:1 1 0;max-width:290px;display:flex;align-items:center}
+.dash .jy-sw:last-child{flex:0 1 auto;max-width:none}
+.dash .jy-step{flex:1 1 auto;width:auto!important;min-width:112px;max-width:160px}
+.dash .jy-link{flex:0 1 112px!important;min-width:52px!important;margin:0 6px!important}
+
+/* dark look: hand-tuned parts */
+html[data-mode="dark"] .dash .df{background:#0f1622!important;border:1px solid #1f2a3b!important}
+html[data-mode="dark"] .dash .df *{background-color:transparent!important;border-color:transparent!important}
+html[data-mode="dark"] .dash .df :is(b,h4,strong){color:#f1f5f9!important}
+html[data-mode="dark"] .dash .df :is(p,span,small,button,a){color:#a3adbf!important}
+html[data-mode="dark"] .dash .df :is(button,a):hover{color:#fff!important}
+html[data-mode="dark"] .dash .df [class*="bar"],html[data-mode="dark"] .dash .df-bot,html[data-mode="dark"] .dash .df-b{background:#111b29!important;border-top:1px solid #1f2a3b!important}
+html[data-mode="dark"] .dash .ai-btn{background:#1b2536!important;color:#e5e9f0!important;border:1px solid #2a3648!important;box-shadow:none!important}
+html[data-mode="dark"] .dash .ai-btn.y{background:var(--lb-y)!important;color:var(--lb-on-y)!important;border-color:transparent!important}
+html[data-mode="dark"] .dash .ai-btn svg{color:currentColor!important}
+html[data-mode="dark"] .dash .ai-card,html[data-mode="dark"] .dash .ai-c{background:#111827!important;border-color:#263247!important;box-shadow:none!important}
+html[data-mode="dark"] .dash .ai-card::before,html[data-mode="dark"] .dash .ai-card::after{opacity:.25}
+html[data-mode="dark"] .dash :is(.ai-score,.ai-sc,.ai-num){background:rgba(var(--lb-yr),.12)!important;color:var(--lb-y)!important;border-color:rgba(var(--lb-yr),.35)!important}
+html[data-mode="dark"] .dash .ft,html[data-mode="dark"] .dash .ft-card{background:#111827!important;border-color:#263247!important}
+html[data-mode="dark"] .dash .jy-ask{background:var(--lb-y)!important;color:var(--lb-on-y)!important}
+html[data-mode="dark"] html body .dash .jy-ask svg{color:var(--lb-on-y)!important}
+html[data-mode="dark"] .dash .lq-new{background:var(--lb-y)!important;color:var(--lb-on-y)!important}
+html[data-mode="dark"] .dash .lq-new b{color:var(--lb-on-y)!important}
+html[data-mode="dark"] .dash .jy-step.lead{background:#0b1322!important;border-color:rgba(var(--lb-yr),.35)!important}
+html[data-mode="dark"] .dash .jy-step.vis .jy-arc{stroke:#e5e9f0}
+html[data-mode="dark"] .dash .kp-bar i.p,html[data-mode="dark"] .dash .kp-lg i.p{background:#94a3b8}
+html[data-mode="dark"] .dash .lq-line{opacity:.9}
+html[data-mode="dark"] .dash>nav.sb3,html[data-mode="dark"] html .dash>nav.sb3{background:linear-gradient(180deg,#0b1120,#070b14)!important;border-right:1px solid #1a2333!important}
+
+html .dash>nav.sb3 .sb3-grp{margin:0!important;padding:0!important}html .dash>nav.sb3 .sb3-tree{margin-top:1px!important;margin-bottom:0!important}
+html[data-mode="dark"] .dash .al-orb3{background:radial-gradient(circle at 35% 30%,#1e293b,#0b1120 72%)!important;box-shadow:0 0 0 4px #111827,0 0 0 6px rgba(var(--lb-yr),.6),0 0 24px rgba(var(--lb-yr),.35)!important}
+html[data-mode="dark"] .dash .al-lab3{background:#0b1120!important;box-shadow:0 0 0 1px rgba(var(--lb-yr),.4)!important}
+
+html[data-mode="dark"] .dash .kp-dom{color:var(--lb-y)!important}
+
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -11434,4 +11503,7 @@ html[data-mode="dark"] .dash .wbd-bot>span.wbd-rb{background:radial-gradient(cir
 html[data-mode="dark"] .dash .tb2-mode{background:#111827 !important;border:1px solid #263247 !important;color:#b4c2e4 !important}
 html[data-mode="dark"] .dash .tb2-dots{border:1px solid #263247 !important;background:#111827 !important}
 html[data-mode="dark"] .dash .tb2-dot{border:2px solid #263247 !important}
+html[data-mode="dark"] .dash .th-sec{color:#a3adbf !important}
+html[data-mode="dark"] .dash .th-on.ws{background:#212c36 !important;color:#a3adbf !important}
+html[data-mode="dark"] .dash .th-note.mine{background:#202a34 !important;color:#bfcad9 !important;border:1px solid #404b59 !important}
 /* v223 DARK (generated) end */
