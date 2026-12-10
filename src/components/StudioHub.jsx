@@ -4,7 +4,7 @@ import Robot from "./Robot.jsx";
 import { HubArt, Swoosh } from "./AiStudio.jsx";
 
 const ARROW = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
-const CARDS = [["landing", "st-landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "st-website", "🌐", "Website", "Build a complete website"], ["clone", "st-clone", "🧬", "Clone", "Copy from any URL or screenshots"], ["canvas", "st-canvas", "🎨", "Landing Page Canvas", "Drag & drop a mobile landing page"]];
+const CARDS = [["landing", "st-landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "st-website", "🌐", "Website", "Build a complete website"], ["canvas", "st-canvas", "🎨", "Landing Page Canvas", "Drag & drop a mobile landing page"]];
 
 export default function StudioHub({ onGo }) {
   return (

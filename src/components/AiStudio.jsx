@@ -12,7 +12,6 @@ import Robot from "./Robot.jsx";
 const IDEAS_LP = ["Free live webinar on AI automation for business owners in India — 14 Dec, 8 PM IST, on Zoom, register with name, email and WhatsApp", "₹99 3-day Instagram growth challenge for coaches — starts 20 Dec, 7 PM, bonuses worth ₹4,999, pay by UPI", "1:1 business coaching program for clinic owners — book a free 30-min strategy call", "Free masterclass: how to get 100 leads a month from Meta ads — Hindi + English, this Sunday 11 AM"];
 const IDEAS_WS = ["Website for my dental clinic in Mohali — services, doctors, timings, gallery and appointment booking", "Digital marketing agency website — services, case studies, pricing, team and contact", "School website — academics, admissions, facilities, gallery, events and contact", "Yoga studio website — classes, batch timings, teachers, pricing and trial booking"];
 const IDEAS = [
-  "Clone this website exactly: https://",
   "A landing page for my ₹499 astrology workshop on Sunday, with booking form and WhatsApp button",
   "A website for my dental clinic in Mohali — services, doctors, reviews, appointment form",
   "A webinar sign-up page for an AI course — countdown, trainer bio, FAQ",
@@ -209,7 +208,7 @@ function EditRun() {
 
 export default function AiStudio({ mode = "new", studio: studio0 = "", type: type0 = "landing", name: name0 = "", prompt: prompt0 = "", integ = {}, onClose, onCreate, onApply, onSetupAI, onCanvas }) {
   /* v180: "Create with AI" opens a hub page first — pick Landing Page · Website · Clone, then that studio opens */
-  const [studio, setStudioS] = useState(studio0), fromHub = useRef(!studio0 && !prompt0 && mode === "new");
+  const [studio, setStudioS] = useState(studio0 === "clone" ? "landing" : studio0), fromHub = useRef(!studio0 && !prompt0 && mode === "new");
   const [adv, setAdv] = useState(false), [pageLang, setPageLang] = useState("English");
   const [type, setType] = useState(type0), [name, setName] = useState(name0), [prompt, setPrompt] = useState(prompt0), [how, setHow] = useState("section");
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [step, setStep] = useState(0), [capStage, setCapStage] = useState(null), [capList, setCapList] = useState(null), [pick, setPick] = useState(null);
@@ -305,7 +304,6 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
     if (listen) stopMic();
     if (prompt.trim().length < 12 && !files.some((f) => f.kind !== "image") && !(files.length && /\b(clone|copy|same|exact)/i.test(prompt))) return setErr("Describe what you want in a sentence or two — or attach a document about your business.");
     if (!ready) return setErr("Connect an AI first.");
-    if (/\b(clone|cloning|replica)\b/i.test(prompt) && !files.some((f) => f.kind === "image") && !/\bhttps?:\/\/[^\s"'<>)]+\.[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/i.test(prompt)) return setErr("Paste the full link of the website to copy (e.g. https://example.com) — or paste a screenshot of the design with Ctrl+V.");
     const R = (o) => setRun((x) => (x ? { ...x, ...o } : x));
     setErr(""); setBusy(mode === "editor" && how === "section" ? "Building your section…" : "Building your " + (type === "website" ? "website" : "page") + "…");
     try {
@@ -326,7 +324,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
       const urls = [...new Set((prompt.match(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi) || []).map((u) => u.replace(/[.,;]+$/, "")))].slice(0, 2);
       /* v154: CLONE mode — "clone / copy this website / exact replica", or just a link → a faithful copy of that site */
       const rest = prompt.replace(/\bhttps?:\/\/[^\s"'<>)]+|\bwww\.[^\s"'<>)]+/gi, "").trim();
-      const clone = urls.length > 0 && mode === "new" && !(wantUse && !wantCopy) && (/\b(clone|cloning|clon|replica|replicate|exact(ly)?|duplicate|same (website|site|page)|copy (this|that|the|of|it)|1:1|pixel)/i.test(prompt) || rest.length < 30);
+      const clone = false;   /* v220: copying (cloning) other websites was removed — a link is only used as inspiration */
       let thin = false, cloneRef = null;
       /* v155: just "clone this" (no other wishes) → an EXACT copy from the site's real code; with extra wishes → the AI rebuilds it */
       const wishes = rest.replace(/\b(clone|cloning|clon|this|that|the|website|web|site|page|landing|exactly|exact|copy|of|it|please|plz|same|pixel|perfect|replica|replicate|duplicate|make|create|a|an|for|me|my|1:1|100|percent|%|and|with|everything|all|design|ui|animations?)\b/gi, "").replace(/[^a-z0-9]/gi, "");
@@ -580,12 +578,12 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
   const qaToggle = (t) => setPrompt((p) => (qaOn(t) ? p.split("\n").filter((l) => l.replace(/^[•\-\s]+/, "").trim().toLowerCase() !== t.toLowerCase()).join("\n").trim() : (p.trim() ? p.trim() + "\n• " + t : "• " + t)));
   const QA = [["🎨", "Brighter colours", "Make your page vibrant", "Use bright, vibrant colours"], [WA_ICON, "WhatsApp button", "Add WhatsApp contact", "Add a floating WhatsApp chat button"], ["⭐", "Customer reviews", "Show happy customers", "Add a customer reviews section"], [<b key="q" className="sv-q">?</b>, "FAQ section", "Answer common questions", "Add an FAQ section"]];
   const CL_STEPS = [["🔗", "Paste the link", "Or add screenshots of one page"], ["🌐", "A real browser opens it", "On your own server, like a visitor"], ["🎨", "Design is copied", "Fonts, images, animations, mobile layout"], ["✏️", "Opens in your editor", "Change text, colours and photos"]];
-  const pickStudio = (k) => { setStudioS(k); setType(k === "landing" ? "landing" : "website"); setTab(k === "clone" ? "url" : "prompt"); setErr(""); };
+  const pickStudio = (k) => { if (k === "clone") k = "landing"; /* v220: the Clone studio was removed */ setStudioS(k); setType(k === "landing" ? "landing" : "website"); setTab(k === "clone" ? "url" : "prompt"); setErr(""); };
   const shell = (crumb, body, cls = "") => (
     <div className={"ais sv" + cls} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <i className="sv-wave w1" /><i className="sv-wave w2" /><i className="sv-wave w3" />
       <header className="sv-top">
-        <span className="sv-logo">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#f5b301" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M3 7l9 5 9-5M12 12v10" /></svg>}<span><b>{BRAND.product || "LaunchBuilder"}</b><small>Studio</small></span></span>
+        <span className="sv-logo">{BRAND.logo ? <img src={BRAND.logo} alt="" /> : <svg width="34" height="34" viewBox="0 0 24 24" fill="none" style={{ stroke: "var(--lb-y)" }} strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M3 7l9 5 9-5M12 12v10" /></svg>}<span><b>{BRAND.product || "LaunchBuilder"}</b><small>Studio</small></span></span>
         <nav className="sv-crumb"><button onClick={() => (busy ? null : studio && fromHub.current ? pickStudio("") : onClose())} title={studio && fromHub.current ? "All studios" : "Back"} disabled={!!busy}><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" /></svg></button><i>›</i>{crumb}</nav>
         <div className="grow" />
         <span className={"sv-ai " + (ready ? "on" : "off")}>{ready ? <><i />{provName}</> : srv === null ? "Checking AI…" : <button onClick={onSetupAI}>Connect an AI</button>}</span>
@@ -607,7 +605,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
         <div className="sh-tt"><h1>What do you want to<br /><em>create?<Swoosh /></em></h1><p>Choose an option and let AI bring your idea to life <span>✨</span></p></div>
         <div className="sh-deco" aria-hidden="true"><i className="sh-orbit" /><div className="sh-win"><i className="ha-bar"><b /><b /><b /></i><img src="/templates/thumbs/kashmir-journeys.webp" alt="" /></div><span className="sh-chip c1">🖼️</span><span className="sh-chip c2">Aa</span></div>
       </section>
-      <div className="sh-cards">{[["landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "🌐", "Website", "Build a complete website"], ["clone", "🧬", "Clone", "Copy from any URL or screenshots"], ["canvas", "🎨", "Landing Page Canvas", "Drag & drop a mobile landing page"]].map(([k, ic, t, d], n) => (
+      <div className="sh-cards">{[["landing", "🚀", "Landing Page", "Create high-converting landing pages"], ["website", "🌐", "Website", "Build a complete website"], ["canvas", "🎨", "Landing Page Canvas", "Drag & drop a mobile landing page"]].map(([k, ic, t, d], n) => (
         <button key={k} className={"sh-card h-" + k} style={{ "--i": n }} onClick={() => (k === "canvas" ? (onCanvas ? onCanvas({ name: name.trim() || "Mobile landing page", pages: [{ name: "Home", file: "index.html", html: "" }], type: "landing" }) : null) : pickStudio(k))}>
           <div className="sh-art"><HubArt k={k} /><span className="sh-badge">{ic}</span></div>
           <div className="sh-foot"><span className="sh-ic">{ic}</span><span className="sh-txt"><b>{t}</b><small>{d}</small></span><span className="sh-go"><Ico d={I_ARROW} s={18} /></span></div>

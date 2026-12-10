@@ -163,7 +163,7 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
   const steps = [["Visitors", m.visitors, "eye", 1, "vis", m.trend.visitors], ["CTA clicks", m.clicks, "cursor", r1 / 100, "cta", m.trend.clicks], ["Form submits", m.subs, "form", r2 / 100, "sub", m.trend.subs], ["Leads", m.leads, "users", 1, "lead", m.trend.leads]];
   const links = [[fmtP(r1) + " clicked", "red"], [fmtP(r2) + " submitted", "amber"], [fmtP(r3) + " became leads", "green"]];
   /* gauge: half circle, the scale grows with the number so the needle never sits at the very end */
-  const conv = m.conv, top = Math.max(5, Math.ceil((conv * 1.6) / 5) * 5), a = Math.min(1, conv / top);
+  const conv = Math.min(100, m.conv), top = Math.max(5, Math.ceil((conv * 1.6) / 5) * 5), a = Math.min(1, conv / top);
   const ang = Math.PI * (1 - a), nx = 90 + 52 * Math.cos(ang), ny = 92 - 52 * Math.sin(ang), GL = Math.PI * 70;
   const tr = (v) => <em className={"jx-tr" + (v < 0 ? " down" : v ? "" : " flat")}>{v ? (v > 0 ? "↑ " : "↓ ") + Math.abs(v) + "%" : "no change"}</em>;
   return (
@@ -190,7 +190,7 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
           <line x1="90" y1="92" x2={nx.toFixed(1)} y2={ny.toFixed(1)} className="jg-nd" /><circle cx="90" cy="92" r="5" className="jg-hub" /><circle cx={nx.toFixed(1)} cy={ny.toFixed(1)} r="3.5" className="jg-tip" />
         </svg>
         <strong>{fmtP(conv)}</strong>
-        <em className={"jx-pts" + (m.trend.conv < 0 ? " down" : "")}>{m.trend.conv ? (m.trend.conv > 0 ? "↑ " : "↓ ") + Math.abs(m.trend.conv) + " pts this week" : "same as last week"}</em>
+        <em className={"jx-pts" + (m.trend.conv < 0 ? " down" : "")}>{m.trend.conv ? (m.trend.conv > 0 ? "↑ " : "↓ ") + Math.min(100, Math.abs(m.trend.conv)) + " pts this week" : "same as last week"}</em>
         <button className="jx-fu" onClick={() => onGo && onGo("followups")}>{m.fuDone} follow-ups done · {due} due now</button>
         <button className="jx-ask" onClick={onAsk}><Icon n="sparkle" s={14} />Ask AI to improve this</button>
       </div>

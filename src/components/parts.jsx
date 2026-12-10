@@ -175,12 +175,12 @@ const NAV = [["pages", "grid", "Dashboard"], ["templates", "card", "Templates"],
 
 /* grouped menu · collapses to an icon-only rail */
 const SHORT = { build: "Build", collect: "Collect", grow: "Grow", reports: "Reports" };
-const MINI = { "st-landing": "Landing", "st-website": "Website", "st-clone": "Clone", "st-canvas": "Canvas", followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
+const MINI = { "st-landing": "Landing", "st-website": "Website", "st-canvas": "Canvas", followups: "Follow-ups", whatsapp: "WhatsApp", projects: "Projects", templates: "Templates", landings: "Landing", lms: "Courses", leads: "Leads", forms: "Forms", calendar: "Calendar", domains: "Domains", integrations: "Apps", analytics: "Analytics", pixels: "Pixels", settings: "Settings" };
 export const ACCESS_GROUPS = () => GROUPS;
 const GROUPS = [
   /* v175: Dashboard is a main heading (opens the dashboard) with Projects + Templates under it; AI Studio has its 3 studios */
   ["dash", "grid", "Dashboard", [["projects", "globe", "Projects"], ["templates", "card", "Templates"]]],
-  ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-clone", "copy", "Clone"], ["st-canvas", "phone", "Landing Page Canvas"]]],
+  ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-canvas", "phone", "Landing Page Canvas"]]],
   ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
   ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
@@ -188,7 +188,7 @@ const GROUPS = [
 ];
 export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "", access = null }) {
   /* the collapsed menu stays short: the main pages only */
-  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-clone", "st-canvas"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
+  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-canvas"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
   /* v150: an account limited by its admin only sees the parts it was given */
   const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k))]).filter(([, , , items]) => items.length);
@@ -266,7 +266,7 @@ export function NewModal({ onCreate, onImport, onClose, ai, onSetupAI, kind = "l
           <button key={k} className={"nm-way" + (src === k ? " on" : "")} onClick={() => (k === "import" ? onImport() : k === "ai" ? onStudio({ type, name: name.trim() }) : setSrc(k))}><span className="nm-wic">{ic}</span><b>{t}</b><small>{d}</small></button>))}
       </div>
       {src === "scratch" ? <p className="mut sm nm-tip">Want a ready design instead? Pick one in <b>Templates</b>.</p>
-        : <div className="nm-ai nm-ai2"><b>✨ AI Studio opens on a new page</b><span className="mut sm">Pick Landing Page, Website or Clone there.</span></div>}
+        : <div className="nm-ai nm-ai2"><b>✨ AI Studio opens on a new page</b><span className="mut sm">Pick Landing Page, Website or Canvas there.</span></div>}
       <div className="mrow"><div className="grow" /><button onClick={onClose}>Cancel</button>
         {src === "scratch" ? <button className="pri" onClick={() => { const n = name.trim() || "Untitled"; onCreate(n, blank.make(n), type); }}>Create {type === "website" ? "website" : "page"}</button>
           : <button className="pri" onClick={() => onStudio({ type, name: name.trim() })}>✨ Open AI Studio →</button>}</div>
