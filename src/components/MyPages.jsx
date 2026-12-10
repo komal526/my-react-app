@@ -154,6 +154,14 @@ function JRing({ ic, part = 1, kind }) {
   );
 }
 const fmtP = (v) => (v >= 10 || v === 0 ? Math.round(v) : v.toFixed(1)) + "%";
+/* v226: the step icons from the reference design */
+const SI = (d) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const STEP_IC = {
+  vis: SI(<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
+  cta: SI(<><path d="M9 9l10 4-4 2-2 4z" /><path d="M5 3v3M3 5h3" /></>),
+  sub: SI(<><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>),
+  lead: SI(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 11l2 2 4-4" /></>),
+};
 function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
   const [days, setDays] = useState(7), [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
@@ -176,18 +184,18 @@ function Journey({ events, leads, onAsk, onAnalytics, onGo }) {
           <label className="jy-range"><span>{days === 1 ? "Last 24 hours" : `Last ${days} days`}</span><Icon n="chevd" s={13} /><select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="Period">{[[1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
         <div className="jy-flow">
           {steps.map(([l, v, ic, part, k, t], i) => {
-            const R = 34, C = 2 * Math.PI * R;
             return (
               <div key={l} className="jy-sw">
                 <button className={"jy-step " + k} onClick={k === "lead" ? () => onGo && onGo("leads") : onAnalytics} style={{ "--d": i * 0.12 + "s", "--q": i * 1.5 + "s" }}>
                   <small>STEP {i + 1}</small>
                   <span className="jy-ring">
-                    <svg viewBox="0 0 100 100" aria-hidden="true">
-                      <circle cx="50" cy="50" r="47" className="jy-out" />
-                      <circle cx="50" cy="50" r={R} className="jy-trk" />
-                      <circle cx="50" cy="50" r={R} className="jy-arc" strokeDasharray={`${(part * C).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 50 50)" />
+                    {k === "lead" && <i className="jy-pong" />}
+                    <i className="jy-orb"><i /></i>
+                    <svg viewBox="0 0 96 96" aria-hidden="true">
+                      <circle cx="48" cy="48" r="40" className="jy-trk" />
+                      <circle cx="48" cy="48" r="40" className="jy-arc" strokeDasharray={`${(part * 251).toFixed(1)} 252`} transform="rotate(-90 48 48)" style={{ "--l": (part * 251).toFixed(1) }} />
                     </svg>
-                    <i className="jy-ic"><Icon n={ic} s={20} /></i><i className="jy-ping" />
+                    <i className="jy-ic">{STEP_IC[k]}</i>
                   </span>
                   <b><CountUp to={v} /></b><span className="jy-l">{l}</span>{tr(t)}
                 </button>
