@@ -8505,3 +8505,24 @@ body.lbc-rotating,body.lbc-rotating *{cursor:grabbing!important;user-select:none
 @media (max-width:1450px){.dash .wbd{grid-template-columns:minmax(0,4.6fr) repeat(4,minmax(0,1fr))!important}.dash .wbd-wa{display:none}.dash .wbd-tiles>div{padding:6px 9px}.dash .wbd-tiles>div:first-child{padding-right:28px}.dash .wbd-accinfo{padding-left:14px}.dash .wbd-acc{gap:14px;padding:10px 14px}.dash .wbd-qrside{min-width:140px}}
 @media (max-width:1700px){.dash .wbd{grid-template-columns:minmax(0,4.3fr) repeat(4,minmax(0,1fr))!important}.dash .wbd-wa{display:none}.dash .wbd-accinfo{padding-left:14px}.dash .wbd-tiles>div{padding:7px 10px}.dash .wbd-tiles>div:first-child{padding-right:28px}}
 @media (max-width:1450px){.dash .wbd-stg span{padding-left:0;justify-content:center;font-size:11.5px;gap:4px}.dash .wbd-stg i{width:22px;height:22px}}
+/* v216 */
+.dash .wbz-bell{padding:0!important;display:grid!important;place-items:center}.dash .wbz-bell svg{display:block;margin:0}
+.dash .wbd-qp.off .wbd-qr svg{filter:none;opacity:.42}
+.dash .wbd-qp.off .wbd-qr-logo{opacity:.6}
+.dash .wbd-qp{padding-bottom:clamp(8px,1.4vh,14px)}
+.dash .wbd-qr-pill{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);border:0;border-radius:999px;background:#0b5e46;color:#fff;font:800 10.5px Manrope,sans-serif;padding:5px 10px;white-space:nowrap;cursor:pointer;box-shadow:0 6px 14px -6px rgba(0,0,0,.4);z-index:3}
+.dash .wbd-qp.off{padding-bottom:30px}
+.dash .wbd-scan{height:3px;box-shadow:0 0 14px 4px rgba(37,211,102,.6)}
+.dash .wbd-cards{max-width:min(1120px,80%);margin:0 auto;width:100%}
+.dash .wbd-card{flex:1 1 0!important;max-width:200px}
+.dash .wbd-card small{display:block!important}
+@media (max-height:640px){.dash .wbd-card small{display:none!important}}
+@media (max-width:1280px){.dash .wbd-cards{max-width:92%}}
+.dash .wbd-shape{max-height:130px}
+.dash .wbd-shape b{text-shadow:0 1px 0 rgba(255,255,255,.25)}
+.dash .wbd-ant{animation:wbdGlow 2s ease-in-out infinite}
+@keyframes wbdGlow{50%{fill:#8bf7bf}}
+.dash .wbd-bot>span{inset:10%;box-shadow:0 8px 18px -10px rgba(11,94,70,.5)}
+.dash .wbd-card b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media (max-height:760px){.dash .wbd-card small{display:-webkit-box!important;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px}.dash .wbd-card{padding-top:12px!important;gap:4px!important}}
+.dash .wbd-qp.off{padding-bottom:28px}

@@ -39,15 +39,27 @@ function Ring({ label, value, pct, trend, icon, color, title }) {
 /* a friendly robot with a headset (AI Chat Buddy) */
 const Robot = () => (
   <svg viewBox="0 0 120 120" aria-hidden="true">
-    <circle cx="60" cy="60" r="56" fill="#e9f8ef" />
-    <path d="M30 112c2-20 14-30 30-30s28 10 30 30" fill="#2fbf71" /><path d="M48 90h24v8a12 12 0 0 1-24 0z" fill="#e9f8ef" opacity=".55" />
-    <rect x="58" y="20" width="4" height="10" rx="2" fill="#0b5e46" /><circle cx="60" cy="18" r="4.5" fill="#2fbf71" />
-    <rect x="32" y="30" width="56" height="46" rx="18" fill="#2fbf71" /><rect x="39" y="38" width="42" height="30" rx="12" fill="#0f3d2e" />
-    <ellipse cx="51" cy="52" rx="4.5" ry="5.5" fill="#5ef0a0" className="wbd-eye" /><ellipse cx="69" cy="52" rx="4.5" ry="5.5" fill="#5ef0a0" className="wbd-eye" />
-    <path d="M53 61q7 5 14 0" stroke="#5ef0a0" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-    <path d="M28 54a32 32 0 0 1 64 0" stroke="#0b5e46" strokeWidth="4" fill="none" /><rect x="22" y="48" width="10" height="18" rx="5" fill="#0b5e46" /><rect x="88" y="48" width="10" height="18" rx="5" fill="#0b5e46" />
-    <path d="M93 66q0 14-16 16" stroke="#0b5e46" strokeWidth="3" fill="none" /><circle cx="76" cy="82" r="3.5" fill="#0b5e46" />
-    <circle cx="60" cy="97" r="7" fill="#fff" /><path d="M57 97.5l2 2 4-4.5" stroke="#2fbf71" strokeWidth="2" fill="none" strokeLinecap="round" />
+    <defs>
+      <radialGradient id="rbBg" cx="50%" cy="40%" r="60%"><stop offset="0" stopColor="#f3fdf7" /><stop offset="1" stopColor="#d9f4e4" /></radialGradient>
+      <linearGradient id="rbBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3fd282" /><stop offset="1" stopColor="#14945a" /></linearGradient>
+      <linearGradient id="rbHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#d3f3e0" /></linearGradient>
+      <linearGradient id="rbVisor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#174d3a" /><stop offset="1" stopColor="#0a2f23" /></linearGradient>
+    </defs>
+    <circle cx="60" cy="60" r="58" fill="url(#rbBg)" />
+    <path d="M24 120c3-22 17-33 36-33s33 11 36 33z" fill="url(#rbBody)" />
+    <path d="M44 92c5 4 10 6 16 6s11-2 16-6" stroke="#0f7a48" strokeWidth="2" fill="none" opacity=".5" />
+    <circle cx="60" cy="106" r="9" fill="#fff" /><path d="M55.5 104.5a5 5 0 1 1 2 5.2l-3 .8.8-2.8z" fill="#25d366" />
+    <rect x="57.5" y="14" width="5" height="12" rx="2.5" fill="#0f7a48" /><circle cx="60" cy="13" r="5.5" fill="#3fd282" className="wbd-ant" /><circle cx="58.5" cy="11.5" r="1.6" fill="#fff" opacity=".8" />
+    <rect x="28" y="25" width="64" height="56" rx="22" fill="url(#rbHead)" stroke="#bde9cf" strokeWidth="1.5" />
+    <rect x="36" y="35" width="48" height="33" rx="15" fill="url(#rbVisor)" />
+    <path d="M41 40q8-3 16-1" stroke="#fff" strokeWidth="2" opacity=".18" strokeLinecap="round" fill="none" />
+    <ellipse className="wbd-eye" cx="50" cy="51" rx="5" ry="6" fill="#5ef0a0" /><ellipse className="wbd-eye" cx="70" cy="51" rx="5" ry="6" fill="#5ef0a0" />
+    <circle cx="51.5" cy="49" r="1.6" fill="#fff" /><circle cx="71.5" cy="49" r="1.6" fill="#fff" />
+    <path d="M54 60.5q6 4.5 12 0" stroke="#5ef0a0" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+    <circle cx="40" cy="70" r="3" fill="#ffb4b4" opacity=".55" /><circle cx="80" cy="70" r="3" fill="#ffb4b4" opacity=".55" />
+    <path d="M25 52a35 35 0 0 1 70 0" stroke="#0f5c43" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+    <rect x="18" y="45" width="12" height="22" rx="6" fill="#0f5c43" /><rect x="90" y="45" width="12" height="22" rx="6" fill="#0f5c43" />
+    <path d="M96 66q1 15-18 17" stroke="#0f5c43" strokeWidth="3" fill="none" strokeLinecap="round" /><circle cx="76" cy="83" r="4" fill="#0f5c43" /><circle cx="76" cy="83" r="1.6" fill="#5ef0a0" />
   </svg>
 );
 
@@ -76,7 +88,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
-  const cards = [["inbox", "mail", "Inbox", "Reply to customer chats", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Agent", "Automatic replies with AI", 0], ["funnel", "funnel", "Follow-up Funnel", "Nurture leads to conversion", 0]];
+  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Agent", "Automate replies with AI", 0], ["funnel", "funnel", "Follow-up Funnel", "Nurture leads & drive conversions", 0]];
 
   return (
     <div className="wbd">
@@ -90,7 +102,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
               <span className="wbd-qr-logo"><I n="chat" s={13} /></span>
               <span className="wbd-scan" />
             </div>
-            {!me.connected && <button className="wbd-qr-cta" onClick={() => go("connect")}>Connect to get your QR</button>}
+            {!me.connected && <button className="wbd-qr-pill" onClick={() => go("connect")}>Connect →</button>}
           </div>
           <div className="wbd-qrbtn">
             <button className="wbd-b dark" onClick={() => go("connect")}><I n="gear" s={15} />{me.connected ? "Manage" : "Connect"}</button>
@@ -126,7 +138,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
       {/* ---- row 3: AI chat buddy + funnel ---- */}
       <div className="wbd-buddy">
-        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} chats scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
+        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} leads scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
         <div className="wbd-bb">
           <div className="wbd-bot">
             <svg className="wbd-bot-ring" viewBox="0 0 140 140">
@@ -136,7 +148,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
             <span><Robot /></span>
           </div>
           <div className="wbd-heat">
-            {[["Hot leads", "hot", "flame", "#e5532b", "Wrote in the last 2 days and asked about price / demo"], ["Warm leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
+            {[["Hot Leads", "hot", "flame", "#e5532b", "Wrote in the last 2 days and asked about price / demo"], ["Warm Leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold Leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
               <div key={key} title={tip}><span className="wbd-hic" style={{ color: col, background: col + "18" }}><I n={ic} s={15} /></span><b>{l}</b><strong>{x[key] || 0}</strong><em style={{ color: col, background: col + "18" }}>{pc(x[key])}%</em><i><s style={{ width: pc(x[key]) + "%", background: col }} /></i></div>
             ))}
           </div>
@@ -147,8 +159,11 @@ export default function WaDash({ me, go, leads = [], onNav }) {
         <div className="wbd-stg">{STAGES.map(([l, ic]) => <span key={l}><i><I n={ic} s={14} /></i>{l}</span>)}</div>
         <div className="wbd-shape">
           <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
-            {(() => { const T = [0, 5, 11, 19, 23, 25]; const col = ["#c6f1d6", "#8be2ae", "#35d07a", "#139d79", "#0b5e46"]; return col.map((c, i) => { const x0 = i * 100, x1 = x0 + 100, t0 = T[i], t1 = T[i + 1];
-              return <path key={i} fill={c} d={`M${x0} ${t0} C${x0 + 50} ${t0} ${x1 - 50} ${t1} ${x1} ${t1} L${x1} ${100 - t1} C${x1 - 50} ${100 - t1} ${x0 + 50} ${100 - t0} ${x0} ${100 - t0} Z`} />; }); })()}
+            <defs>{["#cdf4dc", "#95e6b6", "#3fd681", "#16a57f", "#0b5e46"].map((c, i) => <linearGradient key={i} id={"fz" + i} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c} stopOpacity=".88" /><stop offset=".5" stopColor={c} /><stop offset="1" stopColor={c} stopOpacity=".9" /></linearGradient>)}</defs>
+            {(() => { /* one smooth outline (gentle waves between stages), cut into 5 coloured parts */
+              const K = [0, 4, 10, 18, 22, 23], top = (x) => { const i = Math.min(4, Math.floor(x / 100)), u = (x - i * 100) / 100; return K[i] + (K[i + 1] - K[i]) * (1 - Math.cos(Math.PI * u)) / 2; };
+              return [0, 1, 2, 3, 4].map((i) => { const pts = []; for (let x = i * 100; x <= i * 100 + 100; x += 4) pts.push([x, top(x)]); const up = pts.map(([x, y]) => `${x},${y.toFixed(2)}`).join(" L"), dn = pts.slice().reverse().map(([x, y]) => `${x},${(100 - y).toFixed(2)}`).join(" L");
+                return <path key={i} fill={`url(#fz${i})`} d={`M${up} L${dn} Z`} />; }); })()}
           </svg>
           {fun.n.map((v, i) => <div key={i} className={"s" + i}><b>{v.toLocaleString("en-IN")}</b><small>{fun.n[0] ? Math.round((v / fun.n[0]) * 1000) / 10 : 0}% of leads</small></div>)}
         </div>
