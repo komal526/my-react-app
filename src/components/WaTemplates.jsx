@@ -1,5 +1,6 @@
 // v210 — WhatsApp templates: create, edit, duplicate, delete, submit to Meta, see Approved / Pending / Rejected (+ why)
 import { useMemo, useRef, useState } from "react";
+import { WaPhone } from "./WaPhone.jsx";
 import { wb, tplBody, tplPart, varCount, fillVars, REASONS, STATUS_PILL, LANGS, langName, fileB64, fmtPhone } from "./waKit.js";
 
 const CATS = [["MARKETING", "Marketing", "Offers, launches, webinars, reminders to buy"], ["UTILITY", "Utility", "Order / booking updates, receipts, account alerts"], ["AUTHENTICATION", "Authentication", "One-time passwords (OTP) only"]];
@@ -118,7 +119,7 @@ function Builder({ me, init, onClose, onSaved }) {
         <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy || !!isMeta} onClick={() => save(false)}>{busy === "draft" ? "Saving…" : "Save draft"}</button><button className="wbz-btn wa" disabled={!!busy || !me.connected} onClick={() => save(true)}>{busy === "submit" ? "Submitting…" : isMeta ? "Submit changes to Meta" : "Submit to Meta for approval"}</button></div>
         <p className="wbz-sub">Tips for quick approval: write a clear purpose, don't start or end with a variable, use real-looking samples, and choose Marketing for anything promotional.</p>
       </div>
-      <div className="wbt-b-prev"><div className="wbt-phone"><div className="wbt-ph-top"><span className="wbt-ph-av">{(me.vname || "C")[0]}</span><div><b>{me.vname || "Crecapo"}</b><small>Business account</small></div></div><div className="wbt-chatbg tall"><WaBubble t={t} /></div></div><small className="wbz-sub">Preview — this is how customers see it on WhatsApp.</small></div>
+      <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}><WaBubble t={t} /></WaPhone><small className="wbz-sub">This is how customers see it on WhatsApp.</small></div>
     </div>
   );
 }

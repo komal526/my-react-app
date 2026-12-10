@@ -176,6 +176,11 @@ export default function Dashboard({ user, onLogout }) {
   const firstNav = useRef(true);
   useEffect(() => {
     const want = urlForView(view), hashNav = /^#\/[\w-]+\/?$/.test(location.hash) && viewFromUrl() === view;
+    if (view === "whatsapp") {   /* v213: keep /whatsapp/inbox etc. */
+      const sub = location.hash.match(/^#\/whatsapp\/([\w-]+)/);
+      if (sub) { history.replaceState(null, "", want.replace(/\/$/, "") + "/" + sub[1] + location.search); firstNav.current = false; return; }
+      if (location.pathname.startsWith(want.replace(/\/$/, "") + "/")) { firstNav.current = false; return; }
+    }
     if (ROUTES[view] && (location.pathname !== want || hashNav)) history[firstNav.current || hashNav ? "replaceState" : "pushState"](null, "", want + location.search);
     firstNav.current = false;
   }, [view]);
@@ -619,7 +624,7 @@ export default function Dashboard({ user, onLogout }) {
           : <div className="panel adm-locked"><b>🔒 Admin panel</b><p className="mut">{me ? "Only the admin can open this page." : "Loading…"}</p></div>)}
         {view === "domains" && <Domains projects={listed} onPatch={patch} onPatchPage={patchPage} onInteg={onInteg} onOpen={setOpenId} integ={integ} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onPublish={(p) => setModal({ type: "publish", id: p.id })} me={me} focus={domFocus} />}
         {view === "lms" && <LMS user={user} />}
-        {view === "whatsapp" && <WhatsAppBiz leads={leads} />}
+        {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
         {view === "settings" && <Settings user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>

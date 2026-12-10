@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { wb, varCount, langName, fmtPhone, k } from "./waKit.js";
 import { WaBubble, toForm } from "./WaTemplates.jsx";
+import { WaPhone } from "./WaPhone.jsx";
 
 const ST = { draft: ["Draft", "mut"], scheduled: ["Scheduled", "warn"], running: ["Sending", "run"], paused: ["Paused", "warn"], done: ["Completed", "ok"], cancelled: ["Cancelled", "bad"] };
 const pick = (d, re) => { const key = Object.keys(d || {}).find((x) => re.test(x)); return key ? d[key] : ""; };
@@ -174,8 +175,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
           <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy} onClick={() => save("draft")}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
             <button className="wbz-btn wa" disabled={!!busy || !t || !c.recips.length || !c.consent || !me.connected} onClick={() => save(c.mode === "schedule" ? "schedule" : "now")}>{busy && busy !== "draft" ? "Starting…" : c.mode === "schedule" ? `Schedule for ${c.recips.length} contacts` : `Send to ${c.recips.length} contacts`}</button></div>
         </div>
-        <div className="wbt-b-prev"><div className="wbt-phone"><div className="wbt-ph-top"><span className="wbt-ph-av">{(me.vname || "C")[0]}</span><div><b>{me.vname || "Crecapo"}</b><small>Business account</small></div></div>
-          <div className="wbt-chatbg tall">{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wbz-sub" style={{ textAlign: "center", marginTop: 40 }}>Pick a template to see the preview</p>}</div></div>
+        <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}>{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wba-hint">Pick a template to see the preview</p>}</WaPhone>
           <small className="wbz-sub">Preview for {sample.n || fmtPhone(sample.p)}{c.recips.length ? "" : " (sample)"}</small></div>
       </div>
     </div>

@@ -75,7 +75,7 @@ function wb_api($method, $path, $body = null, $tok = null, $raw = false) {
 function wb_mfile($p) { return wb_dir() . '/m/' . substr(hash('sha256', 'p:' . $p), 0, 24) . '.json'; }
 function wb_msgs($p) { return jread(wb_mfile($p), array()); }
 function wb_add_msg($p, $m) { jmutate(wb_mfile($p), array(), function (&$v) use ($m) { $n = count($v); $v[] = $m; if ($n && $v[$n - 1]['ts'] > $m['ts']) usort($v, function ($a, $b) { return $a['ts'] - $b['ts']; }); if (count($v) > 4000) $v = array_slice($v, -4000); }); }
-function wb_conv_new($p) { static $names = null; if ($names === null) $names = jread(wb_dir() . '/contacts.json', array()); return array('p' => $p, 'n' => isset($names[$p]) ? $names[$p] : '', 't' => 0, 'last' => '', 'dir' => '', 'un' => 0, 'ai' => null, 'human' => false, 'hand' => false, 'opt' => '', 'lastIn' => 0, 'cnt' => 0, 'aiN' => 0, 'u' => 0); }
+function wb_conv_new($p) { static $names = null; if ($names === null) $names = jread(wb_dir() . '/contacts.json', array()); return array('p' => $p, 'n' => isset($names[$p]) ? $names[$p] : '', 't' => 0, 'last' => '', 'dir' => '', 'un' => 0, 'ai' => null, 'human' => false, 'hand' => false, 'opt' => '', 'lastIn' => 0, 'cnt' => 0, 'aiN' => 0, 'u' => 0, 'c0' => wb_ms()); }
 function wb_conv($p, $fn) {
   return jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($p, $fn) {
     $c = isset($all[$p]) ? $all[$p] : wb_conv_new($p);
@@ -215,7 +215,7 @@ function wb_ai_maybe($p, $text) {
   $reply = wb_ai_reply($c, $ai, $hist, $cv['n']);
   if ($reply === '') return;
   wb_deliver($p, 'text', array('text' => mb_substr($reply, 0, 4000)), 'ai');
-  wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; });
+  wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; $x['aiAny'] = 1; }); wb_stat('ai');
 }
 
 /* ---------- incoming webhook events ---------- */
@@ -476,7 +476,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     $ai = wb_ai_cfg($c); $hl = jread(wb_dir() . '/hook-last.json', array());
     $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'me' => $who,
       'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '', 'config_id' => isset($c['config_id']) ? $c['config_id'] : '', 'mode' => isset($c['mode']) ? $c['mode'] : '',
-      'tpl_count' => count(jread(wb_dir() . '/tpls.json', array())), 'conv_count' => count(wb_convs()),
+      'tpl_count' => count(jread(wb_dir() . '/tpls.json', array())), 'conv_count' => count(wb_convs()), 'unread' => count(array_filter(wb_convs(), function ($x) { return $x['un'] > 0; })),
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
@@ -594,6 +594,30 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
     $hasRun = false; foreach (jread(wb_dir() . '/camps.json', array()) as $m) if (in_array($m['st'], array('running', 'scheduled'), true)) $hasRun = true;
     $r['running'] = $hasRun;
     out($r);
+  }
+  /* v213: numbers for the WhatsApp dashboard (rings, hot / warm / cold chats) */
+  if ($act === 'wb_dash') {
+    $all = wb_convs(); $now = wb_ms(); $D = 864e5; $st = jread(wb_dir() . '/stats.json', array());
+    $sum = function ($from, $to, $keys) use ($st) { $n = 0; for ($i = $from; $i < $to; $i++) { $d = gmdate('Y-m-d', time() - $i * 86400); foreach ($keys as $k) $n += isset($st[$d][$k]) ? $st[$d][$k] : 0; } return $n; };
+    $tr = function ($a, $b) { return $b > 0 ? round(($a - $b) * 100 / $b, 1) : ($a > 0 ? 100 : 0); };
+    $o = array('total' => count($all), 'answered' => 0, 'active' => 0, 'active7' => 0, 'activeP' => 0, 'ai' => 0, 'new7' => 0, 'newP' => 0, 'unread' => 0, 'hot' => 0, 'warm' => 0, 'cold' => 0);
+    $intent = '/price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|enroll|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i';
+    foreach ($all as $c) {
+      $age = $c['lastIn'] ? $now - $c['lastIn'] : INF; $born = isset($c['c0']) ? $c['c0'] : $c['t'];
+      if ($c['dir'] === 'out') $o['answered']++;
+      if ($age < 30 * $D) $o['active']++; if ($age < 7 * $D) $o['active7']++; elseif ($age < 14 * $D) $o['activeP']++;
+      if (!empty($c['aiAny']) || (int)$c['aiN'] > 0) $o['ai']++;
+      if ($now - $born < 7 * $D) $o['new7']++; elseif ($now - $born < 14 * $D) $o['newP']++;
+      if ($c['un'] > 0) $o['unread']++;
+      if ($c['opt'] === 'out' || !$c['lastIn']) { $o['cold']++; continue; }
+      if ($age < 2 * $D && ($c['cnt'] >= 4 || preg_match($intent, (string)$c['last']) || !empty($c['hand']))) $o['hot']++; elseif ($age < 7 * $D) $o['warm']++; else $o['cold']++;
+    }
+    $o['msgs'] = $sum(0, 30, array('in', 'out')); $o['msgsT'] = $tr($sum(0, 7, array('in', 'out')), $sum(7, 14, array('in', 'out')));
+    $o['out30'] = $sum(0, 30, array('out')); $o['read30'] = $sum(0, 30, array('read'));
+    $o['convT'] = $tr($o['new7'], $o['newP']); $o['activeT'] = $tr($o['active7'], $o['activeP']); $o['aiT'] = $tr($sum(0, 7, array('ai')), $sum(7, 14, array('ai')));
+    $hl = jread(wb_dir() . '/hook-last.json', array()); $o['synced'] = isset($hl['t']) ? (int)$hl['t'] : 0;
+    $cf = wb_cfg(); $o['synced'] = max($o['synced'], isset($cf['connected_at']) ? (int)$cf['connected_at'] : 0);
+    out(array('ok' => true, 'd' => $o));
   }
   if ($act === 'wb_tick') { out(array('ok' => true, 'sent' => wb_tick(8))); }
   if ($act === 'wb_read') {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { wb } from "./waKit.js";
 import { Switch } from "./WaInbox.jsx";
+import { WaPhone } from "./WaPhone.jsx";
 
 const TONES = ["Friendly", "Professional", "Warm & caring", "Short & direct", "Enthusiastic sales"];
 const LANG = ["Same as the customer", "English", "Hindi", "Hinglish (Hindi in English letters)", "Punjabi"];
@@ -24,6 +25,8 @@ export default function WaAgent({ me, reloadMe }) {
   };
   return (
     <div className="wba">
+      <div className="wba-top"><div><b>🤖 {a.name || "AI agent"}</b><small>{msg || (dirty ? "You have unsaved changes" : a.on ? "Active — replying to chats with AI on" : "Off — no automatic replies")}</small></div>
+        <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={() => { setA({ ...me.ai }); setKey(""); setDirty(false); }}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button></div>
       <div className="wba-col">
         <div className="wbz-card"><h4>Agent</h4>
           <div className="wbz-cols2"><label className="wbz-f"><span>Agent name</span><input value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="Sunny" /></label><label className="wbz-f"><span>Business name</span><input value={a.biz} onChange={(e) => up({ biz: e.target.value })} placeholder="SDC Business" /></label></div>
@@ -63,13 +66,12 @@ export default function WaAgent({ me, reloadMe }) {
       <div className="wba-test">
         <div className="wba-h"><b>Test chat</b><button className="wba-link" onClick={() => { setChat([]); setTerr(""); }}>↺ Reset</button></div>
         <small className="wbz-sub">Preview only — uses your unsaved changes. Nothing is sent on WhatsApp.</small>
-        <div className="wba-phone"><div className="wba-notch" /><div className="wba-ph-h"><span>‹</span><i>{(a.name || "S")[0]}</i><div><b>{a.biz || "Business"} ✓</b><small>Business account</small></div></div>
-          <div className="wba-ph-b" ref={box}><span className="wba-today">Today</span>{!chat.length && <p className="wba-hint">Type a message as the customer</p>}
-            {chat.map((m, i) => <div key={i} className={"wbi-b " + (m.d === "out" ? "out" : "in")}><p>{m.tx}</p>{m.hand && <span className="wbi-tag">🙋 Handoff: {m.hand}</span>}</div>)}
-            {thinking && <div className="wbi-b out typing"><p>typing…</p></div>}{terr && <div className="wbi-err">{terr}</div>}</div>
-          <div className="wba-ph-in"><input value={inp} onChange={(e) => setInp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && test()} placeholder="Message as the customer" /><button onClick={test} disabled={thinking}>➤</button></div></div>
+        <WaPhone ref={box} name={a.biz || "Business"} input={<div className="wba-ph-in"><input value={inp} onChange={(e) => setInp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && test()} placeholder="Message as the customer" /><button onClick={test} disabled={thinking}>➤</button></div>}>
+          {!chat.length && <p className="wba-hint">Type a message as the customer</p>}
+          {chat.map((m, i) => <div key={i} className={"wbi-b " + (m.d === "out" ? "out" : "in")}><p>{m.tx}</p>{m.hand && <span className="wbi-tag">🙋 Handoff: {m.hand}</span>}</div>)}
+          {thinking && <div className="wbi-b out typing"><p>typing…</p></div>}{terr && <div className="wbi-err">{terr}</div>}
+        </WaPhone>
       </div>
-      <div className="wba-save"><span>{msg || (dirty ? "You have unsaved changes" : "")}</span><button className="wbz-btn ghost" disabled={!dirty || busy} onClick={() => { setA({ ...me.ai }); setKey(""); setDirty(false); }}>Cancel</button><button className="wbz-btn wa" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button></div>
     </div>
   );
 }

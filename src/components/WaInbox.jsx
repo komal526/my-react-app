@@ -94,13 +94,6 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
 
   return (
     <div className="wbi">
-      <div className="wbi-kpis">
-        <Kpi c="b" ic="💬" l="Total conversations" v={k(total || Object.keys(convs).length)} />
-        <Kpi c="g" ic="➤" l="Messages sent" v={k(kp.sent[0])} t={kp.sent[1]} />
-        <Kpi c="p" ic="✓✓" l="Delivered" v={k(kp.del[0])} t={kp.del[1]} />
-        <Kpi c="m" ic="👁" l="Read" v={k(kp.read[0])} t={kp.read[1]} />
-        <Kpi c="o" ic="↩" l="Replies" v={k(kp.rep[0])} t={kp.rep[1]} />
-      </div>
       {!me.connected && <div className="wbi-warn"><b>WhatsApp isn't connected yet.</b> Chats appear here once your number is connected. <button onClick={() => go("connect")}>Connect now →</button></div>}
       <div className={"wbi-grid" + (open ? " has-open" : "") + (info ? "" : " no-info")}>
         {/* ---- chat list ---- */}
@@ -193,7 +186,6 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
           <div className="wbi-card"><div className="wbi-card-h"><b>Notes</b><small>Only your team sees this</small></div>
             <textarea key={cur.p} className="wbi-note" defaultValue={cur.note || ""} placeholder="e.g. Wants a demo on Monday, budget ₹5k" onBlur={(e) => { if (e.target.value !== (cur.note || "")) setConv({ note: e.target.value }).then(() => flash("Note saved")); }} />
           </div>
-          <div className="wbi-card"><div className="wbi-card-h"><b>Quick Stats</b><small>Last 7 days</small></div><Spark days={kp.days} /></div>
         </aside>}
       </div>
 
@@ -206,7 +198,6 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go }
 }
 
 export function Switch({ on, onClick, label }) { return <button type="button" role="switch" aria-checked={!!on} className={"wbz-sw" + (on ? " on" : "")} onClick={onClick}>{label && <span>{label}</span>}<i /></button>; }
-function Kpi({ c, ic, l, v, t }) { return <div className={"wbi-kpi " + c}><span className="wbi-kic">{ic}</span><div><small>{l}</small><b>{v}{t !== null && t !== undefined && <em className={t < 0 ? "dn" : ""}>{t < 0 ? "↓" : "↑"} {Math.abs(t)}%</em>}</b></div></div>; }
 function Spark({ days }) {
   const vals = days.map((d) => (d.out || 0) + (d.in || 0)), mx = Math.max(1, ...vals), W = 240, H = 64;
   const pts = vals.map((v, i) => [8 + (i * (W - 16)) / 6, H - 8 - (v / mx) * (H - 18)]);
