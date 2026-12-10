@@ -83,11 +83,13 @@ export default function WaDash({ me, go, leads = [], onNav }) {
       {/* ---- row 1: account + rings ---- */}
       <div className="wbd-acc">
         <div className="wbd-qrside">
-          <div className={"wbd-qr" + (me.connected ? "" : " off")}>
-            <i className="c1" /><i className="c2" /><i className="c3" /><i className="c4" />
-            <svg viewBox={`0 0 ${qr.n} ${qr.n}`} shapeRendering="crispEdges"><rect width={qr.n} height={qr.n} fill="#fff" /><path d={qr.d} fill="#13251c" /></svg>
-            <span className="wbd-qr-logo"><I n="chat" s={14} /></span>
-            <span className="wbd-scan" />
+          <div className={"wbd-qp" + (me.connected ? "" : " off")}>
+            <div className="wbd-qr">
+              <i className="c1" /><i className="c2" /><i className="c3" /><i className="c4" />
+              <svg viewBox={`0 0 ${qr.n} ${qr.n}`} shapeRendering="crispEdges"><rect width={qr.n} height={qr.n} fill="#fff" /><path d={qr.d} fill="#13251c" /></svg>
+              <span className="wbd-qr-logo"><I n="chat" s={13} /></span>
+              <span className="wbd-scan" />
+            </div>
             {!me.connected && <button className="wbd-qr-cta" onClick={() => go("connect")}>Connect to get your QR</button>}
           </div>
           <div className="wbd-qrbtn">
@@ -124,9 +126,15 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
       {/* ---- row 3: AI chat buddy + funnel ---- */}
       <div className="wbd-buddy">
-        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total} chats sorted by how ready they are to buy</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
+        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} chats scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
         <div className="wbd-bb">
-          <div className="wbd-bot" style={{ "--h": pc(x.hot) + "%", "--w": pc(x.hot) + pc(x.warm) + "%" }}><span><Robot /></span></div>
+          <div className="wbd-bot">
+            <svg className="wbd-bot-ring" viewBox="0 0 140 140">
+              <circle cx="70" cy="70" r="63" fill="none" stroke="#f1ede4" strokeWidth="9" />
+              {(() => { const C = 2 * Math.PI * 63; let at = 0; return [["hot", "#e5532b"], ["warm", "#e8a317"], ["cold", "#3b82f6"]].map(([key, col]) => { const f = (x[key] || 0) / hw, len = Math.max(0, C * f - (f > 0 && f < 1 ? 8 : 0)); const el = f > 0 ? <circle key={key} cx="70" cy="70" r="63" fill="none" stroke={col} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${len} ${C}`} strokeDashoffset={-C * at} transform="rotate(-90 70 70)" /> : null; at += f; return el; }); })()}
+            </svg>
+            <span><Robot /></span>
+          </div>
           <div className="wbd-heat">
             {[["Hot leads", "hot", "flame", "#e5532b", "Wrote in the last 2 days and asked about price / demo"], ["Warm leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
               <div key={key} title={tip}><span className="wbd-hic" style={{ color: col, background: col + "18" }}><I n={ic} s={15} /></span><b>{l}</b><strong>{x[key] || 0}</strong><em style={{ color: col, background: col + "18" }}>{pc(x[key])}%</em><i><s style={{ width: pc(x[key]) + "%", background: col }} /></i></div>
@@ -138,12 +146,13 @@ export default function WaDash({ me, go, leads = [], onNav }) {
         <div className="wbd-h"><span className="wbd-hi"><I n="funnel" s={18} /></span><div><b>Lead Follow-up Funnel</b><small>{fun.n[0] ? <><em>Biggest drop:</em> {STAGES[fun.worst - 1][0]} → {STAGES[fun.worst][0]}, only {fun.moved[fun.worst]}% move on</> : "Leads from your forms appear here"}</small></div><span className="wbd-conv"><b>{fun.conv}%</b><small>Overall<br />conversion</small></span></div>
         <div className="wbd-stg">{STAGES.map(([l, ic]) => <span key={l}><i><I n={ic} s={14} /></i>{l}</span>)}</div>
         <div className="wbd-shape">
-          {fun.n.map((v, i) => { const h0 = 100 - i * 12, h1 = 100 - (i + 1) * 12; return (
-            <div key={i} className={"s" + i} style={{ clipPath: `polygon(0 ${(100 - h0) / 2}%, 100% ${(100 - h1) / 2}%, 100% ${100 - (100 - h1) / 2}%, 0 ${100 - (100 - h0) / 2}%)` }}>
-              <b>{kfmt(v)}</b><small>{fun.n[0] ? Math.round((v / fun.n[0]) * 1000) / 10 : 0}% of leads</small>
-            </div>); })}
+          <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
+            {(() => { const T = [0, 5, 11, 19, 23, 25]; const col = ["#c6f1d6", "#8be2ae", "#35d07a", "#139d79", "#0b5e46"]; return col.map((c, i) => { const x0 = i * 100, x1 = x0 + 100, t0 = T[i], t1 = T[i + 1];
+              return <path key={i} fill={c} d={`M${x0} ${t0} C${x0 + 50} ${t0} ${x1 - 50} ${t1} ${x1} ${t1} L${x1} ${100 - t1} C${x1 - 50} ${100 - t1} ${x0 + 50} ${100 - t0} ${x0} ${100 - t0} Z`} />; }); })()}
+          </svg>
+          {fun.n.map((v, i) => <div key={i} className={"s" + i}><b>{v.toLocaleString("en-IN")}</b><small>{fun.n[0] ? Math.round((v / fun.n[0]) * 1000) / 10 : 0}% of leads</small></div>)}
         </div>
-        <div className="wbd-mv">{fun.moved.map((m, i) => <span key={i} className={i === fun.worst && i > 0 ? "bad" : ""}>{i === 0 ? "Start" : `→ ${m}% moved on`}</span>)}</div>
+        <div className="wbd-mv">{fun.moved.map((m, i) => <span key={i} className={i === fun.worst && i > 0 ? "bad" : ""}>{i === 0 ? "Start" : `${i === fun.worst ? "↓" : "→"} ${m}% moved on`}</span>)}</div>
       </div>
     </div>
   );

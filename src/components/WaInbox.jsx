@@ -94,7 +94,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
 
   return (
     <div className="wbi">
-      <div className={"wbi-grid" + (open ? " has-open" : "") + (info ? "" : " no-info")}>
+      <div className={"wbi-grid" + (open ? " has-open" : "") + (info && cur ? "" : " no-info")}>
         {/* ---- chat list ---- */}
         <aside className="wbi-list">
           <div className="wbi-search"><label className="wbi-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" /></label><button className="wbi-new" title="Start a new chat" onClick={() => setNewChat(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button></div>
@@ -115,7 +115,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
 
         {/* ---- conversation ---- */}
         <div className="wbi-chat">
-          {!cur ? <div className="wbi-pick"><div className="wbi-pick-art">💬</div><h3>WhatsApp inbox</h3><p>Pick a chat on the left, or start a new one with an approved template.</p></div> : <>
+          {!cur ? <div className="wbi-pick">
+            <div className="wbi-pick-art" aria-hidden="true"><svg viewBox="0 0 220 150"><rect x="20" y="18" width="140" height="94" rx="10" fill="#fff" stroke="#cfe9da" strokeWidth="3" /><rect x="30" y="30" width="120" height="70" rx="5" fill="#f0faf4" /><rect x="40" y="42" width="58" height="12" rx="6" fill="#d9f5e3" /><rect x="72" y="62" width="66" height="12" rx="6" fill="#25d366" opacity=".8" /><rect x="40" y="82" width="44" height="10" rx="5" fill="#d9f5e3" /><path d="M8 120h176l-10 12H18z" fill="#dcefe4" /><rect x="150" y="48" width="54" height="94" rx="10" fill="#0b5e46" /><rect x="155" y="58" width="44" height="74" rx="5" fill="#effcf4" /><circle cx="177" cy="95" r="15" fill="#25d366" /><path d="M171 95l4 4 8-8" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" /></svg></div>
+            <h3>WhatsApp Business inbox</h3><p>Pick a chat on the left to reply, or start a new chat with an approved template.</p>
+            <div className="wbi-pick-btns"><button className="wbz-btn wa" onClick={() => setNewChat(true)}>＋ New chat</button>{!me.connected && <button className="wbz-btn ghost" onClick={() => go("connect")}>Connect WhatsApp</button>}</div>
+            <div className="wbi-pick-stats"><span><b>{Object.keys(convs).length}</b>chats</span><span><b>{unreadAll}</b>unread</span><span><b>{Object.values(convs).filter((c) => c.hand).length}</b>need a person</span></div>
+            <small className="wbi-pick-lock">🔒 Sent through the official WhatsApp Cloud API</small>
+          </div> : <>
             <div className="wbi-ch">
               <button className="wbi-back" onClick={() => setOpen("")} aria-label="Back">‹</button>
               <Avatar c={cur} s={42} />
