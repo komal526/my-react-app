@@ -1,4 +1,5 @@
 // LaunchBuilder v103 — App.jsx (also reads the login handed back by Google sign-in / reset links)
+import { applyBrandMe } from "./brand.js";
 import { useEffect, useState } from "react";
 import Auth from "./components/Auth.jsx";
 import { lazy, Suspense } from "react";
@@ -43,7 +44,7 @@ export default function App() {
   useEffect(() => { const f = () => { if (/access_token=|error_description=/.test(location.hash)) { location.reload(); return; } setPv(route()); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   const [incoming, setIncoming] = useState(INCOMING);   /* used once */
   const login = (u) => { localStorage.setItem("lb_session", JSON.stringify(u)); setIncoming(null); setUser(u); };
-  const logout = async () => { if (cloudOn()) await cloudLogout(); localStorage.removeItem("lb_session"); setUser(null); };
+  const logout = async () => { if (cloudOn()) await cloudLogout(); localStorage.removeItem("lb_session"); applyBrandMe(null); setUser(null); };
   /* the login expired or was signed out on another device → back to the login page (once, no error loop) */
   useEffect(() => { const f = () => { localStorage.removeItem("lb_session"); setUser(null); }; window.addEventListener("lb-session-expired", f); return () => window.removeEventListener("lb-session-expired", f); }, []);
   /* Supabase: if this browser already has the data, open instantly and sync in the background */

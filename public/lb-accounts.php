@@ -170,8 +170,10 @@ function lb_register($u, $DATA, $hostTenant) {
     'disabled' => !empty($r['disabled']), 'sub_limit' => isset($r['sub_limit']) ? $r['sub_limit'] : null,
     'site_limit' => isset($r['site_limit']) ? $r['site_limit'] : null, 'dom_limit' => isset($r['dom_limit']) ? $r['dom_limit'] : null,
     /* v150: which parts of the builder this account may use (null = everything) — set by the admin / workspace owner */
-    'access' => $role === 'user' && isset($r['access']) && is_array($r['access']) ? array_values($r['access']) : null);
+    'access' => $role === 'user' && isset($r['access']) && is_array($r['access']) ? lb_access_norm($r['access']) : null);
 }
+/* v238: WhatsApp has its own tick in "What can they use?". Lists saved before it existed get WhatsApp on (it was never a choice then). */
+function lb_access_norm($a) { $a = array_values(array_map('strval', (array)$a)); if (!in_array('_wa2', $a, true) && !in_array('whatsapp', $a, true)) $a[] = 'whatsapp'; return array_values(array_diff($a, array('_wa2'))); }
 
 /* ---------- ownership: website (slug) → account, domain → account ---------- */
 function lb_owners($DATA) { return lb_j($DATA . '/owners.json', array()); }

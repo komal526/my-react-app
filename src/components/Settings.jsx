@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { projLimit, limitText, phpCall, acctSrv } from "../lib.js";
+import { useEffect, useRef, useState } from "react";
+import { projLimit, limitText, phpCall, acctSrv, imgPut } from "../lib.js";
+import { cloudOn, cloudUpdateUser } from "../cloud.js";
+import { baseBrand } from "../brand.js";
 import { THEMES, themeVars, findTheme, loadThemeCache, rememberTheme, currentTheme, myTheme, setMyTheme, workspaceTheme, mixHex, reapplyTheme, myCustom, setMyCustom } from "../theme.js";
 
 /* a small picture of the app in a theme (sidebar, card, buttons) */
@@ -93,15 +95,90 @@ function ThemePicker({ admin: superAdmin, owner }) {
   );
 }
 
-export default function Settings({ user, count, onDeleteAll, admin, owner }) {
+/* v238: Settings — your profile, app name & icon, email, password, theme. (No "delete all projects" here.) */
+const Ic = ({ d, s = 18 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const IC = {
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>, app: <><rect x="3" y="3" width="18" height="18" rx="5" /><path d="M8 12h8M12 8v8" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></>, lock: <><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  plan: <><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></>, ok: <path d="m5 12 5 5 9-10" />, eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+};
+function Card({ icon, title, sub, children, i = 0 }) {
+  return <div className="st-card" style={{ "--i": i }}><div className="st-h"><i><Ic d={IC[icon]} /></i><div><b>{title}</b>{sub && <small>{sub}</small>}</div></div><div className="st-b">{children}</div></div>;
+}
+function Note({ m }) { return m ? <p className={"st-msg" + (m.bad ? " bad" : "")}>{!m.bad && <Ic d={IC.ok} s={14} />}{m.t}</p> : null; }
+
+function Profile({ user, i }) {
+  const [name, setName] = useState(user.name || ""), [busy, setBusy] = useState(false), [m, setM] = useState(null);
+  const save = async () => { setBusy(true); setM(null); try { await cloudUpdateUser({ data: { name: name.trim() } }); try { const s = JSON.parse(localStorage.getItem("lb_session") || "{}"); localStorage.setItem("lb_session", JSON.stringify({ ...s, name: name.trim() })); } catch { /* */ } setM({ t: "Name saved ✓ — it shows everywhere after a refresh." }); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(false); };
+  return <Card icon="user" title="Your profile" sub="The name your team and clients see" i={i}>
+    <div className="st-prof"><span className="st-av">{(name || user.email || "?").trim().slice(0, 1).toUpperCase()}</span>
+      <label className="st-f"><span>Your name</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></label>
+      <button className="st-btn" disabled={busy || !name.trim() || name.trim() === (user.name || "")} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+    <Note m={m} />
+  </Card>;
+}
+
+function AppBrand({ me, onBrand, owner, i }) {
+  const cur = (me && me.brand_me) || null, base = baseBrand();
+  const [name, setName] = useState(cur ? cur.name : ""), [logo, setLogo] = useState(cur ? cur.logo : ""), [busy, setBusy] = useState(""), [m, setM] = useState(null), inp = useRef(null);
+  useEffect(() => { if (me && me.brand_me) { setName(me.brand_me.name || ""); setLogo(me.brand_me.logo || ""); } }, [me && me.brand_me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (f) => { if (!f) return; if (!/^image\//.test(f.type)) { setM({ t: "Choose a picture (PNG, JPG, SVG or WEBP).", bad: 1 }); return; } if (f.size > 4e6) { setM({ t: "The picture must be under 4 MB.", bad: 1 }); return; }
+    const r = new FileReader(); r.onload = async () => { setBusy("up"); setM(null); try { setLogo(await imgPut(String(r.result))); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(""); }; r.readAsDataURL(f); };
+  const save = async (clear) => { setBusy("save"); setM(null); try { const n = clear ? "" : name.trim(), l = clear ? "" : logo; const x = await phpCall(acctSrv(), { action: "brand_me_save", name: n, logo: l }); if (clear) { setName(""); setLogo(""); } onBrand(x.brand); setM({ t: clear ? "Back to the normal name and icon ✓" : "Saved ✓ — your menu now shows it." }); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(""); };
+  const showName = name.trim() || base.product, showLogo = logo || base.logo;
+  return <Card icon="app" title="App name & icon" sub={owner ? "Only your own account sees this. To brand the whole workspace, use Workspace settings." : "Only your account sees this — make the builder feel like yours"} i={i}>
+    <div className="st-brand">
+      <div className="st-prev"><span className={"st-plogo" + (showLogo ? " img" : "")}>{showLogo ? <img src={showLogo} alt="" /> : "⬡"}</span><span><b>{showName}</b><small>Studio</small></span></div>
+      <div className="st-bf">
+        <label className="st-f"><span>App name</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={base.product} /></label>
+        <div className="st-f"><span>Icon</span><div className="st-up"><button className="st-btn ghost" disabled={!!busy} onClick={() => inp.current && inp.current.click()}>{busy === "up" ? "Uploading…" : logo ? "Change picture" : "Upload picture"}</button>{logo && <button className="st-link" onClick={() => setLogo("")}>Remove</button>}<small>Square picture works best</small></div>
+          <input ref={inp} type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></div>
+      </div>
+    </div>
+    <div className="st-row"><button className="st-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : "Save"}</button>{cur && <button className="st-link" disabled={!!busy} onClick={() => save(true)}>Use the normal name & icon</button>}</div>
+    <Note m={m} />
+  </Card>;
+}
+
+function Email({ user, i }) {
+  const [em, setEm] = useState(""), [busy, setBusy] = useState(false), [m, setM] = useState(null);
+  const ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em.trim()) && em.trim().toLowerCase() !== String(user.email).toLowerCase();
+  const save = async () => { setBusy(true); setM(null); try { await cloudUpdateUser({ email: em.trim().toLowerCase() }); setM({ t: `Almost done — we sent a confirmation link to ${em.trim()}${" "}(and maybe to your current email). Open it to finish. Until then you log in with ${user.email}.` }); setEm(""); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(false); };
+  return <Card icon="mail" title="Email address" sub={"Now: " + user.email} i={i}>
+    <div className="st-line"><label className="st-f"><span>New email</span><input type="email" value={em} onChange={(e) => setEm(e.target.value)} placeholder="you@company.com" autoComplete="email" /></label>
+      <button className="st-btn" disabled={busy || !ok} onClick={save}>{busy ? "Sending…" : "Change email"}</button></div>
+    <Note m={m} />
+  </Card>;
+}
+
+function Password({ i }) {
+  const [p1, setP1] = useState(""), [p2, setP2] = useState(""), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [m, setM] = useState(null);
+  const lvl = !p1 ? 0 : p1.length < 6 ? 1 : (/[A-Z]/.test(p1) + /[0-9]/.test(p1) + /[^A-Za-z0-9]/.test(p1) + (p1.length >= 10)) >= 2 ? 3 : 2;
+  const okP = p1.length >= 6 && p1 === p2;
+  const save = async () => { setBusy(true); setM(null); try { await cloudUpdateUser({ password: p1 }); setP1(""); setP2(""); setM({ t: "Password changed ✓ — use it the next time you log in." }); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(false); };
+  return <Card icon="lock" title="Password" sub="At least 6 characters — a mix of letters, numbers and a symbol is best" i={i}>
+    <div className="st-pwg">
+      <label className="st-f"><span>New password</span><span className="st-pw"><input type={show ? "text" : "password"} value={p1} onChange={(e) => setP1(e.target.value)} autoComplete="new-password" placeholder="New password" /><button type="button" title={show ? "Hide" : "Show"} onClick={() => setShow(!show)}><Ic d={IC.eye} s={16} /></button></span>
+        <span className={"st-meter l" + lvl}><i /><i /><i /></span></label>
+      <label className="st-f"><span>Type it again</span><input type={show ? "text" : "password"} value={p2} onChange={(e) => setP2(e.target.value)} autoComplete="new-password" placeholder="Same password" />{p2 && p1 !== p2 && <small className="st-bad">Doesn't match yet</small>}{p2 && p1 === p2 && p1.length >= 6 && <small className="st-good">✓ Matches</small>}</label></div>
+    <div className="st-row"><button className="st-btn" disabled={busy || !okP} onClick={save}>{busy ? "Saving…" : "Change password"}</button></div>
+    <Note m={m} />
+  </Card>;
+}
+
+export default function Settings({ user, count, admin, owner, me, onBrand = () => {} }) {
+  const cloud = cloudOn();
   return (
-    <>
-      <div className="top"><div><h1>Settings</h1></div></div>
+    <div className="st-page">
+      <div className="top"><div><h1>Settings</h1><p className="mut">Your profile, app name & icon, login and colours.</p></div></div>
+      <div className="st-grid">
+        {cloud && <Profile user={user} i={0} />}
+        <AppBrand me={me} onBrand={onBrand} owner={owner} i={1} />
+        {cloud && <Email user={user} i={2} />}
+        {cloud && <Password i={3} />}
+      </div>
       <ThemePicker admin={admin} owner={owner} />
-      <div className="panel"><b>Account</b><p className="mut">{user.name} · {user.email}</p></div>
-      <div className="panel"><b>Plan</b><p className="mut">Your plan: {count} of {limitText(projLimit())} projects used.</p></div>
-      <div className="panel"><b>Your data</b><p className="mut">Projects are stored in this browser only until the backend is added.</p>
-        <button className="red" onClick={() => window.confirm("Delete ALL projects from this browser?") && onDeleteAll()}>Delete all projects</button></div>
-    </>
+      <div className="st-plan" style={{ "--i": 4 }}><i><Ic d={IC.plan} /></i><div><b>Plan</b><small>{count} of {limitText(projLimit())} projects used</small></div></div>
+    </div>
   );
 }

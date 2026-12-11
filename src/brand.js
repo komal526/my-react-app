@@ -34,3 +34,14 @@ export const BRAND = TENANT ? {
   social: { instagram: "", facebook: "", youtube: "", linkedin: "", x: "" },
   logo: TENANT.logo || "",
 } : { ...DEFAULT, logo: "" };
+
+/* v238: an account can give the builder its own name and icon (Settings → App name & icon). Only that account sees it. */
+const BASE_BRAND = { product: BRAND.product, logo: BRAND.logo };
+export function applyBrandMe(b, email) {
+  const ok = b && (b.name || b.logo);
+  BRAND.product = ok && b.name ? b.name : BASE_BRAND.product;
+  BRAND.logo = ok && b.logo ? b.logo : BASE_BRAND.logo;
+  try { if (ok) localStorage.setItem("lb_brand_me", JSON.stringify({ e: email || "", name: b.name || "", logo: b.logo || "" })); else localStorage.removeItem("lb_brand_me"); } catch { /* */ }
+}
+export const baseBrand = () => ({ ...BASE_BRAND });
+try { const c = JSON.parse(localStorage.getItem("lb_brand_me") || "null"); const s = JSON.parse(localStorage.getItem("lb_session") || "null"); if (c && s && c.e === s.email) applyBrandMe(c, c.e); } catch { /* */ }

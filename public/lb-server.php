@@ -700,7 +700,7 @@ if ($ME['tenant'] !== '' && $ME['role'] !== 'admin') { $t0 = lb_tenants($DATA); 
 $KID = $LEGACY ? substr(hash('sha256', $key), 0, 16) : substr(hash('sha256', 'uid:' . $ME['uid']), 0, 16);
 $IS_ADMIN = $ME['role'] === 'admin';
 /* v150: feature access — an account limited by its admin can't do what it wasn't given */
-function lb_access_keys() { return array('projects', 'templates', 'leads', 'finder', 'followups', 'forms', 'calendar', 'lms', 'domains', 'integrations', 'analytics', 'pixels', 'settings', 'publish', 'customdomain'); }
+function lb_access_keys() { return array('projects', 'templates', 'leads', 'finder', 'followups', 'whatsapp', 'forms', 'calendar', 'lms', 'domains', 'integrations', 'analytics', 'pixels', 'settings', 'publish', 'customdomain'); }
 if (isset($ME['access']) && is_array($ME['access'])) {
   $NEED = array('publish' => 'publish', 'subclaim' => 'publish', 'deploy' => 'publish', 'lf_search' => 'finder', 'lf_setup' => 'finder');
   if (isset($NEED[$act]) && !in_array($NEED[$act], $ME['access'], true)) fail('NO_ACCESS: Your account can\'t do this — ask your admin to give you access.');
@@ -920,7 +920,8 @@ $AIF = $DATA . '/ai-' . $KID . '.json';
    Workspace accounts use their owner's key; WhatsApp (no one logged in) uses the super admin's / owner's key. Never sent to the browser. */
 function lb_ai_shared($tenant) {
   global $DATA; $users = jread($DATA . '/users.json', array()); $cands = array();
-  if ($tenant !== '') { $tn = lb_tenants($DATA); $oe = strtolower(isset($tn[$tenant]['owner_email']) ? (string)$tn[$tenant]['owner_email'] : '');
+  if (strpos($tenant, 'u-') === 0) { foreach ($users as $uid => $u) if (substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$uid)), 0, 40) === substr($tenant, 2)) $cands[] = $uid; }   /* v238: a person's own WhatsApp → their own AI key */
+  elseif ($tenant !== '') { $tn = lb_tenants($DATA); $oe = strtolower(isset($tn[$tenant]['owner_email']) ? (string)$tn[$tenant]['owner_email'] : '');
     foreach ($users as $uid => $u) if (isset($u['tenant']) && $u['tenant'] === $tenant && strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) $cands[] = $uid; }
   else { foreach ($users as $uid => $u) if (lb_is_admin_email(isset($u['email']) ? (string)$u['email'] : '')) $cands[] = $uid; $cands[] = 'owner'; }
   $mods = ai_models();
@@ -949,6 +950,7 @@ if ($act === 'aikey') {
   $prov = isset($d['provider']) ? (string)$d['provider'] : ''; $mods = ai_models();
   if (!isset($mods[$prov])) fail('Choose an AI provider.');
   $k = trim(isset($d['apikey']) ? (string)$d['apikey'] : ''); if (strlen($k) < 20 || strlen($k) > 300) fail('That API key looks wrong — paste the full key.');
+  if (stripos($k, 'lbk_') === 0) fail('This is a Crecapo API key (lbk_…), not an AI key. Get a free Gemini key at aistudio.google.com → “Get API key” — it starts with AIza.');
   $model = preg_replace('/[^A-Za-z0-9._:-]/', '', clean_str(isset($d['model']) ? $d['model'] : '', 80)); if ($model === '') $model = $mods[$prov];
   if (!empty($d['test'])) { $txt = ai_run($prov, $k, $model, 'Reply with the single word OK.', array(array('role' => 'user', 'content' => 'Test')), 20); if (trim($txt) === '') fail('The key was accepted but the AI returned nothing. Check the model name.'); }
   jwrite($AIF, array('provider' => $prov, 'model' => $model, 'enc' => ai_enc($k, $DATA), 'last4' => substr($k, -4), 'saved' => time()));
@@ -1269,7 +1271,9 @@ function lb_my_subs($ME, $DATA) {
 }
 if ($act === 'me') {
   $ts = lb_tenants($DATA);
+  $bm = jread($DATA . '/brand-u-' . $KID . '.json', array());
   out(array('ok' => true, 'uid' => $ME['uid'], 'email' => $ME['email'], 'name' => $ME['name'], 'role' => $ME['role'], 'accounts' => (bool)lb_saas(), 'legacy' => !$TU,
+    'brand_me' => !empty($bm['name']) || !empty($bm['logo']) ? array('name' => isset($bm['name']) ? $bm['name'] : '', 'logo' => isset($bm['logo']) ? $bm['logo'] : '') : null,
     'tenant' => $ME['tenant'] !== '' && isset($ts[$ME['tenant']]) ? lb_tenant_public($ME['tenant'], $ts[$ME['tenant']]) : null,
     'subBase' => lb_sub_base($ME, $DATA), 'subLimit' => lb_sub_limit($ME, $DATA), 'subsUsed' => count(lb_my_subs($ME, $DATA)), 'siteLimit' => lb_limit($ME, $DATA, 'site_limit'), 'sitesUsed' => lb_count_owned($ME, $DATA, 'site'), 'domLimit' => lb_limit($ME, $DATA, 'dom_limit'), 'domsUsed' => lb_count_owned($ME, $DATA, 'custom'), 'canCreate' => !empty(lb_saas()['service_key']), 'ip' => vps_info()['ip'], 'access' => isset($ME['access']) ? $ME['access'] : null));
 }
@@ -1315,6 +1319,14 @@ function lb_remember_forms($ME, $DATA, $ids) {
   jmutate($DATA . '/formowners.json', array(), function (&$fo) use ($ids, $uid) { foreach (array_slice($ids, 0, 2000) as $fid) if (is_string($fid) && preg_match('/^[\w-]{3,40}$/', $fid) && !isset($fo[$fid])) $fo[$fid] = $uid; });
 }
 /* v232: an account's own colour themes (anyone can make them; only that account sees them) */
+/* v238: each account can give the builder its own name and icon (only that account sees it) */
+if ($act === 'brand_me_save') {
+  $nm = clean_str(isset($d['name']) ? trim((string)$d['name']) : '', 40); $lg = trim(isset($d['logo']) ? (string)$d['logo'] : '');
+  if ($lg !== '' && !(strlen($lg) <= 600 && preg_match('#^https?://[^\s"<>]+$#', $lg))) fail('The icon must be an uploaded picture or an https:// link.');
+  $bf = $DATA . '/brand-u-' . $KID . '.json';
+  if ($nm === '' && $lg === '') { @unlink($bf); out(array('ok' => true, 'brand' => null)); }
+  jwrite($bf, array('name' => $nm, 'logo' => $lg, 't' => time())); out(array('ok' => true, 'brand' => array('name' => $nm, 'logo' => $lg)));
+}
 if ($act === 'theme_my' || $act === 'theme_my_save') {
   $tf = $DATA . '/theme-u-' . $KID . '.json';
   if ($act === 'theme_my_save') { $th = array(); foreach (array_slice(isset($d['custom']) && is_array($d['custom']) ? $d['custom'] : array(), 0, 24) as $x) { if (!is_array($x)) continue; $tid = isset($x['id']) ? (string)$x['id'] : ''; $n = isset($x['n']) ? (string)$x['n'] : ''; $y = isset($x['y']) ? (string)$x['y'] : '';
@@ -1965,7 +1977,7 @@ if ($act === 'adm_users') {
     if ($OWN_T !== null && $t !== $OWN_T) continue;
     $k = isset($c[$id]) ? $c[$id] : array('sites' => 0, 'subs' => 0, 'domains' => 0);
     $ls = isset($u['last_seen']) ? (int)$u['last_seen'] : 0; if ($ls > $now - 7 * 86400) $act7++;
-    $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'access' => isset($u['access']) && is_array($u['access']) ? $u['access'] : null, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
+    $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'access' => isset($u['access']) && is_array($u['access']) ? lb_access_norm($u['access']) : null, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
       'created' => isset($u['created']) ? (int)$u['created'] : 0, 'last_login' => isset($u['last_login']) ? (int)$u['last_login'] : 0, 'last_seen' => $ls, 'seen' => isset($u['seen']) ? (int)$u['seen'] : 0,
       'ip' => $OWN_T === null && isset($u['ip']) ? $u['ip'] : '', 'dev' => isset($u['dev']) ? $u['dev'] : '', 'disabled' => !empty($u['disabled']), 'never' => !empty($u['never']) || !empty($u['pre']), 'confirmed' => isset($u['confirmed']) ? $u['confirmed'] : null,
       'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : ''),
@@ -1990,7 +2002,7 @@ if ($act === 'adm_user') {
   if ($OWN_T !== null && (isset($users[$id]['tenant']) ? $users[$id]['tenant'] : '') !== $OWN_T) { lb_unlock($LK); fail('Not your workspace.'); }
   if (lb_is_admin_email(isset($users[$id]['email']) ? $users[$id]['email'] : '')) { lb_unlock($LK); fail('Admin accounts can\'t be changed here.'); }
   if (isset($d['disabled'])) $users[$id]['disabled'] = (bool)$d['disabled'];
-  if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); }
+  if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) { $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); $users[$id]['access'][] = '_wa2'; } }
   foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (array_key_exists($lk, $d)) { $v = $d[$lk]; if ($v === null || $v === '') unset($users[$id][$lk]); else $users[$id][$lk] = max(0, min(1000, (int)$v)); }
   if (isset($d['tenant']) && $OWN_T === null) { $tn = lb_tenants($DATA); $tv = (string)$d['tenant']; if ($tv !== '' && !isset($tn[$tv])) { lb_unlock($LK); fail('Unknown workspace'); } $users[$id]['tenant'] = $tv; if (!empty($users[$id]['pre'])) $users[$id]['tenant_fixed'] = true; }
   lb_w($f, $users); lb_unlock($LK);

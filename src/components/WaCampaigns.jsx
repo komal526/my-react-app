@@ -31,7 +31,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
   return (
     <div className="wbc">
       <div className="wbc-top">
-        <div className="wbc-sum">{[["Campaigns", (camps || []).length, "b"], ["Sent", tot.s, "g"], ["Delivered", tot.d, "p"], ["Read", tot.r, "m"], ["Replies", tot.p, "o"], ["Failed", tot.f, "r"]].map(([l, v, c]) => <div key={l} className={"wbc-s " + c}><small>{l}</small><b>{k(v)}</b></div>)}</div>
+        <div className="wbc-sum">{[["Campaigns", (camps || []).length, "b", "M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6"], ["Sent", tot.s, "g", "M4 12 20 4l-6 16-3-7z"], ["Delivered", tot.d, "p", "m3 13 4 4L17 7M11 15l2 2 8-10"], ["Read", tot.r, "m", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"], ["Replies", tot.p, "o", "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"], ["Failed", tot.f, "r", "M12 8v5M12 16h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"]].map(([l, v, c, d], i) => <div key={l} className={"wbc-s " + c} style={{ "--i": i }}><i><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg></i><span><small>{l}</small><b>{k(v)}</b></span></div>)}</div>
         <button className="wbz-btn" onClick={() => setEdit({})}>＋ New campaign</button>
       </div>
       {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}

@@ -1,6 +1,7 @@
 // v227 — WhatsApp → Flows: build automatic chats by joining steps on a canvas, then test them before going live.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { wb, tplBody, varCount } from "./waKit.js";
+import { EmojiPicker } from "./waPick.jsx";
 import { CATS, NT, PALETTE, OPS, TRIG, outs, uid, newNode, label, starter, trigText, simNew, simStartFlow, simAnswer, check, hard } from "./flowKit.js";
 
 /* ---------- icons ---------- */
@@ -261,7 +262,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
           <div className="wfb-nav" onPointerDown={(e) => e.stopPropagation()}>
             <button onClick={() => zoomBy(1 / 1.15)} title="Zoom out"><Ic n="minus" s={15} /></button><span>{Math.round(view.z * 100)}%</span><button onClick={() => zoomBy(1.15)} title="Zoom in"><Ic n="plus" s={15} /></button><i /><button onClick={() => fit(false)} title="Fit the whole flow"><Ic n="fit" s={15} /></button>
           </div>
-          {!f.on && <div className="wfb-draft" onPointerDown={(e) => e.stopPropagation()}><b>Draft</b><span>Customers don't get this flow yet.</span><ol><li className={f.nodes.find((n) => n.type === "start" && (n.data.trig !== "keyword" || String(n.data.kw || "").trim())) ? "ok" : ""}>Start words set</li><li className={block.every((x) => !/^Join Start/.test(x)) ? "ok" : ""}>Start joined to a step</li><li>Press <b>Live</b></li></ol><button className="wfl-btn go sm" onClick={() => save({ on: true })}>Go live</button></div>}
+          {!f.on && !sel && <div className="wfb-draft" onPointerDown={(e) => e.stopPropagation()}><b>Draft</b><span>Customers don't get this flow yet.</span><ol><li className={f.nodes.find((n) => n.type === "start" && (n.data.trig !== "keyword" || String(n.data.kw || "").trim())) ? "ok" : ""}>Start words set</li><li className={block.every((x) => !/^Join Start/.test(x)) ? "ok" : ""}>Start joined to a step</li><li>Press <b>Live</b></li></ol><button className="wfl-btn go sm" onClick={() => save({ on: true })}>Go live</button></div>}
           <div className="wfb-tip">Drag from a <b>●</b> dot to the next step · scroll to zoom · drag the background to move</div>
         </div>
 
@@ -327,6 +328,14 @@ function Node({ n, sel, edges, tpls, down, onDup, onDel, set, upload, upBusy, on
   );
 }
 
+/* v238: add emojis to a step's message */
+function EmoBtn({ onPick, up }) {
+  const [o, setO] = useState(false);
+  return <span className={"wfb-emw" + (up ? " up" : "")} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+    <button type="button" className={"wbi-emobtn wfb-emo" + (o ? " on" : "")} title="Add emoji" onClick={() => setO(!o)}>😊</button>
+    {o && <EmojiPicker onPick={onPick} onClose={() => setO(false)} />}
+  </span>;
+}
 /* v236: the picture / video / file and its caption, shown inside the step */
 function MediaPrev({ d, noCap }) {
   const ok = /^https?:\/\/.+/.test(d.url || "") && d.url !== "https://", mt = d.mt || "image";
@@ -345,7 +354,7 @@ function MediaFields({ d, set, upload, upBusy }) {
     <div className="wfb-up"><button type="button" className="wfb-upb" disabled={upBusy} onClick={() => inp.current && inp.current.click()}><Ic n="plus" s={14} />{upBusy ? "Uploading…" : d.url && d.url !== "https://" ? "Replace file" : "Upload from computer"}</button>
       <input ref={inp} type="file" hidden accept={{ image: "image/jpeg,image/png,image/webp", video: "video/mp4,video/3gpp", document: "application/pdf", audio: "audio/mpeg,audio/ogg,audio/mp4,audio/aac" }[d.mt || "image"]} onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} /></div>
     <label className="wfb-or"><span>or paste a link</span><input value={d.url || ""} placeholder="https://…" onChange={(e) => set((x) => { x.url = e.target.value; x.fname = ""; })} /></label>
-    {(d.mt || "image") !== "audio" && <textarea rows={2} value={d.cap || ""} maxLength={1024} placeholder="Caption (optional)" onChange={(e) => set((x) => { x.cap = e.target.value; })} />}
+    {(d.mt || "image") !== "audio" && <span className="wfb-tw"><textarea rows={2} value={d.cap || ""} maxLength={1024} placeholder="Caption (optional)" onChange={(e) => set((x) => { x.cap = e.target.value; })} /><EmoBtn onPick={(em) => set((x) => { x.cap = String(x.cap || "") + em; })} /></span>}
   </div>;
 }
 const QUICK_EDIT = ["start", "text", "ask", "media", "buttons", "list", "cta", "notify", "human"];
@@ -355,7 +364,7 @@ function QuickEdit({ n, set, upload, upBusy, onMore }) {
   return <div className="wfb-qe" onPointerDown={stop} onKeyDown={stop}>
     {n.type === "start" ? <label><span>Start when the message has</span><input value={d.kw || ""} placeholder="hi, hello, price" onChange={(e) => set((x) => { x.kw = e.target.value; x.trig = "keyword"; })} /><small>Comma between words · not case-sensitive</small></label>
       : n.type === "media" ? <><MediaPrev d={d} noCap /><MediaFields d={d} set={set} upload={upload} upBusy={upBusy} /></>
-        : <textarea rows={n.type === "text" ? 4 : 3} value={d.text || ""} placeholder={n.type === "ask" ? "Your question…" : "Type the message…"} onChange={(e) => set((x) => { x.text = e.target.value; })} />}
+        : <span className="wfb-tw"><textarea rows={n.type === "text" ? 4 : 3} value={d.text || ""} placeholder={n.type === "ask" ? "Your question…" : "Type the message…"} onChange={(e) => set((x) => { x.text = e.target.value; })} /><EmoBtn onPick={(em) => set((x) => { x.text = String(x.text || "") + em; })} /></span>}
     {n.type === "buttons" && <div className="wfb-qb">{(d.btns || []).map((b, i) => <input key={i} value={b.t || ""} maxLength={20} placeholder={"Button " + (i + 1)} onChange={(e) => set((x) => { x.btns[i].t = e.target.value; })} />)}{(d.btns || []).length < 3 && <button type="button" onClick={() => set((x) => { x.btns = [...(x.btns || []), { t: "" }]; })}><Ic n="plus" s={12} />Button</button>}</div>}
     {n.type === "cta" && <input value={d.url || ""} placeholder="Button link https://…" onChange={(e) => set((x) => { x.url = e.target.value; })} />}
     <button type="button" className="wfb-more" onClick={onMore}>All settings →</button>
@@ -368,7 +377,7 @@ function Settings({ n, f, all, tpls, vars, go, set, onDup, onDel, upload, upBusy
   const F = ({ k, l, ph, area, max, hint, type = "text", insert = area }) => {
     const v = d[k] ?? "";
     return <label className="wfs-f"><span>{l}{max && <em className={String(v).length > max ? "bad" : ""}>{String(v).length}/{max}</em>}</span>
-      {area ? <textarea rows={area === true ? 4 : area} value={v} placeholder={ph} onChange={(e) => set((x) => { x[k] = e.target.value; })} />
+      {area ? <span className="wfb-tw"><textarea rows={area === true ? 4 : area} value={v} placeholder={ph} onChange={(e) => set((x) => { x[k] = e.target.value; })} /><EmoBtn onPick={(em) => set((x) => { x[k] = String(x[k] || "") + em; })} /></span>
         : <input type={type} value={v} placeholder={ph} onChange={(e) => set((x) => { x[k] = type === "number" ? (e.target.value === "" ? "" : +e.target.value) : e.target.value; })} />}
       {insert && <span className="wfs-vars">{vars.slice(0, 9).map((x) => <button type="button" key={x} onClick={() => set((y) => { y[k] = String(y[k] || "") + `{{${x}}}`; })}>{`{{${x}}}`}</button>)}</span>}
       {hint && <small>{hint}</small>}</label>;

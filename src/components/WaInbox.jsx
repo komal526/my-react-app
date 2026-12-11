@@ -127,10 +127,10 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             {list.map((c, i) => (
               <button key={c.p} className={"wbi-it" + (c.p === open ? " on" : "")} style={{ "--r": Math.min(i, 12) }} onClick={() => setOpen(c.p)}>
                 <Avatar c={c} />
-                <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b><small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
+                <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b>{c.opt === "out" ? <i className="wbi-temp out sm">⛔ Out</i> : c.temp && c.cnt > 0 ? <i className={"wbi-temp sm " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i> : null}<small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
                   {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
                   <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
-                  {((c.temp && c.cnt > 0) || c.opt === "out") && <span className="wbi-it-r3">{c.opt === "out" ? <i className="wbi-temp out">⛔ Opted out</i> : <i className={"wbi-temp " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i>}</span>}</span>
+</span>
               </button>
             ))}
             {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
@@ -191,7 +191,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <div className="wbi-emo"><button className={"wbi-cbtn wbi-attbtn" + (att ? " on" : "")} onClick={() => { setAtt(!att); setEmo(false); }} aria-label="Attach" aria-expanded={att}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button>
                 {att && <AttachMenu left={!!left} onClose={() => setAtt(false)} onTemplate={() => setTplOpen(true)} onQuick={() => setQr(true)} onFile={(k) => { const el = fileIn.current; if (!el) return; el.accept = ACCEPT[k]; el.click(); }} />}</div>
               <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,video/mp4,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onChange={(e) => { setFile(e.target.files[0] || null); e.target.value = ""; }} />
-              {left ? <textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…"} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+              {left ? <textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…  (Enter = send · Shift+Enter = new line)"} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
                 : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
               <div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} disabled={!left} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div>
               {qr && <QuickReplies onPick={insert} onClose={() => setQr(false)} />}
@@ -204,7 +204,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
         {cur && info && <aside className="wbi-info">
           <div className="wbi-card">
             <div className="wbi-card-h"><b>Contact Details</b></div>
-            <div className="wbi-prof"><Avatar c={cur} s={58} /><div><b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
+            <div className="wbi-prof"><span className="wbi-avw" key={cur.p}><Avatar c={cur} s={58} /><i className={"wbi-stdot" + (left ? " on" : "")} title={left ? "Chat window open — you can reply freely" : "24-hour window closed — send a template"} /></span><div><b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
               <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div></div></div>
             <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div><div><b>{left ? fmtLeft(left) : "—"}</b><small>Window left</small></div></div>
           </div>

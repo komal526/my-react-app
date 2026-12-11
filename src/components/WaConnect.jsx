@@ -204,8 +204,8 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
             {me.connected && <button className="wbz-btn ghost" onClick={async () => { if (!window.confirm("Disconnect WhatsApp? Chats, templates and campaigns stay saved.")) return; await wb("connect", { remove: 1 }); reloadMe(); }}>Disconnect</button>}</div>
           <label className="wbz-f sm" style={{ marginTop: 12 }}><span>Default country code</span><input value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value.replace(/\D/g, "") })} onBlur={() => f.cc && f.cc !== me.cc && wb("cc", { cc: f.cc }).then(reloadMe).catch(() => {})} placeholder="91" /></label>
         </Sec>}
-        {me.admin && <Sec open={open} set={setOpen} id="team" icon="👥" title="Team access">
-          <p className="wbz-sub">Team emails that can use WhatsApp (one per line). Customers never see this.</p>
+        {me.admin && !me.tenant && !me.own && <Sec open={open} set={setOpen} id="team" icon="👥" title="Team access">
+          <p className="wbz-sub">Accounts on this site whose emails are here share <b>this</b> WhatsApp number and inbox (one per line). Every other account gets its own WhatsApp to connect. Workspace accounts always share their workspace's WhatsApp.</p>
           <textarea rows={3} value={team} onChange={(e) => setTeam(e.target.value)} placeholder={"sales@crecapo.tech\nsupport@crecapo.tech"} />
           <div className="wbz-row left"><button className="wbz-btn sm" disabled={busy === "team"} onClick={async () => { setBusy("team"); try { const r = await wb("team", { emails: team.split(/[\s,;]+/).filter(Boolean) }); setTeam(r.team_list.join("\n")); setMsg({ ok: true, t: "Team saved." }); } catch (e) { setMsg({ ok: false, t: e.message }); } setBusy(""); }}>Save team</button></div>
         </Sec>}

@@ -145,6 +145,15 @@ export async function cloudSetPassword(password) {
   return j;
 }
 
+/* v238: change your own name, email or password (Settings → Account) */
+export async function cloudUpdateUser(o) {
+  const t = await token(); if (!t) throw new Error("Please log in again, then try once more.");
+  const r = await tfetch(BASE + "/auth/v1/user" + (o.email ? "?redirect_to=" + encodeURIComponent(appUrl()) : ""), { method: "PUT", headers: H(t), body: JSON.stringify(o) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(/same|different from the old/i.test(errMsg(j, "")) ? "The new password must be different from the old one." : /reauth|nonce/i.test(errMsg(j, "")) ? "For safety, log out and log in again, then change it." : errMsg(j, "Could not save the change"));
+  const s = getSession(); if (s && j.id) setSession({ ...s, user: j });
+  return j;
+}
 /* ---------------- sync ---------------- */
 /* v199: the browser's storage functions are looked up when they are used (not when this file loads) — so project lists go to
    the big store (bigstore.js) even though this file can load before it */

@@ -7,7 +7,7 @@ import MyPages from "./MyPages.jsx";
 import Leads from "./Leads.jsx";
 import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
-import { BRAND } from "../brand.js";
+import { BRAND, applyBrandMe } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
 import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl, browserAi, phpCall as phpCallAi, acctSrv as acctSrvAi } from "../lib.js";
 import { cloudOn, flush } from "../cloud.js";
@@ -181,7 +181,7 @@ export default function Dashboard({ user, onLogout }) {
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
   /* v150: views this account may open (null = all). Dashboard / websites / landing pages belong to "projects" */
-  const VIEW_KEY = { studio: "projects", whatsapp: "leads", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
+  const VIEW_KEY = { studio: "projects", whatsapp: "whatsapp", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
   const syncT = useRef(0);
   const [integ, setInteg] = useState(() => loadInteg(E));
   /* v231: an AI key connected in Integrations → AI is also saved (encrypted) on your server, so server-side AI — WhatsApp AI Chat Buddy, scoring, workspace accounts — uses it too */
@@ -251,7 +251,7 @@ export default function Dashboard({ user, onLogout }) {
   const canView = (v) => !acc || v === "admin" || v === "editor" || acc.includes(VIEW_KEY[v] || v);
   useEffect(() => { if (acc && !canView(view)) { const first = ["projects", "leads", "forms", "finder", "followups", "calendar", "templates", "lms", "domains", "integrations", "analytics", "pixels", "settings"].find((k) => acc.includes(k)); setView(first === "projects" || !first ? "pages" : first); } }, [acc && acc.join(","), view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    myAccount().then((m) => { setProjLimit(m); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") setBlocked({ code: e.code, msg: e.message }); });
+    myAccount().then((m) => { setProjLimit(m); applyBrandMe(m.brand_me, E); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") setBlocked({ code: e.code, msg: e.message }); });
     const f = (e) => setBlocked(e.detail); window.addEventListener("lb-blocked", f); return () => window.removeEventListener("lb-blocked", f);
   }, []);
   /* v199: templates the super admin imported — fetched once when the workspace opens, so every account sees them everywhere */
@@ -667,7 +667,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "settings" && <Settings admin={!!(me && me.role === "admin")} owner={!!(me && me.role === "owner")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
+        {view === "settings" && <Settings me={me} onBrand={(b) => { applyBrandMe(b, E); setMe((x) => ({ ...(x || {}), brand_me: b })); }} admin={!!(me && me.role === "admin")} owner={!!(me && me.role === "owner")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
       {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); setToast("↺ Thumbnail shows the top of the page again"); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Thumbnail saved — the card shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}

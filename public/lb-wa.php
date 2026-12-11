@@ -116,9 +116,17 @@ function wb_rank($s) { $r = array('pending' => 0, 'q' => 0, 'sent' => 1, 'delive
 
 /* ---------- who may use it: the super admin + the team emails the admin added ---------- */
 function wb_is_team($ME, $IS_ADMIN) {
-  if ($IS_ADMIN) return true;
-  $c = wb_cfg(); $em = strtolower(isset($ME['email']) ? (string)$ME['email'] : '');
-  return $em !== '' && isset($c['team']) && in_array($em, $c['team'], true);
+  /* v238: everyone may use WhatsApp — unless their admin switched WhatsApp off in "What can they use?" */
+  return !(isset($ME['access']) && is_array($ME['access']) && !in_array('whatsapp', $ME['access'], true));
+}
+/* v238: which WhatsApp an account uses — a workspace account: its workspace's; the main admins + the team emails added in Team access: the main one;
+   anyone else on the main site: their OWN WhatsApp (own number, inbox, flows), so nobody sees another person's chats */
+function wb_space($ME, $IS_SUPER) {
+  $t = isset($ME['tenant']) ? (string)$ME['tenant'] : ''; if ($t !== '') return $t;
+  if ($IS_SUPER) return '';
+  global $DATA; $m = jread($DATA . '/wab/cfg.json', array()); $em = strtolower(isset($ME['email']) ? (string)$ME['email'] : '');
+  if ($em !== '' && isset($m['team']) && is_array($m['team']) && in_array($em, $m['team'], true)) return '';
+  return 'u-' . substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$ME['uid'])), 0, 40);
 }
 
 /* ---------- sending ---------- */
@@ -198,6 +206,14 @@ function wb_ai_system($ai, $cname) {
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
 }
 /* v236: which company a key belongs to, from how it starts (so a Gemini key works even if the provider wasn't picked) */
+/* v238: a key that is clearly not an AI company's key (e.g. the Crecapo API key lbk_…) → a clear message instead of a confusing error later */
+function wb_key_bad($k) {
+  $k = trim((string)$k);
+  if (stripos($k, 'lbk_') === 0) return 'This is a Crecapo API key (lbk_…), not an AI key. Get a free Gemini key at aistudio.google.com → “Get API key” — it starts with AIza.';
+  if (!preg_match('/^(AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{20,})$/', $k)) return 'That doesn\'t look like an AI key. A Gemini key starts with AIza…, an OpenAI or DeepSeek key with sk-…, a Claude key with sk-ant-…';
+  return '';
+}
+function wb_has_ai($c) { global $DATA; return (!empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '') || ai_platform() || lb_ai_shared(wb_t()) || getenv('LB_WA_AI_URL'); }
 function wb_key_prov($k) { $k = trim((string)$k); if (strpos($k, 'AIza') === 0) return 'gemini'; if (strpos($k, 'sk-ant-') === 0) return 'claude'; if (strpos($k, 'sk-') === 0 && strlen($k) < 45) return 'deepseek'; return 'openai'; }
 function wb_ai_reply($c, $ai, $history, $cname) {
   global $DATA;
@@ -210,7 +226,8 @@ function wb_ai_reply($c, $ai, $history, $cname) {
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch); return isset($j['choices'][0]['message']['content']) ? trim($j['choices'][0]['message']['content']) : '';
   }
   $mods = ai_models();
-  if (!empty($c['ai_key'])) { $k = ai_dec($c['ai_key'], $DATA); $prov = $ai['provider'] ?: wb_key_prov($k); if (!isset($mods[$prov])) $prov = wb_key_prov($k); $model = $ai['model'] !== '' && $ai['provider'] === $prov ? $ai['model'] : $mods[$prov]; }
+  $own = !empty($c['ai_key']) ? ai_dec($c['ai_key'], $DATA) : '';
+  if ($own !== '' && wb_key_bad($own) === '') { $k = $own; $prov = $ai['provider'] ?: wb_key_prov($k); if (!isset($mods[$prov])) $prov = wb_key_prov($k); $model = $ai['model'] !== '' && $ai['provider'] === $prov ? $ai['model'] : $mods[$prov]; }
   else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }   /* v231: the owner's / admin's connected AI (e.g. Gemini) */
   if ($k === '' || !isset($mods[$prov])) return '';
   return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
@@ -326,7 +343,7 @@ function wb_ai_maybe_run($p, $text) {
   $cv = wb_convs(); $cv = isset($cv[$p]) ? $cv[$p] : null;
   if (!$cv || $cv['ai'] === false || !empty($cv['human']) || $cv['opt'] === 'out') return;
   if (empty($ai['on']) && empty($cv['aiHand'])) return;
-  if (empty($c['ai_key']) && !ai_platform() && !lb_ai_shared(wb_t()) && !getenv('LB_WA_AI_URL')) throw new Exception('No AI key found. Add your Gemini / OpenAI / Claude key in AI Chat Buddy → AI key, or in Integrations → AI.');
+  if (!wb_has_ai($c)) throw new Exception('No AI key found. Add your Gemini / OpenAI / Claude key in AI Chat Buddy → AI key, or in Integrations → AI.');
   $k = wb_handoff_kind($text);
   $over = (int)$ai['h_after'] > 0 && (int)$cv['aiN'] >= (int)$ai['h_after'];
   if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain']) || $over) {
@@ -680,10 +697,11 @@ function wb_embed_do($code, $waba, $pid, $redir = '') {
 function wb_private($act, $d, $ME, $IS_SUPER) {
   global $DATA, $BASE;
   /* v228: a workspace account uses its workspace's own WhatsApp; the workspace owner manages it there */
-  wb_t(isset($ME['tenant']) ? (string)$ME['tenant'] : '');
-  $IS_ADMIN = wb_t() === '' ? $IS_SUPER : ($IS_SUPER || (isset($ME['role']) && $ME['role'] === 'owner'));
+  wb_t(wb_space($ME, $IS_SUPER));
+  $OWN = strpos(wb_t(), 'u-') === 0;   /* v238: this person's own WhatsApp */
+  $IS_ADMIN = wb_t() === '' ? $IS_SUPER : ($OWN || $IS_SUPER || (isset($ME['role']) && $ME['role'] === 'owner'));
   if (!wb_is_team($ME, $IS_ADMIN)) {
-    if ($act === 'wb_me') out(array('ok' => true, 'team' => false, 'tenant' => wb_t() !== ''));
+    if ($act === 'wb_me') out(array('ok' => true, 'team' => false, 'tenant' => wb_t() !== '', 'noaccess' => true));
     fail('NO_ACCESS: WhatsApp Business is only for the team your admin added.');
   }
   @set_time_limit(120);
@@ -695,13 +713,13 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_me') {
     if (empty($c['verify']) || empty($c['tick'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); if (empty($x['tick'])) $x['tick'] = bin2hex(random_bytes(16)); return $x; });
     $ai = wb_ai_cfg($c); $hl = jread(wb_dir() . '/hook-last.json', array());
-    $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'tenant' => wb_t() !== '', 'me' => $who,
+    $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'tenant' => wb_t() !== '' && !$OWN, 'own' => $OWN, 'me' => $who,
       'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '', 'config_id' => isset($c['config_id']) ? $c['config_id'] : '', 'mode' => isset($c['mode']) ? $c['mode'] : '',
       'tpl_count' => count(jread(wb_dir() . '/tpls.json', array())), 'conv_count' => count(wb_convs()), 'unread' => count(array_filter(wb_convs(), function ($x) { return $x['un'] > 0; })),
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -1026,7 +1044,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_score') {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); $all = wb_convs(); if (!isset($all[$p])) fail('Chat not found.');
     $sc = array('', '');
-    if (!empty($c['ai_key']) || ai_platform() || lb_ai_shared(wb_t()) || getenv('LB_WA_AI_URL')) $sc = wb_score_chat($c, $p, $all[$p]['n']);
+    if (wb_has_ai($c)) $sc = wb_score_chat($c, $p, $all[$p]['n']);
     if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity — no AI key found (add it in AI Chat Buddy, step 1)');
     wb_set_temp($p, $sc[0], $sc[1], 'ai'); $all = wb_convs();
     out(array('ok' => true, 'conv' => $all[$p]));
@@ -1039,6 +1057,13 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $o['memory'] = max(5, min(40, $o['memory'])); $o['h_after'] = max(0, min(50, $o['h_after']));
     if (!in_array($o['provider'], array('', 'openai', 'claude', 'gemini', 'deepseek'), true)) $o['provider'] = '';
     $key = trim((string)(isset($d['key']) ? $d['key'] : ''));
+    if ($key !== '') {   /* v238: check the key before saving it */
+      $bad = wb_key_bad($key); if ($bad !== '') fail($bad);
+      $o['provider'] = wb_key_prov($key); $o['model'] = '';
+      if (!getenv('LB_WA_AI_URL')) { $mods = ai_models(); $txt = '';
+        $GLOBALS['LB_SOFT'] = true; try { $txt = ai_run($o['provider'], $key, $mods[$o['provider']], 'Reply with the single word OK.', array(array('role' => 'user', 'content' => 'Test')), 20); } catch (Exception $e) { $GLOBALS['LB_SOFT'] = false; fail('That key didn\'t work: ' . preg_replace('/^AI service error:\s*/', '', $e->getMessage())); }
+        $GLOBALS['LB_SOFT'] = false; if (trim((string)$txt) === '') fail('The key was accepted but the AI answered nothing — try again in a minute.'); }
+    }
     wb_cfg_mut(function (&$x) use (&$o, $key, $d, $DATA) {
       if ($key !== '') { $x['ai_key'] = ai_enc($key, $DATA); $o['last4'] = substr($key, -4); }
       if (!empty($d['nokey'])) { unset($x['ai_key']); $o['last4'] = ''; }
@@ -1052,7 +1077,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $h = array(); foreach (isset($d['msgs']) && is_array($d['msgs']) ? array_slice($d['msgs'], -30) : array() as $m) $h[] = array($m['d'] === 'in' ? 'in' : 'out', mb_substr((string)$m['tx'], 0, 2000));
     $last = $h ? $h[count($h) - 1][1] : ''; $k = wb_handoff_kind($last);
     if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain'])) out(array('ok' => true, 'reply' => $ai['h_msg'], 'handoff' => $k === 'ask' ? 'Customer asked for a person' : 'Customer complained'));
-    if (empty($c['ai_key']) && !ai_platform() && !lb_ai_shared(wb_t()) && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
+    if (!wb_has_ai($c)) fail('No AI key yet — paste your Gemini key in AI Chat Buddy → step 1 (get it free at aistudio.google.com → Get API key).');
     $r = wb_ai_reply($c, $ai, $h, isset($d['cname']) ? (string)$d['cname'] : '');
     $sc = wb_ai_score($r); $lead = wb_ai_lead($r); if (!$sc) $sc = wb_ai_score($r);
     if ($r === '' && !$lead) fail('The AI returned nothing — check the API key and model.');
