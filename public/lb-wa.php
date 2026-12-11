@@ -712,6 +712,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
 
   if ($act === 'wb_me') {
     if (empty($c['verify']) || empty($c['tick'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); if (empty($x['tick'])) $x['tick'] = bin2hex(random_bytes(16)); return $x; });
+    /* v239: a saved "key" that is not an AI key (e.g. lbk_…) never works — drop it, so the key from Integrations → AI is used */
+    if ($IS_ADMIN && !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '') $c = wb_cfg_mut(function (&$x) { unset($x['ai_key']); if (isset($x['ai'])) $x['ai']['last4'] = ''; if (isset($x['ai_err']) && stripos($x['ai_err']['m'], 'key') !== false) unset($x['ai_err']); });
+    $shp = ai_platform(); if (!$shp) $shp = lb_ai_shared(wb_t());
     $ai = wb_ai_cfg($c); $hl = jread(wb_dir() . '/hook-last.json', array());
     $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'tenant' => wb_t() !== '' && !$OWN, 'own' => $OWN, 'me' => $who,
       'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '', 'config_id' => isset($c['config_id']) ? $c['config_id'] : '', 'mode' => isset($c['mode']) ? $c['mode'] : '',
@@ -719,7 +722,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)$shp, 'ai_shared_prov' => $shp && isset($shp['provider']) ? $shp['provider'] : '', 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -1070,6 +1073,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       elseif (isset($x['ai']['last4']) && $key === '') $o['last4'] = $x['ai']['last4'];
       $x['ai'] = $o;
     });
+    if ($key !== '' || !empty($d['nokey'])) wb_cfg_mut(function (&$x) { unset($x['ai_err']); });
     out(array('ok' => true, 'ai' => $o));
   }
   if ($act === 'wb_ai_test') {

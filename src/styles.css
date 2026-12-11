@@ -10351,6 +10351,71 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 .dash .st-grid{align-items:start}
 @media (max-width:600px){.dash .st-pwg{grid-template-columns:1fr}}
 
+/* ===== v239 ===== */
+/* Settings: one compact Account box under the themes */
+.dash .st-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dash .st-box{background:#fff;border:1px solid #e6ebe8;border-radius:20px;box-shadow:0 18px 36px -32px rgba(16,40,30,.55);overflow:hidden;animation:stIn .45s both;animation-delay:.12s}
+.dash .st-boxh{display:flex;align-items:baseline;gap:10px;padding:16px 22px 12px;border-bottom:1px solid #eef2ef}
+.dash .st-boxh b{font:800 16px "Plus Jakarta Sans",Manrope,sans-serif;color:#10231b}.dash .st-boxh small{color:#64748b;font-size:12.5px}
+.dash .st-ri{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:center;padding:13px 22px;border-top:1px solid #f1f4f2;animation:stIn .4s both;animation-delay:calc(.15s + var(--i,0) * 60ms);transition:background .2s}
+.dash .st-boxh+.st-ri{border-top:0}
+.dash .st-ri:hover{background:#fafcfb}
+.dash .st-ri .st-h>i{width:34px;height:34px;border-radius:11px}
+.dash .st-ri:hover .st-h>i{transform:rotate(-6deg) scale(1.06)}
+.dash .st-ri .st-h b{font-size:14px}.dash .st-ri .st-h small{font-size:12px}
+.dash .st-ri .st-b{gap:6px}
+.dash .st-ri .st-f input{height:38px;font-size:13.5px;border-radius:11px}
+.dash .st-ri .st-btn{height:38px;padding:0 16px;font-size:13px;border-radius:11px;align-self:auto}
+.dash .st-ri .st-prof,.dash .st-ri .st-line,.dash .st-ri .st-brand{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.dash .st-ri .st-av{width:38px;height:38px;border-radius:12px;font-size:16px}
+.dash .st-ri .st-prev{min-width:0;flex:0 0 210px;padding:6px 12px 6px 6px;border-radius:13px;border:0;cursor:pointer;text-align:left;font-family:inherit;transition:transform .2s,box-shadow .2s}
+.dash .st-ri .st-prev:hover{transform:translateY(-1px);box-shadow:0 12px 22px -14px rgba(16,40,30,.85)}
+.dash .st-ri .st-plogo{width:30px;height:30px;border-radius:9px;font-size:15px;position:relative}
+.dash .st-plogo em{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;font-style:normal;font-size:13px;opacity:0;transition:opacity .2s}
+.dash .st-prev:hover .st-plogo em{opacity:1}
+.dash .st-ri .st-prev b{font-size:13.5px;max-width:150px}.dash .st-ri .st-prev small{font-size:10.5px}
+.dash .st-ri .st-row{gap:14px}.dash .st-ri .st-row .st-link{padding:0}
+.dash .st-ri .st-pwg{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:start}
+.dash .st-ri .st-meter{margin-top:4px}
+.dash .st-ri .st-msg{padding:7px 11px;font-size:12px}
+.dash .st-page>.panel.th{margin-bottom:0}
+@media (max-width:900px){.dash .st-ri{grid-template-columns:1fr;gap:10px}.dash .st-ri .st-brand,.dash .st-ri .st-prof,.dash .st-ri .st-line{flex-wrap:wrap}.dash .st-ri .st-pwg{grid-template-columns:1fr}}
+/* WhatsApp dashboard: less grey margin, more room inside the account card, smaller tiles */
+.dash .wbz-win.t-dashboard{padding:8px!important}
+.dash .wbd-acc{padding:clamp(12px,2.2vh,20px) 18px!important;--qr:clamp(58px,8.6vh,128px)!important}
+.dash .wbd-qrside{gap:7px!important}
+.dash .wbd-qrbtn .wbd-b{height:clamp(28px,4.2vh,36px)!important;padding-top:0!important;padding-bottom:0!important;font-size:12.5px!important}
+.dash .wbd-accinfo{gap:clamp(5px,1.1vh,10px)!important;justify-content:center!important}
+.dash .wbd-acch b{font-size:clamp(15px,1.9vh,18px)!important}
+.dash .wbd-tiles{gap:7px!important}
+.dash .wbd-tiles>div{padding:clamp(3px,.55vh,8px) 11px!important;min-height:0!important;border-radius:11px!important}
+.dash .wbd-tiles small{font-size:9.5px!important;letter-spacing:.06em}
+.dash .wbd-tiles b{font-size:clamp(12px,1.55vh,15px)!important;line-height:1.25!important}
+.dash .wbd-tiles{gap:clamp(4px,.8vh,8px)!important}
+.dash .wbd-acch small{font-size:clamp(10.5px,1.5vh,12.5px)!important}
+.dash .wbd-acch .wbd-pill{padding:4px 11px!important;font-size:11.5px!important}
+/* AI Chat Buddy: slim top bar (about half the height) */
+.dash .wba-hero{padding:7px 10px!important;gap:8px!important;border-radius:15px!important;flex-wrap:nowrap!important}
+.dash .wba-hero-bot{width:34px!important;height:34px!important;border-radius:11px!important;font-size:18px!important}
+.dash .wba-hero-bot i{width:10px!important;height:10px!important;border-width:2px!important}
+.dash .wba-hs{padding:5px 9px!important;gap:8px!important;border-radius:11px!important;flex:0 1 auto!important}
+.dash .wba-hs.key{flex:1 1 auto!important}
+.dash .wba-hs>em{width:20px!important;height:20px!important;font-size:10.5px!important}
+.dash .wba-hs>div{display:flex;align-items:center;gap:7px;min-width:0}
+.dash .wba-hs b{font-size:12.5px!important;white-space:nowrap}
+.dash .wba-hs small{display:block!important;-webkit-line-clamp:unset!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;font-size:11.5px!important}
+.dash .wba-hs.need{border-color:#fde68a!important;background:#fffdf3!important}
+.dash .wba-keyrow{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.dash .wba-keyrow>.wbz-btn{white-space:nowrap;flex:none}
+.dash .wba-keyin{margin:0!important;flex:1;min-width:150px;align-items:center}
+.dash .wba-keyin input{height:30px}
+.dash .wba-get{flex:none;font:800 11.5px Manrope,sans-serif;color:#15803d;white-space:nowrap}
+.dash .wba-kch{padding:0!important;flex:none}
+.dash .wba-hero-r{flex-direction:row!important;align-items:center!important;gap:8px!important;min-width:0}
+.dash .wba-hero-r>small{max-width:220px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+.dash .wba-hs.t small{max-width:120px}
+@media (max-width:1250px){.dash .wba-hero{flex-wrap:wrap!important}.dash .wba-hs.t{display:none}}
+
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -13024,4 +13089,12 @@ html[data-mode="dark"] .dash .wba-hs.key small a{color:#9fefbd !important}
 html[data-mode="dark"] .dash .wba-hs.bad{border-color:#712828 !important;background:#111827 !important}
 html[data-mode="dark"] .dash .wba-kbad{color:#ed8078 !important}
 html[data-mode="dark"] .dash .st-good{color:#9fefbd !important}
+html[data-mode="dark"] .dash .st-box{background:#111827 !important;border:1px solid #263247 !important}
+html[data-mode="dark"] .dash .st-boxh{border-bottom:1px solid #263247 !important}
+html[data-mode="dark"] .dash .st-boxh b{color:#b9dfcf !important}
+html[data-mode="dark"] .dash .st-boxh small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .st-ri{border-top:1px solid #263247 !important}
+html[data-mode="dark"] .dash .st-ri:hover{background:#24302a !important}
+html[data-mode="dark"] .dash .wba-hs.need{border-color:#716328 !important;background:#423a13 !important}
+html[data-mode="dark"] .dash .wba-get{color:#9fefbd !important}
 /* v223 DARK (generated) end */
