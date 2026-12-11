@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Robot from "./Robot.jsx";
 import { admin, ago, rootDomain, cachedAdminUsers, putAdminUsers } from "../lib.js";
 import { appUrl } from "../route.js";
+import { THEMES, mixHex } from "../theme.js";
 import { ACCESS_GROUPS } from "./parts.jsx";
 
 const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -14,7 +15,7 @@ const since = (t) => (t ? ago(t * 1000) : "never");
 const copy = (v) => { try { navigator.clipboard.writeText(v); } catch { /* old browser */ } };
 const Copy = ({ v }) => <button className="xs" onClick={() => copy(v)}>Copy</button>;
 const C = ({ v }) => <><code>{v}</code> <Copy v={v} /></>;
-const EMPTY = { name: "", product: "", logo: "", color: "#f5b301", color2: "#ffd35c", app_domain: "", sites_domain: "", owner_email: "", max_users: "", sub_limit: 5, support_email: "", whatsapp: "", active: true };
+const EMPTY = { name: "", product: "", logo: "", color: "#f5b301", color2: "#ffd35c", color3: "", app_domain: "", sites_domain: "", owner_email: "", max_users: "", sub_limit: 5, support_email: "", whatsapp: "", active: true };
 
 const TI = {
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" /><circle cx="17" cy="9" r="2.6" /><path d="M16 14.6c2.8.2 4.8 2 5.3 5" /></>,
@@ -473,17 +474,18 @@ function TenantForm({ t, owner = false, onDone, onCancel }) {
     </label>
     <div className="wl-logo-in"><input value={v.logo && v.logo.startsWith("data:") ? "" : v.logo || ""} onChange={set("logo")} placeholder="…or paste an https:// image link" />{v.logo && <button type="button" onClick={() => setV({ ...v, logo: "" })}>Remove</button>}</div></div>;
   /* theme colours: main = buttons, active menu, highlights · second = text & glows on the dark parts (e.g. "Upgrade to Pro") */
-  const PRESETS = [["Gold (default)", "#f5b301", "#ffd35c"], ["Green", "#10b981", "#6ee7b7"], ["Blue", "#2563eb", "#93c5fd"], ["Purple", "#7c3aed", "#c4b5fd"], ["Pink", "#db2777", "#f9a8d4"], ["Orange", "#ea580c", "#fdba74"], ["Red", "#dc2626", "#fca5a5"], ["Teal", "#0d9488", "#5eead4"]];
-  const c1 = v.color || "#f5b301", c2 = v.color2 || "#ffd35c";
+  const PRESETS = THEMES.map((t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n]);   /* v228: the builder's own themes */
+  const c1 = v.color || "#f5b301", c2 = v.color2 || "#ffd35c", c3 = /^#[0-9a-f]{6}$/i.test(v.color3 || "") ? v.color3 : "";
   const color = <div className="wl-f wl-theme">Theme colours
-    <div className="wl-presets">{PRESETS.map(([n, a, b]) => <button key={n} type="button" title={n} className={c1 === a && c2 === b ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b })}><i style={{ background: a }} /><i style={{ background: b }} /></button>)}</div>
+    <div className="wl-presets">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><i style={{ background: d }} /><i style={{ background: a }} /></button>)}</div>
     <div className="wl-two">
+      <label>Base colour<small>menu & buttons (empty = default)</small><div className="wl-col"><input type="color" value={c3 || "#121852"} onChange={set("color3")} /><input value={v.color3 || ""} placeholder="#121852" onChange={set("color3")} /></div></label>
       <label>Main colour<small>buttons, active menu, highlights</small><div className="wl-col"><input type="color" value={c1} onChange={set("color")} /><input value={v.color || ""} placeholder="#f5b301" onChange={set("color")} /></div></label>
       <label>Second colour<small>text & glows on the dark parts</small><div className="wl-col"><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2 || ""} placeholder="#ffd35c" onChange={set("color2")} /></div></label>
     </div>
     <div className="wl-mock"><div className="wl-mock-side"><span className="wl-mock-logo" style={{ background: c1 }} /><em style={{ color: c1 }}>● Domains</em><em>Projects</em><b style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</b></div>
       <div className="wl-mock-main"><span>Preview</span><button type="button" style={{ background: "#0d1324", color: c1 }}>🚀 Live</button><button type="button" style={{ background: c1, color: "#0d1324" }}>Use</button><i style={{ background: c2 }} /></div></div>
-    <button type="button" className="wl-reset" onClick={() => setV({ ...v, color: "#f5b301", color2: "#ffd35c" })}>Reset to default colours</button>
+    <button type="button" className="wl-reset" onClick={() => setV({ ...v, color: "#f5b301", color2: "#ffd35c", color3: "" })}>Reset to default colours</button>
   </div>;
   return (
     <div className="panel wl-form">

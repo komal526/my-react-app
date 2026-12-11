@@ -9560,9 +9560,7 @@ html .dash>nav.sb3 .sb3-grp:not(:first-child) a.sb3-ghl.on svg{color:var(--lb-y)
 @media (max-width:1250px){.dash .wfb-side{width:280px}.dash .wfb-find{width:160px}.dash .wfb-name{width:160px}.dash .wfb-tip{display:none}}
 @media (max-width:980px){.dash .wfl-starts{grid-template-columns:1fr}.dash .wfb-find{display:none}.dash .wft-b{grid-template-columns:1fr}.dash .wft-side{display:none}}
 
-@media (max-width:1560px){.dash .wbz-brand>div{display:none}}
 /* v227 — WhatsApp top bar fits: compact "Connected" pill on laptops */
-@media (max-width:1560px){.dash .wbz-conn2{font-size:0!important;gap:0!important;padding:8px!important}.dash .wbz-conn2 i{font-size:11px}}
 /* v227 — WhatsApp dashboard: lighter, compact ring cards */
 .dash .wbd{--rg:clamp(64px,calc(22vh - 70px),140px)!important}
 .dash .wbd-ring{padding:12px 8px 10px!important;justify-content:space-between;gap:6px;box-shadow:0 1px 2px rgba(16,35,27,.04)!important;border-color:#edf0ed!important}
@@ -9652,6 +9650,83 @@ html[data-mode="dark"] .dash .wbd-flist .bar{background:#1f2937!important}
 
 .dash .wfb-cv{overflow:clip!important}
 .dash .wfb-find input,.dash .wfb-find input:focus{border:0!important;box-shadow:none!important;outline:0!important;padding:0!important;height:auto!important;background:none!important}
+
+/* v228 — private invite: our themes, domain field, animated live preview */
+.pi-presets{gap:8px!important}
+.pi-presets button{align-items:center;gap:0;padding:4px 10px 4px 4px!important}
+.pi-presets button span{font:700 11px Manrope,sans-serif;color:#4a5070;margin-left:6px;white-space:nowrap}
+.pi-presets i+i{margin-left:-5px}
+.pi-cols{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.pi-cols input:not([type=color]){min-width:0;width:100%;font-size:12.5px!important;padding:9px 8px!important}
+.pi-cols input[type=color]{width:34px!important;height:36px!important}
+.pi-dom{display:flex;align-items:center;position:relative}
+.pi-dom i{position:absolute;left:12px;font-style:normal;font-size:14px;pointer-events:none}
+.pi-dom input{padding-left:36px!important;width:100%}
+.pi-app aside{background:linear-gradient(180deg,color-mix(in srgb,var(--c3,#0d1324) 82%,#000),color-mix(in srgb,var(--c3,#0d1324) 62%,#000))!important}
+.pi-hero{background:linear-gradient(120deg,var(--c3,#151a3d),color-mix(in srgb,var(--c3,#151a3d) 70%,var(--c1)))!important;position:relative;overflow:hidden}
+.pi-hero::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-50%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.18),transparent);animation:piShine 3.8s ease-in-out infinite 1.2s}
+@keyframes piShine{0%,60%{left:-50%}100%{left:130%}}
+.pi-hero button{animation:piPulse 2.4s ease-in-out infinite}
+@keyframes piPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c1) 55%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
+.pi-prevwrap{animation:piFloat 7s ease-in-out infinite}
+@keyframes piFloat{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.pi-prevwrap::before{content:"";position:absolute;inset:8% 6% 14%;z-index:-1;border-radius:30px;background:radial-gradient(closest-side,color-mix(in srgb,var(--c1) 45%,transparent),transparent);filter:blur(30px);animation:piGlow 5s ease-in-out infinite}
+@keyframes piGlow{0%,100%{opacity:.55;transform:scale(.95)}50%{opacity:.95;transform:scale(1.05)}}
+.pi-prev{animation:piIn .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes piIn{from{opacity:0;transform:perspective(1400px) rotateY(-12deg) translateY(16px)}}
+.pi-app aside em{animation:piFade .45s ease both;animation-delay:calc(.25s + var(--i,0) * .08s)}
+.pi-app aside em.on{position:relative;box-shadow:inset 3px 0 0 var(--c1)}
+@keyframes piFade{from{opacity:0;transform:translateX(-8px)}}
+.pi-tiles div{animation:piPop .5s cubic-bezier(.2,.9,.3,1.3) both;animation-delay:calc(.5s + var(--i,0) * .12s)}
+@keyframes piPop{from{opacity:0;transform:translateY(10px) scale(.94)}}
+.pi-tiles i{width:var(--w,50%);animation:piBar 1.1s cubic-bezier(.2,.8,.2,1) both;animation-delay:.9s}
+@keyframes piBar{from{width:0}}
+.pi-spark{position:relative;height:50px;border-radius:10px;background:#fff;border:1px solid #eceef5;overflow:hidden}
+.pi-spark svg{position:absolute;inset:4px 0 0;width:100%;height:calc(100% - 4px)}
+.pi-spark .a{fill:color-mix(in srgb,var(--c1) 16%,transparent)}
+.pi-spark .l{fill:none;stroke:var(--c1);stroke-width:2;stroke-dasharray:320;stroke-dashoffset:320;animation:piDraw 1.6s ease forwards 1s}
+@keyframes piDraw{to{stroke-dashoffset:0}}
+.pi-spark span{position:absolute;left:9px;top:6px;font-size:10.5px;color:#7c819f}.pi-spark b{color:#16a34a}
+.pi-steps li.on b{animation:piPulse 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.pi-prevwrap,.pi-prevwrap::before,.pi-hero::after,.pi-hero button,.pi-steps li.on b{animation:none}}
+/* v228 — sidebar: lines start right under the group icon, slimmer Dashboard pill, lighter type (Plus Jakarta Sans) */
+html .dash>nav.sb3 .sb3-tree{margin-left:14.75px!important}
+html .dash>nav.sb3 .sb3-grp:first-child .sb3-tree{margin-top:6px!important}
+html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:31px!important;border-radius:9px!important}
+html .dash>nav.sb3,html .dash>nav.sb3 .sb3-gh,html .dash>nav.sb3 .sb3-gh span,html .dash>nav.sb3 .sb3-item,html .dash>nav.sb3 .sb3-item.sub,html .dash>nav.sb3 .sb3-l,html .dash>nav.sb3 .sb3-name b,html .dash>nav.sb3 .sb3-up b,html .dash>nav.sb3 .sb3-user b{font-family:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important}
+html .dash>nav.sb3 .sb3-gh,html .dash>nav.sb3 .sb3-gh span{font-weight:600!important;font-size:12.8px!important;letter-spacing:.005em!important}
+html .dash>nav.sb3 .sb3-item,html .dash>nav.sb3 .sb3-item.sub{font-weight:400!important;font-size:12.6px!important;letter-spacing:.01em!important;color:rgba(255,255,255,.6)!important}
+html .dash>nav.sb3 .sb3-item.on,html .dash>nav.sb3 .sb3-item.sub.on{font-weight:500!important;color:var(--lb-y)!important}
+html .dash>nav.sb3 .sb3-item:hover{color:#fff!important}
+html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl,html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl span{font-weight:600!important}
+html .dash>nav.sb3 .sb3-name b{font-weight:700!important}
+/* v228 — WhatsApp top bar: name and "Connected" stay visible; everything slimmer so it fits */
+.dash .wbz-top{gap:12px!important}
+.dash .wbz-brand>div{display:block!important;min-width:0}
+.dash .wbz-brand b{font-size:15px!important;white-space:nowrap}
+.dash .wbz-conn2{font-size:12.5px!important;gap:7px!important;padding:7px 13px!important}
+@media (max-width:1560px){.dash .wbz-brand small{display:none!important}.dash .wbz-brand svg{width:34px;height:34px}.dash .wbz-nav button{padding:6px 8px!important;gap:5px!important}}
+@media (max-width:1400px){.dash .wbz-cl{display:none}.dash .wbz-brand b{font-size:13.5px!important}.dash .wbz-nav button svg{width:14px;height:14px}.dash .wbz-conn2{padding:7px 10px!important;font-size:12px!important}}
+@media (max-width:1250px){.dash .wbz-nav button svg{display:none!important}}
+.pi-lc{grid-template-columns:1fr!important;gap:14px!important}
+.pi-cols label small{white-space:nowrap}
+
+/* v227 dark fixes (hand-written, after the generated block) */
+html[data-mode="dark"] .dash .wbz-win{background:#0e1521!important;border-color:#263247!important}
+html[data-mode="dark"] .dash .wbz-win.t-flows{background:#111827!important}
+html[data-mode="dark"] .dash .wbd-acch b,html[data-mode="dark"] .dash .wbd-h b,html[data-mode="dark"] .dash .wbd-heat b,html[data-mode="dark"] .dash .wbd-heat strong,html[data-mode="dark"] .dash .wbd-tiles b,html[data-mode="dark"] .dash .wbd-flist .n b,html[data-mode="dark"] .dash .wbd-flist .v b,html[data-mode="dark"] .dash .wbd-fstats b{color:#e8edf3!important}
+html[data-mode="dark"] .dash .wft-phone,html[data-mode="dark"] .dash .wft-chat{background:#0b141a!important}
+html[data-mode="dark"] .dash .wft-ph,html[data-mode="dark"] .dash .wft-in{background:#202c33!important;border-color:#2a3942!important}
+html[data-mode="dark"] .dash .wft-ph b{color:#e9edef!important}
+html[data-mode="dark"] .dash .wft-m.bot .wft-tx,html[data-mode="dark"] .dash .wft-btn,html[data-mode="dark"] .dash .wft-media{background:#202c33!important;color:#e9edef!important}
+html[data-mode="dark"] .dash .wft-btn{color:#53bdeb!important}
+html[data-mode="dark"] .dash .wft-m.me .wft-tx{background:#005c4b!important;color:#e9edef!important}
+html[data-mode="dark"] .dash .wft-in input{background:#2a3942!important;color:#e9edef!important}
+html[data-mode="dark"] .dash .wft-hint{background:rgba(32,44,51,.8)!important;color:#aebac1!important}
+html[data-mode="dark"] .dash .wfb-cv{background-color:#0e1521!important;background-image:radial-gradient(circle,#263247 1px,transparent 1.2px)!important}
+html[data-mode="dark"] .dash .wfb-nav button,html[data-mode="dark"] .dash .wfb-nav span{color:#e5e9f0!important;background:none!important;border:0!important}
+html[data-mode="dark"] .dash .wfb-nav button:hover{background:#1f2937!important}
+html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}
 
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
@@ -12136,20 +12211,8 @@ html[data-mode="dark"] .dash .wqr-add{border-top:1px solid #263247 !important}
 html[data-mode="dark"] .dash .wqr-add input{border:1px solid #263247 !important}
 html[data-mode="dark"] .dash .wbi-tag.fl{background:#213a2d !important;color:#a1f7da !important}
 html[data-mode="dark"] .dash .wbi-btns span{color:#80d1f5 !important}
+html[data-mode="dark"] .dash .pi-presets button span{color:#abafc8 !important}
+html[data-mode="dark"] .dash .pi-spark{background:#111827 !important;border:1px solid #414658 !important}
+html[data-mode="dark"] .dash .pi-spark span{color:#a3adbf !important}
+html[data-mode="dark"] .dash .pi-spark b{color:#85eeac !important}
 /* v223 DARK (generated) end */
-/* v227 dark fixes (hand-written, after the generated block) */
-html[data-mode="dark"] .dash .wbz-win{background:#0e1521!important;border-color:#263247!important}
-html[data-mode="dark"] .dash .wbz-win.t-flows{background:#111827!important}
-html[data-mode="dark"] .dash .wbd-acch b,html[data-mode="dark"] .dash .wbd-h b,html[data-mode="dark"] .dash .wbd-heat b,html[data-mode="dark"] .dash .wbd-heat strong,html[data-mode="dark"] .dash .wbd-tiles b,html[data-mode="dark"] .dash .wbd-flist .n b,html[data-mode="dark"] .dash .wbd-flist .v b,html[data-mode="dark"] .dash .wbd-fstats b{color:#e8edf3!important}
-html[data-mode="dark"] .dash .wft-phone,html[data-mode="dark"] .dash .wft-chat{background:#0b141a!important}
-html[data-mode="dark"] .dash .wft-ph,html[data-mode="dark"] .dash .wft-in{background:#202c33!important;border-color:#2a3942!important}
-html[data-mode="dark"] .dash .wft-ph b{color:#e9edef!important}
-html[data-mode="dark"] .dash .wft-m.bot .wft-tx,html[data-mode="dark"] .dash .wft-btn,html[data-mode="dark"] .dash .wft-media{background:#202c33!important;color:#e9edef!important}
-html[data-mode="dark"] .dash .wft-btn{color:#53bdeb!important}
-html[data-mode="dark"] .dash .wft-m.me .wft-tx{background:#005c4b!important;color:#e9edef!important}
-html[data-mode="dark"] .dash .wft-in input{background:#2a3942!important;color:#e9edef!important}
-html[data-mode="dark"] .dash .wft-hint{background:rgba(32,44,51,.8)!important;color:#aebac1!important}
-html[data-mode="dark"] .dash .wfb-cv{background-color:#0e1521!important;background-image:radial-gradient(circle,#263247 1px,transparent 1.2px)!important}
-html[data-mode="dark"] .dash .wfb-nav button,html[data-mode="dark"] .dash .wfb-nav span{color:#e5e9f0!important;background:none!important;border:0!important}
-html[data-mode="dark"] .dash .wfb-nav button:hover{background:#1f2937!important}
-html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}

@@ -37,6 +37,9 @@ export function themeVars(t, dark = false) {
 }
 
 const tenantColours = () => !!(window.LB_TENANT && window.LB_TENANT.color);
+/* v228: a white-label workspace that picked one of our themes also has a base colour (color3) → the whole theme is theirs */
+const tenantTheme = () => { const T = window.LB_TENANT; return T && HEX.test(T.color3 || "") && HEX.test(T.color || "") ? { id: "brand", name: "Brand", n: T.color3, y: T.color } : null; };
+export const mixHex = (a, b, t) => mix(a, b, t);
 let CUR = null, CFG = null;
 export const currentTheme = () => CUR;
 
@@ -53,9 +56,10 @@ const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...((CFG && CF
 
 /* put the theme on <html> (or take it off for a white-label workspace) */
 export function applyTheme(t) {
-  CUR = t; const st = document.documentElement.style;
-  const v = themeVars(t, getMode() === "dark");
-  Object.keys(v).forEach((k) => (tenantColours() && !/--lb-sb/.test(k) ? st.removeProperty(k) : st.setProperty(k, v[k])));
+  CUR = t; const st = document.documentElement.style, tt = tenantTheme();
+  const v = themeVars(tt || t, getMode() === "dark");
+  if (tt && HEX.test(window.LB_TENANT.color2 || "")) v["--lb-y2"] = window.LB_TENANT.color2;
+  Object.keys(v).forEach((k) => (tenantColours() && !tt && !/--lb-sb/.test(k) ? st.removeProperty(k) : st.setProperty(k, v[k])));
   document.documentElement.dataset.theme = tenantColours() ? "brand" : t.id;
   window.dispatchEvent(new CustomEvent("lb-theme", { detail: t }));
 }

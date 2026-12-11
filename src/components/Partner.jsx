@@ -5,27 +5,29 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultServerUrl, rootDomain } from "../lib.js";
 import { BRAND } from "../brand.js";
+import { THEMES, mixHex } from "../theme.js";
 
 const call = async (action, body = {}) => {
   const r = await fetch(defaultServerUrl(), { method: "POST", body: JSON.stringify({ action, ...body }) });
   const j = await r.json().catch(() => ({})); if (!j.ok) throw new Error(j.error || "Server error (" + r.status + ")"); return j;
 };
 const clean = (v) => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
-const PRESETS = [["Gold", "#f5b301", "#ffd35c"], ["Green", "#10b981", "#6ee7b7"], ["Blue", "#2563eb", "#93c5fd"], ["Purple", "#7c3aed", "#c4b5fd"], ["Pink", "#db2777", "#f9a8d4"], ["Orange", "#ea580c", "#fdba74"], ["Red", "#dc2626", "#fca5a5"], ["Teal", "#0d9488", "#5eead4"]];
+/* v228: the same colour themes as the builder itself (base colour + highlight) — they can change them later */
+const PRESETS = THEMES.map((t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n]);
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const codeFromUrl = () => { try { return new URLSearchParams(location.search).get("i") || (location.hash.match(/^#\/partner\/([a-f0-9]{24})/) || [])[1] || ""; } catch { return ""; } };
 
 export default function Partner() {
   const code = useRef(codeFromUrl()).current, t0 = useRef(Date.now());
   const [info, setInfo] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(null), [show, setShow] = useState(false), [drag, setDrag] = useState(false);
-  const [v, setV] = useState({ brand: "", app_domain: "", email: "", password: "", logo: "", color: "#f5b301", color2: "#ffd35c", website: "" });
+  const [v, setV] = useState({ brand: "", app_domain: "", email: "", password: "", logo: "", color: PRESETS[0][1], color2: PRESETS[0][2], color3: PRESETS[0][3], website: "" });
   useEffect(() => {
     document.title = "Set up your own builder";
     call("partner_info", { code }).then((r) => { setInfo(r); if (r.email) setV((x) => ({ ...x, email: r.email })); }).catch((e) => setInfo({ state: "error", msg: e.message }));
   }, [code]);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const app = clean(v.app_domain), root = app ? rootDomain(app) : "";
-  const c1 = HEX.test(v.color) ? v.color : "#f5b301", c2 = HEX.test(v.color2) ? v.color2 : "#ffd35c";
+  const c1 = HEX.test(v.color) ? v.color : "#f5b301", c2 = HEX.test(v.color2) ? v.color2 : "#ffd35c", c3 = HEX.test(v.color3) ? v.color3 : "#121852";
   /* any picture → a crisp 256 px PNG (small enough to save) */
   const logoFile = (f) => {
     if (!f) return; setErr("");
@@ -38,16 +40,15 @@ export default function Partner() {
   };
   const go = async (e) => {
     e.preventDefault(); setErr("");
-    if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(app)) return setErr("Builder address: type a domain like app.yourbrand.com");
-    if (app === root) return setErr(`Use a sub-address like app.${root} — ${root} itself usually already shows your website.`);
-    if (!HEX.test(v.color) || !HEX.test(v.color2)) return setErr("Colours must look like #f5b301");
+    if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(app)) return setErr("Your domain: type it like yourbrand.com");
+    if (!HEX.test(v.color) || !HEX.test(v.color2) || !HEX.test(v.color3)) return setErr("Colours must look like #f5b301");
     setBusy(true);
     try { setDone(await call("partner_signup", { ...v, code, app_domain: app, sites_domain: root, t0: t0.current })); } catch (x) { setErr(x.message); }
     setBusy(false);
   };
 
   if (!info) return <div className="boot"><span className="pub-spin" /></div>;
-  const shell = (body) => <div className="pi-page" style={{ "--c1": c1, "--c2": c2 }}><div className="pi-bg" /><div className="pi-top"><span className="pi-mark">✦</span>Private invite</div>{body}</div>;
+  const shell = (body) => <div className="pi-page" style={{ "--c1": c1, "--c2": c2, "--c3": c3 }}><div className="pi-bg" /><div className="pi-top"><span className="pi-mark">✦</span>Private invite</div>{body}</div>;
   if (info.state !== "ok") {
     const M = { used: ["🔒", "This invite has already been used", "Each invite link works for one builder only. If you need another one, ask the person who sent it."], expired: ["⌛", "This invite has expired", "Ask the person who sent it for a new link."], setup: ["🛠", "Not ready yet", "Sign-ups aren't switched on on this server yet. Please try again later."], missing: ["🔗", "This link isn't valid", "Please open the exact link you were sent — every invite is personal."], error: ["⚠", "Couldn't open the invite", info.msg || "Please try again."] }[info.state] || ["🔗", "This link isn't valid", ""];
     return shell(<div className="pi-closed"><span>{M[0]}</span><h1>{M[1]}</h1><p>{M[2]}</p>{BRAND.email && <a href={"mailto:" + BRAND.email}>{BRAND.email}</a>}</div>);
@@ -67,15 +68,15 @@ export default function Partner() {
             <div className="pi-sec"><span>A</span><b>About your builder</b></div>
             <div className="pi-g2">
               <label>Brand name<input required maxLength={60} value={v.brand} onChange={set("brand")} placeholder="ABC Sites" /></label>
-              <label>Your address for the builder<input required value={v.app_domain} onChange={set("app_domain")} placeholder="app.yourbrand.com" />
-                <small>{app && app !== root ? <>Customers log in at <b>{app}</b> · their sites: <b>name.{root}</b></> : "A NEW address like app.yourbrand.com — not one that already shows a website."}</small></label>
+              <label>Your domain<span className="pi-dom"><i>🌐</i><input required value={v.app_domain} onChange={set("app_domain")} placeholder="yourbrand.com" autoCapitalize="off" spellCheck={false} /></span>
+                <small>{app ? <>Customers log in at <b>{app}</b> · their sites: <b>name.{root}</b>{app === root && <><br />If {root} already shows your website, use <b>app.{root}</b> instead.</>}</> : "The domain your customers will open — like yourbrand.com or app.yourbrand.com."}</small></label>
             </div>
             <div className="pi-sec"><span>B</span><b>Your login</b></div>
             <div className="pi-g2">
               <label>Login email<input required type="email" value={v.email} onChange={set("email")} readOnly={!!info.email} className={info.email ? "lock" : ""} placeholder="owner@yourbrand.com" autoComplete="email" />{info.email && <small>🔒 This invite is for this email.</small>}</label>
               <label>Password<span className="pi-pw"><input required minLength={8} type={show ? "text" : "password"} value={v.password} onChange={set("password")} placeholder="At least 8 characters" autoComplete="new-password" /><button type="button" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button></span></label>
             </div>
-            <div className="pi-sec"><span>C</span><b>Logo &amp; colours</b><small>optional</small></div>
+            <div className="pi-sec"><span>C</span><b>Logo &amp; colours</b><small>optional · you can change them later</small></div>
             <div className="pi-lc">
               <div className="pi-logo">
                 <label className={"pi-drop" + (drag ? " on" : "")} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); logoFile(e.dataTransfer.files[0]); }}>
@@ -85,10 +86,11 @@ export default function Partner() {
                 <div className="pi-lin"><input value={v.logo.startsWith("data:") ? "" : v.logo} onChange={set("logo")} placeholder="…or paste an https:// image link" />{v.logo && <button type="button" onClick={() => setV({ ...v, logo: "" })}>Remove</button>}</div>
               </div>
               <div className="pi-theme">
-                <div className="pi-presets">{PRESETS.map(([n, a, b]) => <button key={n} type="button" title={n} className={c1 === a && c2 === b ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b })}><i style={{ background: a }} /><i style={{ background: b }} /></button>)}</div>
+                <div className="pi-presets">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><i style={{ background: d }} /><i style={{ background: a }} /><span>{n}</span></button>)}</div>
                 <div className="pi-cols">
-                  <label>Main colour<small>buttons, menu, highlights</small><span><input type="color" value={c1} onChange={set("color")} /><input value={v.color} onChange={set("color")} /></span></label>
-                  <label>Second colour<small>glows on dark parts</small><span><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2} onChange={set("color2")} /></span></label>
+                  <label>Base colour<small>menu & buttons</small><span><input type="color" value={c3} onChange={set("color3")} /><input value={v.color3} onChange={set("color3")} /></span></label>
+                  <label>Highlight<small>active items, badges</small><span><input type="color" value={c1} onChange={set("color")} /><input value={v.color} onChange={set("color")} /></span></label>
+                  <label>Glow<small>on the dark parts</small><span><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2} onChange={set("color2")} /></span></label>
                 </div>
               </div>
             </div>
@@ -99,15 +101,16 @@ export default function Partner() {
         </div>
 
         {/* live preview of THEIR builder */}
-        <div className="pi-prevwrap"><div className="pi-prev">
-          <div className="pi-bar"><i /><i /><i /><span>🔒 {app || "app.yourbrand.com"}</span></div>
+        <div className="pi-prevwrap"><div className="pi-prev" key={c1 + c3}>
+          <div className="pi-bar"><i /><i /><i /><span>🔒 {app || "yourbrand.com"}</span></div>
           <div className="pi-app">
             <aside><div className="pi-brand"><span className="pi-lg" style={{ background: v.logo ? "#fff" : c1 }}>{v.logo ? <img src={v.logo} alt="" /> : initial}</span><b>{brand}</b></div>
-              <em className="on">● Dashboard</em><em>Projects</em><em>Leads</em><em>Forms</em><em>Domains</em>
+              {["Dashboard", "Projects", "Leads", "Forms", "Domains"].map((x, i) => <em key={x} className={i === 0 ? "on" : ""} style={{ "--i": i }}>{x}</em>)}
               <div className="pi-up" style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</div></aside>
             <main><small>Good morning 👋</small><h3>Create pages that sell</h3>
               <div className="pi-hero"><b>Launch a landing page</b><button type="button">+ New project</button></div>
-              <div className="pi-tiles">{["Projects", "Leads", "Views"].map((t, i) => <div key={t}><small>{t}</small><b>{[12, 48, "2.4k"][i]}</b><i style={{ width: [60, 80, 45][i] + "%" }} /></div>)}</div>
+              <div className="pi-tiles">{["Projects", "Leads", "Views"].map((t, i) => <div key={t} style={{ "--i": i }}><small>{t}</small><b>{[12, 48, "2.4k"][i]}</b><i style={{ "--w": [60, 80, 45][i] + "%" }} /></div>)}</div>
+              <div className="pi-spark"><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path className="a" d="M0 40 C20 36 30 30 45 31 S70 20 85 22 S115 10 130 14 S165 4 200 6 L200 46 L0 46Z" /><path className="l" d="M0 40 C20 36 30 30 45 31 S70 20 85 22 S115 10 130 14 S165 4 200 6" /></svg><span>Leads this week <b>+38%</b></span></div>
               <div className="pi-sites"><span>🌐 shop.{root || "yourbrand.com"}</span><span>🌐 offer.{root || "yourbrand.com"}</span></div>
             </main>
           </div>

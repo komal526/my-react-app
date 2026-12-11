@@ -46,11 +46,15 @@ foreach ($tenants as $tid => $t) {
   $h = (string)@file_get_contents($ROOT . '/index.html');
   $name = !empty($t['product']) ? $t['product'] : (!empty($t['name']) ? $t['name'] : 'Website Builder');
   $e = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
-  $pub = array('id' => $tid, 'name' => isset($t['name']) ? $t['name'] : '', 'product' => $name, 'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '',
+  $pub = array('id' => $tid, 'name' => isset($t['name']) ? $t['name'] : '', 'product' => $name, 'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '', 'color3' => isset($t['color3']) ? $t['color3'] : '',
     'support_email' => isset($t['support_email']) ? $t['support_email'] : '', 'whatsapp' => isset($t['whatsapp']) ? $t['whatsapp'] : '', 'sites_domain' => isset($t['sites_domain']) ? $t['sites_domain'] : '');
   $inj = '<script>window.LB_TENANT=' . json_encode($pub, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) . '</script>';
   $c1 = preg_match('/^#[0-9a-fA-F]{6}$/', isset($t['color']) ? $t['color'] : '') ? $t['color'] : ''; $c2 = preg_match('/^#[0-9a-fA-F]{6}$/', isset($t['color2']) ? $t['color2'] : '') ? $t['color2'] : $c1;
-  if ($c1) $inj .= '<style>:root{--lb-y:' . $c1 . ';--lb-y2:' . $c2 . ';--lb-yr:' . implode(',', array_map('hexdec', str_split(substr($c1, 1), 2))) . '}</style>';
+  $c3 = preg_match('/^#[0-9a-fA-F]{6}$/', isset($t['color3']) ? $t['color3'] : '') ? $t['color3'] : '';
+  $rgb = function ($h) { return array_map('hexdec', str_split(substr($h, 1), 2)); };
+  $dk = function ($h, $k) use ($rgb) { return '#' . implode('', array_map(function ($v) use ($k) { return str_pad(dechex((int)round($v * (1 - $k))), 2, '0', STR_PAD_LEFT); }, $rgb($h))); };
+  $base = $c3 ? '--lb-n:' . $c3 . ';--lb-n2:' . $dk($c3, .22) . ';--lb-nr:' . implode(',', $rgb($c3)) . ';--lb-n2r:' . implode(',', $rgb($dk($c3, .22))) . ';--lb-sb:' . $dk($c3, .3) . ';--lb-sb2:' . $dk($dk($c3, .3), .35) . ';' : '';   /* v228: the workspace's own theme base colour */
+  if ($c1) $inj .= '<style>:root{' . $base . '--lb-y:' . $c1 . ';--lb-y2:' . $c2 . ';--lb-yr:' . implode(',', $rgb($c1)) . '}</style>';
   $h = preg_replace('#<title>[^<]*</title>#', '<title>' . $e($name) . '</title>', $h, 1);
   $h = str_replace('LaunchBuilder', $e($name), preg_replace('/<!--.*?-->/s', '', $h));
   if (!empty($t['logo'])) $h = preg_replace('#<link rel="icon"[^>]*>#', '<link rel="icon" href="' . $e($t['logo']) . '">', $h);

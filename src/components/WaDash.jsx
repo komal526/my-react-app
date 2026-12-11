@@ -65,9 +65,11 @@ const Robot = () => (
 );
 
 
-export default function WaDash({ me, go }) {
-  const [d, setD] = useState(null), [copied, setCopied] = useState(false), [flows, setFlows] = useState(null);
-  useEffect(() => { wb("flows").then((r) => setFlows(r.flows || [])).catch(() => setFlows([])); }, []);   /* v227 */
+const STAGES = [["New Lead", "user"], ["Contacted", "chat"], ["Interested", "star"], ["Follow-up", "cal"], ["Converted", "check"]];
+const rankOf = (l) => (l.status === "won" ? 4 : l.status === "qualified" ? (l.fu || (l.fuLog && l.fuLog.length) ? 3 : 2) : l.status === "contacted" || l.status === "lost" ? 1 : 0);
+
+export default function WaDash({ me, go, leads = [] }) {
+  const [d, setD] = useState(null), [copied, setCopied] = useState(false)
   useEffect(() => { const ld = () => wb("dash").then((r) => setD(r.d)).catch(() => setD((x) => x || {})); ld(); const t = setInterval(() => { if (!document.hidden) ld(); }, 20000); return () => clearInterval(t); }, []);
   const x = d || {};
   const digits = String(me.display || "").replace(/\D/g, "");
@@ -77,13 +79,18 @@ export default function WaDash({ me, go }) {
   const ago = (t) => { if (!t) return "Not yet"; const s = Date.now() / 1000 - t; return s < 90 ? "Just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t * 1000).toLocaleDateString(); };
   const dlQr = () => { const n = qr.n, s = 12, cv = document.createElement("canvas"); cv.width = cv.height = n * s; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, n * s, n * s); g.fillStyle = "#111"; qr.d.split("M").filter(Boolean).forEach((p) => { const [a, b] = p.split(/[ h]/).map(Number); g.fillRect(a * s, b * s, s, s); }); const el = document.createElement("a"); el.href = cv.toDataURL("image/png"); el.download = "whatsapp-qr-" + digits + ".png"; el.click(); };
 
+  /* lead follow-up funnel from Leads CRM */
+  const fun = useMemo(() => {
+    const n = STAGES.map((_, i) => leads.filter((l) => rankOf(l) >= i).length);
+    const moved = n.map((v, i) => (i === 0 ? null : n[i - 1] ? Math.round((v / n[i - 1]) * 1000) / 10 : 0));
+    let worst = 1; moved.forEach((m, i) => { if (i > 0 && m !== null && m < moved[worst]) worst = i; });
+    return { n, moved, worst, conv: n[0] ? Math.round((n[4] / n[0]) * 1000) / 10 : 0 };
+  }, [leads]);
   const hw = (x.hot || 0) + (x.warm || 0) + (x.cold || 0) || 1;
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
   const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0]];
-  const fl = flows || [], live = fl.filter((f) => f.on), runs = fl.reduce((n, f) => n + ((f.stats && f.stats.runs) || 0), 0), done = fl.reduce((n, f) => n + ((f.stats && f.stats.done) || 0), 0), inNow = fl.reduce((n, f) => n + (f.live || 0), 0);
-  const top = fl.slice().sort((a, b) => (b.on - a.on) || (((b.stats && b.stats.runs) || 0) - ((a.stats && a.stats.runs) || 0))).slice(0, 4), maxR = Math.max(1, ...top.map((f) => (f.stats && f.stats.runs) || 0));
 
   return (
     <div className="wbd">
@@ -148,26 +155,20 @@ export default function WaDash({ me, go }) {
           </div>
         </div>
       </div>
-      <div className="wbd-fun wbd-flw">
-        <div className="wbd-h"><span className="wbd-hi"><I n="flow" s={18} /></span><div><b>Chat Flows</b><small>{fl.length ? `${live.length} live · ${fl.length - live.length} draft` : "Automatic chats with buttons, lists and questions"}</small></div><button className="wbd-fnew" onClick={() => go("flows")}><I n="plus" s={14} />New flow</button></div>
-        <div className="wbd-fstats">
-          <div><b>{runs.toLocaleString("en-IN")}</b><small>Started</small></div>
-          <div><b>{done.toLocaleString("en-IN")}</b><small>Finished</small></div>
-          <div><b>{runs ? Math.round((done / runs) * 100) : 0}%</b><small>Completion</small></div>
-          <div><b>{inNow}</b><small>In a flow now</small></div>
+      <div className="wbd-fun">
+        <div className="wbd-h"><span className="wbd-hi"><I n="funnel" s={18} /></span><div><b>Lead Follow-up Funnel</b><small>{fun.n[0] ? <><em>Biggest drop:</em> {STAGES[fun.worst - 1][0]} → {STAGES[fun.worst][0]}, only {fun.moved[fun.worst]}% move on</> : "Leads from your forms appear here"}</small></div><span className="wbd-conv"><b>{fun.conv}%</b><small>Overall<br />conversion</small></span></div>
+        <div className="wbd-stg">{STAGES.map(([l, ic]) => <span key={l}><i><I n={ic} s={14} /></i>{l}</span>)}</div>
+        <div className="wbd-shape">
+          <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>{["#cdf4dc", "#95e6b6", "#3fd681", "#16a57f", "#0b5e46"].map((c, i) => <linearGradient key={i} id={"fz" + i} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c} stopOpacity=".88" /><stop offset=".5" stopColor={c} /><stop offset="1" stopColor={c} stopOpacity=".9" /></linearGradient>)}</defs>
+            {(() => { /* one smooth outline (gentle waves between stages), cut into 5 coloured parts */
+              const K = [0, 4, 10, 18, 22, 23], top = (x) => { const i = Math.min(4, Math.floor(x / 100)), u = (x - i * 100) / 100; return K[i] + (K[i + 1] - K[i]) * (1 - Math.cos(Math.PI * u)) / 2; };
+              return [0, 1, 2, 3, 4].map((i) => { const pts = []; for (let x = i * 100; x <= i * 100 + 100; x += 4) pts.push([x, top(x)]); const up = pts.map(([x, y]) => `${x},${y.toFixed(2)}`).join(" L"), dn = pts.slice().reverse().map(([x, y]) => `${x},${(100 - y).toFixed(2)}`).join(" L");
+                return <path key={i} fill={`url(#fz${i})`} d={`M${up} L${dn} Z`} />; }); })()}
+          </svg>
+          {fun.n.map((v, i) => <div key={i} className={"s" + i}><b>{v.toLocaleString("en-IN")}</b><small>{fun.n[0] ? Math.round((v / fun.n[0]) * 1000) / 10 : 0}% of leads</small></div>)}
         </div>
-        {flows === null ? <div className="wbd-fempty">Loading…</div> : top.length ? (
-          <div className="wbd-flist">{top.map((f) => { const st = (f.nodes || []).find((n) => n.type === "start"), r = (f.stats && f.stats.runs) || 0, dn = (f.stats && f.stats.done) || 0; return (
-            <button key={f.id} onClick={() => go("flows")}>
-              <i className={f.on ? "on" : ""}><I n="flow" s={15} /></i>
-              <span className="n"><b>{f.name}</b><small>{st ? (st.data.trig === "first" ? "First message" : st.data.trig === "any" ? "Any message" : "Keyword: " + (st.data.kw || "—")) : ""}</small></span>
-              <span className="bar"><s style={{ width: (r / maxR) * 100 + "%" }} /><s className="d" style={{ width: (dn / maxR) * 100 + "%" }} /></span>
-              <span className="v"><b>{r}</b><small>{dn} done</small></span>
-              <em className={f.on ? "live" : ""}>{f.on ? "Live" : "Draft"}</em>
-            </button>); })}</div>
-        ) : (
-          <div className="wbd-fempty"><span>No flows yet — greet new chats with buttons, or capture leads with questions.</span><button onClick={() => go("flows")}>Build your first flow →</button></div>
-        )}
+        <div className="wbd-mv">{fun.moved.map((m, i) => <span key={i} className={i === fun.worst && i > 0 ? "bad" : ""}>{i === 0 ? "Start" : `${i === fun.worst ? "↓" : "→"} ${m}% moved on`}</span>)}</div>
       </div>
     </div>
   );

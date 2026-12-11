@@ -554,10 +554,10 @@ if ($act === 'partner_signup') {
     if (isset($ot['owner_email']) && $ot['owner_email'] === $em) { lb_unlock($LK); $PF('This email already has a workspace. Log in at https://' . $ot['app_domain']); }
   }
   $id = trim(preg_replace('/[^a-z0-9-]+/', '-', strtolower($brand)), '-') ?: 'ws'; $b0 = $id; $i = 2; while (isset($tn[$id])) $id = $b0 . '-' . $i++;
-  $col = isset($d['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color']) ? (string)$d['color'] : '#f5b301'; $col2 = isset($d['color2']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color2']) ? (string)$d['color2'] : '#ffd35c';
+  $col = isset($d['color']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color']) ? (string)$d['color'] : '#f5b301'; $col2 = isset($d['color2']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color2']) ? (string)$d['color2'] : '#ffd35c'; $col3 = isset($d['color3']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$d['color3']) ? (string)$d['color3'] : '';
   $t = array('name' => $brand, 'product' => $brand, 'app_domain' => $app, 'sites_domain' => $sites, 'owner_email' => $em, 'owner_name' => $nm,
     'support_email' => filter_var(isset($d['support_email']) ? $d['support_email'] : '', FILTER_VALIDATE_EMAIL) ? strtolower($d['support_email']) : $em,
-    'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => $col2, 'logo' => $logo, 'invite' => $icode,
+    'whatsapp' => preg_replace('/[^0-9+]/', '', clean_str(isset($d['whatsapp']) ? $d['whatsapp'] : '', 20)), 'color' => $col, 'color2' => $col2, 'color3' => $col3, 'logo' => $logo, 'invite' => $icode,
     'max_users' => $P['max_users'], 'site_limit' => $P['site_limit'], 'dom_limit' => $P['dom_limit'], 'sub_limit' => $P['sub_limit'],
     'active' => empty($P['approve']), 'pending' => !empty($P['approve']), 'by' => ($REQ ? 'request link' : 'public link'), 'created' => $now, 'updated' => $now);
   /* the owner's login — created ready to use (no confirmation email) */
@@ -2171,7 +2171,7 @@ if ($act === 'adm_tenant_save') {
     if (!$okL) fail('Logo: that picture could not be used — try another image, or paste an https:// image link.');
     $cur['logo'] = $lg;
   }
-  foreach (array('color', 'color2') as $ck) if (isset($in[$ck])) { $cv = trim((string)$in[$ck]); if ($cv !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $cv)) fail('Colors must look like #f5b301'); $cur[$ck] = $cv; }
+  foreach (array('color', 'color2', 'color3') as $ck) if (isset($in[$ck])) { $cv = trim((string)$in[$ck]); if ($cv !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $cv)) fail('Colors must look like #f5b301'); $cur[$ck] = $cv; }
   if ($OWN_T === null) {   /* admin-only fields */
     $str('name', 80); if (empty($cur['name'])) fail('Give the workspace a name.');
     foreach (array('app_domain', 'sites_domain') as $dk) if (isset($in[$dk])) {

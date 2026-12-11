@@ -81,7 +81,7 @@ function lb_tenant_for_host($DATA, $host) {
 function lb_tenant_public($id, $t) {
   if (!$t) return null;
   return array('id' => $id, 'name' => isset($t['name']) ? $t['name'] : '', 'product' => !empty($t['product']) ? $t['product'] : (isset($t['name']) ? $t['name'] : ''),
-    'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '',
+    'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '', 'color3' => isset($t['color3']) ? $t['color3'] : '',
     'support_email' => isset($t['support_email']) ? $t['support_email'] : '', 'whatsapp' => isset($t['whatsapp']) ? $t['whatsapp'] : '',
     'app_domain' => isset($t['app_domain']) ? $t['app_domain'] : '', 'sites_domain' => isset($t['sites_domain']) ? $t['sites_domain'] : '', 'active' => !isset($t['active']) || !empty($t['active']));
 }
