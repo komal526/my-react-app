@@ -108,7 +108,7 @@ function wbf_in($p, $txt, $bid) {
   wbf_exec($p, $f, $next, array('message' => mb_substr($txt, 0, 500)));
   return true;
 }
-function wbf_send($p, $kind, $data, $f) { list(, $err) = wb_deliver($p, $kind, $data, 'flow'); return $err; }
+function wbf_send($p, $kind, $data, $f) { list(, $err) = wb_deliver($p, $kind, $data, 'flow'); if ($err !== '' && $err !== null) { wb_err_log('flow', '“' . (isset($f['name']) ? $f['name'] : 'Flow') . '”: WhatsApp did not send a step — ' . $err); } return $err; }
 function wbf_stat($id, $k) { jmutate(wb_dir() . '/flowstats.json', array(), function (&$a) use ($id, $k) { if (!isset($a[$id])) $a[$id] = array(); $a[$id][$k] = (isset($a[$id][$k]) ? $a[$id][$k] : 0) + 1; $a[$id]['last'] = time(); }); }
 function wbf_done($p, $f, $why) { wb_conv($p, function (&$x) { unset($x['fl']); }); if ($why === 'end') wbf_stat($f['id'], 'done'); }
 /* run nodes from $id until the flow waits (question, buttons, delay) or ends. $resend = send the waiting node again */
@@ -136,7 +136,11 @@ function wbf_exec($p, $f, $id, $vars, $resend = false) {
         $wait = $isB ? 'btn' : 'list'; break;
       case 'cta':
         $ia = array('type' => 'cta_url', 'body' => array('text' => mb_substr($t('text'), 0, 1024) ?: ' '), 'action' => array('name' => 'cta_url', 'parameters' => array('display_text' => mb_substr($t('label', 'Open'), 0, 20), 'url' => isset($d['url']) ? $d['url'] : '')));
-        wbf_send($p, 'ia', array('payload' => array('type' => 'interactive', 'interactive' => $ia), 'tx' => $t('text') . "\n🔗 " . $t('label', 'Open') . ': ' . (isset($d['url']) ? $d['url'] : '')), $f); break;
+        $plain = trim($t('text') . "\n" . (isset($d['url']) ? $d['url'] : ''));
+        if (!preg_match('#^https?://[^\s.]+\.[^\s]+$#i', isset($d['url']) ? trim($d['url']) : '')) { if ($t('text') !== '') wbf_send($p, 'text', array('text' => mb_substr($t('text'), 0, 4096)), $f); break; }   /* v237: no proper link yet → just the message */
+        $er = wbf_send($p, 'ia', array('payload' => array('type' => 'interactive', 'interactive' => $ia), 'tx' => $t('text') . "\n🔗 " . $t('label', 'Open') . ': ' . (isset($d['url']) ? $d['url'] : '')), $f);
+        if ($er !== '' && $er !== null) wbf_send($p, 'text', array('text' => mb_substr($plain, 0, 4096)), $f);   /* WhatsApp refused the button → send the link as normal text */
+        break;
       case 'template':
         $body = array(); foreach (isset($d['vars']) && is_array($d['vars']) ? $d['vars'] : array() as $v) $body[] = wbf_fill(is_array($v) ? (isset($v['v']) ? $v['v'] : '') : $v, $vars, $cv);
         wbf_send($p, 'template', array('name' => isset($d['name']) ? $d['name'] : '', 'lang' => isset($d['lang']) ? $d['lang'] : 'en', 'body' => $body), $f); break;

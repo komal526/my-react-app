@@ -28,6 +28,8 @@ export default function WaFlows(props) {
   const [flows, setFlows] = useState(null), [err, setErr] = useState(""), [edit, setEdit] = useState(null), [busy, setBusy] = useState("");
   const load = useCallback(() => wb("flows").then((r) => { setFlows(r.flows || []); setErr(""); }).catch((e) => { setErr(e.message); setFlows((f) => f || []); }), []);
   useEffect(() => { load(); }, [load]);
+  const [hideT, setHideT] = useState(() => { try { return +localStorage.getItem("lb_wfl_errhide") || 0; } catch { return 0; } });
+  const fe0 = props.me && props.me.flow_err, fe = fe0 && fe0.t !== hideT && Date.now() / 1000 - fe0.t < 172800 ? fe0 : null;
   const open = (f) => setEdit(clone(f));
   const create = (kind) => { const s = starter(kind); open({ id: uid("f"), on: false, ...s, isNew: true }); };
   const dup = async (f) => { setBusy(f.id); try { const c = clone(f); c.id = uid("f"); c.name = (f.name + " (copy)").slice(0, 80); c.on = false; await wb("flow_save", { flow: c }); await load(); } catch (e) { setErr(e.message); } setBusy(""); };
@@ -44,6 +46,8 @@ export default function WaFlows(props) {
         <button className="wfl-btn go" onClick={() => create("blank")}><Ic n="plus" />New flow</button>
       </div>
       {err && <div className="wfl-err"><Ic n="warn" s={15} /><span>{err}</span><button onClick={() => setErr("")} aria-label="Close"><Ic n="x" s={14} /></button></div>}
+      {fe && <div className="wfl-err soft"><Ic n="warn" s={15} /><span><b>Last problem with a flow ({ago(fe.t)}):</b> {fe.m}</span><button onClick={() => { try { localStorage.setItem("lb_wfl_errhide", String(fe.t)); } catch { /* */ } setHideT(fe.t); }} aria-label="Hide"><Ic n="x" s={14} /></button></div>}
+      <div className="wfl-how"><b>How a flow runs:</b><span><em>1</em>Customer sends a Start word, e.g. “hi”</span><span><em>2</em>Flow is <i>● Live</i></span><span><em>3</em>Steps go out in order</span><span><em>4</em>No flow matches → AI replies</span></div>
       <div className="wfl-starts">
         <span className="wfl-lbl">Start from a ready flow</span>
         {[["welcome", "Welcome menu", "Greets new chats with 3 buttons: pricing, demo, talk to us", "reply", "#059669"], ["lead", "Lead capture", "Keyword “price” → asks name & need → saves the lead → alerts you", "user", "#7c3aed"], ["blank", "Blank flow", "Start with only the Start step", "plus", "#64748b"]].map(([k, t, d, ic, c]) => (
@@ -54,7 +58,7 @@ export default function WaFlows(props) {
         <div className="wfl-empty"><i><Ic n="flow" s={30} w={1.6} /></i><b>No flows yet</b><span>Pick a ready flow above, or start a new one.</span></div>
       ) : (
         <div className="wfl-grid">
-          {flows.map((f) => { const st = (f.nodes || []).find((n) => n.type === "start"); const s = f.stats || {}; return (
+          {flows.map((f) => { const st = (f.nodes || []).find((n) => n.type === "start"); const s = f.stats || {}; const clash = f.on && st && st.data.trig === "keyword" ? clashOf(f, st, flows) : null; return (
             <div key={f.id} className={"wfl-card" + (f.on ? " on" : "")}>
               <div className="wfl-card-t">
                 <i className="wfl-card-ic"><Ic n="flow" s={18} /></i>
@@ -64,6 +68,7 @@ export default function WaFlows(props) {
               <div className="wfl-card-s">
                 <span><b>{s.runs || 0}</b>started</span><span><b>{s.done || 0}</b>finished</span><span><b>{f.live || 0}</b>in flow now</span><span><b>{(f.nodes || []).length}</b>steps</span>
               </div>
+              {clash && <div className="wfl-clash"><Ic n="warn" s={13} />“{clash[1]}” also starts “{clash[0]}” — only one flow runs. Use different words.</div>}
               <div className="wfl-card-f">
                 <em className={f.on ? "live" : ""}>{f.on ? "● Live" : "Draft"}</em><small>Last run {ago(s.last)}</small>
                 <span className="wfl-card-a">
@@ -77,6 +82,12 @@ export default function WaFlows(props) {
       )}
     </div>
   );
+}
+/* v237: two Live flows with the same start word → only the first runs, so warn */
+function clashOf(f, st, flows) {
+  const w = (x) => String(x || "").toLowerCase().split(",").map((y) => y.trim()).filter(Boolean), mine = w(st.data.kw);
+  for (const o of flows) { if (o.id === f.id || !o.on) continue; const os = (o.nodes || []).find((n) => n.type === "start"); if (!os || os.data.trig !== "keyword") continue; const hit = w(os.data.kw).find((x) => mine.includes(x)); if (hit) return [o.name, hit]; }
+  return null;
 }
 function DelBtn({ onYes }) {
   const [ask, setAsk] = useState(false);

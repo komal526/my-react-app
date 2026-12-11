@@ -151,9 +151,9 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <button className="wbi-back" onClick={() => setOpen("")} aria-label="Back">‹</button>
               <Avatar c={cur} s={42} />
               <div className="wbi-ch-who"><b>{cur.n || fmtPhone(cur.p)}</b><small>{fmtPhone(cur.p)} · {left ? <span className="ok">● Chat window open · {fmtLeft(left)} left</span> : <span className="mut">Template only (24h window closed)</span>}</small></div>
-              {cur.human ? <button className="wbi-take on" onClick={() => setConv({ ai: true }).then(() => flash("AI is answering this chat again"))}>🤖 Give back to AI</button>
-                : <button className="wbi-take" onClick={() => setConv({ take: true }).then(() => flash("You took over — AI is paused for this chat"))}>👤 Take Over</button>}
-              <label className="wbi-aisw"><span>AI Chat Buddy</span><Switch on={curAi} onClick={toggleChatAi} /></label>
+              {cur.human ? <button className="wbi-take on" title="You are replying in this chat. Click to let the AI Chat Buddy answer again." onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>🤖 Give back to AI</button>
+                : <><button className="wbi-take" title="Pause the AI and reply yourself" onClick={() => setConv({ take: true }).then(() => flash("You took over — AI is paused for this chat"))}>👤 Take over</button>
+                  <label className="wbi-aisw" title="AI Chat Buddy replies in this chat"><span>AI reply</span><Switch on={curAi} onClick={toggleChatAi} /></label></>}
               <div className="wbi-more"><button onClick={() => setMenu(!menu)} aria-label="More">⋮</button>
                 {menu && <div className="wbi-menu" onMouseLeave={() => setMenu(false)}>
                   <button onClick={() => { const n = window.prompt("Contact name", cur.n || ""); if (n !== null) setConv({ n }); setMenu(false); }}>✏️ Rename contact</button>
@@ -208,7 +208,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div></div></div>
             <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div><div><b>{left ? fmtLeft(left) : "—"}</b><small>Window left</small></div></div>
           </div>
-          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{cur.human ? `Handled by ${cur.agent || "a person"}` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div><Switch on={curAi} onClick={toggleChatAi} /></div>
+          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{cur.human ? `${cur.agent || "You"} took over — AI is paused` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div>{cur.human ? <button className="wbi-giveback" onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>Give back</button> : <Switch on={curAi} onClick={toggleChatAi} />}</div>
           <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
             <div className="wbi-tbtns">{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
             {cur.tempWhy && <p className="wbi-why">“{cur.tempWhy}”</p>}

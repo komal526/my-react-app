@@ -102,11 +102,27 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
             <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
           </>}
         </div>
+        <div className="wbz-card">
+          <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
+          {adv && <div style={{ marginTop: 12 }}>
+            <div className="wba-h"><b style={{ fontSize: 13 }}>System prompt</b><button className="wba-link" onClick={() => up({ prompt: DEFAULT_PROMPT })}>↺ Reset</button></div>
+            <textarea ref={pr} className="wba-prompt" rows={7} value={a.prompt} onChange={(e) => up({ prompt: e.target.value })} />
+            <div className="wba-vars"><small>Insert:</small>{["{{agent_name}}", "{{business_name}}", "{{customer_name}}"].map((v) => <button key={v} onClick={() => ins(v)}>{v}</button>)}</div>
+            <div className="wbz-cols2" style={{ marginTop: 12 }}>
+              <label className="wbz-f"><span>AI provider</span><select value={a.provider} onChange={(e) => up({ provider: e.target.value, model: "" })}>{PROV.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+              <label className="wbz-f"><span>Memory (messages)</span><input type="number" min="5" max="40" value={a.memory} onChange={(e) => up({ memory: +e.target.value })} /></label>
+            </div>
+            {!a.provider && !me.ai_platform && <p className="wbz-sub warn">No Crecapo AI key on the server yet — choose a provider and add your key.</p>}
+            {a.provider && <div className="wbz-cols2"><label className="wbz-f"><span>Model</span><input value={a.model} onChange={(e) => up({ model: e.target.value })} placeholder={MODELS[a.provider]} /></label>
+              <label className="wbz-f"><span>API key</span><input type="password" value={key} onChange={(e) => { setKey(e.target.value); setDirty(true); }} placeholder={me.ai_key ? `Saved ••••${a.last4 || ""}` : "sk-… (saved encrypted)"} autoComplete="off" /></label></div>}
+            <label className="wbz-f"><span>AI replies before handing over <em>(0 = no limit)</em></span><input type="number" min="0" max="50" value={a.h_after} onChange={(e) => up({ h_after: +e.target.value })} /></label>
+          </div>}
+        </div>
       </div>
 
       <div className="wba-col mid">
         <div className="wbz-card"><h4><i className="wba-n">3</i>What should it do?</h4>
-          {Tg("on", "Reply automatically", "In chats where AI is switched on (Inbox → AI Agent).")}
+
           {Tg("new_on", "Switch AI on for every new chat", "New customers get replies until a person takes over.")}
           {Tg("collect", "Collect name, need & email", "Saved on the chat — add it to Leads CRM with one click.")}
           {Tg("score", "Mark leads Hot / Warm / Cold", "After every reply the AI rates the chat — see it in the Inbox and on the Dashboard.")}
@@ -134,22 +150,6 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
             {atMsg && <p className={"wbz-sub" + (atMsg[0] === "⚠" ? " warn" : "")}>{atMsg}</p>}
             <p className="wbz-sub">Tip: send "Hi" from your phone to your business number once a day — then alerts come as normal messages, free.</p>
           </>}
-        </div>
-        <div className="wbz-card">
-          <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
-          {adv && <div style={{ marginTop: 12 }}>
-            <div className="wba-h"><b style={{ fontSize: 13 }}>System prompt</b><button className="wba-link" onClick={() => up({ prompt: DEFAULT_PROMPT })}>↺ Reset</button></div>
-            <textarea ref={pr} className="wba-prompt" rows={7} value={a.prompt} onChange={(e) => up({ prompt: e.target.value })} />
-            <div className="wba-vars"><small>Insert:</small>{["{{agent_name}}", "{{business_name}}", "{{customer_name}}"].map((v) => <button key={v} onClick={() => ins(v)}>{v}</button>)}</div>
-            <div className="wbz-cols2" style={{ marginTop: 12 }}>
-              <label className="wbz-f"><span>AI provider</span><select value={a.provider} onChange={(e) => up({ provider: e.target.value, model: "" })}>{PROV.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-              <label className="wbz-f"><span>Memory (messages)</span><input type="number" min="5" max="40" value={a.memory} onChange={(e) => up({ memory: +e.target.value })} /></label>
-            </div>
-            {!a.provider && !me.ai_platform && <p className="wbz-sub warn">No Crecapo AI key on the server yet — choose a provider and add your key.</p>}
-            {a.provider && <div className="wbz-cols2"><label className="wbz-f"><span>Model</span><input value={a.model} onChange={(e) => up({ model: e.target.value })} placeholder={MODELS[a.provider]} /></label>
-              <label className="wbz-f"><span>API key</span><input type="password" value={key} onChange={(e) => { setKey(e.target.value); setDirty(true); }} placeholder={me.ai_key ? `Saved ••••${a.last4 || ""}` : "sk-… (saved encrypted)"} autoComplete="off" /></label></div>}
-            <label className="wbz-f"><span>AI replies before handing over <em>(0 = no limit)</em></span><input type="number" min="0" max="50" value={a.h_after} onChange={(e) => up({ h_after: +e.target.value })} /></label>
-          </div>}
         </div>
       </div>
 

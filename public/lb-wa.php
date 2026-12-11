@@ -317,7 +317,7 @@ function wb_drip_tick($end) {
 function wb_ai_maybe($p, $text) {
   $GLOBALS['LB_SOFT'] = true;
   try { wb_ai_maybe_run($p, $text); wb_cfg_mut(function (&$x) { if (!empty($x['ai_err'])) unset($x['ai_err']); }); }
-  catch (Exception $e) { $m = $e->getMessage(); wb_cfg_mut(function (&$x) use ($m) { $x['ai_err'] = array('m' => mb_substr($m, 0, 300), 't' => time()); }); }
+  catch (Throwable $e) { $m = $e->getMessage() . ($e instanceof Exception ? '' : ' (' . basename($e->getFile()) . ' line ' . $e->getLine() . ')'); wb_cfg_mut(function (&$x) use ($m) { $x['ai_err'] = array('m' => mb_substr($m, 0, 300), 't' => time()); }); }
   $GLOBALS['LB_SOFT'] = false;
 }
 /* v236: a chat switched ON by hand gets AI replies even when the inbox-wide switch is off */
@@ -471,6 +471,8 @@ function wb_public($what, $raw) {
   foreach ($groups as $t => $ents) { wb_t($t); wb_hook_run($ents); }
   exit;
 }
+/* v237: the last problem while answering a customer automatically (shown on the Flows page) */
+function wb_err_log($kind, $m) { wb_cfg_mut(function (&$x) use ($kind, $m) { $x[$kind . '_err'] = array('m' => mb_substr((string)$m, 0, 300), 't' => time()); }); }
 function wb_hook_run($entries) {
   $c = wb_cfg();
   jwrite(wb_dir() . '/hook-last.json', array('t' => time()));
@@ -495,7 +497,14 @@ function wb_hook_run($entries) {
     elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
   }
   wb_tick(6);
-  foreach ($ask as $p => $t) { if (!wbf_in($p, $t[0], $t[1])) wb_ai_maybe($p, $t[0]); }   /* v227: a chat flow answers first, otherwise the AI Chat Buddy */
+  /* v227: a chat flow answers first, otherwise the AI Chat Buddy. v237: an error in one never stops the other — it is saved and shown in the app */
+  foreach ($ask as $p => $t) {
+    $done = false;
+    try { $GLOBALS['LB_SOFT'] = true; $done = wbf_in($p, $t[0], $t[1]); }
+    catch (Throwable $e) { wb_err_log('flow', $e->getMessage() . ' (' . basename($e->getFile()) . ' line ' . $e->getLine() . ')'); }
+    $GLOBALS['LB_SOFT'] = false;
+    if (!$done) wb_ai_maybe($p, $t[0]);
+  }
 }
 
 /* ---------- campaigns ---------- */
@@ -692,7 +701,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -1018,7 +1027,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); $all = wb_convs(); if (!isset($all[$p])) fail('Chat not found.');
     $sc = array('', '');
     if (!empty($c['ai_key']) || ai_platform() || lb_ai_shared(wb_t()) || getenv('LB_WA_AI_URL')) $sc = wb_score_chat($c, $p, $all[$p]['n']);
-    if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity (add an AI key for smarter scores)');
+    if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity — no AI key found (add it in AI Chat Buddy, step 1)');
     wb_set_temp($p, $sc[0], $sc[1], 'ai'); $all = wb_convs();
     out(array('ok' => true, 'conv' => $all[$p]));
   }

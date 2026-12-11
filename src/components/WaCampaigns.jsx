@@ -37,6 +37,10 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
       {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}
       {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> before sending campaigns. <button onClick={() => go("connect")}>Connect →</button></div>}
       <div className="wbc-list">
+        {camps && <button className={"wbc-newc" + (camps.length ? "" : " big")} onClick={() => setEdit({})}>
+          <i>＋</i><span><b>New campaign</b><small>Send an approved template to many people at once — leads from your forms, WhatsApp chats or a pasted list.</small></span>
+          <ol><li><em>1</em>Pick a template</li><li><em>2</em>Choose people</li><li><em>3</em>Send now or schedule</li></ol>
+        </button>}
         {(camps || []).map((c) => { const x = c.k || {}, [lab, cls] = ST[c.st] || [c.st, "mut"], done = (x.sent || 0) + (x.failed || 0) + (x.skip || 0); return (
           <div key={c.id} className="wbc-row">
             <div className="wbc-r1" onClick={() => setView(c)}>
@@ -59,7 +63,6 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
               {(c.st === "draft" || c.st === "cancelled") && <button className="bad" disabled={!!busy} onClick={() => act(c, "delete")}>🗑</button>}
             </div>
           </div>); })}
-        {camps && !camps.length && <div className="wbt-empty"><b>No campaigns yet.</b><span>Send an approved template to many people at once — leads from your forms, WhatsApp chats or a pasted list.</span><button className="wbz-btn" onClick={() => setEdit({})}>＋ Create your first campaign</button></div>}
         {!camps && <div className="wbt-empty">Loading…</div>}
       </div>
       {view && <Report c={view} onClose={() => setView(null)} />}

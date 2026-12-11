@@ -10059,7 +10059,7 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 
 /* ===== v236 ===== */
 /* WhatsApp uses the full width (less side space) */
-.dash section:has(>.wbz){padding-left:20px!important;padding-right:20px!important}
+.dash section:has(>.wbz .wbz-win.t-inbox){padding-left:20px!important;padding-right:20px!important}   /* only the Inbox is wider */
 /* --- Inbox: zoomed out a little, wider chat, slimmer details --- */
 .dash .wbz-win.t-inbox{padding:8px!important}
 .dash .t-inbox .wbi{zoom:.9}
@@ -10082,7 +10082,7 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 @keyframes wbiBar{from{transform:scaleY(0)}to{transform:none}}
 @keyframes wbiPulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}50%{box-shadow:0 0 0 5px rgba(22,163,74,0)}}
 /* chat background: soft mint with a light pattern */
-.dash .wbi-msgs{background-color:#eef6f1!important;background-image:radial-gradient(circle at 12% 8%,rgba(37,211,102,.10),transparent 38%),radial-gradient(circle at 88% 92%,rgba(16,185,129,.10),transparent 40%),radial-gradient(rgba(15,90,60,.07) 1.1px,transparent 1.3px)!important;background-size:100% 100%,100% 100%,18px 18px!important;background-attachment:local!important;padding:16px 5% 10px!important}
+.dash .wbi-msgs{background-color:#eef6f1!important;background-image:radial-gradient(circle at 12% 8%,rgba(37,211,102,.10),transparent 38%),radial-gradient(circle at 88% 92%,rgba(16,185,129,.10),transparent 40%),url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22160%22 viewBox=%220 0 160 160%22%3E%3Cg fill=%22none%22 stroke=%22%230f6b45%22 stroke-opacity=%22.10%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14 18h24v15H22l-8 6z%22/%3E%3Cpath d=%22M98 14l3 6 6.5 1-4.7 4.6 1.1 6.4-5.9-3.1-5.9 3.1 1.1-6.4L92 21l6.5-1z%22/%3E%3Cpath d=%22M60 62c-3-5-11-3-10 3 1 4 10 10 10 10s9-6 10-10c1-6-7-8-10-3z%22/%3E%3Crect x=%22126%22 y=%2256%22 width=%2213%22 height=%2222%22 rx=%223%22/%3E%3Cpath d=%22M130 74h5%22/%3E%3Cpath d=%22M18 96l5 5 10-11%22/%3E%3Ccircle cx=%2286%22 cy=%22112%22 r=%229%22/%3E%3Cpath d=%22M83 110v.1M89 110v.1M83 115c2 2 4 2 6 0%22/%3E%3Cpath d=%22M128 120c0-7 6-11 12-11 0 8-5 12-12 11zM128 120l6-6%22/%3E%3Cpath d=%22M48 136h20M58 126v20%22/%3E%3Cpath d=%22M146 22l-6 10h8l-6 10%22/%3E%3C/g%3E%3C/svg%3E")!important;background-size:100% 100%,100% 100%,160px 160px!important;background-attachment:local!important;padding:16px 5% 10px!important}
 .dash .wbi-b{animation:wbiMsg .28s ease-out both;box-shadow:0 1px 1px rgba(16,35,27,.08),0 4px 12px -8px rgba(16,35,27,.25)}
 .dash .wbi-b.in{background:#fff}
 .dash .wbi-b.out{background:linear-gradient(180deg,#dcfce7,#d1f7de)}
@@ -10171,6 +10171,54 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 
 @media (max-width:1366px){.dash .wbi-grid{grid-template-columns:285px minmax(0,1fr) 252px}.dash .wbi-grid.no-info{grid-template-columns:285px minmax(0,1fr)}}
 @media (max-width:1100px){.dash .wbi-grid,.dash .wbi-grid.no-info{grid-template-columns:270px minmax(0,1fr)}}
+
+/* ===== v237 ===== */
+/* Campaigns: big "New campaign" tile */
+.dash .wbc-newc{display:flex;align-items:center;gap:16px;flex-wrap:wrap;width:100%;padding:18px 20px;border:2px dashed #bfe3cd;border-radius:18px;background:linear-gradient(120deg,#f0fbf4,#fff 70%);cursor:pointer;text-align:left;font-family:Manrope,sans-serif;color:#10231b;transition:border-color .2s,transform .2s,box-shadow .2s;animation:wbiRow .35s both}
+.dash .wbc-newc:hover{border-color:#22c55e;transform:translateY(-2px);box-shadow:0 20px 36px -28px rgba(16,90,50,.6)}
+.dash .wbc-newc>i{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:#22c55e;color:#fff;font-style:normal;font-size:26px;font-weight:700;box-shadow:0 12px 22px -10px rgba(34,197,94,.85);transition:transform .25s}
+.dash .wbc-newc:hover>i{transform:rotate(90deg)}
+.dash .wbc-newc>span{flex:1 1 260px;min-width:0}.dash .wbc-newc b{display:block;font-size:17px}.dash .wbc-newc small{display:block;font-size:12.5px;color:#5d6b64;line-height:1.5;margin-top:2px}
+.dash .wbc-newc ol{display:flex;gap:8px;flex-wrap:wrap;margin:0;padding:0;list-style:none}
+.dash .wbc-newc li{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:99px;background:#fff;border:1px solid #d7efe0;font-size:12.5px;font-weight:700;color:#166534}
+.dash .wbc-newc li em{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#dcfce7;font-style:normal;font-size:11px;font-weight:800}
+.dash .wbc-newc.big{flex-direction:column;justify-content:center;text-align:center;min-height:300px;padding:34px 24px;gap:14px}
+.dash .wbc-newc.big>i{width:66px;height:66px;font-size:32px;border-radius:20px}
+.dash .wbc-newc.big>span{flex:none;max-width:520px}.dash .wbc-newc.big b{font-size:20px}.dash .wbc-newc.big small{font-size:13.5px}
+.dash .wbc-newc.big ol{justify-content:center}
+/* Inbox: lively sides (not the chat background) */
+.dash .wbi-giveback{flex:none;border:1px solid #bbf7d0;background:#fff;color:#15803d;border-radius:10px;padding:6px 10px;font:800 12px Manrope,sans-serif;cursor:pointer}
+.dash .wbi-giveback:hover{background:#f0fdf4}
+.dash .wbi-aibar.on{position:relative;overflow:hidden}
+.dash .wbi-aibar.on::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.65) 50%,transparent 70%);transform:translateX(-100%);animation:wbiShine 3.6s ease-in-out infinite;pointer-events:none}
+@keyframes wbiShine{60%,100%{transform:translateX(100%)}}
+.dash .wbi-aibot{display:inline-grid;place-items:center;animation:wbiBob 3s ease-in-out infinite}
+@keyframes wbiBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.dash .wbi-prof .wbi-av,.dash .wbi-ch .wbi-av{box-shadow:0 0 0 0 rgba(34,197,94,.35);animation:wbiRing 2.8s ease-out infinite;border-radius:50%}
+@keyframes wbiRing{0%{box-shadow:0 0 0 0 rgba(34,197,94,.35)}70%,100%{box-shadow:0 0 0 9px rgba(34,197,94,0)}}
+.dash .wbi-quick button{transition:transform .15s,box-shadow .15s,background .15s}
+.dash .wbi-quick button:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 16px -10px rgba(16,80,50,.5)}
+.dash .wbi-comp textarea{transition:box-shadow .2s,border-color .2s}
+.dash .wbi-comp textarea:focus{box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+.dash .wbi-send:not(:disabled){animation:wbiPulse 2s ease-in-out infinite}
+.dash .wbi-info .wbi-card{transition:transform .18s,box-shadow .18s}
+.dash .wbi-info .wbi-card:hover{transform:translateY(-2px);box-shadow:0 16px 28px -24px rgba(16,60,40,.6)}
+.dash .wbi-sbox{transition:box-shadow .2s}.dash .wbi-sbox:focus-within{box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+.dash .wbi-flt button{transition:background .15s,transform .15s}.dash .wbi-flt button:hover{transform:translateY(-1px)}
+.dash .wbi-info,.dash .wbi-items,.dash .wbi-msgs{scrollbar-width:thin;scrollbar-color:#cfe3d7 transparent}
+.dash .wbi-flt{scrollbar-width:none}.dash .wbi-flt::-webkit-scrollbar{display:none}
+.dash .wbi-ch{background:linear-gradient(180deg,#fff,#fbfefc)}
+/* Flows: last problem */
+.dash .wfl-err.soft{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+
+.dash .wfl-how{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border-radius:14px;background:#f6fbf8;border:1px solid #e0efe6;font-size:12.5px;color:#3f5a4c}
+.dash .wfl-how>b{color:#10231b;margin-right:2px}
+.dash .wfl-how span{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:99px;background:#fff;border:1px solid #e3efe8;font-weight:700}
+.dash .wfl-how em{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:#dcfce7;color:#166534;font-style:normal;font-size:10.5px;font-weight:800}
+.dash .wfl-how i{font-style:normal;color:#16a34a}
+
+.dash .wfl-clash{display:flex;align-items:flex-start;gap:6px;margin-top:-2px;padding:7px 9px;border-radius:10px;background:#fff7ed;color:#9a3412;font-size:11.5px;font-weight:700;line-height:1.4}
+.dash .wba-hs small{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
@@ -12779,4 +12827,18 @@ html[data-mode="dark"] .dash .wbt-card::before{background:#232f44 !important}
 html[data-mode="dark"] .dash .wbt-newc{border:2px dashed #3e5b49 !important;background:linear-gradient(160deg,#1e3828,#111827) !important;color:#abedc4 !important}
 html[data-mode="dark"] .dash .wbt-newc b{color:#b9dfcf !important}
 html[data-mode="dark"] .dash .wbt-newc small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wbc-newc{border:2px dashed #3e5b49 !important;background:linear-gradient(120deg,#1c3b28,#111827 70%) !important;color:#b9dfcf !important}
+html[data-mode="dark"] .dash .wbc-newc small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wbc-newc li{background:#111827 !important;border:1px solid #3c5d48 !important;color:#abedc4 !important}
+html[data-mode="dark"] .dash .wbc-newc li em{background:#174627 !important}
+html[data-mode="dark"] .dash .wbi-giveback{border:1px solid #2e6b43 !important;background:#111827 !important;color:#9fefbd !important}
+html[data-mode="dark"] .dash .wbi-giveback:hover{background:#173f24 !important}
+html[data-mode="dark"] .dash .wbi-ch{background:linear-gradient(180deg,#111827,#111827) !important}
+html[data-mode="dark"] .dash .wfl-err.soft{background:#432e14 !important;border-color:#724f27 !important;color:#f2a58c !important}
+html[data-mode="dark"] .dash .wfl-how{background:#213529 !important;border:1px solid #40594a !important;color:#a3adbf !important}
+html[data-mode="dark"] .dash .wfl-how>b{color:#b9dfcf !important}
+html[data-mode="dark"] .dash .wfl-how span{background:#111827 !important;border:1px solid #263247 !important}
+html[data-mode="dark"] .dash .wfl-how em{background:#174627 !important;color:#abedc4 !important}
+html[data-mode="dark"] .dash .wfl-how i{color:#85eeac !important}
+html[data-mode="dark"] .dash .wfl-clash{background:#432e14 !important;color:#f2a58c !important}
 /* v223 DARK (generated) end */
