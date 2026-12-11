@@ -1,9 +1,9 @@
 // v210 — WhatsApp Inbox: every customer chat, replies, templates, media, AI agent on/off and human takeover
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EmojiPicker, AttachMenu, QuickReplies, ACCEPT } from "./waPick.jsx";
 import { wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
 import { TplSend } from "./WaTemplates.jsx";
 
-const EMOJI = ["😊", "🙏", "👍", "🎉", "❤️", "😀", "😂", "🔥", "✅", "👉", "📞", "📍", "🙂", "😍", "👋", "💯", "⭐", "📅", "💬", "🚀", "🤝", "😅", "🎁", "⏰"];
 const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["warm", "🌤 Warm"], ["cold", "❄️ Cold"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
 /* v219: Hot / Warm / Cold — the AI's score, or the same activity rule the dashboard uses */
 const TEMP = { hot: "🔥 Hot", warm: "🌤 Warm", cold: "❄️ Cold" };
@@ -46,9 +46,10 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   const [convs, setConvs] = useState({}), [open, setOpen] = useState(() => { try { return sessionStorage.getItem("lb_wa_open") || ""; } catch { return ""; } });
   const [msgs, setMsgs] = useState([]), [stats, setStats] = useState(null), [total, setTotal] = useState(0);
   const [q, setQ] = useState(""), [flt, setFlt] = useState("all"), [text, setText] = useState(""), [file, setFile] = useState(null);
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [toast, setToast] = useState(""), [emo, setEmo] = useState(false), [menu, setMenu] = useState(false);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [toast, setToast] = useState(""), [emo, setEmo] = useState(false), [menu, setMenu] = useState(false), [att, setAtt] = useState(false), [qr, setQr] = useState(false);
   const [tplOpen, setTplOpen] = useState(false), [newChat, setNewChat] = useState(false), [hist, setHist] = useState(false), [info, setInfo] = useState(true), [aiBusy, setAiBusy] = useState(false);
   const [aiOn, setAiOn] = useState(!!(me.ai && me.ai.on));
+  const taRef = useRef(null), accRef = useRef("");
   const since = useRef(0), openRef = useRef(open), scroller = useRef(null), fileIn = useRef(null), stick = useRef(true);
   openRef.current = open;
 
@@ -92,6 +93,8 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
     } catch (e) { if (/^More than 24 hours/.test(e.message) || e.code === "WINDOW") { setErr(e.message); setTplOpen(true); } else setErr(e.message); }
     setBusy(false);
   };
+  /* v227: put an emoji / quick reply where the cursor is */
+  const insert = (x) => { const el = taRef.current; if (!el) { setText((t) => t + x); return; } const a = el.selectionStart ?? text.length, b = el.selectionEnd ?? text.length; const v = text.slice(0, a) + x + text.slice(b); setText(v); requestAnimationFrame(() => { try { el.focus(); el.setSelectionRange(a + x.length, a + x.length); } catch { /* */ } }); };
   const aiSuggest = async () => {
     if (!cur) return; setAiBusy(true);
     try { const r = await wb("ai_test", { msgs: msgs.slice(-20).map((m) => ({ d: m.d, tx: m.tx || (m.ty !== "text" ? `[${m.ty}]` : "") })), cname: cur.n }); setText(r.reply); } catch (e) { flash(e.message); }
@@ -162,12 +165,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             <div className="wbi-msgs" ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
               {grouped.map((m) => m.day ? <div key={m.key} className="wbi-day"><span>{m.day}</span></div> : (
                 <div key={m.id} className={"wbi-b " + (m.d === "out" ? "out" : "in") + (m.st === "failed" ? " fail" : "")}>
-                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "follow-up" && <span className="wbi-tag fu">⏰ Follow-up</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
+                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "follow-up" && <span className="wbi-tag fu">⏰ Follow-up</span>}{m.by === "flow" && <span className="wbi-tag fl">🔀 Flow</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
                   {m.ref && <span className="wbi-tag">From ad: {m.ref}</span>}
                   <Media m={m} />
                   {m.geo && <a className="wbi-geo" href={`https://maps.google.com/?q=${m.geo[0]},${m.geo[1]}`} target="_blank" rel="noopener">📍 Open location</a>}
                   {m.tx && <p>{m.tx}</p>}
-                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && m.by !== "follow-up" && <em>{m.by === "phone" ? "📱 from phone" : m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
+                  {Array.isArray(m.btns) && m.btns.length > 0 && <div className="wbi-btns">{m.btns.map((b, i) => <span key={i}>{typeof b === "string" ? b : b.t || b.title || ""}</span>)}</div>}
+                  <span className="wbi-meta">{m.d === "out" && m.by && m.by !== "ai" && m.by !== "campaign" && m.by !== "system" && m.by !== "follow-up" && m.by !== "flow" && <em>{m.by === "phone" ? "📱 from phone" : m.by} · </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
                   {m.er && <span className="wbi-er">{m.er}</span>}
                 </div>))}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
@@ -180,11 +184,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}>×</button></div>}
             {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}>×</button></div>}
             <div className={"wbi-comp" + (left ? "" : " locked")}>
-              <button className="wbi-cbtn" disabled={!left} onClick={() => fileIn.current && fileIn.current.click()} aria-label="Attach">📎</button>
+              <div className="wbi-emo"><button className={"wbi-cbtn wbi-attbtn" + (att ? " on" : "")} onClick={() => { setAtt(!att); setEmo(false); }} aria-label="Attach" aria-expanded={att}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button>
+                {att && <AttachMenu left={!!left} onClose={() => setAtt(false)} onTemplate={() => setTplOpen(true)} onQuick={() => setQr(true)} onFile={(k) => { const el = fileIn.current; if (!el) return; el.accept = ACCEPT[k]; el.click(); }} />}</div>
               <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,video/mp4,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onChange={(e) => { setFile(e.target.files[0] || null); e.target.value = ""; }} />
-              {left ? <textarea rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…"} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+              {left ? <textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…"} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
                 : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
-              <div className="wbi-emo"><button className="wbi-cbtn" disabled={!left} onClick={() => setEmo(!emo)} aria-label="Emoji">🙂</button>{emo && <div className="wbi-emopop">{EMOJI.map((x) => <button key={x} onClick={() => { setText((t) => t + x); setEmo(false); }}>{x}</button>)}</div>}</div>
+              <div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} disabled={!left} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div>
+              {qr && <QuickReplies onPick={insert} onClose={() => setQr(false)} />}
               <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>
             </div>
           </>}

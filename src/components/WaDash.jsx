@@ -9,7 +9,7 @@ const I = ({ n, s = 20 }) => {
   const P = {
     chat: <path d="M4 5h16v11H9l-5 4z" />, send: <path d="M21 3 3 11l7 3 3 7z M10 14l11-11" />, users: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14c2.8 0 5 2.2 5 5" /></>,
     bot: <><rect x="4" y="8" width="16" height="11" rx="3" /><path d="M12 4v4M8.5 13h.01M15.5 13h.01M9 16h6" /></>, mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3 7 9 6 9-6" /></>,
-    doc: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>, mega: <path d="M4 10v4h3l6 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />, funnel: <path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" />,
+    doc: <><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>, mega: <path d="M4 10v4h3l6 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />, funnel: <path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" />, flow: <><rect x="3" y="4" width="7" height="5" rx="1.5" /><rect x="14" y="15" width="7" height="5" rx="1.5" /><path d="M6.5 9v3.5a2 2 0 0 0 2 2h6M12 12l2.5 2.5L12 17" /></>, plus: <path d="M12 5v14M5 12h14" />,
     copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>, dl: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />, gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
     arrow: <path d="M5 12h14M13 6l6 6-6 6" />, user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7" /></>, star: <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />,
     cal: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>, check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>, flame: <path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1.5 1 2 2 3 4 .5-2 0-4 0-7z" />, sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" /></>, snow: <path d="M12 2v20M4 7l16 10M20 7 4 17M9 3l3 2 3-2M9 21l3-2 3 2" />,
@@ -25,8 +25,8 @@ function Ring({ label, value, pct, trend, icon, color, title }) {
       <small>{label}</small>
       <div className="wbd-rg">
         <svg viewBox="0 0 100 100"><defs><linearGradient id={"g" + icon} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={color[0]} /><stop offset="1" stopColor={color[1]} /></linearGradient></defs>
-          <circle cx="50" cy="50" r={R} fill="none" stroke={color[0] + "26"} strokeWidth="8" />
-          <circle className="wbd-arc" cx="50" cy="50" r={R} fill="none" stroke={`url(#g${icon})`} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${C * p} ${C}`} transform="rotate(-90 50 50)" />
+          <circle cx="50" cy="50" r={R} fill="none" stroke={color[0] + "1f"} strokeWidth="6" />
+          <circle className="wbd-arc" cx="50" cy="50" r={R} fill="none" stroke={`url(#g${icon})`} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${C * p} ${C}`} transform="rotate(-90 50 50)" />
           <circle cx={50 + R * Math.cos(ang)} cy={50 + R * Math.sin(ang)} r="2.3" fill="#fff" stroke={color[1]} strokeWidth="1.6" />
           <g className="wbd-orbit"><circle cx="50" cy="1.5" r="2.4" fill={color[1]} opacity=".85" /></g>
         </svg>
@@ -64,11 +64,10 @@ const Robot = () => (
   </svg>
 );
 
-const STAGES = [["New Lead", "user"], ["Contacted", "chat"], ["Interested", "star"], ["Follow-up", "cal"], ["Converted", "check"]];
-const rankOf = (l) => (l.status === "won" ? 4 : l.status === "qualified" ? (l.fu || (l.fuLog && l.fuLog.length) ? 3 : 2) : l.status === "contacted" || l.status === "lost" ? 1 : 0);
 
-export default function WaDash({ me, go, leads = [], onNav }) {
-  const [d, setD] = useState(null), [copied, setCopied] = useState(false);
+export default function WaDash({ me, go }) {
+  const [d, setD] = useState(null), [copied, setCopied] = useState(false), [flows, setFlows] = useState(null);
+  useEffect(() => { wb("flows").then((r) => setFlows(r.flows || [])).catch(() => setFlows([])); }, []);   /* v227 */
   useEffect(() => { const ld = () => wb("dash").then((r) => setD(r.d)).catch(() => setD((x) => x || {})); ld(); const t = setInterval(() => { if (!document.hidden) ld(); }, 20000); return () => clearInterval(t); }, []);
   const x = d || {};
   const digits = String(me.display || "").replace(/\D/g, "");
@@ -78,18 +77,13 @@ export default function WaDash({ me, go, leads = [], onNav }) {
   const ago = (t) => { if (!t) return "Not yet"; const s = Date.now() / 1000 - t; return s < 90 ? "Just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t * 1000).toLocaleDateString(); };
   const dlQr = () => { const n = qr.n, s = 12, cv = document.createElement("canvas"); cv.width = cv.height = n * s; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, n * s, n * s); g.fillStyle = "#111"; qr.d.split("M").filter(Boolean).forEach((p) => { const [a, b] = p.split(/[ h]/).map(Number); g.fillRect(a * s, b * s, s, s); }); const el = document.createElement("a"); el.href = cv.toDataURL("image/png"); el.download = "whatsapp-qr-" + digits + ".png"; el.click(); };
 
-  /* lead follow-up funnel from Leads CRM */
-  const fun = useMemo(() => {
-    const n = STAGES.map((_, i) => leads.filter((l) => rankOf(l) >= i).length);
-    const moved = n.map((v, i) => (i === 0 ? null : n[i - 1] ? Math.round((v / n[i - 1]) * 1000) / 10 : 0));
-    let worst = 1; moved.forEach((m, i) => { if (i > 0 && m !== null && m < moved[worst]) worst = i; });
-    return { n, moved, worst, conv: n[0] ? Math.round((n[4] / n[0]) * 1000) / 10 : 0 };
-  }, [leads]);
   const hw = (x.hot || 0) + (x.warm || 0) + (x.cold || 0) || 1;
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
-  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["funnel", "funnel", "Follow-up Funnel", "Nurture leads & drive conversions", 0]];
+  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0]];
+  const fl = flows || [], live = fl.filter((f) => f.on), runs = fl.reduce((n, f) => n + ((f.stats && f.stats.runs) || 0), 0), done = fl.reduce((n, f) => n + ((f.stats && f.stats.done) || 0), 0), inNow = fl.reduce((n, f) => n + (f.live || 0), 0);
+  const top = fl.slice().sort((a, b) => (b.on - a.on) || (((b.stats && b.stats.runs) || 0) - ((a.stats && a.stats.runs) || 0))).slice(0, 4), maxR = Math.max(1, ...top.map((f) => (f.stats && f.stats.runs) || 0));
 
   return (
     <div className="wbd">
@@ -123,12 +117,12 @@ export default function WaDash({ me, go, leads = [], onNav }) {
       <Ring label="Conversations" icon="chat" value={total} pct={total ? (x.answered || 0) / total : 0} trend={x.convT || 0} color={["#5ee08a", "#16a34a"]} title="Ring: share of chats you have answered" />
       <Ring label="Messages" icon="send" value={x.msgs || 0} pct={x.out30 ? (x.read30 || 0) / x.out30 : 0} trend={x.msgsT || 0} color={["#34d1b6", "#0f766e"]} title="Last 30 days · ring: share of your messages that were read" />
       <Ring label="Active contacts" icon="users" value={x.active || 0} pct={total ? (x.active || 0) / total : 0} trend={x.activeT || 0} color={["#7cc8ff", "#2b8ae6"]} title="Wrote to you in the last 30 days" />
-      <Ring label="AI conversations" icon="bot" value={x.ai || 0} pct={total ? (x.ai || 0) / total : 0} trend={x.aiT || 0} color={["#34c77b", "#0b6b45"]} title="Chats the AI agent answered" />
+      <Ring label="AI chats" icon="bot" value={x.ai || 0} pct={total ? (x.ai || 0) / total : 0} trend={x.aiT || 0} color={["#34c77b", "#0b6b45"]} title="Chats the AI agent answered" />
 
       {/* ---- row 2: shortcuts ---- */}
       <div className="wbd-cards">
         {cards.map(([t, ic, h, p, badge]) => (
-          <button key={t} className="wbd-card" onClick={() => (t === "funnel" ? onNav && onNav("followups") : go(t))}>
+          <button key={t} className="wbd-card" onClick={() => go(t)}>
             <span className="wbd-ci"><I n={ic} s={22} />{badge ? <em>{badge}</em> : null}</span>
             <b>{h}</b><small>{p}</small>
             <span className="wbd-go"><I n="arrow" s={17} /></span>
@@ -154,20 +148,26 @@ export default function WaDash({ me, go, leads = [], onNav }) {
           </div>
         </div>
       </div>
-      <div className="wbd-fun">
-        <div className="wbd-h"><span className="wbd-hi"><I n="funnel" s={18} /></span><div><b>Lead Follow-up Funnel</b><small>{fun.n[0] ? <><em>Biggest drop:</em> {STAGES[fun.worst - 1][0]} → {STAGES[fun.worst][0]}, only {fun.moved[fun.worst]}% move on</> : "Leads from your forms appear here"}</small></div><span className="wbd-conv"><b>{fun.conv}%</b><small>Overall<br />conversion</small></span></div>
-        <div className="wbd-stg">{STAGES.map(([l, ic]) => <span key={l}><i><I n={ic} s={14} /></i>{l}</span>)}</div>
-        <div className="wbd-shape">
-          <svg viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden="true">
-            <defs>{["#cdf4dc", "#95e6b6", "#3fd681", "#16a57f", "#0b5e46"].map((c, i) => <linearGradient key={i} id={"fz" + i} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c} stopOpacity=".88" /><stop offset=".5" stopColor={c} /><stop offset="1" stopColor={c} stopOpacity=".9" /></linearGradient>)}</defs>
-            {(() => { /* one smooth outline (gentle waves between stages), cut into 5 coloured parts */
-              const K = [0, 4, 10, 18, 22, 23], top = (x) => { const i = Math.min(4, Math.floor(x / 100)), u = (x - i * 100) / 100; return K[i] + (K[i + 1] - K[i]) * (1 - Math.cos(Math.PI * u)) / 2; };
-              return [0, 1, 2, 3, 4].map((i) => { const pts = []; for (let x = i * 100; x <= i * 100 + 100; x += 4) pts.push([x, top(x)]); const up = pts.map(([x, y]) => `${x},${y.toFixed(2)}`).join(" L"), dn = pts.slice().reverse().map(([x, y]) => `${x},${(100 - y).toFixed(2)}`).join(" L");
-                return <path key={i} fill={`url(#fz${i})`} d={`M${up} L${dn} Z`} />; }); })()}
-          </svg>
-          {fun.n.map((v, i) => <div key={i} className={"s" + i}><b>{v.toLocaleString("en-IN")}</b><small>{fun.n[0] ? Math.round((v / fun.n[0]) * 1000) / 10 : 0}% of leads</small></div>)}
+      <div className="wbd-fun wbd-flw">
+        <div className="wbd-h"><span className="wbd-hi"><I n="flow" s={18} /></span><div><b>Chat Flows</b><small>{fl.length ? `${live.length} live · ${fl.length - live.length} draft` : "Automatic chats with buttons, lists and questions"}</small></div><button className="wbd-fnew" onClick={() => go("flows")}><I n="plus" s={14} />New flow</button></div>
+        <div className="wbd-fstats">
+          <div><b>{runs.toLocaleString("en-IN")}</b><small>Started</small></div>
+          <div><b>{done.toLocaleString("en-IN")}</b><small>Finished</small></div>
+          <div><b>{runs ? Math.round((done / runs) * 100) : 0}%</b><small>Completion</small></div>
+          <div><b>{inNow}</b><small>In a flow now</small></div>
         </div>
-        <div className="wbd-mv">{fun.moved.map((m, i) => <span key={i} className={i === fun.worst && i > 0 ? "bad" : ""}>{i === 0 ? "Start" : `${i === fun.worst ? "↓" : "→"} ${m}% moved on`}</span>)}</div>
+        {flows === null ? <div className="wbd-fempty">Loading…</div> : top.length ? (
+          <div className="wbd-flist">{top.map((f) => { const st = (f.nodes || []).find((n) => n.type === "start"), r = (f.stats && f.stats.runs) || 0, dn = (f.stats && f.stats.done) || 0; return (
+            <button key={f.id} onClick={() => go("flows")}>
+              <i className={f.on ? "on" : ""}><I n="flow" s={15} /></i>
+              <span className="n"><b>{f.name}</b><small>{st ? (st.data.trig === "first" ? "First message" : st.data.trig === "any" ? "Any message" : "Keyword: " + (st.data.kw || "—")) : ""}</small></span>
+              <span className="bar"><s style={{ width: (r / maxR) * 100 + "%" }} /><s className="d" style={{ width: (dn / maxR) * 100 + "%" }} /></span>
+              <span className="v"><b>{r}</b><small>{dn} done</small></span>
+              <em className={f.on ? "live" : ""}>{f.on ? "Live" : "Draft"}</em>
+            </button>); })}</div>
+        ) : (
+          <div className="wbd-fempty"><span>No flows yet — greet new chats with buttons, or capture leads with questions.</span><button onClick={() => go("flows")}>Build your first flow →</button></div>
+        )}
       </div>
     </div>
   );

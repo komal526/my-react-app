@@ -6,6 +6,7 @@ import { urlForView, waTabFromUrl } from "../route.js";
 
 const WaDash = lazy(() => import("./WaDash.jsx"));
 const WaInbox = lazy(() => import("./WaInbox.jsx"));
+const WaFlows = lazy(() => import("./WaFlows.jsx"));
 const WaTemplates = lazy(() => import("./WaTemplates.jsx"));
 const WaCampaigns = lazy(() => import("./WaCampaigns.jsx"));
 const WaAgent = lazy(() => import("./WaAgent.jsx"));
@@ -15,9 +16,9 @@ export const WaLogo = ({ s = 34 }) => (
   <svg width={s} height={s} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#25d366" /><path fill="#fff" d="M24.1 11.2c-7 0-12.8 5.7-12.8 12.8 0 2.3.6 4.4 1.7 6.3L11.2 37l6.9-1.8c1.8 1 3.9 1.5 6 1.5 7 0 12.8-5.7 12.8-12.8S31.1 11.2 24.1 11.2zm7.5 18.2c-.3.9-1.8 1.7-2.5 1.8-.6.1-1.5.1-2.4-.2-.5-.2-1.3-.4-2.2-.8-3.8-1.7-6.3-5.5-6.5-5.7-.2-.3-1.5-2-1.5-3.9s1-2.8 1.3-3.2c.4-.4.8-.5 1-.5h.8c.2 0 .6-.1.9.7.3.8 1.1 2.7 1.2 2.9.1.2.2.4 0 .7-.1.3-.2.4-.4.7l-.6.7c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1.2-.3 1-1.1 1.2-1.5.3-.4.5-.3.9-.2.4.1 2.3 1.1 2.7 1.3.4.2.7.3.8.4.1.3.1 1.1-.3 2z" /></svg>
 );
 
-const TABS = [["dashboard", "Dashboard", "grid"], ["inbox", "Inbox", "chat"], ["templates", "Templates", "doc"], ["campaigns", "Campaigns", "announce"], ["ai-agent", "AI Chat Buddy", "sparkle"]];   /* v215: "Connect" lives in the green button on the right, not in the menu */
+const TABS = [["dashboard", "Dashboard", "grid"], ["inbox", "Inbox", "chat"], ["flows", "Flows", "flow"], ["templates", "Templates", "doc"], ["campaigns", "Campaigns", "announce"], ["ai-agent", "AI Chat Buddy", "sparkle"]];   /* v215: "Connect" lives in the green button on the right, not in the menu */
 const TabIc = ({ n }) => {
-  const P = { grid: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>, bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" />, chat: <path d="M4 5h16v11H9l-5 4z" />, doc: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>, announce: <path d="M4 10v4h3l6 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />, sparkle: <path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />, link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />, desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M9 20h6M12 16v4" /></> };
+  const P = { grid: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>, bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" />, chat: <path d="M4 5h16v11H9l-5 4z" />, doc: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>, announce: <path d="M4 10v4h3l6 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />, sparkle: <path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />, flow: <><rect x="3" y="4" width="7" height="5" rx="1.5" /><rect x="14" y="15" width="7" height="5" rx="1.5" /><path d="M6.5 9v3.5a2 2 0 0 0 2 2h6M12 12l2.5 2.5L12 17" /></>, link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />, desktop: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M9 20h6M12 16v4" /></> };
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 };
 
@@ -69,6 +70,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
       <Suspense fallback={<div className="wbz-loading">Loading…</div>}>
         {tab === "dashboard" && <WaDash {...shared} leads={leads} onNav={onNav} />}
         {tab === "inbox" && <WaInbox {...shared} addLead={addLead} onCampaign={(c) => { setDraft(c); go("campaigns"); }} />}
+        {tab === "flows" && <WaFlows {...shared} />}
         {tab === "templates" && <WaTemplates {...shared} />}
         {tab === "campaigns" && <WaCampaigns {...shared} leads={leads} draft={draft} clearDraft={() => setDraft(null)} />}
         {tab === "ai-agent" && <WaAgent {...shared} />}

@@ -5,6 +5,7 @@
    The Meta access token, the app secret and the AI key are saved ENCRYPTED on this server only; the browser never gets them.
    Data lives on the VPS (like projects), so it doesn't use the Supabase quota. Loaded by lb-server.php only. */
 if (!defined('LB_WA')) { http_response_code(404); exit; }
+require_once __DIR__ . '/lb-wa-flow.php';   /* v227: chat flows */
 
 function wb_dir() {
   global $DATA; $d = $DATA . '/wab';
@@ -153,6 +154,7 @@ function wb_send_one($c, $p, $kind, $data, $by) {
   $m = array('id' => wb_id(), 'd' => 'out', 'ts' => wb_ms(), 'by' => $by, 'st' => 'pending');
   if ($kind === 'text') { $payload = array('type' => 'text', 'text' => array('body' => $data['text'], 'preview_url' => true)); $m['ty'] = 'text'; $m['tx'] = $data['text']; }
   elseif ($kind === 'media') { $t = $data['type']; $o = array('id' => $data['mid']); if ($data['cap'] !== '' && $t !== 'audio') $o['caption'] = $data['cap']; if ($t === 'document') $o['filename'] = $data['name']; $payload = array('type' => $t, $t => $o); $m['ty'] = $t; $m['tx'] = $data['cap']; $m['md'] = array('id' => $data['mid'], 'mime' => $data['mime'], 'name' => $data['name'], 'local' => $data['local']); }
+  elseif ($kind === 'ia') { $payload = $data['payload']; $m['ty'] = 'text'; $m['tx'] = $data['tx']; if (!empty($data['btns'])) $m['btns'] = $data['btns']; }   /* v227: buttons, lists, link buttons, media by link (flows) */
   else { $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], isset($data['hdr']) ? $data['hdr'] : null, isset($data['btn']) ? $data['btn'] : null); $m['ty'] = 'template'; $m['tpl'] = $data['name']; $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']); }
   list($w, $err) = wb_send_raw($c, $p, $payload);
   if ($err === '') { $m['st'] = 'sent'; $m['w'] = $w; } else { $m['st'] = 'failed'; $m['er'] = $err; }
@@ -329,7 +331,7 @@ function wb_parse($v, $dir) {
   if ($ty === 'text') $m['tx'] = $v['text']['body'];
   elseif (in_array($ty, array('image', 'video', 'audio', 'document', 'sticker'), true)) { $o = $v[$ty]; $m['tx'] = isset($o['caption']) ? $o['caption'] : ''; $m['md'] = array('id' => $o['id'], 'mime' => isset($o['mime_type']) ? $o['mime_type'] : '', 'name' => isset($o['filename']) ? $o['filename'] : ''); }
   elseif ($ty === 'button') { $m['tx'] = $v['button']['text']; $m['ty'] = 'text'; }
-  elseif ($ty === 'interactive') { $i = $v['interactive']; $m['tx'] = isset($i['button_reply']['title']) ? $i['button_reply']['title'] : (isset($i['list_reply']['title']) ? $i['list_reply']['title'] : ''); $m['ty'] = 'text'; }
+  elseif ($ty === 'interactive') { $i = $v['interactive']; $m['tx'] = isset($i['button_reply']['title']) ? $i['button_reply']['title'] : (isset($i['list_reply']['title']) ? $i['list_reply']['title'] : ''); $m['ty'] = 'text'; $m['bid'] = isset($i['button_reply']['id']) ? $i['button_reply']['id'] : (isset($i['list_reply']['id']) ? $i['list_reply']['id'] : ''); }
   elseif ($ty === 'location') { $l = $v['location']; $m['tx'] = trim((isset($l['name']) ? $l['name'] . ' ' : '') . (isset($l['address']) ? $l['address'] : '')); $m['geo'] = array($l['latitude'], $l['longitude']); }
   elseif ($ty === 'contacts') { $k = $v['contacts'][0]; $m['tx'] = (isset($k['name']['formatted_name']) ? $k['name']['formatted_name'] : 'Contact') . (isset($k['phones'][0]['phone']) ? ' · ' . $k['phones'][0]['phone'] : ''); }
   elseif ($ty === 'reaction') { $m['tx'] = isset($v['reaction']['emoji']) ? $v['reaction']['emoji'] : ''; }
@@ -373,7 +375,7 @@ function wb_in_msg($v, $names) {
   if ($lc && $lc[0] !== '') wb_camp_ev($lc[0], $lc[1], isset($lc[3]) ? $lc[3] : '', 'rep');
   $cvx = wb_convs(); if (isset($cvx[$p]) && !empty($cvx[$p]['isNew'])) { wb_conv($p, function (&$x) { unset($x['isNew']); }); wb_alert('new', $cvx[$p], $txt); }
   if ($optOut) { wb_deliver($p, 'text', array('text' => 'You won\'t get any more messages from us. Reply START anytime to subscribe again.'), 'system'); return null; }
-  return ($m['ty'] === 'text' && $txt !== '') ? array($p, $txt) : null;
+  return ($m['ty'] === 'text' && $txt !== '') ? array($p, $txt, isset($m['bid']) ? $m['bid'] : '') : null;
 }
 function wb_in_status($s) {
   $w = isset($s['id']) ? (string)$s['id'] : ''; $st = isset($s['status']) ? $s['status'] : ''; if ($w === '' || !in_array($st, array('sent', 'delivered', 'read', 'failed'), true)) return;
@@ -428,7 +430,7 @@ function wb_public($what, $raw) {
     if ($f === 'messages') {
       if (!empty($c['phone_id']) && isset($v['metadata']['phone_number_id']) && (string)$v['metadata']['phone_number_id'] !== (string)$c['phone_id']) continue;   /* another number on the same app */
       $names = array(); foreach (isset($v['contacts']) ? $v['contacts'] : array() as $k) if (isset($k['wa_id'])) $names[$k['wa_id']] = isset($k['profile']['name']) ? $k['profile']['name'] : '';
-      foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = $r[1]; }
+      foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = array($r[1], $r[2]); }
       foreach (isset($v['statuses']) ? $v['statuses'] : array() as $s) wb_in_status($s);
     } elseif ($f === 'smb_message_echoes') {   /* you replied from the WhatsApp Business app on the phone */
       foreach (isset($v['message_echoes']) ? $v['message_echoes'] : array() as $m) wb_import(wb_phone(isset($m['to']) ? $m['to'] : '', ''), $m, 'out', 'phone');
@@ -443,7 +445,7 @@ function wb_public($what, $raw) {
     elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
   }
   wb_tick(6);
-  foreach ($ask as $p => $t) wb_ai_maybe($p, $t);
+  foreach ($ask as $p => $t) { if (!wbf_in($p, $t[0], $t[1])) wb_ai_maybe($p, $t[0]); }   /* v227: a chat flow answers first, otherwise the AI Chat Buddy */
   exit;
 }
 
@@ -518,6 +520,7 @@ function wb_tick($secs) {
     }
   }
   if (microtime(true) < $end) $sent += wb_drip_tick($end);
+  if (microtime(true) < $end) $sent += wbf_tick($end);   /* v227: flows waiting on a Delay */
   flock($lk, LOCK_UN); fclose($lk);
   return $sent;
 }
@@ -581,6 +584,7 @@ function wb_private($act, $d, $ME, $IS_ADMIN) {
   $c = wb_cfg(); $cc = isset($c['cc']) ? $c['cc'] : '91';
   $who = trim(isset($ME['name']) && $ME['name'] !== '' ? $ME['name'] : (isset($ME['email']) ? $ME['email'] : 'Team'));
   $hook = $BASE . '/lb-server.php?wa=hook';
+  if (strpos($act, 'wb_flow') === 0) wbf_private($act, $d);   /* v227: chat flows */
 
   if ($act === 'wb_me') {
     if (empty($c['verify']) || empty($c['tick'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); if (empty($x['tick'])) $x['tick'] = bin2hex(random_bytes(16)); return $x; });
