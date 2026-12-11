@@ -128,8 +128,8 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
       {/* ---- row 2: shortcuts ---- */}
       <div className="wbd-cards">
-        {cards.map(([t, ic, h, p, badge]) => (
-          <button key={t} className="wbd-card" onClick={() => (t === "followups" ? onNav && onNav("followups") : go(t))}>
+        {cards.map(([t, ic, h, p, badge], ci) => (
+          <button key={t} className="wbd-card" style={{ "--i": ci, "--n": cards.length }} onClick={() => (t === "followups" ? onNav && onNav("followups") : go(t))}>
             <span className="wbd-ci"><I n={ic} s={22} />{badge ? <em>{badge}</em> : null}</span>
             <b>{h}</b><small>{p}</small>
             <span className="wbd-go"><I n="arrow" s={17} /></span>

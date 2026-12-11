@@ -9956,6 +9956,77 @@ html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}
 .dash .wbd-card{flex:1 1 0!important;min-width:0!important;padding-left:10px!important;padding-right:10px!important}
 .dash .wbd-card b{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:clamp(13px,1.1vw,17px)!important;line-height:1.2!important}
 .dash .wbd-card small{font-size:clamp(10.5px,.82vw,12.5px)!important}
+/* ===== v233 ===== */
+/* Domains dropdown: small "not live yet" line */
+.dash .pp-it small,.dash .pp-nl{font-size:11px!important;font-weight:600!important;color:#b45309!important;line-height:1.3!important;margin:0!important}
+/* flow test: the chat sits inside a phone */
+.dash .wft-b{grid-template-columns:minmax(0,1fr) 360px!important}
+.dash .wft-stage{display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 50% 30%,#eef7f2,#e3ece7);min-height:0;overflow:hidden}
+.dash .wft-stage .wft-phone{position:relative;width:min(340px,100%);height:100%;max-height:600px;border:10px solid #111b21;border-radius:40px;box-shadow:0 30px 60px -25px rgba(0,0,0,.55),inset 0 0 0 1px #2a3942;overflow:hidden;border-right-width:10px!important}
+.dash .wft-notch{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:84px;height:18px;border-radius:99px;background:#111b21;z-index:3}
+.dash .wft-stage .wft-ph{padding-top:26px!important}
+.dash .wft-stage .wft-m{max-width:84%!important}
+.dash .wft-stage .wft-in{padding:8px 10px 12px!important}
+/* icon buttons: the icon always sits in the middle */
+.dash .wft-x,.dash .pl-x,.dash .adm-mx,.dash .wqr-h button,.dash .wft-sh button,.dash .wfb-qa-h button,.dash .wfl-err button,.dash .wem-s button,.dash .dm-q button{display:inline-grid!important;place-items:center!important;text-align:center;line-height:1}
+/* WhatsApp account card: space inside, not touching the edges */
+.dash .wbd-acc{padding:18px 20px!important;--qr:clamp(78px,11.5vh,140px)!important;align-items:center!important}
+.dash .wbd-qrside{gap:10px!important}
+.dash .wbd-accinfo{padding-top:2px!important;padding-bottom:2px!important}
+/* stat cards like the reference: small caps label, big bold ring, clear icon */
+.dash .wbd{--rg:clamp(70px,calc(22vh - 66px),128px)!important}
+.dash .wbd-ring{padding:12px 10px 11px!important;gap:4px!important}
+.dash .wbd-ring>small{font:800 10.5px/1.2 Inter,sans-serif!important;letter-spacing:.09em!important;text-transform:uppercase!important;color:#5b6660!important}
+.dash .wbd-rg svg circle:nth-child(2),.dash .wbd-rg svg circle:first-of-type{stroke-width:7}
+.dash .wbd-rv{gap:4px!important}
+.dash .wbd-rv i{width:28px!important;height:28px!important;border-radius:9px!important;box-shadow:0 6px 14px -6px rgba(11,94,70,.55)!important}
+.dash .wbd-rv i svg{width:15px!important;height:15px!important;stroke-width:2.3}
+.dash .wbd-rv b{font-weight:800!important;font-size:calc(var(--rg) * .22)!important;color:#10231b!important;letter-spacing:-.02em}
+.dash .wbd-tr{font-weight:800!important;font-size:11px!important;padding:3px 9px!important}
+/* sidebar: a little narrower, smaller text */
+.dash{grid-template-columns:196px minmax(0,1fr)!important}
+html .dash>nav.sb3 .sb3-gh,html .dash>nav.sb3 .sb3-gh span{font-size:12.2px!important}
+html .dash>nav.sb3 .sb3-item,html .dash>nav.sb3 .sb3-item.sub{font-size:12px!important}
+html .dash>nav.sb3 .sb3-name b{font-size:14px!important}
+html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
+
+.dash .pp-chev{font-size:11px!important;color:#7c819f}
+.dash .wbd-ring>small{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%;letter-spacing:.06em!important}
+@media (max-width:1500px){.dash .wbd-ring>small{font-size:9.5px!important;letter-spacing:.04em!important}}
+/* icon-only buttons across the tool: icon in the middle */
+.dash .wbz-cp,.dash .wbd-cp,.dash .wbi-cbtn,.dash .wbi-more>button,.dash .wbi-send,.dash .wfb-nav button,.dash .wfb-nact button,.dash .wfl-card-a>button:not(.wfl-btn),.dash .adm-ib:not(.as),.dash .wft-in button,.dash .th-x,.dash .wfs-it>button,.dash .tb2-bell,.dash .sb3-mini,.dash .wfb-ex{display:inline-grid!important;place-items:center!important;text-align:center}
+
+/* ===== v234 ===== */
+/* WhatsApp shortcut cards: content in the middle, a soft highlight moves card to card */
+.dash .wbd-card{justify-content:center!important;gap:8px!important;padding-top:14px!important;padding-bottom:14px!important;position:relative;overflow:hidden;animation:wbdTurn calc(var(--n,6) * 1.6s) ease-in-out infinite;animation-delay:calc(var(--i,0) * 1.6s)}
+.dash .wbd-card .wbd-go{margin-top:10px!important}
+.dash .wbd-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 2px var(--lb-y,#a6e535);opacity:0;animation:wbdTurnRing calc(var(--n,6) * 1.6s) ease-in-out infinite;animation-delay:calc(var(--i,0) * 1.6s)}
+.dash .wbd-card .wbd-ci{animation:wbdTurnIc calc(var(--n,6) * 1.6s) ease-in-out infinite;animation-delay:calc(var(--i,0) * 1.6s)}
+@keyframes wbdTurn{0%,17%,100%{transform:none;box-shadow:0 1px 2px rgba(16,35,27,.05)}5%,12%{transform:translateY(-4px);box-shadow:0 18px 34px -20px rgba(11,94,70,.55)}}
+@keyframes wbdTurnRing{0%,17%,100%{opacity:0}5%,12%{opacity:1}}
+@keyframes wbdTurnIc{0%,17%,100%{transform:none}6%{transform:scale(1.12) rotate(-6deg)}11%{transform:scale(1.06)}}
+.dash .wbd-card:hover{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.dash .wbd-card,.dash .wbd-card::after,.dash .wbd-card .wbd-ci{animation:none}}
+/* Flow builder: keep the sidebar on the left, builder fills the rest of the screen */
+.dash .wfb{left:196px!important}
+.dash.mini .wfb{left:70px!important}
+@media (max-width:900px){.dash .wfb{left:0!important}}
+/* Components panel: boxes like the reference, in our theme */
+.dash .wfb-side{width:296px!important;background:#fbfcfb!important}
+.dash .wfb-pal{padding:4px 12px 16px!important}
+.dash .wfb-pal-hint{font-size:11.5px!important;margin:4px 2px 12px!important}
+.dash .wfb-grp+.wfb-grp{margin-top:14px!important}
+.dash .wfb-grp h5{cursor:pointer;justify-content:flex-start;user-select:none;padding:6px 2px;border-radius:8px;font-size:11px!important;letter-spacing:.09em!important;color:#33433b!important}
+.dash .wfb-grp h5 svg{margin-left:auto;transform:rotate(-90deg);transition:transform .2s;color:#7b8a82}
+.dash .wfb-grp.shut h5 svg{transform:rotate(180deg)}
+.dash .wfb-grp h5:hover{background:#f1f5f2}
+.dash .wfb-items{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin-top:6px}
+.dash .wfb-items button{flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;gap:7px!important;min-height:84px;height:auto;padding:10px 6px!important;border-radius:14px!important;border:1px solid #e3e9e5!important;background:#fff!important;font:600 11.5px/1.25 Inter,sans-serif!important;color:#22302a!important;box-shadow:0 1px 2px rgba(16,35,27,.04);transition:transform .15s,box-shadow .15s,border-color .15s,background .15s}
+.dash .wfb-items button span{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important}
+.dash .wfb-items button i{width:36px!important;height:36px!important;border-radius:11px!important;background:color-mix(in srgb,var(--c) 12%,#fff)!important;color:var(--c)!important}
+.dash .wfb-items button:hover{transform:translateY(-2px)!important;border-color:color-mix(in srgb,var(--c) 55%,#e3e9e5)!important;background:color-mix(in srgb,var(--c) 5%,#fff)!important;box-shadow:0 12px 24px -16px color-mix(in srgb,var(--c) 70%,transparent)}
+.dash .wfb-items button:active{transform:scale(.97)!important}
+
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -12496,4 +12567,16 @@ html[data-mode="dark"] .dash .wnc-none{color:#a3adbf !important}
 html[data-mode="dark"] .dash .wbi-menu button.del{color:#e76a6a !important}
 html[data-mode="dark"] .dash .wbd-bot>span.wbd-rb{background:radial-gradient(circle at 50% 35%,#174128,#21452f) !important}
 html[data-mode="dark"] .dash .pi-tnote{color:#a3adbf !important}
+html[data-mode="dark"] .dash .pp-it small,html[data-mode="dark"] .dash .pp-nl{color:#f4b07c !important}
+html[data-mode="dark"] .dash .wft-stage{background:radial-gradient(circle at 50% 30%,#23362b,#1b2536) !important}
+html[data-mode="dark"] .dash .wbd-ring>small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wbd-rv b{color:#b9dfcf !important}
+html[data-mode="dark"] .dash .pp-chev{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wfb-side{background:#111827 !important}
+html[data-mode="dark"] .dash .wfb-grp h5{color:#e5e9f0 !important}
+html[data-mode="dark"] .dash .wfb-grp h5 svg{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wfb-grp h5:hover{background:#151e2e !important}
+html[data-mode="dark"] .dash .wfb-items button{border:1px solid #263247 !important;background:#111827 !important;color:#e5e9f0 !important}
+html[data-mode="dark"] .dash .wfb-items button i{background:color-mix(in srgb,var(--c) 12%,#111827) !important}
+html[data-mode="dark"] .dash .wfb-items button:hover{border-color:color-mix(in srgb,var(--c) 55%,#263247) !important;background:color-mix(in srgb,var(--c) 5%,#111827) !important}
 /* v223 DARK (generated) end */

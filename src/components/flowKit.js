@@ -146,7 +146,7 @@ export function simStartFlow(f, st, text, tpls) {
   const ok = wouldStart(f, text); const s = f.nodes.find((n) => n.type === "start");
   log(st, s, ok ? `Customer: “${text}” — the trigger matches ✓` : `Customer: “${text}” — ⚠ in real chats this message wouldn't start the flow (${trigText(s.data)})`, ok ? "ok" : "warn");
   st.vars.message = text;
-  const nx = nextOf(f, s.id); if (!nx) { log(st, s, "Start isn't joined to any step yet", "warn"); st.done = true; return st; }
+  const nx = nextOf(f, s.id); if (!nx) { log(st, s, "Start isn't joined to any step yet", "warn"); st.chat.push({ d: "in", sys: "🧩 This flow has only the Start step. Add a step (e.g. Text or Quick reply), drag a line from Start's ● dot to it, then press Run test again." }); st.done = true; return st; }
   return simRun(f, st, nx, tpls);
 }
 export function simAnswer(f, st, text, bid, tpls) {

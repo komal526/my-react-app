@@ -88,7 +88,7 @@ const NODE_W = 248;
 function Builder({ flow: f0, all, tpls, onClose, go }) {
   const [f, setF] = useState(f0), [saved, setSaved] = useState(() => JSON.stringify(f0)), [sel, setSel] = useState(null), [selE, setSelE] = useState(null);
   const [view, setView] = useState({ x: 40, y: 30, z: 1 }), [panel, setPanel] = useState("add"), [msg, setMsg] = useState(null), [saving, setSaving] = useState(false), [test, setTest] = useState(false), [leave, setLeave] = useState(false);
-  const [q, setQ] = useState(""), [probOpen, setProbOpen] = useState(false);
+  const [q, setQ] = useState(""), [probOpen, setProbOpen] = useState(false), [shutG, setShutG] = useState({});
   const cv = useRef(null), layer = useRef(null), drag = useRef(null), [wire, setWire] = useState(null), [hp, setHp] = useState({});
   const dirty = JSON.stringify(f) !== saved || f0.isNew;
   const probs = useMemo(() => check(f), [f]);
@@ -239,13 +239,13 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
         </div>
 
         <aside className="wfb-side">
-          <div className="wfb-tabs"><button className={panel === "add" ? "on" : ""} onClick={() => setPanel("add")}>Add steps</button><button className={panel === "set" ? "on" : ""} onClick={() => setPanel("set")} disabled={!node}>Step settings</button></div>
+          <div className="wfb-tabs"><button className={panel === "add" ? "on" : ""} onClick={() => setPanel("add")}>Components</button><button className={panel === "set" ? "on" : ""} onClick={() => setPanel("set")} disabled={!node}>Step settings</button></div>
           {panel === "add" || !node ? (
             <div className="wfb-pal">
-              <p className="wfb-pal-hint">{node ? <>Click to add after <b>{label(node)}</b>, or drag onto the canvas.</> : "Click a step to add it, or drag it onto the canvas."}</p>
+              <p className="wfb-pal-hint">{node ? <>Click to add after <b>{label(node)}</b> — or drag &amp; drop to the canvas.</> : "Drag & drop to the canvas, or click to add."}</p>
               {PALETTE.map(([cat, ts]) => (
-                <div key={cat} className="wfb-grp"><h5 style={{ "--c": CATS[cat].c }}>{CATS[cat].l}</h5>
-                  <div className="wfb-items">{ts.map((t) => <button key={t} draggable onDragStart={(e) => { e.dataTransfer.setData("lb/step", t); e.dataTransfer.setData("text/plain", "lb-step:" + t); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => addNode(t)} title={NT[t].h} style={{ "--c": CATS[cat].c }}><i><Ic n={NT[t].ic} s={15} /></i><span>{NT[t].l}</span></button>)}</div>
+                <div key={cat} className={"wfb-grp" + (shutG[cat] ? " shut" : "")}><h5 style={{ "--c": CATS[cat].c }} onClick={() => setShutG((x) => ({ ...x, [cat]: !x[cat] }))}>{CATS[cat].l}<Ic n="back" s={14} /></h5>
+                  {!shutG[cat] && <div className="wfb-items">{ts.map((t) => <button key={t} draggable onDragStart={(e) => { e.dataTransfer.setData("lb/step", t); e.dataTransfer.setData("text/plain", "lb-step:" + t); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => addNode(t)} title={NT[t].h} style={{ "--c": CATS[cat].c }}><i><Ic n={NT[t].ic} s={20} /></i><span>{NT[t].l}</span></button>)}</div>}
                 </div>))}
             </div>
           ) : <Settings key={node.id} n={node} f={f} all={all} tpls={tpls} vars={vars} go={go} set={(fn) => setData(node.id, fn)} onDup={() => dupNode(node.id)} onDel={() => delNode(node.id)} />}
@@ -386,7 +386,7 @@ function Tester({ f, tpls, onClose }) {
           <button className="wfl-btn sm go" onClick={() => run(first)}><Ic n="play" s={12} />Run test</button>
           <button className="wft-x" onClick={onClose} aria-label="Close"><Ic n="x" s={16} /></button></div>
         <div className="wft-b">
-          <div className="wft-phone">
+          <div className="wft-stage"><div className="wft-phone"><i className="wft-notch" />
             <div className="wft-ph"><span className="wft-av">{cust.name.slice(0, 1)}</span><div><b>Your business</b><small>{st.wait ? "waiting for a reply…" : st.done ? "flow finished" : "online"}</small></div></div>
             <div className="wft-chat" ref={box}>
               {!st.chat.length && <div className="wft-hint">Press <b>Run test</b>, or type what a customer would send{st0 && st0.data.trig === "keyword" ? <> (e.g. “{first}”)</> : null}.</div>}
@@ -405,7 +405,7 @@ function Tester({ f, tpls, onClose }) {
               <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder={st.wait ? "Type the customer's reply…" : "Type a message…"} />
               <button type="submit" aria-label="Send" disabled={!txt.trim()}><Ic n="send" s={17} /></button>
             </form>
-          </div>
+          </div></div>
           <div className="wft-side">
             <div className="wfb-tabs"><button className={tab === "steps" ? "on" : ""} onClick={() => setTab("steps")}>Step timeline</button><button className={tab === "vars" ? "on" : ""} onClick={() => setTab("vars")}>Saved answers</button></div>
             {tab === "steps" ? (

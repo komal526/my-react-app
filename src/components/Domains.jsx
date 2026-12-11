@@ -362,7 +362,7 @@ function ProjectPick({ projects, subs, value, onChange, noSearch }) {
         {cur ? <span className="pp-cur"><b>{cur.name}</b><small className={tag(cur)[0]}>{addr(cur) || "Not published yet"}</small></span> : <span className="mut">Choose a project</span>}<span className="pp-chev">▾</span></button>
       {open && <div className="pp-list" style={pos ? { maxHeight: pos.max } : null} onClick={(e) => e.stopPropagation()}>{projects.length > 6 && !noSearch && <input className="pp-q" autoFocus placeholder={`Search ${projects.length} projects…`} value={q} onChange={(e) => setQ(e.target.value)} />}{!list.length && <div className="pp-none">No project matches “{q}”</div>}{list.map((p) => { const t = tag(p), a = addr(p); return (
         <div key={p.id} className={"pp-it" + (p.id === value ? " on" : "")} onClick={() => { onChange(p.id); setOpen(false); }}>
-          <div><b>{p.name}</b>{a ? <a href={"https://" + a} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>{a} ↗</a> : <small className="mut">Publish it first</small>}</div>
+          <div><b>{p.name}</b>{a ? <a href={"https://" + a} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>{a} ↗</a> : <small className="pp-nl">Not live yet</small>}</div>
           <span className={"pp-tag " + t[0]}>{t[1]}</span></div>); })}</div>}
     </div>
   );
