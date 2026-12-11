@@ -13,14 +13,18 @@ const call = async (action, body = {}) => {
 };
 const clean = (v) => String(v || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
 /* v228: the same colour themes as the builder itself (base colour + highlight) — they can change them later */
-const PRESETS = THEMES.map((t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n]);
+const toP = (t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n];
+const PRESETS0 = THEMES.map(toP);
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const codeFromUrl = () => { try { return new URLSearchParams(location.search).get("i") || (location.hash.match(/^#\/partner\/([a-f0-9]{24})/) || [])[1] || ""; } catch { return ""; } };
 
 export default function Partner() {
   const code = useRef(codeFromUrl()).current, t0 = useRef(Date.now());
   const [info, setInfo] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(null), [show, setShow] = useState(false), [drag, setDrag] = useState(false);
-  const [v, setV] = useState({ brand: "", app_domain: "", email: "", password: "", logo: "", color: PRESETS[0][1], color2: PRESETS[0][2], color3: PRESETS[0][3], website: "" });
+  const [v, setV] = useState({ brand: "", app_domain: "", email: "", password: "", logo: "", color: PRESETS0[0][1], color2: PRESETS0[0][2], color3: PRESETS0[0][3], website: "" });
+  /* v232: your own colour themes are offered too, and the theme you use right now is picked first */
+  const [PRESETS, setPresets] = useState(PRESETS0);
+  useEffect(() => { fetch(defaultServerUrl() + "?action=theme_get", { cache: "no-store" }).then((r) => r.json()).then((j) => { const cfg = (j && j.theme) || {}, custom = (cfg.custom || []).filter((t) => /^#[0-9a-f]{6}$/i.test(t.n || "") && /^#[0-9a-f]{6}$/i.test(t.y || "")); const all = [...THEMES, ...custom]; setPresets(all.map(toP)); const cur = all.find((t) => t.id === cfg.active); if (cur) { const q = toP(cur); setV((x) => ({ ...x, color: q[1], color2: q[2], color3: q[3] })); } }).catch(() => {}); }, []);
   useEffect(() => {
     document.title = "Set up your own builder";
     call("partner_info", { code }).then((r) => { setInfo(r); if (r.email) setV((x) => ({ ...x, email: r.email })); }).catch((e) => setInfo({ state: "error", msg: e.message }));
@@ -87,11 +91,7 @@ export default function Partner() {
               </div>
               <div className="pi-theme">
                 <div className="pi-presets">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><i style={{ background: d }} /><i style={{ background: a }} /><span>{n}</span></button>)}</div>
-                <div className="pi-cols">
-                  <label>Base colour<small>menu & buttons</small><span><input type="color" value={c3} onChange={set("color3")} /><input value={v.color3} onChange={set("color3")} /></span></label>
-                  <label>Highlight<small>active items, badges</small><span><input type="color" value={c1} onChange={set("color")} /><input value={v.color} onChange={set("color")} /></span></label>
-                  <label>Glow<small>on the dark parts</small><span><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2} onChange={set("color2")} /></span></label>
-                </div>
+                <small className="pi-tnote">You can change the colours any time later in Settings.</small>
               </div>
             </div>
             {err && <p className="pi-err">{err}</p>}

@@ -330,7 +330,7 @@ const msgFor = (t, ip) => {
 /* v135: private invite links — each one works for ONE person (it's used up once their builder is made) */
 function PartnerLink() {
   const [d, setD] = useState(null), [p, setP] = useState(null), [err, setErr] = useState(""), [f, setF] = useState({ note: "", email: "", days: 7 }), [busy, setBusy] = useState(false), [cp, setCp] = useState(""), [fresh, setFresh] = useState(""), [all, setAll] = useState(false);
-  const link = (c) => location.origin + "/partner/?i=" + c;
+  const link = (c) => location.origin + "/admin/?i=" + c;   /* v232 */
   const load = () => admin("invites").then(setD).catch((e) => setErr(e.message));
   useEffect(() => { load(); admin("partner").then(setP).catch(() => {}); }, []);
   const make = async () => { setBusy(true); try { const r = await admin("invite_new", f); setD(r); setFresh(r.made); setF({ note: "", email: "", days: 7 }); } catch (e) { window.alert(e.message); } setBusy(false); };
@@ -369,7 +369,7 @@ function PartnerLink() {
       {p && <label className="pl-chk"><input type="checkbox" checked={!!p.partner.approve} onChange={(e) => saveP({ approve: e.target.checked })} /> Builders made with an invite link wait for my approval before they go live</label>}
       {p && <div className={"pl-req" + (p.partner.public ? " on" : "")}>
         <label className="pl-chk"><input type="checkbox" checked={!!p.partner.public} onChange={(e) => saveP({ public: e.target.checked })} /> <b>Open request link</b> — anyone can ask for a builder, <u>nothing goes live until you approve it</u></label>
-        {p.partner.public && <div className="pl-url"><code>{location.origin + "/partner/"}</code><button onClick={() => { try { navigator.clipboard.writeText(location.origin + "/partner/"); } catch { /* old browser */ } setCp("req"); setTimeout(() => setCp(""), 1400); }}>{cp === "req" ? "✓ Copied" : "Copy"}</button></div>}
+        {p.partner.public && <div className="pl-url"><code>{location.origin + "/admin/"}</code><button onClick={() => { try { navigator.clipboard.writeText(location.origin + "/admin/"); } catch { /* old browser */ } setCp("req"); setTimeout(() => setCp(""), 1400); }}>{cp === "req" ? "✓ Copied" : "Copy"}</button></div>}
         <small className="mut">Good for your website or ads. Requests show below as “Waiting for your approval” — click ✓ Approve or Delete. Max 5 requests a day from one internet connection.</small>
       </div>}
     </div>

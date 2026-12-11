@@ -57,7 +57,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
     window.addEventListener("message", on); return () => window.removeEventListener("message", on);
   }, []);
   /* load Facebook's script early, so the click opens the window at once (browsers block late pop-ups) */
-  useEffect(() => { if (appReady && me.admin) loadFB(me.app_id).then(() => setFbOk(true)).catch((e) => setFlow({ st: "x", t: e.message })); }, [appReady, me.admin, me.app_id]);
+  useEffect(() => { if (appReady && me.admin) loadFB(me.app_id).then(() => setFbOk(true)).catch(() => {}); }, [appReady, me.admin, me.app_id]);   /* v232: only needed for the optional pop-up way */
 
   const finish = async (code) => {
     setFlow({ st: "work", t: "Connecting your number to Crecapo…" });
@@ -68,6 +68,21 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
       await reloadMe(); loadTpls(true).catch(() => {});
       setFlow({ st: "ok", t: `✓ Connected: ${r.vname || "your number"} · ${r.display}.` + (r.coex ? " Your WhatsApp Business app keeps working — old chats (up to 6 months) are coming into the Inbox now." : " Messages now come into the Inbox.") + (r.notes && r.notes.length ? " Note: " + r.notes.join(" · ") : "") });
     } catch (e) { setFlow({ st: "x", t: e.message }); }
+  };
+  /* v232: the normal way — Facebook opens in a NEW TAB (a pop-up window can hide behind this one and look stuck) */
+  const tabT = useRef(null);
+  useEffect(() => () => clearInterval(tabT.current), []);
+  const connectTab = async () => {
+    const w = window.open("about:blank", "_blank"); session.current = null;
+    setFlow({ st: "work", t: "Facebook opened in a new tab → log in → choose your business → " + (way === "scan" ? "scan the QR with WhatsApp Business on your phone." : "add the number and type the SMS code.") + " Come back here when the tab says it's connected." });
+    try {
+      const r = await wb("fb_link", { scan: way === "scan" ? 1 : 0 });
+      if (w) w.location.href = r.url; else window.location.href = r.url;
+      const t0 = Date.now(), was = me.connected ? me.display : "";
+      const check = async () => { const m = await reloadMe().catch(() => null); if (m && m.connected && (!was || m.display !== was || Date.now() - t0 > 60000 && m.connected)) { clearInterval(tabT.current); loadTpls(true).catch(() => {}); setFlow({ st: "ok", t: `✓ Connected: ${m.vname || "your number"} · ${m.display}. Messages now come into the Inbox.` }); } };
+      clearInterval(tabT.current); tabT.current = setInterval(() => { if (Date.now() - t0 > 15 * 60e3) { clearInterval(tabT.current); return; } check(); }, 4000);
+      const onDone = (e) => { if (e.key === "lb_wa_fb_done") { check(); window.removeEventListener("storage", onDone); } }; window.addEventListener("storage", onDone);
+    } catch (e) { if (w) w.close(); setFlow({ st: "x", t: e.message }); }
   };
   const connectFb = () => {
     if (!window.FB) { setFlow({ st: "x", t: "Facebook's login is still loading — click again in a second." }); loadFB(me.app_id).then(() => setFbOk(true)).catch(() => {}); return; }
@@ -128,9 +143,9 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
               <li><i>2</i><span>Pick your business → <b>add a new number</b>.</span></li>
               <li><i>3</i><span>Type the <b>SMS code</b> Meta sends. Done ✓</span></li>
             </>}</ol>
-            <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady && me.tenant) { setFlow({ st: "x", t: "WhatsApp connecting isn't switched on on this server yet — please ask support." }); return; } if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
+            <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady && me.tenant) { setFlow({ st: "x", t: "WhatsApp connecting isn't switched on on this server yet — please ask support." }); return; } if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectTab(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
             {!appReady && <p className="wbz-sub warn">⚠ One-time step first: open <b>Meta app setup</b> below.</p>}
-            {appReady && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
+            {appReady && <p className="wbz-sub wbn-alt">Opens Facebook in a new tab. {fbOk ? <button className="wba-link" onClick={connectFb}>Use a pop-up window instead</button> : null}{me.admin && !me.tenant && me.fb_redirect && <><br /><small>First time only: in Meta → Facebook Login for Business → Settings → <b>Valid OAuth Redirect URIs</b>, add <code>{me.fb_redirect}</code></small></>}</p>}
             {flow && <div className={flow.st === "ok" ? "wbz-ok" : flow.st === "x" ? "wbi-err" : "wbz-note"}>{flow.t}{flow.st === "work" && <button className="wba-link" style={{ marginLeft: 10 }} onClick={() => setFlow({ st: "x", t: "Stopped. If no Facebook window opened, allow pop-ups for this site (icon at the right of the address bar) and click Connect again." })}>Cancel</button>}</div>}
           </>}
         </div>

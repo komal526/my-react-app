@@ -52,13 +52,17 @@ export function findTheme(cfg) {
 const PK = "lb_theme_me";
 export const myTheme = () => { try { return localStorage.getItem(PK) || ""; } catch { return ""; } };
 export function setMyTheme(id) { try { if (id) localStorage.setItem(PK, id); else localStorage.removeItem(PK); } catch { /* private window */ } applyCurrent(); }
-const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...(window.LB_TENANT ? window.LB_TENANT.themes || [] : (CFG && CFG.custom) || [])]; return all.find((t) => t.id === mine) || findTheme(CFG); };
+/* v232: colour themes this account made for itself (Settings → Your themes) */
+const MK2 = "lb_theme_my_custom";
+export const myCustom = () => { try { const v = JSON.parse(localStorage.getItem(MK2) || "[]"); return Array.isArray(v) ? v.filter((t) => t && HEX.test(t.n || "") && HEX.test(t.y || "")) : []; } catch { return []; } };
+export function setMyCustom(list) { try { localStorage.setItem(MK2, JSON.stringify(list || [])); } catch { /* full */ } }
+const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...myCustom(), ...(window.LB_TENANT ? window.LB_TENANT.themes || [] : (CFG && CFG.custom) || [])]; return all.find((t) => t.id === mine) || findTheme(CFG); };
 /* v228: the theme a white-label workspace uses (its saved colours), or null when it only has an old highlight colour */
 export const workspaceTheme = () => tenantTheme();
 
 /* put the theme on <html> (or take it off for a white-label workspace) */
 export function applyTheme(t) {   // eslint-disable-line no-param-reassign
-  const st = document.documentElement.style, tt = tenantTheme(), mineT = [...THEMES, ...((window.LB_TENANT && window.LB_TENANT.themes) || [])].find((x) => x.id === myTheme());
+  const st = document.documentElement.style, tt = tenantTheme(), mineT = [...THEMES, ...myCustom(), ...((window.LB_TENANT && window.LB_TENANT.themes) || [])].find((x) => x.id === myTheme());
   /* white-label workspace: my own top-bar pick wins, else the workspace's theme, else (old workspaces) only their highlight colour */
   let use = t, strip = false;
   if (tenantColours()) { if (mineT) use = mineT; else if (tt) use = tt; else strip = true; }

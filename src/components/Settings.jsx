@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { projLimit, limitText, phpCall, acctSrv } from "../lib.js";
-import { THEMES, QUICK, themeVars, findTheme, loadThemeCache, rememberTheme, currentTheme, myTheme, setMyTheme, workspaceTheme, mixHex, reapplyTheme } from "../theme.js";
+import { THEMES, themeVars, findTheme, loadThemeCache, rememberTheme, currentTheme, myTheme, setMyTheme, workspaceTheme, mixHex, reapplyTheme, myCustom, setMyCustom } from "../theme.js";
 
 /* a small picture of the app in a theme (sidebar, card, buttons) */
 function Swatch({ t }) {
@@ -21,6 +21,10 @@ function ThemePicker({ admin: superAdmin, owner }) {
   const [cfg, setCfg] = useState(() => loadThemeCache() || { active: "emerald", custom: [] });
   const [cur, setCur] = useState(() => (currentTheme() || {}).id), [mine, setMine] = useState(myTheme);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [nw, setNw] = useState({ name: "", n: "#0f766e", y: "#facc15" });
+  /* v232: themes this account made for itself — saved on the server, so they follow the account to every browser */
+  const [own, setOwn] = useState(myCustom);
+  useEffect(() => { phpCall(acctSrv(), { action: "theme_my" }).then((j) => { setOwn(j.custom || []); setMyCustom(j.custom || []); }).catch(() => {}); }, []);
+  const saveOwn = async (list, note) => { setBusy(true); setMsg(""); try { const j = await phpCall(acctSrv(), { action: "theme_my_save", custom: list }); setOwn(j.custom); setMyCustom(j.custom); reapplyTheme(); setMsg(note); } catch (e) { setMsg("⚠ " + e.message); } finally { setBusy(false); } };
   const wsT = T ? workspaceTheme() : null;
   const match = (t) => !!(wsT && t.n.toLowerCase() === wsT.n.toLowerCase() && t.y.toLowerCase() === wsT.y.toLowerCase());
   /* workspace: save the theme as the workspace's brand colours (owner / admin) */
@@ -43,14 +47,18 @@ function ThemePicker({ admin: superAdmin, owner }) {
   const add = () => {
     if (!/^#[0-9a-f]{6}$/i.test(nw.n) || !/^#[0-9a-f]{6}$/i.test(nw.y)) return setMsg("⚠ Colours must look like #075f45");
     const t = { id: "c-" + Math.random().toString(36).slice(2, 8), name: nw.name.trim() || "My theme", n: nw.n.toLowerCase(), y: nw.y.toLowerCase() };
-    if (T) { saveWs(t, "✓ Added to your themes and switched on for the whole workspace.", [...(T.themes || []), t]); setNw({ name: "", n: "#0f766e", y: "#facc15" }); return; }
-    save({ active: t.id, custom: [...(cfg.custom || []), t] }, "✓ Added and switched on for everyone.");
+    /* v232: Add only adds it to "Your themes" — click the card (or its Use button) to switch it on */
     setNw({ name: "", n: "#0f766e", y: "#facc15" });
+    if (!admin) { saveOwn([...own, t], "✓ Added to your themes — click it to use it."); return; }
+    if (T) { saveWs(null, "✓ Added to your themes — click it to use it.", [...(T.themes || []), t]); return; }
+    save({ ...cfg, custom: [...(cfg.custom || []), t] }, "✓ Added to your themes — click it to use it.");
   };
   const del = (id) => { if (!window.confirm("Remove this colour theme?")) return;
+    if (own.some((x) => x.id === id)) { if (myTheme() === id) setMyTheme(""); saveOwn(own.filter((x) => x.id !== id), "✓ Removed."); return; }
     if (T) { saveWs(null, "✓ Removed.", (T.themes || []).filter((x) => x.id !== id)); return; } const custom = (cfg.custom || []).filter((t) => t.id !== id); save({ active: cfg.active === id ? "emerald" : cfg.active, custom }, "✓ Removed."); };
   const ws = T ? ([...THEMES, ...(T.themes || [])].find(match) || { id: "brand", name: wsT ? "Your own colours" : "Brand colours", ...(wsT || { n: "#121852", y: T.color }) }) : findTheme(cfg);
-  const quick = THEMES.filter((t) => QUICK.includes(t.id)), more = THEMES.filter((t) => !QUICK.includes(t.id)), custom = T ? [...(T.themes || []), ...(ws.id === "brand" && wsT ? [ws] : [])] : cfg.custom || [];
+  const custom = [...(T ? [...(T.themes || []), ...(ws.id === "brand" && wsT ? [ws] : [])] : cfg.custom || []), ...own];
+  const canDel = (t) => t.id.startsWith("c-") && (admin || own.some((x) => x.id === t.id));
   const curId = cur === "brand" ? ws.id : cur;
   const card = (t) => (
     <div key={t.id} className={"th-card" + (curId === t.id ? " on" : "")} role="button" tabIndex={0} onClick={() => pick(t)} onKeyDown={(e) => e.key === "Enter" && pick(t)}>
@@ -58,7 +66,8 @@ function ThemePicker({ admin: superAdmin, owner }) {
       <div className="th-nm"><b>{t.name}</b><span><i style={{ background: t.s || t.n }} /><i style={{ background: t.y }} /></span></div>
       {curId === t.id && <em className="th-on">✓ In use</em>}
       {admin && ws.id === t.id && curId !== t.id && <em className="th-on ws">Workspace</em>}
-      {admin && t.id.startsWith("c-") && <button className="th-x" title="Remove" onClick={(e) => { e.stopPropagation(); del(t.id); }}>✕</button>}
+      {curId !== t.id && <span className="th-use">Use</span>}
+      {canDel(t) && <button className="th-x" title="Remove" onClick={(e) => { e.stopPropagation(); del(t.id); }}>✕</button>}
     </div>);
   return (
     <div className="panel th">
@@ -67,17 +76,17 @@ function ThemePicker({ admin: superAdmin, owner }) {
       {T && !admin && <p className="th-note">Workspace colours: <b>{ws.name}</b>. A theme you pick here changes only your screen.</p>}
       {T && admin && <p className="th-note mine">You manage this workspace — the theme you pick is used by everyone in it.</p>}
       {mine && mine !== ws.id && <p className="th-note mine">Your screen uses <b>{(THEMES.concat(custom).find((t) => t.id === mine) || {}).name || mine}</b> (picked with the top-bar dots). Workspace colours: <b>{ws.name}</b>. <button onClick={() => setMyTheme("")}>Use workspace colours</button></p>}
-      <h5 className="th-sec">Popular</h5>
-      <div className="th-grid">{quick.map(card)}</div>
-      <h5 className="th-sec">More</h5>
-      <div className="th-grid">{more.map(card)}{custom.map(card)}</div>
-      {admin && <div className="th-add">
+      <h5 className="th-sec">Themes</h5>
+      <div className="th-grid">{THEMES.map(card)}</div>
+      <h5 className="th-sec">Your themes</h5>
+      {custom.length ? <div className="th-grid">{custom.map(card)}</div> : <p className="mut sm th-none">No own themes yet — add one below.</p>}
+      {<div className="th-add">
         <b>Add your own colours</b>
         <label>Name<input value={nw.name} maxLength={40} placeholder="e.g. Teal & sun" onChange={(e) => setNw({ ...nw, name: e.target.value })} /></label>
         <label>Main colour<small>menu, buttons</small><div className="th-col"><input type="color" value={nw.n} onChange={(e) => setNw({ ...nw, n: e.target.value })} /><input value={nw.n} onChange={(e) => setNw({ ...nw, n: e.target.value.trim() })} /></div></label>
         <label>Accent colour<small>highlights, badges</small><div className="th-col"><input type="color" value={nw.y} onChange={(e) => setNw({ ...nw, y: e.target.value })} /><input value={nw.y} onChange={(e) => setNw({ ...nw, y: e.target.value.trim() })} /></div></label>
         <div className="th-prev"><Swatch t={nw} /></div>
-        <button className="pri" disabled={busy} onClick={add}>＋ Add &amp; use</button>
+        <button className="pri" disabled={busy} onClick={add}>＋ Add</button>
       </div>}
       {msg && <p className={"th-msg" + (msg[0] === "⚠" ? " err" : "")}>{msg}</p>}
     </div>

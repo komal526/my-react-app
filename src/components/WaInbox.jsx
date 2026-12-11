@@ -9,6 +9,7 @@ const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["wa
 const TEMP = { hot: "🔥 Hot", warm: "🌤 Warm", cold: "❄️ Cold" };
 export const tempOf = (c, now = Date.now()) => {
   if (c.opt === "out") return "cold";
+  if (!c.cnt && c.tempBy !== "team") return "";   /* v232: no messages yet → no score */
   if (c.temp && c.tempT && c.tempT * 1000 > now - 14 * 864e5) return c.temp;
   const age = c.lastIn ? now - c.lastIn : Infinity;
   if (!c.lastIn) return "cold"; if (c.lead && age < 7 * 864e5) return "hot";
@@ -42,7 +43,7 @@ function Media({ m }) {
   return <button className="wbi-file" onClick={open}><b>{ic}</b><span>{(m.md && m.md.name) || (m.ty === "audio" ? "Voice message" : m.ty === "video" ? "Video" : "File")}<small>{e || "Click to open"}</small></span></button>;
 }
 
-export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, addLead }) {
+export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, addLead, leads = [] }) {
   const [convs, setConvs] = useState({}), [open, setOpen] = useState(() => { try { return sessionStorage.getItem("lb_wa_open") || ""; } catch { return ""; } });
   const [msgs, setMsgs] = useState([]), [stats, setStats] = useState(null), [total, setTotal] = useState(0);
   const [q, setQ] = useState(""), [flt, setFlt] = useState("all"), [text, setText] = useState(""), [file, setFile] = useState(null);
@@ -127,7 +128,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b><small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
                   {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
                   <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
-                  {(c.temp || c.opt === "out") && <span className="wbi-it-r3">{c.opt === "out" ? <i className="wbi-temp out">⛔ Opted out</i> : <i className={"wbi-temp " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i>}</span>}</span>
+                  {((c.temp && c.cnt > 0) || c.opt === "out") && <span className="wbi-it-r3">{c.opt === "out" ? <i className="wbi-temp out">⛔ Opted out</i> : <i className={"wbi-temp " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i>}</span>}</span>
               </button>
             ))}
             {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
@@ -157,6 +158,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                   <button onClick={() => { setConv({ star: !cur.star }); setMenu(false); }}>{cur.star ? "☆ Remove star" : "★ Star chat"}</button>
                   <button onClick={() => { setConv({ opt: cur.opt === "out" ? "in" : "out" }); setMenu(false); }}>{cur.opt === "out" ? "✅ Mark as opted in" : "⛔ Mark as opted out"}</button>
                   <button onClick={() => { setInfo(!info); setMenu(false); }}>{info ? "Hide contact panel" : "Show contact panel"}</button>
+                  <button className="del" onClick={async () => { setMenu(false); if (!window.confirm(`Delete the chat with ${cur.n || fmtPhone(cur.p)}? All its messages are removed from Crecapo and it stops counting in your WhatsApp numbers. (Nothing is deleted on the customer's phone.)`)) return; try { await wb("conv_del", { p: cur.p }); setConvs((m) => { const n = { ...m }; delete n[cur.p]; return n; }); setOpen(""); flash("Chat deleted"); } catch (e) { flash(e.message); } }}>🗑 Delete chat</button>
                 </div>}
               </div>
             </div>
@@ -237,7 +239,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
       </div>
 
       {tplOpen && cur && <TplSend tpls={tpls} loadTpls={loadTpls} contact={cur} onClose={() => setTplOpen(false)} onSent={(m) => { setTplOpen(false); setErr(""); setMsgs((x) => [...x, m]); poll(false, false); flash("Template sent"); }} go={go} />}
-      {newChat && <NewChat onClose={() => setNewChat(false)} onOpen={async (p, n) => { try { const r = await wb("conv", { p, set: n ? { n } : {} }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); setOpen(r.conv.p); setNewChat(false); setTplOpen(true); } catch (e) { flash(e.message); } }} />}
+      {newChat && <NewChat leads={leads} convs={convs} onClose={() => setNewChat(false)} onOpen={async (p, n) => { try { const r = await wb("conv", { p, set: n ? { n } : {} }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); setOpen(r.conv.p); setNewChat(false); setTplOpen(true); } catch (e) { flash(e.message); } }} />}
       {hist && cur && <History msgs={msgs} cur={cur} onClose={() => setHist(false)} />}
       {toast && <div className="wbz-toast">{toast}</div>}
     </div>
@@ -250,13 +252,23 @@ function Spark({ days }) {
   const pts = vals.map((v, i) => [8 + (i * (W - 16)) / 6, H - 8 - (v / mx) * (H - 18)]);
   return <div className="wbi-spark"><svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"><defs><linearGradient id="wbsp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#3d6bff" stopOpacity=".28" /><stop offset="1" stopColor="#3d6bff" stopOpacity="0" /></linearGradient></defs><path d={`M${pts.map((p) => p.join(" ")).join(" L")} L${W - 8} ${H} L8 ${H}Z`} fill="url(#wbsp)" /><polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="#3d6bff" strokeWidth="2.2" />{pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#fff" stroke="#3d6bff" strokeWidth="1.8" />)}</svg><div className="wbi-spark-l"><span>{vals.reduce((a, b) => a + b, 0)} messages</span><span>in + out</span></div></div>;
 }
-function NewChat({ onClose, onOpen }) {
-  const [p, setP] = useState(""), [n, setN] = useState("");
-  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg sm" onClick={(e) => e.stopPropagation()}>
-    <h3>New chat</h3><p className="wbz-sub">WhatsApp lets businesses start a chat only with an approved template. After the customer replies, you can chat freely for 24 hours.</p>
-    <label className="wbz-f"><span>WhatsApp number</span><input autoFocus value={p} onChange={(e) => setP(e.target.value)} placeholder="98765 43210 or +91 98765 43210" /></label>
-    <label className="wbz-f"><span>Name (optional)</span><input value={n} onChange={(e) => setN(e.target.value)} placeholder="Priya Sharma" /></label>
-    <div className="wbz-row"><button className="wbz-btn ghost" onClick={onClose}>Cancel</button><button className="wbz-btn" disabled={p.replace(/\D/g, "").length < 10} onClick={() => onOpen(p, n.trim())}>Continue → choose template</button></div>
+/* v232: a new chat is only with someone already in your Leads CRM (or an existing WhatsApp contact) — no outside numbers */
+function NewChat({ onClose, onOpen, leads = [], convs = {} }) {
+  const [q, setQ] = useState("");
+  const list = useMemo(() => {
+    const seen = new Set(), out = [];
+    const pk = (o, re) => { const k = Object.keys(o || {}).find((x) => re.test(x)); return k ? String(o[k] || "") : ""; };
+    leads.forEach((l) => { const ph = l.phone || l.whatsapp || pk(l.data, /phone|tel|mobile|whats/i), d = String(ph).replace(/\D/g, ""); if (d.length < 10) return; const k = d.slice(-10); if (seen.has(k)) return; seen.add(k); out.push({ p: ph, n: l.name || pk(l.data, /name/i), sub: l.email || pk(l.data, /mail/i) || l.formName || "Lead", k }); });
+    Object.values(convs).forEach((c) => { const k = String(c.p).slice(-10); if (seen.has(k)) return; seen.add(k); out.push({ p: "+" + c.p, n: c.n || "", sub: "WhatsApp contact", k }); });
+    const s = q.trim().toLowerCase(), dg = s.replace(/\D/g, "");
+    return out.filter((x) => !s || (x.n + " " + x.sub).toLowerCase().includes(s) || (dg && String(x.p).replace(/\D/g, "").includes(dg))).slice(0, 60);
+  }, [leads, convs, q]);
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg sm wnc" onClick={(e) => e.stopPropagation()}>
+    <h3>New chat</h3><p className="wbz-sub">Pick someone from your <b>Leads CRM</b>. WhatsApp lets you start with an approved template; after they reply you can chat freely for 24 hours.</p>
+    <label className="wnc-q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4-4" /></svg><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or number…" /></label>
+    <div className="wnc-list">{list.length ? list.map((x) => <button key={x.k} onClick={() => onOpen(String(x.p), x.n)}><span className="wnc-av">{(x.n || "#")[0].toUpperCase()}</span><span><b>{x.n || fmtPhone(String(x.p).replace(/\D/g, ""))}</b><small>{fmtPhone(String(x.p).replace(/\D/g, "").length === 10 ? "91" + String(x.p).replace(/\D/g, "") : String(x.p).replace(/\D/g, ""))} · {x.sub}</small></span><em>Chat →</em></button>)
+      : <div className="wnc-none">{leads.length ? "No lead matches “" + q + "”." : "No leads with a phone number yet."}<br /><small>Add the person in Leads CRM first — then start the chat here.</small></div>}</div>
+    <div className="wbz-row"><button className="wbz-btn ghost" onClick={onClose}>Cancel</button></div>
   </div></div>;
 }
 function History({ msgs, cur, onClose }) {

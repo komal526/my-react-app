@@ -9850,7 +9850,7 @@ html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}
 .dash .dm-pick>small{color:#7c819f;font-size:12.5px;white-space:nowrap}
 .dash .dm-pick-all{margin-left:auto;border:1px solid #e1e5ef!important;background:#f8f9fc!important;border-radius:9px!important;padding:7px 12px!important;font:700 12.5px Manrope,sans-serif!important;color:#2d3354!important;cursor:pointer}
 .dash .dm-pick-all:hover{border-color:var(--lb-y)!important}
-.dash .pp-list{max-height:380px!important}
+.dash .pp-list{max-height:380px}
 .dash .pp-q{position:sticky;top:0;z-index:2;width:100%;box-sizing:border-box;border:0!important;border-bottom:1px solid #eef0f6!important;border-radius:0!important;padding:10px 12px!important;font:500 13.5px Inter,sans-serif;outline:0;background:#fff!important;box-shadow:none!important}
 .dash .pp-none{padding:14px;color:#7c819f;font-size:13px;text-align:center}
 
@@ -9908,6 +9908,54 @@ html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}
 .dash .wbd{grid-template-rows:minmax(0,.8fr) minmax(0,1.14fr) minmax(0,1fr)!important;--rg:clamp(56px,calc(22vh - 92px),118px)!important}
 .dash .wbd-ring{padding:9px 8px 8px!important}
 .dash section:has(>.wbz){padding-bottom:10px!important}   /* v231: WhatsApp uses the whole screen height */
+/* ===== v232 ===== */
+/* Settings: the 6 themes in one row; your own themes below */
+.dash .th-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+@media (max-width:1350px){.dash .th-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (max-width:900px){.dash .th-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:600px){.dash .th-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.dash .th-card{position:relative}
+.dash .th-use{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);opacity:0;padding:7px 18px;border-radius:99px;background:var(--lb-n);color:#fff;font:700 12.5px Inter,sans-serif;box-shadow:0 10px 22px -10px rgba(0,0,0,.6);transition:.15s;pointer-events:none}
+.dash .th-card:hover .th-use{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.dash .th-none{margin:4px 0 12px}
+/* Domains dropdown: opens upwards when needed, smaller rows */
+.dash .pp.up .pp-list{top:auto!important;bottom:calc(100% + 6px)!important}
+.dash .pp-it{padding:7px 10px!important}
+.dash .pp-it b{font-size:12.8px!important}.dash .pp-it a{font-size:11.2px!important}
+.dash .pp-tag{font-size:9.5px!important;padding:2px 7px!important}
+/* New chat: pick from Leads CRM */
+.dash .wnc{width:min(480px,100%)!important}
+.dash .wnc-q{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border:1.5px solid #e1e5ef;border-radius:11px;color:#7c819f;margin:6px 0 8px}
+.dash .wnc-q:focus-within{border-color:#25d366;box-shadow:0 0 0 3px rgba(37,211,102,.15)}
+.dash .wnc-q input{flex:1;border:0!important;outline:0!important;box-shadow:none!important;background:none!important;padding:0!important;font:500 14px Inter,sans-serif}
+.dash .wnc-list{max-height:min(46vh,380px);overflow:auto;display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.dash .wnc-list>button{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;background:none;border-radius:10px;cursor:pointer;text-align:left;font-family:inherit}
+.dash .wnc-list>button:hover{background:#f0fbf4}
+.dash .wnc-av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#dcf5e5;color:#0b6b48;font-weight:800;flex:none}
+.dash .wnc-list>button>span:nth-child(2){flex:1;min-width:0}.dash .wnc-list b{display:block;font-size:13.5px;color:#111b21}.dash .wnc-list small{display:block;font-size:11.5px;color:#667781;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash .wnc-list em{font-style:normal;font-size:12px;font-weight:700;color:#0b8a5f;opacity:0}.dash .wnc-list>button:hover em{opacity:1}
+.dash .wnc-none{padding:22px;text-align:center;color:#667781;font-size:13px}
+.dash .wbi-menu button.del{color:#dc2626}
+/* Flow builder: full screen, slimmer side panel */
+.dash .wfb{position:fixed!important;inset:0;z-index:400;border-radius:0}
+.dash .wfb-side{width:262px!important}
+.dash .wfb-items{grid-template-columns:1fr 1fr!important;gap:5px!important}
+.dash .wfb-items button{padding:6px 7px!important;font-size:11.5px!important;gap:6px!important}
+.dash .wfb-items i{width:24px!important;height:24px!important}
+.dash .wfb-pal{padding:4px 10px 14px!important}
+/* WhatsApp dashboard: account card breathing room, robot half body, 6 shortcut cards */
+.dash .wbd-acc{--qr:clamp(80px,12.5vh,150px)!important;padding:16px 18px!important}
+.dash .wbd-rb .rb4{width:170%!important;transform:translate(0,13%)!important;filter:hue-rotate(118deg) saturate(1.35) brightness(1.02)!important}
+.dash .wbd-bot>span.wbd-rb{background:radial-gradient(circle at 50% 35%,#ecfdf3,#c9f1d9)!important}
+.dash .wbd-card{max-width:190px!important}
+/* invite page */
+.pi-tnote{display:block;color:#7c819f;font-size:11.5px;margin-top:2px}
+.wbn-alt{margin-top:8px}
+
+.dash .wbd-cards{gap:12px!important}
+.dash .wbd-card{flex:1 1 0!important;min-width:0!important;padding-left:10px!important;padding-right:10px!important}
+.dash .wbd-card b{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:clamp(13px,1.1vw,17px)!important;line-height:1.2!important}
+.dash .wbd-card small{font-size:clamp(10.5px,.82vw,12.5px)!important}
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -12438,4 +12486,14 @@ html[data-mode="dark"] .dash .pl-pri button.on.p-high{background:#442014 !import
 html[data-mode="dark"] .dash .pl-pri button.on.p-medium{background:#443a14 !important;color:#f4b07c !important}
 html[data-mode="dark"] .dash .pl-pri button.on.p-low{background:#132843 !important;color:#6689ea !important}
 html[data-mode="dark"] .dash .pl-md.wide .pl-mf{background:#111827 !important;border-top:1px solid #263247 !important}
+html[data-mode="dark"] .dash .wnc-q{border:1.5px solid #414858 !important;color:#a3adbf !important}
+html[data-mode="dark"] .dash .wnc-list>button:hover{background:#1c3b28 !important}
+html[data-mode="dark"] .dash .wnc-av{background:#203f2b !important;color:#a3f5d7 !important}
+html[data-mode="dark"] .dash .wnc-list b{color:#bcd0dc !important}
+html[data-mode="dark"] .dash .wnc-list small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wnc-list em{color:#98f7d6 !important}
+html[data-mode="dark"] .dash .wnc-none{color:#a3adbf !important}
+html[data-mode="dark"] .dash .wbi-menu button.del{color:#e76a6a !important}
+html[data-mode="dark"] .dash .wbd-bot>span.wbd-rb{background:radial-gradient(circle at 50% 35%,#174128,#21452f) !important}
+html[data-mode="dark"] .dash .pi-tnote{color:#a3adbf !important}
 /* v223 DARK (generated) end */

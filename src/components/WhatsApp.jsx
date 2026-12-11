@@ -69,7 +69,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
       <div className={"wbz-win t-" + tab}>
       <Suspense fallback={<div className="wbz-loading">Loading…</div>}>
         {tab === "dashboard" && <WaDash {...shared} leads={leads} onNav={onNav} />}
-        {tab === "inbox" && <WaInbox {...shared} addLead={addLead} onCampaign={(c) => { setDraft(c); go("campaigns"); }} />}
+        {tab === "inbox" && <WaInbox {...shared} leads={leads} addLead={addLead} onCampaign={(c) => { setDraft(c); go("campaigns"); }} />}
         {tab === "flows" && <WaFlows {...shared} />}
         {tab === "templates" && <WaTemplates {...shared} />}
         {tab === "campaigns" && <WaCampaigns {...shared} leads={leads} draft={draft} clearDraft={() => setDraft(null)} />}

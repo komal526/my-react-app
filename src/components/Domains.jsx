@@ -349,16 +349,18 @@ function useFlash() {
 
 /* project picker: every project, with the address it's live at (domain / subdomain / temporary link) */
 function ProjectPick({ projects, subs, value, onChange, noSearch }) {
-  const [open, setOpen] = useState(false), [q, setQ] = useState(""), cur = projects.find((p) => p.id === value);
+  const [open, setOpen] = useState(false), [q, setQ] = useState(""), [pos, setPos] = useState(null), cur = projects.find((p) => p.id === value);
+  /* v232: open upwards when there's no room below, and never past the bottom of the window */
+  const toggle = (e) => { if (open) { setOpen(false); return; } const r = e.currentTarget.getBoundingClientRect(), below = window.innerHeight - r.bottom - 16, above = r.top - 16, up = below < 320 && above > below; setPos({ up, max: Math.max(180, Math.min(420, up ? above : below)) }); setOpen(true); };
   const list = q.trim() ? projects.filter((p) => (p.name + " " + ((p.host && p.host.slug) || "") + " " + (p.domain || "")).toLowerCase().includes(q.trim().toLowerCase())) : projects;
   useEffect(() => { if (!open) return; const f = () => setOpen(false); setTimeout(() => window.addEventListener("click", f), 0); return () => window.removeEventListener("click", f); }, [open]);
   const addr = (p) => { const a = p.host || p.netlify ? liveAddr(p, subs) : ""; return a ? a.replace(/^https?:\/\//, "").replace(/\/$/, "") : ""; };
   const tag = (p) => { const s = domainState(p, subs); return s === "connected" ? ["on", "Connected"] : s === "needs" ? ["tmp", "Temporary link"] : ["off", "Not published"]; };
   return (
-    <div className={"pp" + (open ? " open" : "")}>
-      <button type="button" className="pp-btn" onClick={() => setOpen(!open)}>
+    <div className={"pp" + (open ? " open" : "") + (open && pos && pos.up ? " up" : "")}>
+      <button type="button" className="pp-btn" onClick={toggle}>
         {cur ? <span className="pp-cur"><b>{cur.name}</b><small className={tag(cur)[0]}>{addr(cur) || "Not published yet"}</small></span> : <span className="mut">Choose a project</span>}<span className="pp-chev">▾</span></button>
-      {open && <div className="pp-list" onClick={(e) => e.stopPropagation()}>{projects.length > 6 && !noSearch && <input className="pp-q" autoFocus placeholder={`Search ${projects.length} projects…`} value={q} onChange={(e) => setQ(e.target.value)} />}{!list.length && <div className="pp-none">No project matches “{q}”</div>}{list.map((p) => { const t = tag(p), a = addr(p); return (
+      {open && <div className="pp-list" style={pos ? { maxHeight: pos.max } : null} onClick={(e) => e.stopPropagation()}>{projects.length > 6 && !noSearch && <input className="pp-q" autoFocus placeholder={`Search ${projects.length} projects…`} value={q} onChange={(e) => setQ(e.target.value)} />}{!list.length && <div className="pp-none">No project matches “{q}”</div>}{list.map((p) => { const t = tag(p), a = addr(p); return (
         <div key={p.id} className={"pp-it" + (p.id === value ? " on" : "")} onClick={() => { onChange(p.id); setOpen(false); }}>
           <div><b>{p.name}</b>{a ? <a href={"https://" + a} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>{a} ↗</a> : <small className="mut">Publish it first</small>}</div>
           <span className={"pp-tag " + t[0]}>{t[1]}</span></div>); })}</div>}
@@ -493,7 +495,7 @@ export default function Domains({ projects, onPatch, onPatchPage, onOpen, integ,
       <div className="top"><div><h1>Domains</h1><p className="mut">Give every website — or a single page — its own domain (as many as you like). Add 2 DNS records; {BRAND.product} does the rest, including free https.</p></div></div>
       {vps && <div className="mode-note ok"><b>Your server:</b> point domains to <code>{vps.ip || "your VPS IP"}</code> <Copy v={vps.ip || ""} /></div>}
       {me && me.role !== "admin" && (me.siteLimit > 0 || me.domLimit > 0) && <div className="plan-note">Your plan: {me.siteLimit > 0 ? <><b>{me.sitesUsed}/{me.siteLimit}</b> live websites · </> : null}<b>{me.subsUsed}/{me.subLimit}</b> free subdomains{me.domLimit > 0 ? <> · <b>{me.domsUsed}/{me.domLimit}</b> own domains</> : null}</div>}
-      {isAdmin && <a className="adm-jump top" href={urlForView("admin")}><span>🔒</span><div><b>{me.role === "owner" ? "My clients" : "Admin panel"}</b><small>Accounts, all domains, white-label clients — now on its own page: {location.host}/admin</small></div><em>Open →</em></a>}
+      {isAdmin && <a className="adm-jump top" href={urlForView("admin")}><span>🔒</span><div><b>{me.role === "owner" ? "My clients" : "Admin panel"}</b><small>Accounts, all domains, white-label clients — now on its own page: {location.host}/manage</small></div><em>Open →</em></a>}
       <FreeSubs projects={projects} me={me} onPublish={onPublish} />
       {serverOn(integ) && me && me.role === "admin" && (vps.sitesDomain || (integ.server && integ.server.sitesDomain)) && <AutoSub integ={integ} onInteg={onInteg} projects={projects} info={vps} />}
       <div className="stats">

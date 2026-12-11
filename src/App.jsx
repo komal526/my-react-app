@@ -18,7 +18,7 @@ window.lbFormLookup = (id) => { try { const r = findForm(id); return r ? formHtm
 
 // Hash routes: "#/preview/<token>/<page.html>" = temporary preview link, "#/form/<id>" = form share link; everything else is the app.
 const route = () => {
-  if (/^#\/partner\/?$/.test(location.hash)) return { partner: 1 };
+  if (/^#\/(partner|admin)\/?$/.test(location.hash)) return { partner: 1 };   /* v232: crecapo.tech/admin → the builder set-up page */
   const f = location.hash.match(/^#\/form\/([\w-]+)(\?test=1)?/); if (f) return { form: f[1], test: !!f[2] };
   const tp = location.hash.match(/^#\/tpl\/([\w%.-]+)/); if (tp) return { tpl: decodeURIComponent(tp[1]) };
   const bk = location.hash.match(/^#\/book\/([\w-]+)/); if (bk) return { book: bk[1] };

@@ -1298,6 +1298,14 @@ function lb_remember_forms($ME, $DATA, $ids) {
   if (!$ids) return; $uid = $ME['uid'];
   jmutate($DATA . '/formowners.json', array(), function (&$fo) use ($ids, $uid) { foreach (array_slice($ids, 0, 2000) as $fid) if (is_string($fid) && preg_match('/^[\w-]{3,40}$/', $fid) && !isset($fo[$fid])) $fo[$fid] = $uid; });
 }
+/* v232: an account's own colour themes (anyone can make them; only that account sees them) */
+if ($act === 'theme_my' || $act === 'theme_my_save') {
+  $tf = $DATA . '/theme-u-' . $KID . '.json';
+  if ($act === 'theme_my_save') { $th = array(); foreach (array_slice(isset($d['custom']) && is_array($d['custom']) ? $d['custom'] : array(), 0, 24) as $x) { if (!is_array($x)) continue; $tid = isset($x['id']) ? (string)$x['id'] : ''; $n = isset($x['n']) ? (string)$x['n'] : ''; $y = isset($x['y']) ? (string)$x['y'] : '';
+      if (preg_match('/^c-[a-z0-9]{3,12}$/', $tid) && preg_match('/^#[0-9a-fA-F]{6}$/', $n) && preg_match('/^#[0-9a-fA-F]{6}$/', $y)) $th[] = array('id' => $tid, 'name' => clean_str(isset($x['name']) ? $x['name'] : 'My theme', 40) ?: 'My theme', 'n' => strtolower($n), 'y' => strtolower($y)); }
+    jwrite($tf, array('custom' => $th)); out(array('ok' => true, 'custom' => $th)); }
+  $m = jread($tf, array('custom' => array())); out(array('ok' => true, 'custom' => isset($m['custom']) ? $m['custom'] : array()));
+}
 if ($act === 'theme_save') {
   if (!$IS_ADMIN) fail('Only the super admin can change the colour theme.');
   $hx = function ($v) { $v = strtolower(trim((string)$v)); return preg_match('/^#[0-9a-f]{6}$/', $v) ? $v : ''; };

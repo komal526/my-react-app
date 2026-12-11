@@ -1,5 +1,5 @@
 // LaunchBuilder v118 — every sidebar page has its own link: crecapo.tech/projects, /forms, /leads …
-export const ROUTES = { pages: "dashboard", studio: "ai-studio", projects: "projects", templates: "all-templates", leads: "leads", finder: "lead-finder", followups: "follow-ups", whatsapp: "whatsapp", forms: "forms", calendar: "calendar", lms: "courses", domains: "domains", integrations: "integrations", analytics: "analytics", pixels: "tracking-pixels", settings: "settings", admin: "admin" };
+export const ROUTES = { pages: "dashboard", studio: "ai-studio", projects: "projects", templates: "all-templates", leads: "leads", finder: "lead-finder", followups: "follow-ups", whatsapp: "whatsapp", forms: "forms", calendar: "calendar", lms: "courses", domains: "domains", integrations: "integrations", analytics: "analytics", pixels: "tracking-pixels", settings: "settings", admin: "manage" };   /* v232: the admin panel lives at /manage — /admin is the "set up your own builder" page */
 const SLUG2V = Object.fromEntries(Object.entries(ROUTES).map(([v, s]) => [s, v]));
 /* v213: WhatsApp has its own sub-pages: /whatsapp (dashboard), /whatsapp/inbox, /whatsapp/templates … */
 export const WA_TABS = ["inbox", "flows", "templates", "campaigns", "ai-agent", "connect"];

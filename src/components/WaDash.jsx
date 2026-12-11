@@ -68,7 +68,7 @@ const Robot = () => (
 const STAGES = [["New Lead", "user"], ["Contacted", "chat"], ["Interested", "star"], ["Follow-up", "cal"], ["Converted", "check"]];
 const rankOf = (l) => (l.status === "won" ? 4 : l.status === "qualified" ? (l.fu || (l.fuLog && l.fuLog.length) ? 3 : 2) : l.status === "contacted" || l.status === "lost" ? 1 : 0);
 
-export default function WaDash({ me, go, leads = [] }) {
+export default function WaDash({ me, go, leads = [], onNav }) {
   const [d, setD] = useState(null), [copied, setCopied] = useState(false)
   useEffect(() => { const ld = () => wb("dash").then((r) => setD(r.d)).catch(() => setD((x) => x || {})); ld(); const t = setInterval(() => { if (!document.hidden) ld(); }, 20000); return () => clearInterval(t); }, []);
   const x = d || {};
@@ -90,7 +90,7 @@ export default function WaDash({ me, go, leads = [] }) {
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
-  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0]];
+  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0], ["followups", "cal", "Follow-ups", "Reminders to call or message leads", 0]];
 
   return (
     <div className="wbd">
@@ -129,7 +129,7 @@ export default function WaDash({ me, go, leads = [] }) {
       {/* ---- row 2: shortcuts ---- */}
       <div className="wbd-cards">
         {cards.map(([t, ic, h, p, badge]) => (
-          <button key={t} className="wbd-card" onClick={() => go(t)}>
+          <button key={t} className="wbd-card" onClick={() => (t === "followups" ? onNav && onNav("followups") : go(t))}>
             <span className="wbd-ci"><I n={ic} s={22} />{badge ? <em>{badge}</em> : null}</span>
             <b>{h}</b><small>{p}</small>
             <span className="wbd-go"><I n="arrow" s={17} /></span>

@@ -45,7 +45,7 @@ function Pick({ items, word = "form", icon = "form", sub, onAdd, onDragStart, on
 export default function Editor({ page, user, forms = [], events = [], onAddForm, integ, onSave, onBack, onPublish, onPages, onType, unsaved = false, onSaveProject = () => {}, onUpdate, kept = false, onSaveDraft = null }) {
   const [upd, setUpd] = useState("");
   const [src, setSrc] = useState(page.pages[0].html);
-  const [ver, setVer] = useState(0), [mode, setMode] = useState("visual"), [dev, setDev] = useState(() => (window.innerWidth < 600 ? "mobile" : window.innerWidth <= 1024 ? "tablet" : "desktop")), [tab, setTab] = useState("add"), [itab, setItab] = useState("content");
+  const [ver, setVer] = useState(0), [mode, setMode] = useState("visual"), [dev, setDev] = useState(() => (/lb-canvas-doc/.test(page.pages[0].html || "") || window.innerWidth < 600 ? "mobile" : window.innerWidth <= 1024 ? "tablet" : "desktop")), [tab, setTab] = useState("add"), [itab, setItab] = useState("content");
   const [selEl, setSelEl] = useState(null), [selKey, setSelKey] = useState(0), [, setTick] = useState(0), [codeText, setCodeText] = useState("");
   const [box, setBox] = useState({ w: 900, h: 600 }), [q, setQ] = useState(""), [shut, setShut] = useState(() => new Set()), [panel, setPanel] = useState(() => window.innerWidth > 900), [navFloat, setNavFloat] = useState(false);
   const [aiQ, setAiQ] = useState(""), [aiBusy, setAiBusy] = useState(false), [pill, setPill] = useState("all");
@@ -528,7 +528,8 @@ export default function Editor({ page, user, forms = [], events = [], onAddForm,
         <button className="tb-ai" title="Open AI Studio — describe it, add pictures or documents" onClick={() => setStudio(true)} disabled={mode !== "visual"}>✨ <span>AI Studio</span></button>
         <div className="tb-name"><b>{page.name}</b><button className="chip" onClick={() => { setPanel(true); setTab("pages"); }} title="Switch page">{curPage.file}<Icon n="chevd" s={12} /></button></div>
         <div className="grow" />
-        <div className="seg dev">{Object.keys(WIDTH).map((k) => <button key={k} className={dev === k ? "on" : ""} title={`${k} ${WIDTH[k]}px`} onClick={() => setDev(k)}><Icon n={k} s={16} /></button>)}<span className="zoom">{WIDTH[dev]}px · {Math.round(sc * 100)}%</span></div>
+        {/* v232: a page made on the mobile canvas is phone-only — it opens and stays in the mobile view */}
+        <div className="seg dev">{Object.keys(WIDTH).filter((k) => k === "mobile" || !/lb-canvas-doc/.test(src || "")).map((k) => <button key={k} className={dev === k ? "on" : ""} title={`${k} ${WIDTH[k]}px`} onClick={() => setDev(k)}><Icon n={k} s={16} /></button>)}<span className="zoom">{WIDTH[dev]}px · {Math.round(sc * 100)}%</span></div>
         <div className="grow" />
         <button className="ib" title={theme === "aurora" ? "Switch to light theme" : "Switch to dark theme"} onClick={flipTheme}>{theme === "aurora" ? "☀" : "🌙"}</button>
         <button className="ib" title="Undo (Ctrl+Z)" onClick={undo} disabled={!h.past.length}><Icon n="undo" s={16} /></button>
