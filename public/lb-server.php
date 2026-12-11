@@ -2083,9 +2083,15 @@ if ($act === 'adm_set_pw') {
 /* v134: admin "Login" — open any account in a new tab to see exactly what they see (a one-time Supabase login link) */
 if ($act === 'adm_login_as') {
   $S = lb_saas(); if (empty($S['service_key'])) fail('“Login as” needs the Supabase secret key — run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  on the VPS and paste it when asked.');
-  $id = isset($d['uid']) ? (string)$d['uid'] : ''; if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
+  $id = isset($d['uid']) ? (string)$d['uid'] : ''; $users = jread($DATA . '/users.json', array());
+  /* v230: "Login" on a client workspace card → its owner's account */
+  if ($id === '' && !empty($d['tenant'])) { $wt = (string)$d['tenant']; $tn0 = lb_tenants($DATA); if (!isset($tn0[$wt])) fail('Workspace not found.'); $oe = strtolower(isset($tn0[$wt]['owner_email']) ? $tn0[$wt]['owner_email'] : '');
+    foreach ($users as $k => $x) if (isset($x['tenant']) && $x['tenant'] === $wt && strtolower(isset($x['email']) ? $x['email'] : '') === $oe) $id = $k;
+    if ($id === '') foreach ($users as $k => $x) if (isset($x['tenant']) && $x['tenant'] === $wt && empty($x['disabled'])) { $id = $k; break; }
+    if ($id === '') fail('Nobody has opened this workspace yet — the owner logs in on ' . (isset($tn0[$wt]['app_domain']) ? $tn0[$wt]['app_domain'] : 'their address') . ' first.'); }
+  if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
   if ($id === $ME['uid']) fail('That is you.');
-  $users = jread($DATA . '/users.json', array()); $u = isset($users[$id]) ? $users[$id] : null;
+  $u = isset($users[$id]) ? $users[$id] : null;
   if (!$u && $OWN_T === null) { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . $id, sb_admin_headers($S), 12); $su = json_decode($b, true); if ($code === 200 && !empty($su['email'])) $u = array('email' => strtolower($su['email']), 'tenant' => ''); }
   if (!$u || empty($u['email'])) fail('Account not found — refresh the list.');
   $tid = isset($u['tenant']) ? $u['tenant'] : '';

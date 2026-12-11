@@ -49,7 +49,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
       : /didn't answer correctly|lb-server\.php was not found|Couldn't reach/i.test(err) ? <><b>{/^(localhost|127\.)/.test(location.hostname) ? "localhost has no PHP server" : "The PHP server didn't answer"}.</b> WhatsApp Business runs on your server (lb-server.php). {/^(localhost|127\.)/.test(location.hostname) ? "Test it on crecapo.tech/whatsapp after lb-deploy — on npm run dev the PHP files are not run." : "Run lb-deploy again; if it stays, send this message."}</>
       : <><b>WhatsApp Business couldn't open:</b> {err}</>;
     return <div className="wbz">{why ? <div className="wbz-err wbz-why"><span>{why}</span><button onClick={() => { setMe(null); load(); }}>Try again</button></div>
-      : <div className="wbz-card wbz-only"><WaLogo s={48} /><h3>WhatsApp Business</h3><p className="wbz-sub">The WhatsApp inbox, templates, campaigns and AI agent are used by the Crecapo team. Ask your admin if you need access.</p></div>}</div>;
+      : <div className="wbz-card wbz-only"><WaLogo s={48} /><h3>WhatsApp Business</h3><p className="wbz-sub">{me.tenant ? "WhatsApp for this workspace is managed by the workspace owner. Ask them to add your email in WhatsApp → Connect → Team access." : "The WhatsApp inbox, templates, campaigns and AI agent are used by the team. Ask your admin if you need access."}</p></div>}</div>;
   }
 
   const shared = { me, reloadMe: load, tpls: tpls || [], tplsLoaded: tpls !== null, loadTpls, go };

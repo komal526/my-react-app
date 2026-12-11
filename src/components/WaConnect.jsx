@@ -89,7 +89,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
   };
   const sendTest = async () => { setBusy("t"); setTestMsg(null); try { await wb("test", { p: testP }); setTestMsg({ ok: true, t: "✓ Sent! Check WhatsApp on that phone (it's Meta's \"Hello World\" message)." }); } catch (e) { setTestMsg({ ok: false, t: e.message }); } setBusy(""); };
 
-  const [open, setOpen] = useState(() => (!appReady && me.admin ? "app" : ""));
+  const [open, setOpen] = useState(() => (!appReady && me.admin && !me.tenant ? "app" : ""));
   return (
     <div className="wbn3">
       {/* ---- the scanner ---- */}
@@ -117,7 +117,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
         </div>
         <div className="wbn-how">
           <div className="wbn-status">{me.connected ? <><span className="wbz-pill ok">● Connected</span><b>{me.vname}</b><span>{me.display}</span><span className={"wbz-pill " + qc}>Quality: {ql}</span><span className="wbz-pill mut">{LIMITS[me.limit] || "—"}</span>{me.mode === "coex" && <span className="wbz-pill run">📱 + Crecapo</span>}</> : <><span className="wbz-pill bad">Not connected</span><span>Connect your number in 3 steps</span></>}</div>
-          {!me.admin ? <p className="wbz-sub">Only the super admin can connect or change the WhatsApp number.</p> : <>
+          {!me.admin ? <p className="wbz-sub">Only the {me.tenant ? "workspace owner" : "super admin"} can connect or change the WhatsApp number.</p> : <>
             <div className="wbt-seg wbn-way"><button className={way === "scan" ? "on" : ""} onClick={() => setWay("scan")}>📱 I use the WhatsApp Business app</button><button className={way === "new" ? "on" : ""} onClick={() => setWay("new")}>🆕 New number</button></div>
             <ol className="wbn-steps">{way === "scan" ? <>
               <li><i>1</i><span>Click <b>Connect with Facebook</b> and log in.</span></li>
@@ -128,7 +128,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
               <li><i>2</i><span>Pick your business → <b>add a new number</b>.</span></li>
               <li><i>3</i><span>Type the <b>SMS code</b> Meta sends. Done ✓</span></li>
             </>}</ol>
-            <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
+            <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady && me.tenant) { setFlow({ st: "x", t: "WhatsApp connecting isn't switched on on this server yet — please ask support." }); return; } if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
             {!appReady && <p className="wbz-sub warn">⚠ One-time step first: open <b>Meta app setup</b> below.</p>}
             {appReady && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
             {flow && <div className={flow.st === "ok" ? "wbz-ok" : flow.st === "x" ? "wbi-err" : "wbz-note"}>{flow.t}{flow.st === "work" && <button className="wba-link" style={{ marginLeft: 10 }} onClick={() => setFlow({ st: "x", t: "Stopped. If no Facebook window opened, allow pop-ups for this site (icon at the right of the address bar) and click Connect again." })}>Cancel</button>}</div>}
@@ -138,7 +138,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
 
       {/* ---- everything else, folded ---- */}
       <div className="wbn-secs">
-        {me.admin && <Sec open={open} set={setOpen} id="app" icon="⚙️" title="Meta app setup (one time)" badge={appReady ? <span className="wbz-pill ok">✓ Ready</span> : <span className="wbz-pill warn">Needed once</span>}>
+        {me.admin && !me.tenant && <Sec open={open} set={setOpen} id="app" icon="⚙️" title="Meta app setup (one time)" badge={appReady ? <span className="wbz-pill ok">✓ Ready</span> : <span className="wbz-pill warn">Needed once</span>}>
           <div className="wbn-two">
             <div>
               <div className="wbz-cols2">
@@ -169,7 +169,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
           <label className="wbz-f"><span>Verify token</span><div className="wbn-cp"><code>{me.verify}</code><Copy v={me.verify} /></div></label>
           {me.admin && me.cron && <label className="wbz-f"><span>Campaign timer — add once on the VPS with <code>crontab -e</code></span><div className="wbn-cp"><code>{`* * * * * curl -s "${me.cron}" >/dev/null 2>&1`}</code><Copy v={`* * * * * curl -s "${me.cron}" >/dev/null 2>&1`} /></div></label>}
         </Sec>
-        {me.admin && <Sec open={open} set={setOpen} id="manual" icon="🛠" title="Manual connection (advanced)">
+        {me.admin && !me.tenant && <Sec open={open} set={setOpen} id="manual" icon="🛠" title="Manual connection (advanced)">
           <div className="wbz-cols2">
             <label className="wbz-f"><span>Phone number ID</span><input value={f.phone_id} onChange={(e) => setF({ ...f, phone_id: e.target.value })} placeholder="1234567890123" /></label>
             <label className="wbz-f"><span>WhatsApp Business Account ID</span><input value={f.waba_id} onChange={(e) => setF({ ...f, waba_id: e.target.value })} placeholder="1029384756" /></label>

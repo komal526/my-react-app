@@ -78,7 +78,7 @@ export default function Partner() {
             </div>
             <div className="pi-sec"><span>C</span><b>Logo &amp; colours</b><small>optional · you can change them later</small></div>
             <div className="pi-lc">
-              <div className="pi-logo">
+              <div className="pi-logo pi-logo-row">
                 <label className={"pi-drop" + (drag ? " on" : "")} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); logoFile(e.dataTransfer.files[0]); }}>
                   {v.logo ? <img src={v.logo} alt="" /> : <i>⬆</i>}<span><b>{v.logo ? "Change logo" : "Upload logo"}</b><small>Click or drop any picture</small></span>
                   <input type="file" hidden accept="image/*" onChange={(e) => { logoFile(e.target.files[0]); e.target.value = ""; }} />
@@ -100,18 +100,30 @@ export default function Partner() {
           </form>}
         </div>
 
-        {/* live preview of THEIR builder */}
+        {/* live preview of THEIR builder — a small copy of the real dashboard in their colours */}
         <div className="pi-prevwrap"><div className="pi-prev" key={c1 + c3}>
           <div className="pi-bar"><i /><i /><i /><span>🔒 {app || "yourbrand.com"}</span></div>
-          <div className="pi-app">
-            <aside><div className="pi-brand"><span className="pi-lg" style={{ background: v.logo ? "#fff" : c1 }}>{v.logo ? <img src={v.logo} alt="" /> : initial}</span><b>{brand}</b></div>
-              {["Dashboard", "Projects", "Leads", "Forms", "Domains"].map((x, i) => <em key={x} className={i === 0 ? "on" : ""} style={{ "--i": i }}>{x}</em>)}
-              <div className="pi-up" style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</div></aside>
-            <main><small>Good morning 👋</small><h3>Create pages that sell</h3>
-              <div className="pi-hero"><b>Launch a landing page</b><button type="button">+ New project</button></div>
-              <div className="pi-tiles">{["Projects", "Leads", "Views"].map((t, i) => <div key={t} style={{ "--i": i }}><small>{t}</small><b>{[12, 48, "2.4k"][i]}</b><i style={{ "--w": [60, 80, 45][i] + "%" }} /></div>)}</div>
-              <div className="pi-spark"><svg viewBox="0 0 200 46" preserveAspectRatio="none"><path className="a" d="M0 40 C20 36 30 30 45 31 S70 20 85 22 S115 10 130 14 S165 4 200 6 L200 46 L0 46Z" /><path className="l" d="M0 40 C20 36 30 30 45 31 S70 20 85 22 S115 10 130 14 S165 4 200 6" /></svg><span>Leads this week <b>+38%</b></span></div>
-              <div className="pi-sites"><span>🌐 shop.{root || "yourbrand.com"}</span><span>🌐 offer.{root || "yourbrand.com"}</span></div>
+          <div className="pd">
+            <aside className="pd-side">
+              <div className="pd-brand"><span className="pd-lg" style={v.logo ? { background: "#fff" } : null}>{v.logo ? <img src={v.logo} alt="" /> : initial}</span><b>{brand}</b></div>
+              <div className="pd-dash"><i>▦</i>Dashboard</div>
+              <div className="pd-tree"><em>Projects</em><em>Templates</em></div>
+              <div className="pd-gh"><i>✦</i>AI Studio</div>
+              <div className="pd-tree"><em>Landing Page</em><em>Website</em></div>
+              <div className="pd-gh"><i>▤</i>Create &amp; Collect</div>
+              <div className="pd-tree"><em>Leads CRM<u>12</u></em><em>Forms</em><em>WhatsApp</em></div>
+              <div className="pd-gh"><i>⚙</i>Settings</div>
+              <div className="pd-up">👑 Upgrade to Pro</div>
+            </aside>
+            <main className="pd-main">
+              <div className="pd-top"><div><small>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</small><b>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"} 👋</b></div><span className="pd-search">🔍 Search projects…</span></div>
+              <div className="pd-launch"><i>✦</i><div><b>What are we launching today?</b><small>Landing pages &amp; websites with AI</small></div><span className="pd-btn">+ Create New Project</span></div>
+              <div className="pd-stats">{[["Total projects", "54", "+18"], ["Total leads", "46", "↑ 100%"], ["Total views", "1,440", "↑ 100%"]].map(([l, n, d], i) => <div key={l} style={{ "--i": i }}><small>{l}</small><b>{n}<em>{d}</em></b></div>)}</div>
+              <div className="pd-row">
+                <div className="pd-an"><b>Smart Analytics <em>● LIVE</em></b>
+                  <div className="pd-steps">{[["1,415", "Visitors", 0.9], ["97", "Clicks", 0.55], ["18", "Forms", 0.35], ["18", "Leads", 1]].map(([n, l, f], i) => <div key={l} className={i === 3 ? "last" : ""} style={{ "--i": i }}><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" className="t" /><circle cx="20" cy="20" r="16" className="a" style={{ "--f": f }} /></svg><b>{n}</b><small>{l}</small></div>)}</div></div>
+                <div className="pd-conv"><b>Conversion</b><svg viewBox="0 0 80 46"><path d="M8 40a32 32 0 0 1 64 0" className="t" /><path d="M8 40a32 32 0 0 1 64 0" className="a" /></svg><strong>1.3%</strong></div>
+              </div>
             </main>
           </div>
         </div><p className="pi-cap">Live preview — this is what your customers will see</p></div>

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Auth from "./components/Auth.jsx";
 import { lazy, Suspense } from "react";
-import { cloudOn, cloudUser, cloudLogout, startCloud, cloudFromHash, cloudVerifyHash } from "./cloud.js";
+import { cloudOn, cloudUser, cloudLogout, startCloud, cloudFromHash, cloudVerifyHash, cloudAdopt } from "./cloud.js";
 import { asOn, asToken, asExit } from "./as.js";
 const Partner = lazy(() => import("./components/Partner.jsx"));
 const Learn = lazy(() => import("./components/Learn.jsx"));
@@ -33,7 +33,11 @@ const INCOMING = cloudOn() ? cloudFromHash() : null;
 export default function App() {
   /* v134: "Login as" link → a fresh login for that account (this tab only) */
   const [asT, setAsT] = useState(() => (cloudOn() ? asToken() : null)), [asErr, setAsErr] = useState("");
-  useEffect(() => { if (!asT) return; cloudVerifyHash(asT).then((t) => { setIncoming(t); setAsT(null); }).catch((e) => { setAsErr(e.message); setAsT(null); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v230: straight into their dashboard — no login screen in between */
+  useEffect(() => { if (!asT) return; cloudVerifyHash(asT).then((t) => cloudAdopt(t)).then(async (u) => {
+    const email = (u.email || "").toLowerCase(), md = u.user_metadata || {};
+    await startCloud(u); localStorage.setItem("lb_session", JSON.stringify({ email, id: u.id, name: md.name || md.full_name || email.split("@")[0] })); setUser({ email, id: u.id, name: md.name || md.full_name || email.split("@")[0] }); setAsT(null);
+  }).catch((e) => { setAsErr(e.message); setAsT(null); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [user, setUser] = useState(() => { if (INCOMING || asToken()) return null; try { return JSON.parse(localStorage.getItem("lb_session")); } catch { return null; } });
   const [pv, setPv] = useState(route);
   useEffect(() => { const f = () => { if (/access_token=|error_description=/.test(location.hash)) { location.reload(); return; } setPv(route()); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);

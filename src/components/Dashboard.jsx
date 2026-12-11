@@ -109,7 +109,6 @@ function Search({ projects, forms, cal, onOpenProject, onGo }) {
 function ThemeDots() {
   const [cur, setCur] = useState(() => (currentTheme() || {}).id);
   useEffect(() => { const f = (e) => setCur(e.detail.id); window.addEventListener("lb-theme", f); return () => window.removeEventListener("lb-theme", f); }, []);
-  if (window.LB_TENANT && window.LB_TENANT.color) return null;
   const list = THEMES.filter((t) => QUICK.includes(t.id));
   return <div className="tb2-dots" role="group" aria-label="Colour theme">{list.map((t) => (
     <button key={t.id} className={"tb2-dot" + (cur === t.id ? " on" : "")} title={t.name + (cur === t.id && myTheme() ? " — click again for the workspace colours" : "")} aria-label={t.name}
@@ -661,7 +660,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "settings" && <Settings admin={!!(me && me.role === "admin")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
+        {view === "settings" && <Settings admin={!!(me && me.role === "admin")} owner={!!(me && me.role === "owner")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
       {coverP && <Suspense fallback={null}><CoverPicker p={coverP} onClose={() => setCoverP(null)} onUpload={() => uploadCover(coverP)} onReset={() => { pickCover(coverP, true); setCoverP(null); setToast("↺ Thumbnail shows the top of the page again"); }} onSave={(y) => { patch(coverP.id, { coverY: y, cover: "" }); setToast("🖼 Thumbnail saved — the card shows the part you chose"); setCoverP(null); }} /></Suspense>}{restore && <Suspense fallback={null}><RestoreProjects email={E} projects={projects} onRestore={doRestore} onClose={() => setRestore(false)} /></Suspense>}{pubModal}

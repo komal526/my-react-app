@@ -52,15 +52,22 @@ export function findTheme(cfg) {
 const PK = "lb_theme_me";
 export const myTheme = () => { try { return localStorage.getItem(PK) || ""; } catch { return ""; } };
 export function setMyTheme(id) { try { if (id) localStorage.setItem(PK, id); else localStorage.removeItem(PK); } catch { /* private window */ } applyCurrent(); }
-const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...((CFG && CFG.custom) || [])]; return all.find((t) => t.id === mine) || findTheme(CFG); };
+const pickNow = () => { const mine = myTheme(), all = [...THEMES, ...(window.LB_TENANT ? [] : (CFG && CFG.custom) || [])]; return all.find((t) => t.id === mine) || findTheme(CFG); };
+/* v228: the theme a white-label workspace uses (its saved colours), or null when it only has an old highlight colour */
+export const workspaceTheme = () => tenantTheme();
 
 /* put the theme on <html> (or take it off for a white-label workspace) */
-export function applyTheme(t) {
-  CUR = t; const st = document.documentElement.style, tt = tenantTheme();
-  const v = themeVars(tt || t, getMode() === "dark");
-  if (tt && HEX.test(window.LB_TENANT.color2 || "")) v["--lb-y2"] = window.LB_TENANT.color2;
-  Object.keys(v).forEach((k) => (tenantColours() && !tt && !/--lb-sb/.test(k) ? st.removeProperty(k) : st.setProperty(k, v[k])));
-  document.documentElement.dataset.theme = tenantColours() ? "brand" : t.id;
+export function applyTheme(t) {   // eslint-disable-line no-param-reassign
+  const st = document.documentElement.style, tt = tenantTheme(), mineT = THEMES.find((x) => x.id === myTheme());
+  /* white-label workspace: my own top-bar pick wins, else the workspace's theme, else (old workspaces) only their highlight colour */
+  let use = t, strip = false;
+  if (tenantColours()) { if (mineT) use = mineT; else if (tt) use = tt; else strip = true; }
+  CUR = use;
+  const v = themeVars(use, getMode() === "dark");
+  if (use === tt && HEX.test(window.LB_TENANT.color2 || "")) v["--lb-y2"] = window.LB_TENANT.color2;
+  Object.keys(v).forEach((k) => (strip && !/--lb-sb/.test(k) ? st.removeProperty(k) : st.setProperty(k, v[k])));
+  document.documentElement.dataset.theme = strip ? "brand" : use.id;
+  t = use;
   window.dispatchEvent(new CustomEvent("lb-theme", { detail: t }));
 }
 const applyCurrent = () => applyTheme(pickNow());
@@ -77,6 +84,7 @@ export function initTheme() {
     applyCurrent();
   }).catch(() => {});
 }
+export const reapplyTheme = () => applyCurrent();
 export function rememberTheme(cfg) { CFG = cfg; try { localStorage.setItem(CK, JSON.stringify(cfg)); } catch { /* full */ } applyCurrent(); }
 
 /* light / dark look — each person's own choice (saved in this browser) */

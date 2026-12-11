@@ -266,15 +266,14 @@ function Users({ me }) {
       </div>}
       <span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div>
 <table>
-        <thead><tr><th>Account</th><th>Joined · last login</th><th>Last active</th><th title="used / allowed">Websites</th><th title="used / allowed">Own domains</th><th title="used / allowed">Subdomains</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
+        <thead><tr><th>Account</th><th>Joined · active</th><th title="used / allowed — Live websites">Sites</th><th title="used / allowed — Own domains">Domains</th><th title="used / allowed — Free subdomains">Subdomains</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
         <tbody>{list.map((u, i) => {
           const g = u.tenant || "_main", head = me.role === "admin" && (i === 0 || (list[i - 1].tenant || "_main") !== g), cnt = head ? list.filter((x) => (x.tenant || "_main") === g).length : 0;
-          return [head && <tr key={"g" + g} className={"adm-grp " + (u.tenant ? "cl" : "mn")}><td colSpan="8"><span className="adm-gi">{u.tenant ? "🏷" : "🏠"}</span>{u.tenant ? <><b>{u.tenantName || u.tenant}</b> <em>client workspace · their own brand &amp; domain</em></> : <><b>{mainName}</b> <em>your own accounts</em></>}<i>{cnt} account{cnt === 1 ? "" : "s"}</i></td></tr>,
+          return [head && <tr key={"g" + g} className={"adm-grp " + (u.tenant ? "cl" : "mn")}><td colSpan="7"><span className="adm-gi">{u.tenant ? "🏷" : "🏠"}</span>{u.tenant ? <><b>{u.tenantName || u.tenant}</b> <em>client workspace · their own brand &amp; domain</em></> : <><b>{mainName}</b> <em>your own accounts</em></>}<i>{cnt} account{cnt === 1 ? "" : "s"}</i></td></tr>,
           <tr key={u.uid} className={(u.disabled ? "off " : "") + (u.tenant ? "is-cl" : "is-mn")}>
             <td><div className="adm-who"><span className="av">{(u.name || u.email || "?")[0].toUpperCase()}</span><div><b>{u.name || u.email.split("@")[0]}</b><small>{u.email}</small>
               <div className="adm-tags">{u.admin && <em className="t-adm">Admin</em>}{u.wsOwner && <em className="t-own">Client owner</em>}{Array.isArray(u.access) && <em className="t-lim" title={u.access.join(", ")}>🔑 Limited access</em>}{u.tenant && !u.wsOwner && me.role === "admin" && <em className="t-cl">🏷 {u.tenantName || u.tenant}</em>}{u.never && !u.last_login && <em>Never opened</em>}{u.confirmed === false && <em>Email not confirmed</em>}</div></div></div></td>
-            <td className="adm-dt"><b>{day(u.created)}</b><small>login {since(u.last_login)}</small></td>
-            <td>{since(u.last_seen)}{u.dev && <small className="mut"> · {u.dev}</small>}{u.ip && <small className="mut adm-ip">{u.ip}</small>}</td>
+            <td className="adm-dt" title={"Last login " + since(u.last_login) + (u.ip ? " · " + u.ip : "") + (u.dev ? " · " + u.dev : "")}><b>{day(u.created)}</b><small>active {since(u.last_seen)}</small></td>
             {[["sites", "site_limit", "∞", "Live websites"], ["domains", "dom_limit", "∞", "Own domains"], ["subs", "sub_limit", "5", "Free subdomains"]].map(([n, lk, ph, t]) => (
               <td key={lk}><b>{u[n]}</b> / {!u.admin ? <><input key={u.uid + lk + (u[lk] ?? "")} className={"adm-lim" + (ok === u.uid + lk ? " saved" : "")} type="number" min="0" defaultValue={u[lk] ?? ""} placeholder={ph} disabled={busy === u.uid} title={t + " allowed for this account (empty = default, 0 = unlimited). Press Enter to save."} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value; if (String(v) !== String(u[lk] ?? "")) set(u, { [lk]: v === "" ? null : +v }); }} />{ok === u.uid + lk && <small className="adm-saved">✓ Saved</small>}</> : "∞"}</td>))}
             <td>{u.disabled ? <span className="adm-pill off">● Paused</span> : <span className="adm-pill">● Active</span>}</td>
@@ -287,9 +286,9 @@ function Users({ me }) {
             </div> : <span className="mut sm">—</span>}</td>
           </tr>];
         })}
-          {emptyWs.map((w) => [<tr key={"eg" + w.id} className="adm-grp cl"><td colSpan="8"><span className="adm-gi">🏷</span><b>{w.name}</b> <em>client workspace · {w.app_domain}</em><i>0 accounts</i></td></tr>,
-            <tr key={"ew" + w.id} className="is-cl adm-empty"><td colSpan="8"><div className="adm-ew"><span className="av">∅</span><div><b>No accounts yet</b><small>{w.pending ? "Waiting for your approval (Give software to a client). " : w.active ? "" : "This workspace is paused. "}{w.owner_email ? <>The owner <b>{w.owner_email}</b> hasn't signed up yet — they sign up at </> : "People sign up at "}<a href={"https://" + w.app_domain} target="_blank" rel="noopener">{w.app_domain} ↗</a> (once its DNS is connected).</small></div></div></td></tr>])}
-          {!list.length && !emptyWs.length && <tr><td colSpan="8" className="mut adm-none">No accounts match.</td></tr>}
+          {emptyWs.map((w) => [<tr key={"eg" + w.id} className="adm-grp cl"><td colSpan="7"><span className="adm-gi">🏷</span><b>{w.name}</b> <em>client workspace · {w.app_domain}</em><i>0 accounts</i></td></tr>,
+            <tr key={"ew" + w.id} className="is-cl adm-empty"><td colSpan="7"><div className="adm-ew"><span className="av">∅</span><div><b>No accounts yet</b><small>{w.pending ? "Waiting for your approval (Give software to a client). " : w.active ? "" : "This workspace is paused. "}{w.owner_email ? <>The owner <b>{w.owner_email}</b> hasn't signed up yet — they sign up at </> : "People sign up at "}<a href={"https://" + w.app_domain} target="_blank" rel="noopener">{w.app_domain} ↗</a> (once its DNS is connected).</small></div></div></td></tr>])}
+          {!list.length && !emptyWs.length && <tr><td colSpan="7" className="mut adm-none">No accounts match.</td></tr>}
         </tbody></table></div>
 
     </>
@@ -384,6 +383,13 @@ function WhiteLabel({ me }) {
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const check = async (t) => { setChk((c) => ({ ...c, [t.id]: "busy" })); try { const r = await admin("tenant_check", { id: t.id }); setChk((c) => ({ ...c, [t.id]: r })); } catch (e) { setChk((c) => ({ ...c, [t.id]: { error: e.message } })); } };
   const toggle = async (t) => { setBusy(t.id); try { await admin("tenant_save", { tenant: { id: t.id, active: !t.active } }); await load(); } catch (e) { window.alert(e.message); } setBusy(""); };
+  /* v230: open the client's builder as its owner, in a new tab (straight to their dashboard) */
+  const open = async (t) => {
+    const w = window.open("about:blank", "_blank"); setBusy("lg" + t.id);
+    try { const r = await admin("login_as", { tenant: t.id }); const url = (r.host ? "https://" + r.host + "/" : appUrl()) + "#/lb-as/" + r.token; if (w) { w.opener = null; w.location.href = url; } else location.assign(url); }
+    catch (e) { if (w) w.close(); window.alert(e.message); }
+    setBusy("");
+  };
   const del = async (t) => { if (!window.confirm(`Delete "${t.name}"?`)) return; try { await admin("tenant_del", { id: t.id }); await load(); } catch (e) { window.alert(e.message); } };
   if (err) return <div className="panel adm-err"><b>Couldn't load</b><p className="mut">{err}</p></div>;
   if (!d) return <div className="lazy-load"><span className="pub-spin" /></div>;
@@ -410,6 +416,7 @@ function WhiteLabel({ me }) {
               <div><b>{t.name}</b><small><a href={"https://" + t.app_domain} target="_blank" rel="noopener">{t.app_domain} ↗</a> · {t.users}{t.max_users ? " / " + t.max_users : ""} accounts</small></div>
               <div className="grow" />
               {(t.by === "public link" || t.by === "request link") && <span className="wl-src" title={(t.by === "request link" ? "Asked through your open request link" : "Made with a private invite link") + (t.owner_name ? " · " + t.owner_name : "")}>{t.by === "request link" ? "📨 Request" : "🔗 Invite"}</span>}<span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.pending ? "Waiting for your approval" : t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
+              <button className="wl-login" disabled={busy === "lg" + t.id || !t.users} title={t.users ? "Open their builder as the owner (new tab)" : "Nobody has logged in to this workspace yet"} onClick={() => open(t)}>👁 Login</button>
               <button onClick={() => setEdit({ ...EMPTY, ...t })}>Edit</button>
               <button disabled={busy === t.id} onClick={() => toggle(t)}>{t.pending ? "✓ Approve" : t.active === false ? "▶ Switch on" : "⏸ Pause"}</button>
               {!t.users && <button className="red" onClick={() => del(t)}>Delete</button>}
