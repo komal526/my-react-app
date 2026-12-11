@@ -46,7 +46,7 @@ foreach ($tenants as $tid => $t) {
   $h = (string)@file_get_contents($ROOT . '/index.html');
   $name = !empty($t['product']) ? $t['product'] : (!empty($t['name']) ? $t['name'] : 'Website Builder');
   $e = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
-  $pub = array('id' => $tid, 'name' => isset($t['name']) ? $t['name'] : '', 'product' => $name, 'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '', 'color3' => isset($t['color3']) ? $t['color3'] : '',
+  $pub = array('id' => $tid, 'name' => isset($t['name']) ? $t['name'] : '', 'product' => $name, 'logo' => isset($t['logo']) ? $t['logo'] : '', 'color' => isset($t['color']) ? $t['color'] : '', 'color2' => isset($t['color2']) ? $t['color2'] : '', 'color3' => isset($t['color3']) ? $t['color3'] : '', 'themes' => isset($t['themes']) && is_array($t['themes']) ? $t['themes'] : array(),
     'support_email' => isset($t['support_email']) ? $t['support_email'] : '', 'whatsapp' => isset($t['whatsapp']) ? $t['whatsapp'] : '', 'sites_domain' => isset($t['sites_domain']) ? $t['sites_domain'] : '');
   $inj = '<script>window.LB_TENANT=' . json_encode($pub, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) . '</script>';
   $c1 = preg_match('/^#[0-9a-fA-F]{6}$/', isset($t['color']) ? $t['color'] : '') ? $t['color'] : ''; $c2 = preg_match('/^#[0-9a-fA-F]{6}$/', isset($t['color2']) ? $t['color2'] : '') ? $t['color2'] : $c1;

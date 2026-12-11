@@ -209,7 +209,7 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   }
   $mods = ai_models();
   if (!empty($c['ai_key'])) { $k = ai_dec($c['ai_key'], $DATA); $prov = $ai['provider'] ?: 'openai'; $model = $ai['model'] ?: $mods[$prov]; }
-  else { $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }
+  else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }   /* v231: the owner's / admin's connected AI (e.g. Gemini) */
   if ($k === '' || !isset($mods[$prov])) return '';
   return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
 }
@@ -624,7 +624,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)ai_platform(), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; }
     out($o);
   }
@@ -954,7 +954,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_score') {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); $all = wb_convs(); if (!isset($all[$p])) fail('Chat not found.');
     $sc = array('', '');
-    if (!empty($c['ai_key']) || ai_platform() || getenv('LB_WA_AI_URL')) $sc = wb_score_chat($c, $p, $all[$p]['n']);
+    if (!empty($c['ai_key']) || ai_platform() || lb_ai_shared(wb_t()) || getenv('LB_WA_AI_URL')) $sc = wb_score_chat($c, $p, $all[$p]['n']);
     if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity (add an AI key for smarter scores)');
     wb_set_temp($p, $sc[0], $sc[1], 'ai'); $all = wb_convs();
     out(array('ok' => true, 'conv' => $all[$p]));
@@ -980,7 +980,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $h = array(); foreach (isset($d['msgs']) && is_array($d['msgs']) ? array_slice($d['msgs'], -30) : array() as $m) $h[] = array($m['d'] === 'in' ? 'in' : 'out', mb_substr((string)$m['tx'], 0, 2000));
     $last = $h ? $h[count($h) - 1][1] : ''; $k = wb_handoff_kind($last);
     if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain'])) out(array('ok' => true, 'reply' => $ai['h_msg'], 'handoff' => $k === 'ask' ? 'Customer asked for a person' : 'Customer complained'));
-    if (empty($c['ai_key']) && !ai_platform() && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
+    if (empty($c['ai_key']) && !ai_platform() && !lb_ai_shared(wb_t()) && !getenv('LB_WA_AI_URL')) fail('Add an AI API key on this page (OpenAI, Claude, Gemini or DeepSeek) so the agent can reply.');
     $r = wb_ai_reply($c, $ai, $h, isset($d['cname']) ? (string)$d['cname'] : '');
     $sc = wb_ai_score($r); $lead = wb_ai_lead($r); if (!$sc) $sc = wb_ai_score($r);
     if ($r === '' && !$lead) fail('The AI returned nothing — check the API key and model.');

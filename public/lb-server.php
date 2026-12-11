@@ -912,10 +912,22 @@ function ai_run($prov, $key, $model, $system, $msgs, $max, $files = array()) {
   return isset($j['choices'][0]['message']['content']) ? $j['choices'][0]['message']['content'] : '';
 }
 $AIF = $DATA . '/ai-' . $KID . '.json';
+/* v231: the AI key of the person who runs this account / workspace (saved in Integrations → AI or AI Consultant → Settings).
+   Workspace accounts use their owner's key; WhatsApp (no one logged in) uses the super admin's / owner's key. Never sent to the browser. */
+function lb_ai_shared($tenant) {
+  global $DATA; $users = jread($DATA . '/users.json', array()); $cands = array();
+  if ($tenant !== '') { $tn = lb_tenants($DATA); $oe = strtolower(isset($tn[$tenant]['owner_email']) ? (string)$tn[$tenant]['owner_email'] : '');
+    foreach ($users as $uid => $u) if (isset($u['tenant']) && $u['tenant'] === $tenant && strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) $cands[] = $uid; }
+  else { foreach ($users as $uid => $u) if (lb_is_admin_email(isset($u['email']) ? (string)$u['email'] : '')) $cands[] = $uid; $cands[] = 'owner'; }
+  $mods = ai_models();
+  foreach (array_unique($cands) as $uid) { $m = jread($DATA . '/ai-' . substr(hash('sha256', 'uid:' . $uid), 0, 16) . '.json', array());
+    if (!empty($m['enc']) && isset($mods[$m['provider']])) { $k = ai_dec($m['enc'], $DATA); if ($k !== '') return array('provider' => $m['provider'], 'key' => $k, 'model' => !empty($m['model']) ? $m['model'] : $mods[$m['provider']], 'shared' => true); } }
+  return null;
+}
 function ai_platform() { $p = @json_decode((string)@file_get_contents('/etc/launchbuilder/ai.json'), true); return is_array($p) && !empty($p['key']) && !empty($p['provider']) ? $p : null; }
 
 if ($act === 'aistatus') {
-  $mine = jread($AIF, array()); $pl = ai_platform();
+  $mine = jread($AIF, array()); $pl = ai_platform(); if (!$pl && empty($mine['enc'])) $pl = lb_ai_shared($ME['tenant']);
   out(array('ok' => true, 'own' => !empty($mine['enc']) ? array('provider' => $mine['provider'], 'model' => $mine['model'], 'last4' => $mine['last4']) : null, 'platform' => $pl ? array('provider' => $pl['provider'], 'limit' => isset($pl['daily_limit']) ? (int)$pl['daily_limit'] : 40) : null));
 }
 if ($act === 'aikey') {
@@ -948,7 +960,8 @@ if ($act === 'ai') {
   $mine = jread($AIF, array());
   if (!empty($mine['enc'])) { $k = ai_dec($mine['enc'], $DATA); if ($k === '') fail('Your saved AI key could not be read — save it again.'); $txt = ai_run($mine['provider'], $k, $mine['model'], $system, $msgs, $max, $files); $src = 'own'; }
   else {
-    $pl = ai_platform(); if (!$pl) fail('NO_AI_KEY');
+    /* workspace accounts: the owner's key first; everyone: the platform key, then the admin's key */
+    $pl = $ME['tenant'] !== '' ? (lb_ai_shared($ME['tenant']) ?: ai_platform()) : (ai_platform() ?: lb_ai_shared('')); if (!$pl) fail('NO_AI_KEY');
     $lim = isset($pl['daily_limit']) ? (int)$pl['daily_limit'] : 40; $uf = $DATA . '/ai-usage.json'; $use = jread($uf, array()); $uk = $KID . '-' . gmdate('Y-m-d');
     foreach ($use as $uk2 => $n) if (substr($uk2, -10) !== gmdate('Y-m-d')) unset($use[$uk2]);
     if ((isset($use[$uk]) ? $use[$uk] : 0) >= $lim) fail('Daily AI limit reached (' . $lim . ' questions). Add your own API key in AI Consultant → Settings to keep going.');
@@ -1051,6 +1064,7 @@ if ($act === 'tts') {
   $mine = jread($AIF, array()); $key = '';
   if (!empty($mine['enc']) && $mine['provider'] === 'gemini') $key = ai_dec($mine['enc'], $DATA);
   if ($key === '') { $pl = ai_platform(); if ($pl && $pl['provider'] === 'gemini') $key = $pl['key']; }
+  if ($key === '') { $pl = lb_ai_shared($ME['tenant']); if ($pl && $pl['provider'] === 'gemini') $key = $pl['key']; }
   if ($key === '') fail('NO_TTS');
   $body = array('contents' => array(array('parts' => array(array('text' => ($style !== '' ? $style . ': ' : '') . $text)))),
     'generationConfig' => array('responseModalities' => array('AUDIO'), 'speechConfig' => array('voiceConfig' => array('prebuiltVoiceConfig' => array('voiceName' => $voice)))));
@@ -2177,6 +2191,10 @@ if ($act === 'adm_tenant_save') {
     if (!$okL) fail('Logo: that picture could not be used — try another image, or paste an https:// image link.');
     $cur['logo'] = $lg;
   }
+  /* v231: the workspace's own saved colour themes (Settings → Add your own colours) */
+  if (isset($in['themes']) && is_array($in['themes'])) { $th = array(); foreach (array_slice($in['themes'], 0, 24) as $x) { if (!is_array($x)) continue; $tid = isset($x['id']) ? (string)$x['id'] : ''; $n = isset($x['n']) ? (string)$x['n'] : ''; $y = isset($x['y']) ? (string)$x['y'] : '';
+      if (preg_match('/^c-[a-z0-9]{3,12}$/', $tid) && preg_match('/^#[0-9a-fA-F]{6}$/', $n) && preg_match('/^#[0-9a-fA-F]{6}$/', $y)) $th[] = array('id' => $tid, 'name' => clean_str(isset($x['name']) ? $x['name'] : 'My theme', 40) ?: 'My theme', 'n' => strtolower($n), 'y' => strtolower($y)); }
+    $cur['themes'] = $th; }
   foreach (array('color', 'color2', 'color3') as $ck) if (isset($in[$ck])) { $cv = trim((string)$in[$ck]); if ($cv !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $cv)) fail('Colors must look like #f5b301'); $cur[$ck] = $cv; }
   if ($OWN_T === null) {   /* admin-only fields */
     $str('name', 80); if (empty($cur['name'])) fail('Give the workspace a name.');

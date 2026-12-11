@@ -15,10 +15,10 @@ const waLink = (p) => { let d = String(p || "").replace(/\D/g, ""); if (d.length
 const PRI = ["Low", "Medium", "High"];
 const STATUS_IDS = LEAD_STATUS.map(([k]) => k);
 
-function Modal({ title, children, onClose, onOk, ok = "Save", okOff }) {
+function Modal({ title, children, onClose, onOk, ok = "Save", okOff, icon, sub, wide }) {
   return (
-    <div className="pl-ov" onClick={onClose}><div className="pl-md" onClick={(e) => e.stopPropagation()}>
-      <div className="pl-mh"><b>{title}</b><button className="pl-x" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="pl-ov" onClick={onClose}><div className={"pl-md" + (wide ? " wide" : "")} onClick={(e) => e.stopPropagation()}>
+      <div className="pl-mh">{icon ? <div className="pl-mt"><i>{icon}</i><div><b>{title}</b>{sub && <small>{sub}</small>}</div></div> : <b>{title}</b>}<button className="pl-x" onClick={onClose} aria-label="Close">✕</button></div>
       <div className="pl-mb">{children}</div>
       <div className="pl-mf"><button onClick={onClose}>Cancel</button><button className="pri" disabled={okOff} onClick={onOk}>{ok}</button></div>
     </div></div>
@@ -198,13 +198,20 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
         <span className="pl-l">Colour</span>
         <div className="pl-colors">{PIPE_COLORS.map((c) => <button key={c} className={md.c === c ? "on" : ""} style={{ background: c }} onClick={() => setMd({ ...md, c })} aria-label={c} />)}</div>
       </Modal>}
-      {md && md.k === "lead" && <Modal title={md.id ? "Edit lead" : "Add lead"} ok={md.id ? "Save changes" : "Add lead"} okOff={!(md.lead.name || "").trim()} onClose={() => setMd(null)} onOk={md.id ? saveEdit : addLead}>
-        {[["name", "Name *", "e.g. Rahul Jain"], ["phone", "Phone / WhatsApp", "e.g. 98765 43210"], ["email", "Email", "e.g. rahul@example.com"], ["message", "Note", "What are they interested in?"]].map(([k, l, ph], i) => (
-          <label key={k} className="pl-l">{l}<input autoFocus={!i} value={md.lead[k] || ""} placeholder={ph} onChange={(e) => setMd({ ...md, lead: { ...md.lead, [k]: e.target.value } })} /></label>))}
-        <div className="pl-two">
-          <label className="pl-l">Stage<select value={md.lead.stage} onChange={(e) => setMd({ ...md, lead: { ...md.lead, stage: e.target.value } })}>{pipe.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="pl-l">Priority<select value={md.lead.priority} onChange={(e) => setMd({ ...md, lead: { ...md.lead, priority: e.target.value } })}>{PRI.map((p) => <option key={p}>{p}</option>)}</select></label>
-        </div>
+      {md && md.k === "lead" && <Modal wide icon="👤" title={md.id ? "Edit lead" : "Add a lead"} sub={md.id ? "Change the details — they save to this pipeline" : "Add someone by hand — e.g. a call or a walk-in"} ok={md.id ? "Save changes" : "＋ Add lead"} okOff={!(md.lead.name || "").trim()} onClose={() => setMd(null)} onOk={md.id ? saveEdit : addLead}>
+        {/* v231: cleaner lead form — icons in the boxes, phone & email side by side, stage and priority as buttons */}
+        {(() => { const L = md.lead, set = (k, v) => setMd({ ...md, lead: { ...L, [k]: v } }), F = (k, ph, ic, type = "text", auto) => <span className="pl-in"><i>{ic}</i><input type={type} autoFocus={auto} value={L[k] || ""} placeholder={ph} onChange={(e) => set(k, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (L.name || "").trim() && (md.id ? saveEdit() : addLead())} /></span>; return <>
+          <label className="pl-l"><span>Name <em>*</em></span>{F("name", "e.g. Rahul Jain", "👤", "text", true)}</label>
+          <div className="pl-two">
+            <label className="pl-l">Phone / WhatsApp{F("phone", "98765 43210", "📞", "tel")}</label>
+            <label className="pl-l">Email{F("email", "rahul@example.com", "✉️", "email")}</label>
+          </div>
+          <label className="pl-l">Note<textarea rows={2} value={L.message || ""} placeholder="What are they interested in? Budget, timing…" onChange={(e) => set("message", e.target.value)} /></label>
+          <span className="pl-l">Stage</span>
+          <div className="pl-stg">{pipe.stages.map((st) => <button type="button" key={st.id} className={L.stage === st.id ? "on" : ""} style={{ "--c": st.c || "#64748b" }} onClick={() => set("stage", st.id)}><i />{st.name}</button>)}</div>
+          <span className="pl-l">Priority</span>
+          <div className="pl-pri">{PRI.map((p) => <button type="button" key={p} className={(L.priority === p ? "on " : "") + "p-" + p.toLowerCase()} onClick={() => set("priority", p)}>{p === "High" ? "🔥" : p === "Medium" ? "☀️" : "❄️"} {p}</button>)}</div>
+        </>; })()}
       </Modal>}
     </div>
   );

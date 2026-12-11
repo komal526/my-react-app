@@ -9855,6 +9855,59 @@ html[data-mode="dark"] .dash .wfb-nav i{background:#263247!important}
 .dash .pp-none{padding:14px;color:#7c819f;font-size:13px;text-align:center}
 
 .dash .pp-q:focus{border-bottom-color:#e1e5ef!important;box-shadow:none!important}
+/* ===== v231 ===== */
+/* Settings themes: 5 in a row, new ones continue after */
+.dash .th-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+@media (max-width:1250px){.dash .th-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media (max-width:980px){.dash .th-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media (max-width:640px){.dash .th-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+/* WhatsApp AI Chat Buddy: only the robot's face, in green */
+.dash .wbd-bot>span.wbd-rb{background:radial-gradient(circle at 50% 42%,#f2fbf6,#dcf3e6)!important}
+.dash .wbd-rb .rb4{width:205%!important;transform:translate(var(--fx,0%),var(--fy,10%))!important;animation:wbdFace 3.6s ease-in-out infinite!important;filter:hue-rotate(128deg) saturate(1.1)!important}
+.dash .wbd-rb .rb4-arm,.dash .wbd-rb .rb4-spark,.dash .wbd-rb .rb4-sp{display:none!important}
+@keyframes wbdFace{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -3%;rotate:-3deg}}
+/* Domains: search on the left, then the project dropdown */
+.dash .dm-q{display:flex;align-items:center;gap:8px;flex:0 1 260px;height:42px;padding:0 12px;border:1.5px solid #e1e5ef;border-radius:11px;background:#f8f9fc;color:#7c819f;transition:.15s}
+.dash .dm-q:focus-within{border-color:var(--lb-y);background:#fff;box-shadow:0 0 0 3px rgba(var(--lb-yr),.15)}
+.dash .dm-q input{flex:1;min-width:0;border:0!important;background:none!important;outline:0!important;box-shadow:none!important;padding:0!important;font:500 13.5px Inter,sans-serif;color:#0d1324}
+.dash .dm-q button{border:0;background:none;font-size:18px;color:#7c819f;cursor:pointer;padding:0}
+.dash .dm-pick .pp{flex:1 1 360px!important}
+.dash .dm-pick .pp-btn{min-height:42px;border-radius:11px!important}
+.dash .dm-none{flex:1;color:#b45309;font-size:13px;font-weight:600}
+.dash .pp-list{padding:6px!important;border-radius:14px!important;box-shadow:0 24px 50px -18px rgba(13,19,36,.35)!important}
+.dash .pp-it{padding:10px 12px!important;border-radius:10px!important;border:1px solid transparent}
+.dash .pp-it+.pp-it{margin-top:2px}
+.dash .pp-it.on{border-color:color-mix(in srgb,var(--lb-y) 45%,transparent)}
+.dash .pp-it b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Add lead: cleaner form */
+.pl-md.wide{width:min(520px,100%)!important;border-radius:20px!important}
+.pl-mt{display:flex;align-items:center;gap:12px}
+.pl-mt>i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-style:normal;font-size:19px;background:color-mix(in srgb,var(--lb-y,#f5b301) 18%,#fff);flex:none}
+.pl-mt b{display:block;font:700 16.5px Inter,sans-serif;color:#0d1324}.pl-mt small{display:block;font:500 12.5px Inter,sans-serif;color:#7c819f;margin-top:1px}
+.pl-md.wide .pl-mb{display:flex;flex-direction:column;gap:13px;padding:18px 20px!important}
+.pl-md.wide .pl-l em{font-style:normal;color:#dc2626}
+.pl-in{position:relative;display:flex;align-items:center}
+.pl-in i{position:absolute;left:11px;font-style:normal;font-size:14px;opacity:.7;pointer-events:none}
+.pl-md.wide .pl-in input{width:100%;padding:10px 12px 10px 34px!important;border:1.5px solid #e1e5ef!important;border-radius:11px!important;font:500 14px Inter,sans-serif!important;background:#fbfcfe!important;transition:.15s;box-sizing:border-box}
+.pl-md.wide textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #e1e5ef;border-radius:11px;font:500 14px Inter,sans-serif;background:#fbfcfe;resize:vertical;outline:0}
+.pl-md.wide .pl-in input:focus,.pl-md.wide textarea:focus{border-color:var(--lb-y,#f5b301)!important;background:#fff!important;box-shadow:0 0 0 3px rgba(var(--lb-yr,245,179,1),.15)!important;outline:0}
+.pl-stg{display:flex;flex-wrap:wrap;gap:6px;margin-top:-6px}
+.pl-stg button{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:99px;border:1.5px solid #e1e5ef;background:#fff;font:600 12.5px Inter,sans-serif;color:#334155;cursor:pointer;transition:.12s}
+.pl-stg button i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.pl-stg button:hover{border-color:var(--c)}
+.pl-stg button.on{background:color-mix(in srgb,var(--c) 12%,#fff);border-color:var(--c);color:#0d1324}
+.pl-pri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:-6px}
+.pl-pri button{padding:8px;border-radius:10px;border:1.5px solid #e1e5ef;background:#fff;font:600 13px Inter,sans-serif;color:#334155;cursor:pointer;transition:.12s}
+.pl-pri button.on.p-high{background:#fff1ec;border-color:#f97316;color:#c2410c}
+.pl-pri button.on.p-medium{background:#fffbeb;border-color:#f59e0b;color:#b45309}
+.pl-pri button.on.p-low{background:#eff6ff;border-color:#3b82f6;color:#1d4ed8}
+.pl-md.wide .pl-mf{padding:14px 20px!important;background:#fafbfd;border-top:1px solid #f1f3f7}
+.pl-md.wide .pl-mf button{border-radius:10px!important;padding:9px 16px!important;font-weight:700!important}
+
+/* v231 — WhatsApp dashboard: fills the screen; stat cards shorter, shortcut cards taller */
+.dash .wbd{grid-template-rows:minmax(0,.8fr) minmax(0,1.14fr) minmax(0,1fr)!important;--rg:clamp(56px,calc(22vh - 92px),118px)!important}
+.dash .wbd-ring{padding:9px 8px 8px!important}
+.dash section:has(>.wbz){padding-bottom:10px!important}   /* v231: WhatsApp uses the whole screen height */
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -12365,4 +12418,24 @@ html[data-mode="dark"] .dash .dm-pick>small{color:#a3adbf !important}
 html[data-mode="dark"] .dash .dm-pick-all{border:1px solid #414858 !important;background:#202534 !important;color:#bdc1db !important}
 html[data-mode="dark"] .dash .pp-q{border-bottom:1px solid #414758 !important;background:#111827 !important}
 html[data-mode="dark"] .dash .pp-none{color:#a3adbf !important}
+html[data-mode="dark"] .dash .pp-q:focus{border-bottom-color:#414858 !important}
+html[data-mode="dark"] .dash .wbd-bot>span.wbd-rb{background:radial-gradient(circle at 50% 42%,#1e392a,#223e2e) !important}
+html[data-mode="dark"] .dash .dm-q{border:1.5px solid #414858 !important;background:#202534 !important;color:#a3adbf !important}
+html[data-mode="dark"] .dash .dm-q:focus-within{background:#111827 !important}
+html[data-mode="dark"] .dash .dm-q input{color:#b4c1e4 !important}
+html[data-mode="dark"] .dash .dm-q button{color:#a3adbf !important}
+html[data-mode="dark"] .dash .dm-none{color:#f4b07c !important}
+html[data-mode="dark"] .dash .pl-mt b{color:#b4c1e4 !important}
+html[data-mode="dark"] .dash .pl-mt small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .pl-md.wide .pl-l em{color:#e76a6a !important}
+html[data-mode="dark"] .dash .pl-md.wide .pl-in input{border:1.5px solid #414858 !important;background:#111827 !important}
+html[data-mode="dark"] .dash .pl-md.wide textarea{border:1.5px solid #414858 !important;background:#111827 !important}
+html[data-mode="dark"] .dash .pl-md.wide .pl-in input:focus,html[data-mode="dark"] .dash .pl-md.wide textarea:focus{background:#111827 !important}
+html[data-mode="dark"] .dash .pl-stg button{border:1.5px solid #414858 !important;background:#111827 !important;color:#bfcad9 !important}
+html[data-mode="dark"] .dash .pl-stg button.on{background:color-mix(in srgb,var(--c) 12%,#111827) !important;color:#b4c1e4 !important}
+html[data-mode="dark"] .dash .pl-pri button{border:1.5px solid #414858 !important;background:#111827 !important;color:#bfcad9 !important}
+html[data-mode="dark"] .dash .pl-pri button.on.p-high{background:#442014 !important;color:#f39670 !important}
+html[data-mode="dark"] .dash .pl-pri button.on.p-medium{background:#443a14 !important;color:#f4b07c !important}
+html[data-mode="dark"] .dash .pl-pri button.on.p-low{background:#132843 !important;color:#6689ea !important}
+html[data-mode="dark"] .dash .pl-md.wide .pl-mf{background:#111827 !important;border-top:1px solid #263247 !important}
 /* v223 DARK (generated) end */

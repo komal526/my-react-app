@@ -9,7 +9,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl } from "../lib.js";
+import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl, browserAi, phpCall as phpCallAi, acctSrv as acctSrvAi } from "../lib.js";
 import { cloudOn, flush } from "../cloud.js";
 import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
@@ -184,6 +184,13 @@ export default function Dashboard({ user, onLogout }) {
   const VIEW_KEY = { studio: "projects", whatsapp: "leads", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
   const syncT = useRef(0);
   const [integ, setInteg] = useState(() => loadInteg(E));
+  /* v231: an AI key connected in Integrations → AI is also saved (encrypted) on your server, so server-side AI — WhatsApp AI Chat Buddy, scoring, workspace accounts — uses it too */
+  useEffect(() => {
+    const ai = browserAi(integ), k = ai && ai.keys && ai.keys[ai.provider]; if (!k) return;
+    let was = ""; const sig = ai.provider + ":" + k.slice(-6); try { was = localStorage.getItem("lb_ai_synced_" + E) || ""; if (was === sig) return; } catch { /* */ }
+    const srv = acctSrvAi();   /* a key saved only on the server (AI Consultant → Settings) is kept, unless you changed the Integrations key since */
+    phpCallAi(srv, { action: "aistatus" }).then((st) => (st.own && !was ? null : phpCallAi(srv, { action: "aikey", provider: ai.provider, apikey: k, model: ai.model || "" }))).then(() => { try { localStorage.setItem("lb_ai_synced_" + E, sig); } catch { /* */ } }).catch(() => {});
+  }, [integ]); // eslint-disable-line react-hooks/exhaustive-deps
   const onInteg = (v) => { setInteg(v); saveInteg(E, v); };
   const [igTile, setIgTile] = useState(""), [navOpen, setNavOpen] = useState(false), [um, setUm] = useState(false), [mini, setMini] = useState(() => localStorage.getItem("lb_nav_mini") === "1");
   /* tablets & phones always get the normal (full) menu */

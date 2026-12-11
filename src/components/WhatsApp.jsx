@@ -37,7 +37,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
   /* v213: the WhatsApp area is exactly one screen high — no page scrolling */
   useLayoutEffect(() => {
     const el = box.current; if (!el) return undefined;
-    const fit = () => { const host = el.parentElement, pb = host ? parseFloat(getComputedStyle(host).paddingBottom) || 0 : 0; const top = el.getBoundingClientRect().top + window.scrollY; const h = Math.max(560, window.innerHeight - top - Math.min(pb, 24) - 2); el.style.height = h + "px"; const over = document.documentElement.scrollHeight - window.innerHeight; if (over > 0 && h - over >= 560) el.style.height = h - over + "px"; };
+    const fit = () => { const host = el.parentElement, pb = host ? parseFloat(getComputedStyle(host).paddingBottom) || 0 : 0; const top = el.getBoundingClientRect().top + window.scrollY; const h = Math.max(560, window.innerHeight - top - Math.min(pb, 8) - 2); el.style.height = h + "px"; const over = document.documentElement.scrollHeight - window.innerHeight; if (over > 0 && h - over >= 560) el.style.height = h - over + "px"; };
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
   });
 

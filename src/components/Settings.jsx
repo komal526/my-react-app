@@ -24,10 +24,11 @@ function ThemePicker({ admin: superAdmin, owner }) {
   const wsT = T ? workspaceTheme() : null;
   const match = (t) => !!(wsT && t.n.toLowerCase() === wsT.n.toLowerCase() && t.y.toLowerCase() === wsT.y.toLowerCase());
   /* workspace: save the theme as the workspace's brand colours (owner / admin) */
-  const saveWs = async (t, note) => {
+  const saveWs = async (t, note, themes) => {
     setBusy(true); setMsg("");
     try {
-      const col = { color: t.y.toLowerCase(), color2: mixHex(t.y, "#ffffff", 0.38), color3: t.n.toLowerCase() };
+      const col = t ? { color: t.y.toLowerCase(), color2: mixHex(t.y, "#ffffff", 0.38), color3: t.n.toLowerCase() } : {};
+      if (themes) col.themes = themes;
       await phpCall(acctSrv(), { action: "adm_tenant_save", tenant: { id: T.id, ...col } });
       Object.assign(window.LB_TENANT, col); setMyTheme(""); reapplyTheme(); setMsg(note || "✓ Saved — everyone in this workspace now sees this theme.");
     } catch (e) { setMsg("⚠ " + e.message); } finally { setBusy(false); }
@@ -42,13 +43,14 @@ function ThemePicker({ admin: superAdmin, owner }) {
   const add = () => {
     if (!/^#[0-9a-f]{6}$/i.test(nw.n) || !/^#[0-9a-f]{6}$/i.test(nw.y)) return setMsg("⚠ Colours must look like #075f45");
     const t = { id: "c-" + Math.random().toString(36).slice(2, 8), name: nw.name.trim() || "My theme", n: nw.n.toLowerCase(), y: nw.y.toLowerCase() };
-    if (T) { saveWs(t, "✓ Your colours are saved for the whole workspace."); return; }
+    if (T) { saveWs(t, "✓ Added to your themes and switched on for the whole workspace.", [...(T.themes || []), t]); setNw({ name: "", n: "#0f766e", y: "#facc15" }); return; }
     save({ active: t.id, custom: [...(cfg.custom || []), t] }, "✓ Added and switched on for everyone.");
     setNw({ name: "", n: "#0f766e", y: "#facc15" });
   };
-  const del = (id) => { if (!window.confirm("Remove this colour theme?")) return; const custom = (cfg.custom || []).filter((t) => t.id !== id); save({ active: cfg.active === id ? "emerald" : cfg.active, custom }, "✓ Removed."); };
-  const ws = T ? (THEMES.find(match) || { id: "brand", name: wsT ? "Your own colours" : "Brand colours", ...(wsT || { n: "#121852", y: T.color }) }) : findTheme(cfg);
-  const quick = THEMES.filter((t) => QUICK.includes(t.id)), more = THEMES.filter((t) => !QUICK.includes(t.id)), custom = T ? (ws.id === "brand" && wsT ? [ws] : []) : cfg.custom || [];
+  const del = (id) => { if (!window.confirm("Remove this colour theme?")) return;
+    if (T) { saveWs(null, "✓ Removed.", (T.themes || []).filter((x) => x.id !== id)); return; } const custom = (cfg.custom || []).filter((t) => t.id !== id); save({ active: cfg.active === id ? "emerald" : cfg.active, custom }, "✓ Removed."); };
+  const ws = T ? ([...THEMES, ...(T.themes || [])].find(match) || { id: "brand", name: wsT ? "Your own colours" : "Brand colours", ...(wsT || { n: "#121852", y: T.color }) }) : findTheme(cfg);
+  const quick = THEMES.filter((t) => QUICK.includes(t.id)), more = THEMES.filter((t) => !QUICK.includes(t.id)), custom = T ? [...(T.themes || []), ...(ws.id === "brand" && wsT ? [ws] : [])] : cfg.custom || [];
   const curId = cur === "brand" ? ws.id : cur;
   const card = (t) => (
     <div key={t.id} className={"th-card" + (curId === t.id ? " on" : "")} role="button" tabIndex={0} onClick={() => pick(t)} onKeyDown={(e) => e.key === "Enter" && pick(t)}>
@@ -56,7 +58,7 @@ function ThemePicker({ admin: superAdmin, owner }) {
       <div className="th-nm"><b>{t.name}</b><span><i style={{ background: t.s || t.n }} /><i style={{ background: t.y }} /></span></div>
       {curId === t.id && <em className="th-on">✓ In use</em>}
       {admin && ws.id === t.id && curId !== t.id && <em className="th-on ws">Workspace</em>}
-      {admin && !T && t.id.startsWith("c-") && <button className="th-x" title="Remove" onClick={(e) => { e.stopPropagation(); del(t.id); }}>✕</button>}
+      {admin && t.id.startsWith("c-") && <button className="th-x" title="Remove" onClick={(e) => { e.stopPropagation(); del(t.id); }}>✕</button>}
     </div>);
   return (
     <div className="panel th">

@@ -348,7 +348,7 @@ function useFlash() {
 }
 
 /* project picker: every project, with the address it's live at (domain / subdomain / temporary link) */
-function ProjectPick({ projects, subs, value, onChange }) {
+function ProjectPick({ projects, subs, value, onChange, noSearch }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), cur = projects.find((p) => p.id === value);
   const list = q.trim() ? projects.filter((p) => (p.name + " " + ((p.host && p.host.slug) || "") + " " + (p.domain || "")).toLowerCase().includes(q.trim().toLowerCase())) : projects;
   useEffect(() => { if (!open) return; const f = () => setOpen(false); setTimeout(() => window.addEventListener("click", f), 0); return () => window.removeEventListener("click", f); }, [open]);
@@ -358,7 +358,7 @@ function ProjectPick({ projects, subs, value, onChange }) {
     <div className={"pp" + (open ? " open" : "")}>
       <button type="button" className="pp-btn" onClick={() => setOpen(!open)}>
         {cur ? <span className="pp-cur"><b>{cur.name}</b><small className={tag(cur)[0]}>{addr(cur) || "Not published yet"}</small></span> : <span className="mut">Choose a project</span>}<span className="pp-chev">▾</span></button>
-      {open && <div className="pp-list" onClick={(e) => e.stopPropagation()}>{projects.length > 6 && <input className="pp-q" autoFocus placeholder={`Search ${projects.length} projects…`} value={q} onChange={(e) => setQ(e.target.value)} />}{!list.length && <div className="pp-none">No project matches “{q}”</div>}{list.map((p) => { const t = tag(p), a = addr(p); return (
+      {open && <div className="pp-list" onClick={(e) => e.stopPropagation()}>{projects.length > 6 && !noSearch && <input className="pp-q" autoFocus placeholder={`Search ${projects.length} projects…`} value={q} onChange={(e) => setQ(e.target.value)} />}{!list.length && <div className="pp-none">No project matches “{q}”</div>}{list.map((p) => { const t = tag(p), a = addr(p); return (
         <div key={p.id} className={"pp-it" + (p.id === value ? " on" : "")} onClick={() => { onChange(p.id); setOpen(false); }}>
           <div><b>{p.name}</b>{a ? <a href={"https://" + a} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>{a} ↗</a> : <small className="mut">Publish it first</small>}</div>
           <span className={"pp-tag " + t[0]}>{t[1]}</span></div>); })}</div>}
@@ -479,9 +479,10 @@ export default function Domains({ projects, onPatch, onPatchPage, onOpen, integ,
   }, [focus && focus.ts]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = tab === "all" ? projects : groups[tab];
   /* v230: one project at a time (picked from a list) — the page stays short even with 50+ projects */
-  const [sel, setSel] = useState(""), [showAll, setShowAll] = useState(false);
-  const selP = shown.find((p) => p.id === sel) || shown[0];
-  const visible = showAll ? shown : selP ? [selP] : [];
+  const [sel, setSel] = useState(""), [showAll, setShowAll] = useState(false), [dq, setDq] = useState("");
+  const found = dq.trim() ? shown.filter((p) => (p.name + " " + ((p.host && p.host.slug) || "") + " " + (p.domain || "")).toLowerCase().includes(dq.trim().toLowerCase())) : shown;
+  const selP = found.find((p) => p.id === sel) || found[0];
+  const visible = showAll ? found : selP ? [selP] : [];
   /* two projects publishing to the same link (e.g. made twice from one template) → mark the newer one as the copy */
   const dupOf = (p) => { if (!p.host || !p.host.slug) return null; const t = projects.filter((x) => x.host && x.host.slug === p.host.slug).sort((a, b) => (a.created || 0) - (b.created || 0) || String(a.id).localeCompare(String(b.id))); return t.length > 1 && t[0].id !== p.id ? t[0] : null; };
   const isAdmin = me && (me.role === "admin" || me.role === "owner");
@@ -506,8 +507,11 @@ export default function Domains({ projects, onPatch, onPatchPage, onOpen, integ,
         {!shown.length ? <div className="empty dm-empty"><b>{tab === "needs" ? "🎉 Every live project has a domain" : tab === "connected" ? "Nothing connected yet" : tab === "draft" ? "Everything is published" : "No projects"}</b>
           <p className="mut">{tab === "needs" ? "Projects that are live only on the temporary link show up here." : tab === "connected" ? "Give a live project a free subdomain above, or connect your own domain under “Need a domain”." : ""}</p></div>
           : <>
-          {shown.length > 1 && <div className="dm-pick"><span className="dm-pick-l">Project</span><ProjectPick projects={shown} subs={subs} value={selP && selP.id} onChange={(id) => { setSel(id); setShowAll(false); }} />
-            <small>{shown.length} in this list</small><button type="button" className="dm-pick-all" onClick={() => setShowAll(!showAll)}>{showAll ? "Show one" : "Show all " + shown.length}</button></div>}
+          {shown.length > 1 && <div className="dm-pick">
+            <label className="dm-q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4-4" /></svg><input placeholder={`Search ${shown.length} projects…`} value={dq} onChange={(e) => setDq(e.target.value)} />{dq && <button type="button" onClick={() => setDq("")} aria-label="Clear">×</button>}</label>
+            <span className="dm-pick-l">Project</span>
+            {found.length ? <ProjectPick noSearch projects={found} subs={subs} value={selP && selP.id} onChange={(id) => { setSel(id); setShowAll(false); }} /> : <span className="dm-none">No project matches “{dq}”</span>}
+            <small>{found.length} of {shown.length}</small><button type="button" className="dm-pick-all" onClick={() => setShowAll(!showAll)}>{showAll ? "Show one" : "Show all " + found.length}</button></div>}
           {visible.map((p) => { const twin = dupOf(p); return <div key={p.id} id={"dm-" + p.id} className={"dm-wrap s-" + st(p)}>
             {twin && <div className="dm-dup"><b>⚠ Same live link as “{twin.name}”.</b> These are 2 projects publishing to the same address, so one replaces the other.
               <div className="row"><button onClick={() => { if (window.confirm(`Make this copy a draft? Its content stays — publish it later with its own link name. "${twin.name}" stays live.`)) onPatch(p.id, { host: null, status: "draft", domain: "", domainStatus: "", domainCheck: null }); }}>Unlink this copy</button>
