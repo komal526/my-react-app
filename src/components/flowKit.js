@@ -30,11 +30,11 @@ export const NT = {
   ai: { cat: "act", l: "AI Chat Buddy", ic: "sparkle", d: {}, h: "The AI takes over the chat" },
   end: { cat: "act", l: "End", ic: "stop", d: {}, h: "Stops the flow" },
 };
-export const PALETTE = [
+export const PALETTE = [   /* v235 order: message → actions → logic → ask */
   ["msg", ["text", "media", "buttons", "list", "cta", "template"]],
-  ["ask", ["ask"]],
-  ["logic", ["condition", "delay", "api", "goto"]],
   ["act", ["tag", "field", "lead", "notify", "human", "ai", "end"]],
+  ["logic", ["condition", "delay", "api", "goto"]],
+  ["ask", ["ask"]],
 ];
 export const OPS = [["contains", "contains"], ["equals", "is exactly"], ["filled", "is filled"], ["empty", "is empty"], ["gt", "is more than"], ["lt", "is less than"]];
 export const TRIG = [["keyword", "Message has a keyword"], ["first", "First message of a new chat"], ["any", "Any message (no other flow matched)"]];

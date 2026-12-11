@@ -126,6 +126,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
   /* pointer: move steps, pan the canvas, draw a line from a joint */
   const down = (e, kind, id, h) => {
     if (e.button !== 0) return; e.stopPropagation();
+    if (kind !== "wire") setAddAt(null);
     if (kind === "pan") { setSel(null); setSelE(null); setPanel("add"); }
     if (kind === "node") { setSel(id); setSelE(null); setPanel("set"); }
     drag.current = { kind, id, h, sx: e.clientX, sy: e.clientY, view: { ...view }, pos: kind === "node" ? (() => { const n = f.nodes.find((x) => x.id === id); return [n.x, n.y]; })() : null, moved: false };
@@ -133,7 +134,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true });
   };
   const move = (e) => {
-    const d = drag.current; if (!d) return; const dx = e.clientX - d.sx, dy = e.clientY - d.sy; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+    const d = drag.current; if (!d) return; const dx = e.clientX - d.sx, dy = e.clientY - d.sy; if (Math.abs(dx) + Math.abs(dy) > 10) d.moved = true;
     if (d.kind === "pan") setView({ ...d.view, x: d.view.x + dx, y: d.view.y + dy });
     if (d.kind === "node") setF((o) => ({ ...o, nodes: o.nodes.map((n) => (n.id === d.id ? { ...n, x: Math.round(d.pos[0] + dx / d.view.z), y: Math.round(d.pos[1] + dy / d.view.z) } : n)) }));
     if (d.kind === "wire") { const r = cv.current.getBoundingClientRect(); setWire((w) => w && { ...w, x: (e.clientX - r.left - d.view.x) / d.view.z, y: (e.clientY - r.top - d.view.y) / d.view.z }); }
@@ -141,7 +142,11 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
   const up = (e) => {
     window.removeEventListener("pointermove", move); const d = drag.current; drag.current = null; if (!d) return;
     if (d.kind === "wire") {
-      setWire(null); const el = document.elementFromPoint(e.clientX, e.clientY), nd = el && el.closest("[data-node]"), to = nd && nd.dataset.node;
+      setWire(null); const el = document.elementFromPoint(e.clientX, e.clientY); let nd = el && el.closest("[data-node]");
+      /* v235: let go near a step (not exactly on it) → still join it */
+      if (!nd) { let best = null, bd = 60; document.querySelectorAll("[data-node]").forEach((x) => { const r = x.getBoundingClientRect(), ddx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), ddy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom), dd = Math.hypot(ddx, ddy); if (dd < bd) { bd = dd; best = x; } }); nd = best; }
+      if (nd && nd.dataset.node === d.id) return;   /* let go on the same step → nothing */
+      const to = nd && nd.dataset.node;
       if (to && to !== d.id && nd.dataset.type !== "start") join(d.id, d.h, to);
       else if (!to && d.moved) { const [x, y] = toLayerAt(e, d.view); setAddAt({ x, y, from: d.id, h: d.h, cx: e.clientX, cy: e.clientY }); }
     }
@@ -171,7 +176,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
 
   /* keyboard: Delete removes the selected step or line */
   useEffect(() => {
-    const k = (e) => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || test) return;
+    const k = (e) => { if (e.key === "Escape") setAddAt(null); if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || test) return;
       if (e.key === "Delete" || e.key === "Backspace") { if (selE) { upd((o) => { o.edges = o.edges.filter((x) => !(x.f === selE.f && x.h === selE.h)); }); setSelE(null); } else if (sel) delNode(sel); }
       if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
@@ -228,9 +233,9 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
             {selE && (() => { const a = pt(selE.f, selE.h), b = pt(selE.t, "in"); if (!a || !b) return null; return <button className="wfb-ex" style={{ left: (a[0] + b[0]) / 2, top: (a[1] + b[1]) / 2 }} onPointerDown={(ev) => ev.stopPropagation()} onClick={() => { upd((o) => { o.edges = o.edges.filter((x) => !(x.f === selE.f && x.h === selE.h)); }); setSelE(null); }} title="Remove this line"><Ic n="x" s={12} w={2.4} /></button>; })()}
             {f.nodes.map((n) => <Node key={n.id} n={n} sel={sel === n.id} edges={f.edges} tpls={tpls} down={down} onDup={() => dupNode(n.id)} onDel={() => delNode(n.id)} />)}
           </div>
-          {addAt && <div className="wfb-qa" style={(() => { const r = cv.current.getBoundingClientRect(); return { left: Math.max(8, Math.min(addAt.cx - r.left, r.width - 222)), top: Math.max(28, Math.min(addAt.cy - r.top, r.height - 300)) }; })()} onPointerDown={(e) => e.stopPropagation()}>
+          {addAt && <div className="wfb-qa" style={(() => { const r = cv.current.getBoundingClientRect(); return { left: Math.max(8, Math.min(addAt.cx - r.left, r.width - 252)), top: Math.max(12, Math.min(addAt.cy - r.top, r.height - 330)) }; })()} onPointerDown={(e) => e.stopPropagation()}>
             <div className="wfb-qa-h">Add the next step<button onClick={() => setAddAt(null)}><Ic n="x" s={13} /></button></div>
-            {["text", "buttons", "list", "ask", "condition", "lead", "human"].map((t) => <button key={t} onClick={() => addNode(t, { x: addAt.x, y: addAt.y - 24, from: addAt.from, h: addAt.h })}><i style={{ "--c": colorOfType(t) }}><Ic n={NT[t].ic} s={13} /></i>{NT[t].l}</button>)}
+            {["text", "buttons", "list", "ask", "condition", "lead", "human"].map((t) => <button key={t} onClick={() => addNode(t, { x: addAt.x, y: addAt.y - 24, from: addAt.from, h: addAt.h })}><i style={{ "--c": colorOfType(t) }}><Ic n={NT[t].ic} s={15} /></i>{NT[t].l}</button>)}
           </div>}
           <div className="wfb-nav" onPointerDown={(e) => e.stopPropagation()}>
             <button onClick={() => zoomBy(1 / 1.15)} title="Zoom out"><Ic n="minus" s={15} /></button><span>{Math.round(view.z * 100)}%</span><button onClick={() => zoomBy(1.15)} title="Zoom in"><Ic n="plus" s={15} /></button><i /><button onClick={() => fit(false)} title="Fit the whole flow"><Ic n="fit" s={15} /></button>
@@ -245,7 +250,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
               <p className="wfb-pal-hint">{node ? <>Click to add after <b>{label(node)}</b> — or drag &amp; drop to the canvas.</> : "Drag & drop to the canvas, or click to add."}</p>
               {PALETTE.map(([cat, ts]) => (
                 <div key={cat} className={"wfb-grp" + (shutG[cat] ? " shut" : "")}><h5 style={{ "--c": CATS[cat].c }} onClick={() => setShutG((x) => ({ ...x, [cat]: !x[cat] }))}>{CATS[cat].l}<Ic n="back" s={14} /></h5>
-                  {!shutG[cat] && <div className="wfb-items">{ts.map((t) => <button key={t} draggable onDragStart={(e) => { e.dataTransfer.setData("lb/step", t); e.dataTransfer.setData("text/plain", "lb-step:" + t); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => addNode(t)} title={NT[t].h} style={{ "--c": CATS[cat].c }}><i><Ic n={NT[t].ic} s={20} /></i><span>{NT[t].l}</span></button>)}</div>}
+                  {!shutG[cat] && <div className="wfb-items">{ts.map((t, ki) => <button key={t} draggable onDragStart={(e) => { e.dataTransfer.setData("lb/step", t); e.dataTransfer.setData("text/plain", "lb-step:" + t); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => addNode(t)} title={NT[t].h} style={{ "--c": CATS[cat].c, "--k": ki }}><i><Ic n={NT[t].ic} s={20} /></i><span>{NT[t].l}</span></button>)}</div>}
                 </div>))}
             </div>
           ) : <Settings key={node.id} n={node} f={f} all={all} tpls={tpls} vars={vars} go={go} set={(fn) => setData(node.id, fn)} onDup={() => dupNode(node.id)} onDel={() => delNode(node.id)} />}

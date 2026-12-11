@@ -10027,6 +10027,36 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 .dash .wfb-items button:hover{transform:translateY(-2px)!important;border-color:color-mix(in srgb,var(--c) 55%,#e3e9e5)!important;background:color-mix(in srgb,var(--c) 5%,#fff)!important;box-shadow:0 12px 24px -16px color-mix(in srgb,var(--c) 70%,transparent)}
 .dash .wfb-items button:active{transform:scale(.97)!important}
 
+/* ===== v235 ===== */
+/* Flow builder components: 2 in a row, green look, gentle motion */
+.dash .wfb-side{width:252px!important;background:linear-gradient(180deg,#f3fbf6,#ffffff 40%)!important;border-left:1px solid #dcefe3!important}
+.dash .wfb-tabs{background:#e3f3ea!important}
+.dash .wfb-tabs button.on{color:#0b6b48!important;box-shadow:0 2px 8px -3px rgba(11,107,72,.35)!important}
+.dash .wfb-items{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.dash .wfb-items button{min-height:78px!important;border-color:#d9ece1!important;background:linear-gradient(180deg,#ffffff,#f6fcf8)!important;animation:wfbIt .45s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--k,0) * 35ms)}
+.dash .wfb-items button:hover{border-color:color-mix(in srgb,var(--c) 60%,#d9ece1)!important;box-shadow:0 14px 26px -16px color-mix(in srgb,var(--c) 80%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--c) 25%,transparent)!important}
+.dash .wfb-items button:hover i{transform:scale(1.1) rotate(-4deg)}
+.dash .wfb-items button i{transition:transform .2s}
+@keyframes wfbIt{from{opacity:0;transform:translateY(6px) scale(.96)}}
+.dash .wfb-grp h5{position:relative}
+.dash .wfb-grp h5::after{content:"";position:absolute;left:18px;right:28px;bottom:0;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 40%,transparent),transparent)}
+/* "Add the next step" pop-up: tidy grid, closes with Esc */
+.dash .wfb-qa{width:236px!important;padding:8px!important;border-radius:14px!important;display:grid;grid-template-columns:1fr 1fr;gap:5px;animation:wfbIt .2s ease}
+.dash .wfb-qa-h{grid-column:1/-1}
+.dash .wfb-qa>button{flex-direction:column;justify-content:center;gap:5px!important;padding:9px 4px!important;border:1px solid #e3e9e5!important;border-radius:10px!important;font-size:11.5px!important;text-align:center!important}
+.dash .wfb-qa>button:hover{border-color:#0b8a5f!important}
+.dash .wfb-qa i{width:28px!important;height:28px!important}
+/* flow test window: the ✕ centred with room around it */
+.dash .wft-h{padding:12px 16px!important;gap:12px!important}
+.dash .wft-x{width:38px!important;height:38px!important;border-radius:11px!important;flex:none;margin-left:4px;padding:0!important}
+.dash .wft-x svg{display:block}
+/* Connect: new-tab help */
+.dash .wbn-tabhelp{margin-top:10px;padding:12px 14px;border-radius:12px;background:#f4f8ff;border:1px solid #dbe6fb;font-size:13px;color:#33415c;display:flex;flex-direction:column;gap:8px}
+.dash .wbn-tabhelp ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.dash .wbn-tabhelp code{font-size:12px;background:#fff;border:1px solid #e1e8f5;border-radius:6px;padding:1px 6px}
+.dash .wbn-tabhelp small{color:#6b7a99}
+.dash .wbn-tabhelp .wbz-btn{align-self:flex-start}
+
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -12579,4 +12609,13 @@ html[data-mode="dark"] .dash .wfb-grp h5:hover{background:#151e2e !important}
 html[data-mode="dark"] .dash .wfb-items button{border:1px solid #263247 !important;background:#111827 !important;color:#e5e9f0 !important}
 html[data-mode="dark"] .dash .wfb-items button i{background:color-mix(in srgb,var(--c) 12%,#111827) !important}
 html[data-mode="dark"] .dash .wfb-items button:hover{border-color:color-mix(in srgb,var(--c) 55%,#263247) !important;background:color-mix(in srgb,var(--c) 5%,#111827) !important}
+html[data-mode="dark"] .dash .wfb-side{background:linear-gradient(180deg,#1e3828,#111827 40%) !important;border-left:1px solid #3e5b49 !important}
+html[data-mode="dark"] .dash .wfb-tabs{background:#243a2d !important}
+html[data-mode="dark"] .dash .wfb-tabs button.on{color:#a3f5d7 !important}
+html[data-mode="dark"] .dash .wfb-items button{border-color:#40594a !important;background:linear-gradient(180deg,#111827,#1e3726) !important}
+html[data-mode="dark"] .dash .wfb-items button:hover{border-color:color-mix(in srgb,var(--c) 60%,#40594a) !important}
+html[data-mode="dark"] .dash .wfb-qa>button{border:1px solid #263247 !important}
+html[data-mode="dark"] .dash .wbn-tabhelp{background:#132442 !important;border:1px solid #2e436b !important;color:#bac4d9 !important}
+html[data-mode="dark"] .dash .wbn-tabhelp code{background:#111827 !important;border:1px solid #394760 !important}
+html[data-mode="dark"] .dash .wbn-tabhelp small{color:#a3adbf !important}
 /* v223 DARK (generated) end */
