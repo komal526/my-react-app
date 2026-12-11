@@ -57,14 +57,26 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
   };
   const faqs = (() => { try { const x = JSON.parse(a.faqs || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } })();
   const setFaqs = (l) => up({ faqs: JSON.stringify(l) });
-  const [adv, setAdv] = useState(false);
+  const [adv, setAdv] = useState(false), [qk, setQk] = useState("");
+  const hasKey = !!(me.ai_key || me.ai_platform);
+  const keyProv = (k) => (/^AIza/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "claude" : /^sk-/.test(k) && k.length < 45 ? "deepseek" : "openai");
+  /* the switch and the key save at once — no separate Save needed */
+  const quickOn = async () => { const v = !a.on; setA((x) => ({ ...x, on: v })); try { const r = await wb("ai_save", { ai: { on: v } }); setA((x) => ({ ...x, on: r.ai.on })); await reloadMe(); setMsg(v ? "AI Chat Buddy is ON ✓" : "AI Chat Buddy is OFF"); setTimeout(() => setMsg(""), 2500); } catch (e) { setA((x) => ({ ...x, on: !v })); setMsg(e.message); } };
+  const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, key: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); await reloadMe(); setMsg("Key saved ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
   const Tg = (k, title, sub) => <label className="wba-tg" key={k}><Switch on={!!a[k]} onClick={() => up({ [k]: !a[k] })} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span></label>;
   return (
     <div className="wba wba2">
-      <div className="wba-top">
-        <span className={"wba-dot" + (a.on ? " on" : "")} />
-        <div><b>{a.name || "AI Chat Buddy"} · {a.on ? "On" : "Off"}</b><small>{msg || (dirty ? "You have unsaved changes" : a.on ? "Replying automatically in chats where AI is switched on" : "Switch it on below, then Save")}</small></div>
-        <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
+      {/* v236: 3 simple steps — key, switch on, test */}
+      <div className={"wba-hero" + (a.on ? " on" : "")}>
+        <div className="wba-hero-bot"><span>🤖</span><i className={a.on ? "on" : ""} /></div>
+        <div className={"wba-hs" + (hasKey ? " ok" : "")}><em>{hasKey ? "✓" : "1"}</em><div><b>AI key</b>
+          {hasKey ? <small>{me.ai_key ? `Own key saved ••••${a.last4 || ""}` : "Using your key from Integrations → AI"}</small>
+            : <span className="wba-keyin"><input type="password" value={qk} onChange={(e) => setQk(e.target.value)} placeholder="Paste your Gemini / OpenAI / Claude key" autoComplete="off" /><button className="wbz-btn wa sm" disabled={qk.trim().length < 20 || busy} onClick={quickKey}>Save</button></span>}</div></div>
+        <div className={"wba-hs" + (a.on ? " ok" : "")}><em>{a.on ? "✓" : "2"}</em><div><b>Reply automatically</b><small>{a.on ? "ON for all chats (except ones you take over)" : "OFF — only chats you switch on in the Inbox"}</small></div><Switch on={!!a.on} onClick={quickOn} label={a.on ? "ON" : "OFF"} /></div>
+        <div className="wba-hs"><em>3</em><div><b>Test it</b><small>Chat as a customer on the right →</small></div></div>
+        <div className="wba-hero-r">{me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && <small className="wba-err" title={me.ai_err.m}>⚠ Last try: {me.ai_err.m}</small>}
+          <small className="wba-st">{msg || (dirty ? "Unsaved changes" : "All saved")}</small>
+          <span><button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save changes"}</button></span></div>
       </div>
 
       <div className="wba-col">

@@ -43,7 +43,7 @@ if (!file_exists($DATA . '/.htaccess')) @file_put_contents($DATA . '/.htaccess',
 if (!file_exists($DATA . '/index.html')) @file_put_contents($DATA . '/index.html', '');
 
 function out($a)  { while (ob_get_level()) ob_end_clean(); $j = json_encode($a, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | (defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0) | JSON_PARTIAL_OUTPUT_ON_ERROR); echo $j === false ? '{"ok":false,"error":"Could not encode the answer"}' : $j; exit; }
-function fail($m) { out(array('ok' => false, 'error' => $m)); }
+function fail($m) { if (!empty($GLOBALS['LB_SOFT'])) throw new Exception((string)$m); out(array('ok' => false, 'error' => $m)); }   /* v236: LB_SOFT = background work (webhook) → an error is caught and saved instead of stopping everything */
 function jread($f, $def) { if (!file_exists($f)) return $def; $j = json_decode((string)@file_get_contents($f), true); return is_array($j) ? $j : $def; }
 function jwrite($f, $v) {
   /* v114: write a temp file, then swap it in — a reader never sees a half-written (empty) file, so data can't be wiped */
@@ -924,10 +924,20 @@ function lb_ai_shared($tenant) {
     if (!empty($m['enc']) && isset($mods[$m['provider']])) { $k = ai_dec($m['enc'], $DATA); if ($k !== '') return array('provider' => $m['provider'], 'key' => $k, 'model' => !empty($m['model']) ? $m['model'] : $mods[$m['provider']], 'shared' => true); } }
   return null;
 }
+/* v236: the main admin's key is also kept as the "owner" key, which WhatsApp uses (no one is logged in when a customer writes) */
+function lb_ai_owner_copy($AIF, $force = false) {
+  global $ME, $LEGACY, $DATA;
+  if ((isset($ME['tenant']) ? $ME['tenant'] : '') !== '' || !($LEGACY || lb_is_admin_email(isset($ME['email']) ? (string)$ME['email'] : ''))) return;
+  $OF = $DATA . '/ai-' . substr(hash('sha256', 'uid:owner'), 0, 16) . '.json'; if ($OF === $AIF) return;
+  $src = jread($AIF, array()); if (empty($src['enc'])) return;
+  $cur = jread($OF, array()); if (!$force && isset($cur['enc']) && $cur['enc'] === $src['enc']) return;
+  jwrite($OF, $src); @chmod($OF, 0600);
+}
 function ai_platform() { $p = @json_decode((string)@file_get_contents('/etc/launchbuilder/ai.json'), true); return is_array($p) && !empty($p['key']) && !empty($p['provider']) ? $p : null; }
 
 if ($act === 'aistatus') {
   $mine = jread($AIF, array()); $pl = ai_platform(); if (!$pl && empty($mine['enc'])) $pl = lb_ai_shared($ME['tenant']);
+  if (!empty($mine['enc'])) lb_ai_owner_copy($AIF);
   out(array('ok' => true, 'own' => !empty($mine['enc']) ? array('provider' => $mine['provider'], 'model' => $mine['model'], 'last4' => $mine['last4']) : null, 'platform' => $pl ? array('provider' => $pl['provider'], 'limit' => isset($pl['daily_limit']) ? (int)$pl['daily_limit'] : 40) : null));
 }
 if ($act === 'aikey') {
@@ -939,6 +949,8 @@ if ($act === 'aikey') {
   if (!empty($d['test'])) { $txt = ai_run($prov, $k, $model, 'Reply with the single word OK.', array(array('role' => 'user', 'content' => 'Test')), 20); if (trim($txt) === '') fail('The key was accepted but the AI returned nothing. Check the model name.'); }
   jwrite($AIF, array('provider' => $prov, 'model' => $model, 'enc' => ai_enc($k, $DATA), 'last4' => substr($k, -4), 'saved' => time()));
   @chmod($AIF, 0600);
+  /* v236: the main admin's key also powers WhatsApp (no one is logged in when a customer writes) */
+  lb_ai_owner_copy($AIF, true);
   out(array('ok' => true, 'own' => array('provider' => $prov, 'model' => $model, 'last4' => substr($k, -4))));
 }
 if ($act === 'ai') {

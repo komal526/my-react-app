@@ -187,9 +187,9 @@ export default function Dashboard({ user, onLogout }) {
   /* v231: an AI key connected in Integrations → AI is also saved (encrypted) on your server, so server-side AI — WhatsApp AI Chat Buddy, scoring, workspace accounts — uses it too */
   useEffect(() => {
     const ai = browserAi(integ), k = ai && ai.keys && ai.keys[ai.provider]; if (!k) return;
-    let was = ""; const sig = ai.provider + ":" + k.slice(-6); try { was = localStorage.getItem("lb_ai_synced_" + E) || ""; if (was === sig) return; } catch { /* */ }
+    let was = ""; const sig = ai.provider + ":" + k.slice(-6); try { was = localStorage.getItem("lb_ai_synced2_" + E) || ""; if (was === sig) return; } catch { /* */ }
     const srv = acctSrvAi();   /* a key saved only on the server (AI Consultant → Settings) is kept, unless you changed the Integrations key since */
-    phpCallAi(srv, { action: "aistatus" }).then((st) => (st.own && !was ? null : phpCallAi(srv, { action: "aikey", provider: ai.provider, apikey: k, model: ai.model || "" }))).then(() => { try { localStorage.setItem("lb_ai_synced_" + E, sig); } catch { /* */ } }).catch(() => {});
+    phpCallAi(srv, { action: "aistatus" }).then((st) => (st.own && !was ? null : phpCallAi(srv, { action: "aikey", provider: ai.provider, apikey: k, model: ai.model || "" }))).then(() => { try { localStorage.setItem("lb_ai_synced2_" + E, sig); } catch { /* */ } }).catch(() => {});
   }, [integ]); // eslint-disable-line react-hooks/exhaustive-deps
   const onInteg = (v) => { setInteg(v); saveInteg(E, v); };
   const [igTile, setIgTile] = useState(""), [navOpen, setNavOpen] = useState(false), [um, setUm] = useState(false), [mini, setMini] = useState(() => localStorage.getItem("lb_nav_mini") === "1");

@@ -197,6 +197,8 @@ function wb_ai_system($ai, $cname) {
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
 }
+/* v236: which company a key belongs to, from how it starts (so a Gemini key works even if the provider wasn't picked) */
+function wb_key_prov($k) { $k = trim((string)$k); if (strpos($k, 'AIza') === 0) return 'gemini'; if (strpos($k, 'sk-ant-') === 0) return 'claude'; if (strpos($k, 'sk-') === 0 && strlen($k) < 45) return 'deepseek'; return 'openai'; }
 function wb_ai_reply($c, $ai, $history, $cname) {
   global $DATA;
   $sys = wb_ai_system($ai, $cname);
@@ -208,7 +210,7 @@ function wb_ai_reply($c, $ai, $history, $cname) {
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch); return isset($j['choices'][0]['message']['content']) ? trim($j['choices'][0]['message']['content']) : '';
   }
   $mods = ai_models();
-  if (!empty($c['ai_key'])) { $k = ai_dec($c['ai_key'], $DATA); $prov = $ai['provider'] ?: 'openai'; $model = $ai['model'] ?: $mods[$prov]; }
+  if (!empty($c['ai_key'])) { $k = ai_dec($c['ai_key'], $DATA); $prov = $ai['provider'] ?: wb_key_prov($k); if (!isset($mods[$prov])) $prov = wb_key_prov($k); $model = $ai['model'] !== '' && $ai['provider'] === $prov ? $ai['model'] : $mods[$prov]; }
   else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }   /* v231: the owner's / admin's connected AI (e.g. Gemini) */
   if ($k === '' || !isset($mods[$prov])) return '';
   return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
@@ -313,9 +315,18 @@ function wb_drip_tick($end) {
 
 /* runs after an incoming customer text: hand over to a person when needed, otherwise the AI replies */
 function wb_ai_maybe($p, $text) {
-  $c = wb_cfg(); $ai = wb_ai_cfg($c); if (empty($ai['on'])) return;
+  $GLOBALS['LB_SOFT'] = true;
+  try { wb_ai_maybe_run($p, $text); wb_cfg_mut(function (&$x) { if (!empty($x['ai_err'])) unset($x['ai_err']); }); }
+  catch (Exception $e) { $m = $e->getMessage(); wb_cfg_mut(function (&$x) use ($m) { $x['ai_err'] = array('m' => mb_substr($m, 0, 300), 't' => time()); }); }
+  $GLOBALS['LB_SOFT'] = false;
+}
+/* v236: a chat switched ON by hand gets AI replies even when the inbox-wide switch is off */
+function wb_ai_maybe_run($p, $text) {
+  $c = wb_cfg(); $ai = wb_ai_cfg($c);
   $cv = wb_convs(); $cv = isset($cv[$p]) ? $cv[$p] : null;
   if (!$cv || $cv['ai'] === false || !empty($cv['human']) || $cv['opt'] === 'out') return;
+  if (empty($ai['on']) && empty($cv['aiHand'])) return;
+  if (empty($c['ai_key']) && !ai_platform() && !lb_ai_shared(wb_t()) && !getenv('LB_WA_AI_URL')) throw new Exception('No AI key found. Add your Gemini / OpenAI / Claude key in AI Chat Buddy → AI key, or in Integrations → AI.');
   $k = wb_handoff_kind($text);
   $over = (int)$ai['h_after'] > 0 && (int)$cv['aiN'] >= (int)$ai['h_after'];
   if (($k === 'ask' && $ai['h_ask']) || ($k === 'complain' && $ai['h_complain']) || $over) {
@@ -681,7 +692,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
-      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+      'ai' => $ai, 'ai_key' => !empty($c['ai_key']), 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'ai_platform' => (bool)(ai_platform() || lb_ai_shared(wb_t())), 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -798,6 +809,19 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     out(array('ok' => true, 'd' => $o));
   }
   if ($act === 'wb_tick') { out(array('ok' => true, 'sent' => wb_tick(8))); }
+  /* v236: a file for a flow step (picture, video, PDF, audio) is kept on this server with a public https link WhatsApp can fetch */
+  if ($act === 'wb_file_put') {
+    global $SITES;
+    $u = isset($d['data']) ? (string)$d['data'] : ''; $okT = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'video/mp4' => 'mp4', 'video/3gpp' => '3gp', 'application/pdf' => 'pdf', 'audio/mpeg' => 'mp3', 'audio/ogg' => 'ogg', 'audio/mp4' => 'm4a', 'audio/aac' => 'aac');
+    if (!preg_match('#^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$#i', $u, $m) || !isset($okT[strtolower($m[1])])) fail('Use a JPG or PNG picture, an MP4 video, a PDF or an MP3 / OGG audio file.');
+    $bin = base64_decode($m[2], true); if ($bin === false || $bin === '') fail('Could not read the file.');
+    $max = strpos($m[1], 'image/') === 0 ? 5 : 16; if (strlen($bin) > $max * 1048576) fail('WhatsApp allows up to ' . $max . ' MB for this kind of file.');
+    if (strpos($m[1], 'image/') === 0 && function_exists('getimagesizefromstring') && @getimagesizefromstring($bin) === false) fail('This is not a picture.');
+    $sub = substr(hash('sha256', 'img:' . $ME['uid']), 0, 16); $dir = $SITES . '/_u/' . $sub; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $name = substr(sha1($bin), 0, 24) . '.' . $okT[strtolower($m[1])];
+    if (!file_exists($dir . '/' . $name) && @file_put_contents($dir . '/' . $name, $bin) === false) fail('Could not save the file on the server.');
+    out(array('ok' => true, 'url' => $BASE . '/sites/_u/' . $sub . '/' . $name));
+  }
   /* v232: delete a chat completely (its messages too) — it stops counting everywhere */
   if ($act === 'wb_conv_del') {
     $p = preg_replace('/\D/', '', (string)(isset($d['p']) ? $d['p'] : '')); if ($p === '') fail('Choose a chat.');
@@ -816,7 +840,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter a valid WhatsApp number with country code.');
     $set = isset($d['set']) && is_array($d['set']) ? $d['set'] : array();
     $cv = wb_conv($p, function (&$cv) use ($set, $who) {
-      if (array_key_exists('ai', $set)) { $cv['ai'] = (bool)$set['ai']; if ($set['ai']) { $cv['human'] = false; $cv['hand'] = false; $cv['aiN'] = 0; } }
+      if (array_key_exists('ai', $set)) { $cv['ai'] = (bool)$set['ai']; $cv['aiHand'] = $set['ai'] ? 1 : 0; if ($set['ai']) { $cv['human'] = false; $cv['hand'] = false; $cv['aiN'] = 0; } }
       if (!empty($set['take'])) { $cv['human'] = true; $cv['ai'] = false; $cv['hand'] = false; $cv['agent'] = $who; }
       if (array_key_exists('release', $set)) { $cv['human'] = false; $cv['agent'] = ''; }
       if (isset($set['n'])) { $cv['n'] = mb_substr(trim((string)$set['n']), 0, 60); $cv['nAuto'] = false; }

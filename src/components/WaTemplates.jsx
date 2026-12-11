@@ -53,8 +53,9 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
       {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}
       {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> to submit templates to Meta. You can still write drafts now. <button onClick={() => go("connect")}>Connect →</button></div>}
       <div className="wbt-grid">
-        {shown.map((t) => { const [lab, cls] = STATUS_PILL[t.local ? "DRAFT" : t.status] || [t.status, "mut"]; const fm = fromSaved(t); return (
-          <div key={t.id} className="wbt-card">
+        {tplsLoaded && tpls.length > 0 && f === "all" && !q.trim() && <button className="wbt-newc" onClick={() => setEdit(blank())}><i>＋</i><b>New template</b><small>Welcome offers, reminders, follow-ups — Meta approves them in minutes</small></button>}
+        {shown.map((t, ix) => { const [lab, cls] = STATUS_PILL[t.local ? "DRAFT" : t.status] || [t.status, "mut"]; const fm = fromSaved(t); return (
+          <div key={t.id} className={"wbt-card st-" + cls} style={{ "--k": Math.min(ix, 10) }}>
             <div className="wbt-card-h"><div><b>{t.name}</b><small>{(CATS.find((c) => c[0] === t.cat) || [0, t.cat])[1]} · {langName(t.lang)}</small></div><span className={"wbz-pill " + cls}>{lab}</span></div>
             <div className="wbt-chatbg"><WaBubble t={fm} compact /></div>
             {t.status === "REJECTED" && <div className="wbt-why"><b>Why rejected:</b> {REASONS[t.reason] || t.reason || "Meta didn't give a reason — check the text and sample values, then submit again."}</div>}

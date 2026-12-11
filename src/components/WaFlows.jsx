@@ -1,7 +1,7 @@
 // v227 — WhatsApp → Flows: build automatic chats by joining steps on a canvas, then test them before going live.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { wb, tplBody, varCount } from "./waKit.js";
-import { CATS, NT, PALETTE, OPS, TRIG, outs, uid, newNode, label, starter, trigText, simNew, simStartFlow, simAnswer, check } from "./flowKit.js";
+import { CATS, NT, PALETTE, OPS, TRIG, outs, uid, newNode, label, starter, trigText, simNew, simStartFlow, simAnswer, check, hard } from "./flowKit.js";
 
 /* ---------- icons ---------- */
 const P = {
@@ -33,7 +33,7 @@ export default function WaFlows(props) {
   const dup = async (f) => { setBusy(f.id); try { const c = clone(f); c.id = uid("f"); c.name = (f.name + " (copy)").slice(0, 80); c.on = false; await wb("flow_save", { flow: c }); await load(); } catch (e) { setErr(e.message); } setBusy(""); };
   const del = async (f) => { setBusy(f.id); try { await wb("flow_del", { id: f.id }); await load(); } catch (e) { setErr(e.message); } setBusy(""); };
   const toggle = async (f) => {
-    const probs = check(f); if (!f.on && probs.length) { setErr(`“${f.name}” can't go live yet — ${probs[0]} Open it to fix.`); return; }
+    const probs = hard(f); if (!f.on && probs.length) { setErr(`“${f.name}” can't go live yet — ${probs[0]} Open it to fix.`); return; }
     setFlows((a) => a.map((x) => (x.id === f.id ? { ...x, on: !f.on } : x))); try { await wb("flow_on", { id: f.id, on: !f.on }); } catch (e) { setErr(e.message); load(); }
   };
   if (edit) return <Builder {...props} flow={edit} all={flows || []} onClose={(changed) => { setEdit(null); if (changed) load(); }} />;
@@ -91,7 +91,17 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
   const [q, setQ] = useState(""), [probOpen, setProbOpen] = useState(false), [shutG, setShutG] = useState({});
   const cv = useRef(null), layer = useRef(null), drag = useRef(null), [wire, setWire] = useState(null), [hp, setHp] = useState({});
   const dirty = JSON.stringify(f) !== saved || f0.isNew;
-  const probs = useMemo(() => check(f), [f]);
+  const probs = useMemo(() => check(f), [f]), block = useMemo(() => hard(f), [f]);
+  const [upBusy, setUpBusy] = useState("");
+  /* v236: upload a picture / video / PDF from the computer → a public link WhatsApp can fetch */
+  const upload = async (id, file) => {
+    if (!file) return; const isImg = /^image\//.test(file.type), max = isImg ? 5 : 16;
+    if (file.size > max * 1048576) { setMsg({ t: `WhatsApp allows up to ${max} MB for this file.`, bad: 1 }); return; }
+    setUpBusy(id);
+    try { const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); }); const r = await wb("file_put", { data }); const mt = isImg ? "image" : /^video\//.test(file.type) ? "video" : /^audio\//.test(file.type) ? "audio" : "document"; setData(id, (x) => { x.url = r.url; x.mt = mt; x.fname = file.name; }); setMsg({ t: "Uploaded ✓" }); }
+    catch (e) { setMsg({ t: e.message, bad: 1 }); }
+    setUpBusy("");
+  };
   const upd = (fn) => setF((o) => { const n = clone(o); fn(n); return n; });
   const node = f.nodes.find((n) => n.id === sel) || null;
 
@@ -184,9 +194,9 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
 
   const save = async (opts = {}) => {
     const on = opts.on !== undefined ? opts.on : f.on;
-    if (on && probs.length) { setMsg({ t: "Fix these before going live: " + probs[0], bad: 1 }); setProbOpen(true); return false; }
+    if (on && block.length) { setMsg({ t: "Before going live: " + block[0], bad: 1 }); return false; }
     setSaving(true);
-    try { const body = { ...f, on }; delete body.isNew; delete body.stats; delete body.live; const r = await wb("flow_save", { flow: body }); const nf = { ...f, ...r.flow, on }; delete nf.isNew; setF(nf); setSaved(JSON.stringify(nf)); f0.isNew = false; setMsg({ t: on ? "Saved — the flow is live ✓" : "Saved as draft ✓" }); setSaving(false); return true; }
+    try { const body = { ...f, on }; delete body.isNew; delete body.stats; delete body.live; const r = await wb("flow_save", { flow: body }); const nf = { ...f, ...r.flow, on }; delete nf.isNew; setF(nf); setSaved(JSON.stringify(nf)); f0.isNew = false; setMsg({ t: on ? (opts.on !== undefined ? "Live ✓ — customers who send the Start words now get this flow" : "Saved — the flow is live ✓") : opts.on !== undefined ? "Draft — customers don't get this flow" : "Saved as draft ✓" }); setSaving(false); return true; }
     catch (e) { setMsg({ t: e.message, bad: 1 }); setSaving(false); return false; }
   };
   useEffect(() => { if (!msg) return undefined; const t = setTimeout(() => setMsg(null), msg.bad ? 6000 : 2600); return () => clearTimeout(t); }, [msg]);
@@ -207,11 +217,11 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
           {hits.length > 0 && <div className="wfb-hits">{hits.map((n) => <button key={n.id} onClick={() => centerOn(n.id)}><i style={{ "--c": colorOfType(n.type) }}><Ic n={NT[n.type].ic} s={13} /></i><span>{label(n)}<small>{String(n.data.text || n.data.kw || "").slice(0, 46)}</small></span></button>)}</div>}
         </div>
         <span className="wfb-sp" />
-        {probs.length > 0 && <div className="wfb-probs"><button className="wfb-pb" onClick={() => setProbOpen(!probOpen)}><Ic n="warn" s={14} />{probs.length} to fix</button>
-          {probOpen && <div className="wfb-plist">{probs.map((p, i) => <div key={i}>{p}</div>)}</div>}</div>}
-        <div className="wfb-state" role="group" aria-label="Status">
-          <button className={!f.on ? "on" : ""} onClick={() => setF({ ...f, on: false })}>Draft</button>
-          <button className={f.on ? "on live" : ""} onClick={() => { if (probs.length) { setProbOpen(true); setMsg({ t: "Fix the steps marked “to fix” first.", bad: 1 }); } else setF({ ...f, on: true }); }}>Live</button>
+        {probs.length > 0 && <div className="wfb-probs"><button className={"wfb-pb" + (block.length ? " bad" : "")} onClick={() => setProbOpen(!probOpen)}><Ic n="warn" s={14} />{probs.length} to check</button>
+          {probOpen && <div className="wfb-plist"><p>{block.length ? "Fix the red one to go live. The others are tips — a step with a problem is skipped and the flow carries on." : "Tips — the flow can go live. A step with a problem is skipped and the flow carries on."}</p>{probs.map((p, i) => <div key={i} className={block.includes(p) ? "bad" : ""}>{p}</div>)}</div>}</div>}
+        <div className="wfb-state" role="group" aria-label="Status" title="Live = customers get this flow. Draft = nobody gets it.">
+          <button className={!f.on ? "on" : ""} onClick={() => { if (f.on) save({ on: false }); }}>Draft</button>
+          <button className={f.on ? "on live" : ""} onClick={() => { if (!f.on) save({ on: true }); }}>{f.on && <i className="wfb-dot" />}Live</button>
         </div>
         <button className="wfl-btn" onClick={() => setTest(true)}><Ic n="play" s={13} />Test flow</button>
         <button className="wfl-btn go" onClick={() => save()} disabled={saving}><Ic n="save" s={14} />{saving ? "Saving…" : dirty ? "Save" : "Saved"}</button>
@@ -231,7 +241,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
               {wire && (() => { const a = pt(wire.f, wire.h); return a ? <path className="wfb-wire" d={path(a, [wire.x, wire.y])} /> : null; })()}
             </svg>
             {selE && (() => { const a = pt(selE.f, selE.h), b = pt(selE.t, "in"); if (!a || !b) return null; return <button className="wfb-ex" style={{ left: (a[0] + b[0]) / 2, top: (a[1] + b[1]) / 2 }} onPointerDown={(ev) => ev.stopPropagation()} onClick={() => { upd((o) => { o.edges = o.edges.filter((x) => !(x.f === selE.f && x.h === selE.h)); }); setSelE(null); }} title="Remove this line"><Ic n="x" s={12} w={2.4} /></button>; })()}
-            {f.nodes.map((n) => <Node key={n.id} n={n} sel={sel === n.id} edges={f.edges} tpls={tpls} down={down} onDup={() => dupNode(n.id)} onDel={() => delNode(n.id)} />)}
+            {f.nodes.map((n) => <Node key={n.id} n={n} sel={sel === n.id} edges={f.edges} tpls={tpls} down={down} onDup={() => dupNode(n.id)} onDel={() => delNode(n.id)} set={(fn) => setData(n.id, fn)} upload={(file) => upload(n.id, file)} upBusy={upBusy === n.id} onMore={() => setPanel("set")} />)}
           </div>
           {addAt && <div className="wfb-qa" style={(() => { const r = cv.current.getBoundingClientRect(); return { left: Math.max(8, Math.min(addAt.cx - r.left, r.width - 252)), top: Math.max(12, Math.min(addAt.cy - r.top, r.height - 330)) }; })()} onPointerDown={(e) => e.stopPropagation()}>
             <div className="wfb-qa-h">Add the next step<button onClick={() => setAddAt(null)}><Ic n="x" s={13} /></button></div>
@@ -240,6 +250,7 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
           <div className="wfb-nav" onPointerDown={(e) => e.stopPropagation()}>
             <button onClick={() => zoomBy(1 / 1.15)} title="Zoom out"><Ic n="minus" s={15} /></button><span>{Math.round(view.z * 100)}%</span><button onClick={() => zoomBy(1.15)} title="Zoom in"><Ic n="plus" s={15} /></button><i /><button onClick={() => fit(false)} title="Fit the whole flow"><Ic n="fit" s={15} /></button>
           </div>
+          {!f.on && <div className="wfb-draft" onPointerDown={(e) => e.stopPropagation()}><b>Draft</b><span>Customers don't get this flow yet.</span><ol><li className={f.nodes.find((n) => n.type === "start" && (n.data.trig !== "keyword" || String(n.data.kw || "").trim())) ? "ok" : ""}>Start words set</li><li className={block.every((x) => !/^Join Start/.test(x)) ? "ok" : ""}>Start joined to a step</li><li>Press <b>Live</b></li></ol><button className="wfl-btn go sm" onClick={() => save({ on: true })}>Go live</button></div>}
           <div className="wfb-tip">Drag from a <b>●</b> dot to the next step · scroll to zoom · drag the background to move</div>
         </div>
 
@@ -253,21 +264,21 @@ function Builder({ flow: f0, all, tpls, onClose, go }) {
                   {!shutG[cat] && <div className="wfb-items">{ts.map((t, ki) => <button key={t} draggable onDragStart={(e) => { e.dataTransfer.setData("lb/step", t); e.dataTransfer.setData("text/plain", "lb-step:" + t); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => addNode(t)} title={NT[t].h} style={{ "--c": CATS[cat].c, "--k": ki }}><i><Ic n={NT[t].ic} s={20} /></i><span>{NT[t].l}</span></button>)}</div>}
                 </div>))}
             </div>
-          ) : <Settings key={node.id} n={node} f={f} all={all} tpls={tpls} vars={vars} go={go} set={(fn) => setData(node.id, fn)} onDup={() => dupNode(node.id)} onDel={() => delNode(node.id)} />}
+          ) : <Settings key={node.id} n={node} f={f} all={all} tpls={tpls} vars={vars} go={go} set={(fn) => setData(node.id, fn)} onDup={() => dupNode(node.id)} onDel={() => delNode(node.id)} upload={(file) => upload(node.id, file)} upBusy={upBusy === node.id} />}
         </aside>
       </div>
 
       {test && <Tester f={f} tpls={tpls} onClose={() => setTest(false)} />}
       {leave && <div className="wfb-modal" onPointerDown={() => setLeave(false)}><div className="wfb-dlg" onPointerDown={(e) => e.stopPropagation()}>
         <h4>Save your changes?</h4><p>You changed this flow and haven't saved it yet.</p>
-        <div><button className="wfl-btn" onClick={() => onClose(false)}>Leave without saving</button><button className="wfl-btn go" onClick={async () => { if (await save({ on: probs.length ? false : f.on })) onClose(true); }}>Save & leave</button></div>
+        <div><button className="wfl-btn" onClick={() => onClose(false)}>Leave without saving</button><button className="wfl-btn go" onClick={async () => { if (await save({ on: block.length ? false : f.on })) onClose(true); }}>Save & leave</button></div>
       </div></div>}
     </div>
   );
 }
 
 /* ---------- one step on the canvas ---------- */
-function Node({ n, sel, edges, tpls, down, onDup, onDel }) {
+function Node({ n, sel, edges, tpls, down, onDup, onDel, set, upload, upBusy, onMore }) {
   const t = NT[n.type], c = CATS[t.cat].c, d = n.data, o = outs(n), multi = o.length > 1 || (o[0] && o[0][1]);
   const joined = (h) => edges.some((e) => e.f === n.id && e.h === h);
   const Out = ({ h }) => <span className={"wfb-h out" + (joined(h) ? " j" : "")} data-h={h} onPointerDown={(e) => down(e, "wire", n.id, h)} title="Drag to the next step" />;
@@ -276,7 +287,7 @@ function Node({ n, sel, edges, tpls, down, onDup, onDel }) {
   switch (n.type) {
     case "start": body = <><div className="wfb-chip"><Ic n="bolt" s={12} />{d.trig === "keyword" ? (d.match === "exact" ? "Message is exactly" : "Message has") : TRIG.find((x) => x[0] === d.trig)?.[1]}</div>{d.trig === "keyword" && <div className="wfb-kws">{String(d.kw || "").split(",").map((w) => w.trim()).filter(Boolean).slice(0, 8).map((w) => <em key={w}>{w}</em>)}{!String(d.kw || "").trim() && <span className="wfb-mut">Add keywords →</span>}</div>}</>; break;
     case "text": case "ask": body = <div className={"wfb-bub" + (d.text ? "" : " empty")}>{short(d.text) || "Write the message…"}</div>; break;
-    case "media": body = <div className="wfb-med"><Ic n={d.mt === "document" ? "doc" : "image"} s={18} /><span><b>{(d.mt || "image").replace(/^./, (x) => x.toUpperCase())}</b><small>{d.url && d.url !== "https://" ? short(d.url.replace(/^https?:\/\//, ""), 34) : "Add a link"}</small></span></div>; break;
+    case "media": body = <MediaPrev d={d} />; break;
     case "buttons": case "list": body = <><div className={"wfb-bub" + (d.text ? "" : " empty")}>{short(d.text, 110) || "Write the message…"}</div>{n.type === "list" && <div className="wfb-lbtn"><Ic n="list" s={12} />{d.btn || "Choose"}</div>}</>; break;
     case "cta": body = <><div className="wfb-bub">{short(d.text, 110)}</div><div className="wfb-lbtn"><Ic n="link" s={12} />{d.label || "Open"}</div></>; break;
     case "template": { const tp = tpls.find((x) => x.name === d.name); body = d.name ? <div className="wfb-bub">{short(tp ? tplBody(tp) : d.name, 120)}<small className="wfb-tpn">📋 {d.name}</small></div> : <div className="wfb-bub empty">Choose an approved template</div>; break; }
@@ -298,15 +309,50 @@ function Node({ n, sel, edges, tpls, down, onDup, onDel }) {
       <div className="wfb-nh"><i><Ic n={t.ic} s={14} /></i><b>{label(n)}</b><small>{n.type === "start" ? "Trigger" : CATS[t.cat].l}</small>
         {n.type !== "start" && sel && <span className="wfb-nact" onPointerDown={(e) => e.stopPropagation()}><button onClick={onDup} title="Duplicate"><Ic n="copy" s={13} /></button><button onClick={onDel} title="Delete"><Ic n="trash" s={13} /></button></span>}
       </div>
-      <div className="wfb-nb">{body}</div>
+      <div className="wfb-nb">{sel && QUICK_EDIT.includes(n.type) ? <QuickEdit n={n} set={set} upload={upload} upBusy={upBusy} onMore={onMore} /> : body}</div>
       {multi ? <div className="wfb-outs">{o.map(([h, l]) => <div key={h} className={"wfb-o" + (h === "other" || h === "fail" || h === "no" ? " alt" : "")}><span>{l}</span>{Out({ h })}</div>)}</div>
         : o.length === 1 && <div className="wfb-next"><span>Next</span>{Out({ h: "out" })}</div>}
     </div>
   );
 }
 
+/* v236: the picture / video / file and its caption, shown inside the step */
+function MediaPrev({ d, noCap }) {
+  const ok = /^https?:\/\/.+/.test(d.url || "") && d.url !== "https://", mt = d.mt || "image";
+  return <div className="wfb-mp">
+    {!ok ? <div className="wfb-mp-empty"><Ic n="image" s={22} /><span>No file yet<small>Select the step to upload</small></span></div>
+      : mt === "image" ? <img src={d.url} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+        : mt === "video" ? <video src={d.url} muted preload="metadata" />
+          : <div className="wfb-mp-file"><Ic n={mt === "document" ? "doc" : "chat"} s={20} /><span>{d.fname || decodeURIComponent(String(d.url).split("/").pop()).slice(0, 40)}<small>{mt === "document" ? "Document" : "Audio"}</small></span></div>}
+    {!noCap && d.cap && mt !== "audio" && <p className="wfb-mp-cap">{String(d.cap).slice(0, 160)}</p>}
+  </div>;
+}
+function MediaFields({ d, set, upload, upBusy }) {
+  const inp = useRef(null);
+  return <div className="wfb-mf">
+    <div className="wfb-mt">{[["image", "Image"], ["video", "Video"], ["document", "PDF / file"], ["audio", "Audio"]].map(([v, l]) => <button type="button" key={v} className={(d.mt || "image") === v ? "on" : ""} onClick={() => set((x) => { x.mt = v; })}>{l}</button>)}</div>
+    <div className="wfb-up"><button type="button" className="wfb-upb" disabled={upBusy} onClick={() => inp.current && inp.current.click()}><Ic n="plus" s={14} />{upBusy ? "Uploading…" : d.url && d.url !== "https://" ? "Replace file" : "Upload from computer"}</button>
+      <input ref={inp} type="file" hidden accept={{ image: "image/jpeg,image/png,image/webp", video: "video/mp4,video/3gpp", document: "application/pdf", audio: "audio/mpeg,audio/ogg,audio/mp4,audio/aac" }[d.mt || "image"]} onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} /></div>
+    <label className="wfb-or"><span>or paste a link</span><input value={d.url || ""} placeholder="https://…" onChange={(e) => set((x) => { x.url = e.target.value; x.fname = ""; })} /></label>
+    {(d.mt || "image") !== "audio" && <textarea rows={2} value={d.cap || ""} maxLength={1024} placeholder="Caption (optional)" onChange={(e) => set((x) => { x.cap = e.target.value; })} />}
+  </div>;
+}
+const QUICK_EDIT = ["start", "text", "ask", "media", "buttons", "list", "cta", "notify", "human"];
+/* v236: edit the main thing right inside the selected step (all settings stay in the right panel too) */
+function QuickEdit({ n, set, upload, upBusy, onMore }) {
+  const d = n.data, stop = (e) => e.stopPropagation();
+  return <div className="wfb-qe" onPointerDown={stop} onKeyDown={stop}>
+    {n.type === "start" ? <label><span>Start when the message has</span><input value={d.kw || ""} placeholder="hi, hello, price" onChange={(e) => set((x) => { x.kw = e.target.value; x.trig = "keyword"; })} /><small>Comma between words · not case-sensitive</small></label>
+      : n.type === "media" ? <><MediaPrev d={d} noCap /><MediaFields d={d} set={set} upload={upload} upBusy={upBusy} /></>
+        : <textarea rows={n.type === "text" ? 4 : 3} value={d.text || ""} placeholder={n.type === "ask" ? "Your question…" : "Type the message…"} onChange={(e) => set((x) => { x.text = e.target.value; })} />}
+    {n.type === "buttons" && <div className="wfb-qb">{(d.btns || []).map((b, i) => <input key={i} value={b.t || ""} maxLength={20} placeholder={"Button " + (i + 1)} onChange={(e) => set((x) => { x.btns[i].t = e.target.value; })} />)}{(d.btns || []).length < 3 && <button type="button" onClick={() => set((x) => { x.btns = [...(x.btns || []), { t: "" }]; })}><Ic n="plus" s={12} />Button</button>}</div>}
+    {n.type === "cta" && <input value={d.url || ""} placeholder="Button link https://…" onChange={(e) => set((x) => { x.url = e.target.value; })} />}
+    <button type="button" className="wfb-more" onClick={onMore}>All settings →</button>
+  </div>;
+}
+
 /* ---------- settings of the selected step ---------- */
-function Settings({ n, f, all, tpls, vars, go, set, onDup, onDel }) {
+function Settings({ n, f, all, tpls, vars, go, set, onDup, onDel, upload, upBusy }) {
   const t = NT[n.type], d = n.data, c = CATS[t.cat].c;
   const F = ({ k, l, ph, area, max, hint, type = "text", insert = area }) => {
     const v = d[k] ?? "";
@@ -333,7 +379,7 @@ function Settings({ n, f, all, tpls, vars, go, set, onDup, onDel }) {
       {d.trig === "keyword" && <>{F({ k: "kw", l: "Keywords (comma between them)", ph: "hi, hello, price", hint: "Not case-sensitive. “price” also matches “what's the price?”" })}{Sel({ k: "match", l: "Match", opts: [["contains", "Message contains a keyword"], ["exact", "Message is exactly a keyword"]] })}</>}
       <div className="wfs-note">If two flows match, a keyword flow wins over “first message”, which wins over “any message”. A chat already in a flow, or handed to a person, is not restarted.</div></>; break;
     case "text": form = F({ k: "text", l: "Message", area: 5, max: 4096, ph: "Type the message…", hint: "*bold*  _italic_  ~strike~ work like in WhatsApp." }); break;
-    case "media": form = <>{Sel({ k: "mt", l: "Type", opts: [["image", "Image (JPG, PNG)"], ["video", "Video (MP4)"], ["document", "Document (PDF…)"], ["audio", "Audio"]] })}{F({ k: "url", l: "Public link to the file", ph: "https://…/brochure.pdf", hint: "Must start with https:// and open without a login." })}{d.mt !== "audio" && F({ k: "cap", l: "Caption (optional)", area: 2, max: 1024 })}</>; break;
+    case "media": form = <><MediaPrev d={d} noCap /><MediaFields d={d} set={set} upload={upload} upBusy={upBusy} /><small className="wfs-hint">Pictures up to 5 MB, videos / PDFs up to 16 MB. A link must start with https:// and open without a login.</small></>; break;
     case "buttons": form = <>{F({ k: "text", l: "Message", area: 4, max: 1024 })}{Items({ k: "btns", max: 3, tmax: 20 })}{F({ k: "foot", l: "Small grey footer (optional)", max: 60 })}{F({ k: "var", l: "Save the chosen button as (optional)", ph: "choice", hint: "Then use it like {{choice}} in later steps." })}</>; break;
     case "list": form = <>{F({ k: "text", l: "Message", area: 4, max: 1024 })}{F({ k: "btn", l: "Menu button text", max: 20 })}{Items({ k: "rows", max: 10, tmax: 24, desc: true })}{F({ k: "foot", l: "Small grey footer (optional)", max: 60 })}{F({ k: "var", l: "Save the chosen option as (optional)", ph: "need" })}</>; break;
     case "cta": form = <>{F({ k: "text", l: "Message", area: 4, max: 1024 })}{F({ k: "label", l: "Button text", max: 20 })}{F({ k: "url", l: "Button link", ph: "https://" })}</>; break;

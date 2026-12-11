@@ -119,9 +119,10 @@ function wbf_exec($p, $f, $id, $vars, $resend = false) {
     $t = function ($k, $def = '') use ($d, $vars, $cv) { return wbf_fill(isset($d[$k]) ? $d[$k] : $def, $vars, $cv); };
     $wait = ''; $h = 'out';
     switch ($n['type']) {
-      case 'text': wbf_send($p, 'text', array('text' => mb_substr($t('text'), 0, 4096)), $f); break;
+      case 'text': if (trim($t('text')) !== '') wbf_send($p, 'text', array('text' => mb_substr($t('text'), 0, 4096)), $f); break;   /* v236: an empty step is skipped, the flow goes on */
       case 'media':
         $mt = in_array(isset($d['mt']) ? $d['mt'] : 'image', array('image', 'video', 'document', 'audio'), true) ? $d['mt'] : 'image';
+        if (!preg_match('#^https://#i', isset($d['url']) ? (string)$d['url'] : '')) { if (trim($t('cap')) !== '') wbf_send($p, 'text', array('text' => mb_substr($t('cap'), 0, 4096)), $f); break; }   /* v236: no picture yet → send just the caption, don't stop */
         $o = array('link' => isset($d['url']) ? $d['url'] : ''); if ($mt !== 'audio' && $t('cap') !== '') $o['caption'] = $t('cap'); if ($mt === 'document') $o['filename'] = basename(parse_url($o['link'], PHP_URL_PATH) ?: 'file');
         wbf_send($p, 'ia', array('payload' => array('type' => $mt, $mt => $o), 'tx' => '📎 ' . ucfirst($mt) . ($t('cap') !== '' ? ': ' . $t('cap') : '') . "\n" . $o['link']), $f); break;
       case 'buttons': case 'list':

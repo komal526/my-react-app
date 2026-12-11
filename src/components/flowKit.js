@@ -12,7 +12,7 @@ export const CATS = {
 export const NT = {
   start: { cat: "start", l: "Start", ic: "bolt", d: { trig: "keyword", kw: "hi, hello", match: "contains" }, h: "When the flow begins" },
   text: { cat: "msg", l: "Text", ic: "chat", d: { text: "Hi {{first_name}} 👋" }, h: "A normal message" },
-  media: { cat: "msg", l: "Media", ic: "image", d: { mt: "image", url: "", cap: "" }, h: "Image, video, PDF or audio by link" },
+  media: { cat: "msg", l: "Media", ic: "image", d: { mt: "image", url: "", cap: "" }, h: "Image, video, PDF or audio — upload or link" },
   buttons: { cat: "msg", l: "Quick reply", ic: "reply", d: { text: "How can we help you?", btns: [{ t: "See pricing" }, { t: "Talk to us" }], foot: "", var: "" }, h: "Up to 3 buttons — each can go a different way" },
   list: { cat: "msg", l: "List", ic: "list", d: { text: "Please pick one:", btn: "View options", rows: [{ t: "Option 1", d: "" }, { t: "Option 2", d: "" }], foot: "", var: "" }, h: "Up to 10 choices in a menu" },
   cta: { cat: "msg", l: "Link button", ic: "link", d: { text: "Book your free demo here 👇", label: "Book now", url: "https://" }, h: "A message with one link button" },
@@ -179,11 +179,22 @@ export function check(f) {
     if (n.type !== "start" && !has(n.id)) msg.push(`“${label(n)}” isn't joined to anything before it.`);
     const d = n.data || {};
     if (["text", "ask"].includes(n.type) && !String(d.text || "").trim()) msg.push(`“${label(n)}”: the message is empty.`);
-    if (n.type === "media" && !/^https:\/\//.test(d.url || "")) msg.push(`“${label(n)}”: add a link starting with https://`);
+    if (n.type === "media" && !/^https:\/\//.test(d.url || "")) msg.push(`“${label(n)}”: upload a file or paste its https:// link (until then only the caption is sent).`);
     if (n.type === "cta" && !/^https?:\/\/.+\..+/.test(d.url || "")) msg.push(`“${label(n)}”: add the button link.`);
     if (n.type === "template" && !d.name) msg.push(`“${label(n)}”: choose a template.`);
     if (n.type === "buttons" && !(d.btns || []).some((b) => b.t)) msg.push(`“${label(n)}”: add at least one button.`);
     if (n.type === "list" && !(d.rows || []).some((b) => b.t)) msg.push(`“${label(n)}”: add at least one option.`);
   });
+  return msg;
+}
+
+/* v236: only these stop a flow from going live — other problems are warnings (the broken step is skipped, the flow carries on) */
+export function hard(f) {
+  const msg = []; const st = f.nodes.find((n) => n.type === "start");
+  if (!st) msg.push("Add a Start step.");
+  else {
+    if (st.data.trig === "keyword" && !String(st.data.kw || "").trim()) msg.push("Start: type the words that start this flow, e.g. hi, hello.");
+    if (!f.edges.some((e) => e.f === st.id)) msg.push("Join Start to the first step — drag from the dot on Start to the next step.");
+  }
   return msg;
 }
