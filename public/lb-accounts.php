@@ -201,8 +201,8 @@ function lb_sub_base($ME, $DATA) {
 }
 /* limits per account: websites (published), custom domains — 0 = unlimited. Account setting → workspace default → server default */
 function lb_limit($ME, $DATA, $k) {
+  if (isset($ME[$k]) && $ME[$k] !== null && $ME[$k] !== '') return (int)$ME[$k];   /* v241: a limit the super admin set wins (admins too) */
   if ($ME['role'] === 'admin') return 0;
-  if (isset($ME[$k]) && $ME[$k] !== null && $ME[$k] !== '') return (int)$ME[$k];
   if ($ME['tenant'] !== '') { $t = lb_tenants($DATA); if (isset($t[$ME['tenant']][$k]) && $t[$ME['tenant']][$k] !== '') return (int)$t[$ME['tenant']][$k]; }
   $s = lb_saas(); return isset($s[$k]) ? (int)$s[$k] : 0;
 }
@@ -211,8 +211,8 @@ function lb_count_owned($ME, $DATA, $kind) {
   $n = 0; foreach (lb_downers($DATA) as $o) if ($o['uid'] === $ME['uid'] && $o['kind'] === $kind) $n++; return $n;
 }
 function lb_sub_limit($ME, $DATA) {
+  if ($ME['sub_limit'] !== null && $ME['sub_limit'] !== '') return (int)$ME['sub_limit'] === 0 ? 1000 : (int)$ME['sub_limit'];
   if ($ME['role'] === 'admin') return 1000;
-  if ($ME['sub_limit'] !== null && $ME['sub_limit'] !== '') return (int)$ME['sub_limit'];
   if ($ME['tenant'] !== '') { $t = lb_tenants($DATA); if (isset($t[$ME['tenant']]['sub_limit']) && $t[$ME['tenant']]['sub_limit'] !== '') return (int)$t[$ME['tenant']]['sub_limit']; }
   $s = lb_saas(); return isset($s['sub_limit']) ? (int)$s['sub_limit'] : 5;
 }

@@ -448,6 +448,44 @@ function wb_public($what, $raw) {
     foreach (wb_tenant_dirs() as $tt) { wb_t($tt); $tc = wb_cfg(); if (!empty($tc['tok'])) $n += wb_tick(20); } wb_t('');   /* v228: the workspaces' campaigns, follow-ups and flow delays too */
     echo json_encode(array('ok' => true, 'sent' => $n)); exit;
   }
+  /* v241: Connect with Facebook for EVERY domain. Facebook's login script only works on domains listed in the Meta app
+     ("JSSDK Unknown Host domain" on workspace / custom domains). So the login always runs on the main domain (crecapo.tech),
+     in a small window, and the number is saved into the account that opened it (its own workspace). */
+  if ($what === 'fbjs') {
+    header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store');
+    $st = isset($_GET['s']) ? preg_replace('/[^a-f0-9]/', '', (string)$_GET['s']) : ''; $all = jread($DATA . '/wab-fbstate.json', array());
+    $rec = $st !== '' && isset($all[$st]) && $all[$st]['exp'] >= time() ? $all[$st] : null; $e = function ($x) { return htmlspecialchars((string)$x, ENT_QUOTES); };
+    $app = isset($c['app_id']) ? (string)$c['app_id'] : ''; $cfgid = isset($c['config_id']) ? (string)$c['config_id'] : '';
+    $scan = $rec && !empty($rec['scan']);
+    $ex = $scan ? '{setup:{},featureType:"whatsapp_business_app_onboarding",sessionInfoVersion:"3"}' : '{setup:{},sessionInfoVersion:"3"}';
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect WhatsApp</title><style>'
+      . 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(600px 400px at 0 0,#d9f7e6,transparent),radial-gradient(500px 400px at 100% 100%,#dcecfb,transparent),#f3f8f5;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#10211b}'
+      . '.c{background:#fff;border-radius:22px;padding:30px 30px 24px;width:min(400px,92vw);box-shadow:0 24px 60px -28px rgba(16,40,30,.45);text-align:center}.ic{width:58px;height:58px;border-radius:18px;background:#25d366;display:grid;place-items:center;margin:0 auto 14px;color:#fff;font-size:28px;box-shadow:0 12px 24px -10px rgba(37,211,102,.8)}'
+      . 'h1{font-size:20px;margin:0 0 6px}p{color:#5b6b64;font-size:14px;line-height:1.5;margin:0 0 18px}button{width:100%;border:0;border-radius:14px;padding:14px;font:700 15px system-ui,sans-serif;background:#1877f2;color:#fff;cursor:pointer;box-shadow:0 10px 22px -12px rgba(24,119,242,.9)}button:disabled{opacity:.55;cursor:wait}'
+      . '.m{margin-top:14px;font-size:13.5px;font-weight:600;line-height:1.45}.ok{color:#15803d}.bad{color:#b42318}small{display:block;margin-top:16px;color:#94a3a0;font-size:11.5px}</style></head><body><div class="c"><div class="ic">✆</div>';
+    if (!$rec || $app === '' || $cfgid === '') { echo '<h1>Link expired</h1><p>' . ($rec ? 'The Meta app is not set up yet.' : 'Go back to WhatsApp → Connect and click Connect with Facebook again.') . '</p></div></body></html>'; exit; }
+    echo '<h1>Connect your WhatsApp number</h1><p>' . ($scan ? 'Log in, choose your business, then scan the QR with WhatsApp Business on your phone.' : 'Log in, choose your business, then add your number and type the SMS code.') . '</p>'
+      . '<button id="go" disabled>Loading Facebook…</button><div class="m" id="m"></div><small>Secure login by Meta · the number is saved to your Crecapo workspace</small></div>'
+      . '<script>var S=' . json_encode($st) . ',SI={};'
+      . 'window.addEventListener("message",function(ev){if(!/facebook\.com$/.test(new URL(ev.origin).hostname))return;try{var d=typeof ev.data==="string"?JSON.parse(ev.data):ev.data;if(d&&d.type==="WA_EMBEDDED_SIGNUP"&&d.data){SI=d.data;}}catch(x){}});'
+      . 'function msg(t,c){var m=document.getElementById("m");m.className="m "+(c||"");m.textContent=t;}'
+      . 'function tell(o){try{if(window.opener)window.opener.postMessage({lbWa:"fb",ok:o.ok,t:o.t},"*")}catch(x){}}'
+      . 'function done(code){msg("Connecting your number…");var go=function(){fetch("lb-server.php?wa=fbdone",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({s:S,code:code,waba_id:SI.waba_id||"",phone_id:SI.phone_number_id||""})}).then(function(r){return r.json()}).then(function(j){if(j.ok){msg("✓ Connected: "+(j.vname||"your number")+" · "+(j.display||"")+". You can close this window.","ok");tell({ok:1,t:j.display});setTimeout(function(){window.close()},2200);}else{msg(j.error||"Could not connect.","bad");tell({ok:0,t:j.error});document.getElementById("go").disabled=false;}}).catch(function(){msg("The server did not answer — try again.","bad");document.getElementById("go").disabled=false;});};setTimeout(go,1200);}'
+      . 'window.fbAsyncInit=function(){FB.init({appId:' . json_encode($app) . ',cookie:true,xfbml:false,version:"v21.0"});var b=document.getElementById("go");b.disabled=false;b.textContent="Continue with Facebook";'
+      . 'b.onclick=function(){b.disabled=true;msg("Facebook is open — finish the steps there.");FB.login(function(r){var c=r&&r.authResponse&&r.authResponse.code;if(c)done(c);else{b.disabled=false;msg("The Facebook window was closed before finishing. Click again.","bad");}},{config_id:' . json_encode($cfgid) . ',response_type:"code",override_default_response_type:true,extras:' . $ex . '});};};'
+      . '</script><script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js" onerror="msg(\'Facebook could not load — turn off ad / tracking blockers and reload.\',\'bad\')"></script></body></html>';
+    exit;
+  }
+  if ($what === 'fbdone') {
+    header('Content-Type: application/json'); $j = json_decode($raw, true); if (!is_array($j)) $j = array();
+    $st = isset($j['s']) ? preg_replace('/[^a-f0-9]/', '', (string)$j['s']) : ''; $rec = null;
+    jmutate($DATA . '/wab-fbstate.json', array(), function (&$a) use ($st, &$rec) { if ($st !== '' && isset($a[$st]) && $a[$st]['exp'] >= time()) { $rec = $a[$st]; unset($a[$st]); } });
+    if (!$rec) { echo json_encode(array('ok' => false, 'error' => 'This connect window has expired. Go back to WhatsApp → Connect and try again.')); exit; }
+    wb_t($rec['t']);
+    try { $r = wb_embed_do(isset($j['code']) ? $j['code'] : '', isset($j['waba_id']) ? $j['waba_id'] : '', isset($j['phone_id']) ? $j['phone_id'] : ''); echo json_encode($r); }
+    catch (Exception $e) { echo json_encode(array('ok' => false, 'error' => $e->getMessage())); }
+    exit;
+  }
   if ($what === 'fb') {   /* v232: Facebook sends the new tab back here */
     header('Content-Type: text/html; charset=utf-8'); $st = isset($_GET['state']) ? preg_replace('/[^a-f0-9]/', '', (string)$_GET['state']) : ''; $code = isset($_GET['code']) ? (string)$_GET['code'] : '';
     $rec = null; jmutate($DATA . '/wab-fbstate.json', array(), function (&$a) use ($st, &$rec) { if ($st !== '' && isset($a[$st]) && $a[$st]['exp'] >= time()) $rec = $a[$st]; unset($a[$st]); });
@@ -652,6 +690,7 @@ function wb_tpl_build($t, $c) {
 function wb_efail($m) { throw new Exception($m); }
 /* the one address Facebook sends the new tab back to (add it once in Meta → Facebook Login for Business → Settings → Valid OAuth Redirect URIs) */
 function wb_fb_redirect() { global $DATA; $mn = function_exists('lb_main_domain') ? lb_main_domain($DATA) : ''; return ($mn !== '' && !preg_match('/^(localhost|127\.)/', $mn) ? 'https://' . $mn : $GLOBALS['BASE']) . '/lb-server.php?wa=fb'; }
+function wb_fb_host() { global $DATA; $mn = function_exists('lb_main_domain') ? lb_main_domain($DATA) : ''; return $mn !== '' && !preg_match('/^(localhost|127\.)/', $mn) ? 'https://' . $mn : $GLOBALS['BASE']; }
 function wb_embed_do($code, $waba, $pid, $redir = '') {
   global $DATA, $BASE; $c = wb_cfg();
   if (empty($c['verify'])) $c = wb_cfg_mut(function (&$x) { if (empty($x['verify'])) $x['verify'] = 'crecapo-' . bin2hex(random_bytes(10)); return $x; });
@@ -723,6 +762,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
       'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)$shp, 'ai_shared_prov' => $shp && isset($shp['provider']) ? $shp['provider'] : '', 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
+    $o['fb_host'] = wb_fb_host();   /* v241: where the Facebook login runs (the domain listed in the Meta app) */
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -751,7 +791,8 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (!$IS_ADMIN) fail('Only the admin can connect the WhatsApp number.');
     if (empty($c['app_id']) || empty($c['config_id']) || empty($c['app_secret'])) fail('The Meta app is not set up yet.');
     $st = bin2hex(random_bytes(16)); $t = wb_t(); $scan = !empty($d['scan']);
-    jmutate($DATA . '/wab-fbstate.json', array(), function (&$a) use ($st, $t) { foreach ($a as $k => $x) if ($x['exp'] < time()) unset($a[$k]); $a[$st] = array('t' => $t, 'exp' => time() + 1800); });
+    jmutate($DATA . '/wab-fbstate.json', array(), function (&$a) use ($st, $t, $scan) { foreach ($a as $k => $x) if ($x['exp'] < time()) unset($a[$k]); $a[$st] = array('t' => $t, 'scan' => $scan ? 1 : 0, 'exp' => time() + 1800); });
+    if (!empty($d['js'])) out(array('ok' => true, 'url' => wb_fb_host() . '/lb-server.php?wa=fbjs&s=' . $st));   /* v241 */
     $ex = $scan ? array('setup' => new stdClass(), 'featureType' => 'whatsapp_business_app_onboarding', 'sessionInfoVersion' => '3') : array('setup' => new stdClass(), 'sessionInfoVersion' => '3');
     $url = 'https://www.facebook.com/v21.0/dialog/oauth?' . http_build_query(array('client_id' => $c['app_id'], 'config_id' => $c['config_id'], 'response_type' => 'code', 'override_default_response_type' => 'true', 'redirect_uri' => wb_fb_redirect(), 'state' => $st, 'extras' => json_encode($ex)));
     out(array('ok' => true, 'url' => $url, 'redirect' => wb_fb_redirect()));

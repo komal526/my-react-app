@@ -57,7 +57,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
     window.addEventListener("message", on); return () => window.removeEventListener("message", on);
   }, []);
   /* load Facebook's script early, so the click opens the window at once (browsers block late pop-ups) */
-  useEffect(() => { if (appReady && me.admin) loadFB(me.app_id).then(() => setFbOk(true)).catch(() => {}); }, [appReady, me.admin, me.app_id]);   /* v232: only needed for the optional pop-up way */
+  useEffect(() => { if (appReady && me.admin && (!me.fb_host || new URL(me.fb_host).host === location.host)) loadFB(me.app_id).then(() => setFbOk(true)).catch(() => {}); }, [appReady, me.admin, me.app_id]);   /* v232: only needed for the optional pop-up way */
 
   const finish = async (code) => {
     setFlow({ st: "work", t: "Connecting your number to Crecapo…" });
@@ -84,7 +84,25 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
       const onDone = (e) => { if (e.key === "lb_wa_fb_done") { check(); window.removeEventListener("storage", onDone); } }; window.addEventListener("storage", onDone);
     } catch (e) { if (w) w.close(); setFlow({ st: "x", t: e.message }); }
   };
+  /* v241: on a workspace / custom domain Facebook's login script is blocked ("JSSDK Unknown Host domain") — so the login opens
+     in a small window on the main domain (the one listed in the Meta app) and saves the number into THIS account */
+  const onMain = !me.fb_host || (() => { try { return new URL(me.fb_host).host === location.host; } catch { return true; } })();
+  const connectHosted = async () => {
+    const w = window.open("about:blank", "lbfb", "width=560,height=760"); session.current = null;
+    setFlow({ st: "work", t: "A Facebook window opened → click Continue with Facebook → log in → choose your business → " + (way === "scan" ? "scan the QR with WhatsApp Business on your phone." : "add the number and type the SMS code.") });
+    try {
+      const r = await wb("fb_link", { scan: way === "scan" ? 1 : 0, js: 1 });
+      if (w) w.location.href = r.url; else window.location.href = r.url;
+      const t0 = Date.now(), was = me.connected ? me.display : "";
+      const ok = (m) => { clearInterval(tabT.current); window.removeEventListener("message", onMsg); loadTpls(true).catch(() => {}); setFlow({ st: "ok", t: `✓ Connected: ${m.vname || "your number"} · ${m.display}. Messages now come into the Inbox.` }); };
+      const check = async () => { const m = await reloadMe().catch(() => null); if (m && m.connected && (!was || m.display !== was || Date.now() - t0 > 60000)) ok(m); };
+      const onMsg = (e) => { const d = e.data || {}; if (d.lbWa !== "fb") return; if (d.ok) check(); else setFlow({ st: "x", t: d.t || "Facebook did not finish — try again." }); };
+      window.addEventListener("message", onMsg);
+      clearInterval(tabT.current); tabT.current = setInterval(() => { if (Date.now() - t0 > 15 * 60e3) { clearInterval(tabT.current); return; } check(); }, 4000);
+    } catch (e) { if (w) w.close(); setFlow({ st: "x", t: e.message }); }
+  };
   const connectFb = () => {
+    if (!onMain) return connectHosted();
     if (!window.FB) { setFlow({ st: "x", t: "Facebook's login is still loading — click again in a second." }); loadFB(me.app_id).then(() => setFbOk(true)).catch((e) => setFlow({ st: "x", t: e.message })); return; }
     session.current = null; setFlow({ st: "work", t: way === "scan" ? "Facebook window open → log in → choose your business → scan the QR with WhatsApp Business on your phone." : "Facebook window open → log in → choose your business → add the new number and type the SMS code." });
     window.FB.login((res) => { const code = res && res.authResponse && res.authResponse.code; if (code) finish(code); else setFlow((x) => (x && x.st === "x" ? x : { st: "x", t: "The Facebook window was closed before finishing. Click Connect to try again." })); },

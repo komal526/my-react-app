@@ -10571,6 +10571,43 @@ html .dash>nav.sb3 .sb3-grp:first-child a.sb3-ghl{height:30px!important}
 .dash .pj-check{position:absolute;top:14px;left:14px;z-index:5;width:28px;height:28px;border-radius:9px;background:#fff;border:2px solid #cbd5d0;display:grid;place-items:center;color:#fff;font-weight:900;font-size:15px;box-shadow:0 4px 10px rgba(0,0,0,.15);transition:all .2s}
 .dash .pj-check.on{background:#22c55e;border-color:#22c55e;transform:scale(1.08)}
 
+/* ===== v241 ===== */
+/* Select button + select bar */
+.dash .pj-selbtn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px!important;border:1.5px solid #dbe5df!important;background:#fff!important;color:#0f3d2e!important;border-radius:999px!important;font:800 13.5px Manrope,sans-serif!important;box-shadow:0 4px 12px -8px rgba(16,60,40,.4);transition:all .25s cubic-bezier(.22,1,.36,1)!important}
+.dash .pj-selbtn svg{color:#16a34a;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+.dash .pj-selbtn:hover{border-color:#86efac!important;background:#f0fdf4!important;transform:translateY(-1px)}
+.dash .pj-selbtn:hover svg{transform:scale(1.15) rotate(-6deg)}
+.dash .pj-selbtn.on{background:#fff1f1!important;border-color:#fecaca!important;color:#b42318!important}
+.dash .pj-selbtn.on svg{color:#ef4444}
+.dash .pj-selbar{background:linear-gradient(110deg,#0f3d2e,#14532d 60%,#166534)!important;padding:10px 12px 10px 14px!important;border-radius:18px!important;box-shadow:0 20px 40px -24px rgba(16,60,40,.9)!important}
+.dash .pj-selall{gap:10px!important}
+.dash .pj-selall input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.dash .pj-cb{width:22px;height:22px;border-radius:7px;border:2px solid rgba(255,255,255,.55);display:grid;place-items:center;flex:none;transition:all .25s cubic-bezier(.34,1.56,.64,1);color:#0f3d2e}
+.dash .pj-selall:hover .pj-cb{border-color:#bef264}
+.dash .pj-cb.on{background:#a3e635;border-color:#a3e635;transform:scale(1.06)}
+.dash .pj-cb.some b{width:10px;height:2.5px;border-radius:2px;background:#bef264}
+.dash .pj-selall input:focus-visible+.pj-cb{outline:2px solid #bef264;outline-offset:2px}
+.dash .pj-selbar>b{padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12.5px!important}
+.dash .pj-seldel{display:inline-flex;align-items:center;gap:7px;background:#ef4444!important;border-radius:12px!important;box-shadow:0 8px 18px -10px rgba(239,68,68,.9)}
+.dash .pj-seldel:disabled{background:rgba(255,255,255,.12)!important;color:rgba(255,255,255,.55)!important;box-shadow:none}
+/* card check */
+.dash .pj-check{width:28px!important;height:28px!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.95)!important;background:rgba(15,40,30,.28)!important;backdrop-filter:blur(4px);color:transparent!important;box-shadow:0 4px 14px rgba(0,0,0,.25)!important;transition:all .3s cubic-bezier(.34,1.56,.64,1)!important}
+.dash .card.pj-selc:hover .pj-check{background:rgba(255,255,255,.55)!important;color:#16a34a!important}
+.dash .pj-check.on{background:#22c55e!important;border-color:#fff!important;color:#fff!important;transform:scale(1.12)!important}
+.dash .card.pj-sel{outline:2.5px solid #22c55e!important;outline-offset:-2px;transform:translateY(-2px);transition:transform .25s,outline-color .2s}
+/* AI Chat Buddy bar in the inbox: clear text, soft glow, robot that breathes */
+.dash .t-inbox .wbi-aibar{background:linear-gradient(135deg,#f0fbf5,#e3f6ec)!important;border:1px solid #cdeedb!important;isolation:isolate}
+.dash .t-inbox .wbi-aibar::after{z-index:-1!important;opacity:.9}
+.dash .t-inbox .wbi-aibar>*{position:relative;z-index:1}
+.dash .t-inbox .wbi-aibar b{color:#10211b!important;opacity:1!important}
+.dash .t-inbox .wbi-aibar small{color:#5b6b64!important;opacity:1!important}
+.dash .t-inbox .wbi-aibar .wbi-aibot{animation:wbiBreath 3.2s ease-in-out infinite}
+.dash .t-inbox .wbi-aibar.on{background:linear-gradient(135deg,#dcfce7,#c9f3da)!important;border-color:#a7e9c0!important;box-shadow:0 10px 22px -16px rgba(22,163,74,.8)}
+.dash .t-inbox .wbi-aibar.on .wbi-aibot{box-shadow:0 0 0 0 rgba(34,197,94,.45),0 4px 12px rgba(16,33,27,.08);animation:wbiBreath 3.2s ease-in-out infinite,wbiDot 2.4s ease-out infinite}
+@keyframes wbiBreath{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.05)}}
+/* accounts: read-only limit */
+.dash .adm-limro{display:inline-block;min-width:44px;padding:5px 9px;border-radius:9px;background:#f3f5f4;color:#5b6b64;font-weight:700;cursor:help}
+
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}
@@ -13307,4 +13344,17 @@ html[data-mode="dark"] .dash .wbi-acts.g2 button:nth-child(3) i{color:#608df0 !i
 html[data-mode="dark"] .dash .wbi-acts.g2 button:nth-child(4) i{color:#a3adbf !important}
 html[data-mode="dark"] .dash .pj-selbtn{border:1px solid #263247 !important;background:#111827 !important;color:#b9dfcf !important}
 html[data-mode="dark"] .dash .pj-check{background:#111827 !important;border:2px solid #263247 !important}
+html[data-mode="dark"] .dash .pj-selbtn{border:1.5px solid #263247 !important;background:#111827 !important;color:#adebd7 !important}
+html[data-mode="dark"] .dash .pj-selbtn svg{color:#85eeac !important}
+html[data-mode="dark"] .dash .pj-selbtn:hover{border-color:#2f6a44 !important;background:#173f24 !important}
+html[data-mode="dark"] .dash .pj-selbtn.on{background:#421313 !important;border-color:#712828 !important;color:#ed8078 !important}
+html[data-mode="dark"] .dash .pj-selbtn.on svg{color:#f15f5f !important}
+html[data-mode="dark"] .dash .pj-cb{color:#adebd7 !important}
+html[data-mode="dark"] .dash .card.pj-selc:hover .pj-check{color:#85eeac !important}
+html[data-mode="dark"] .dash .pj-check.on{border-color:#263247 !important}
+html[data-mode="dark"] .dash .t-inbox .wbi-aibar{background:linear-gradient(135deg,#1c3b2a,#203d2e) !important;border:1px solid #3a5f4a !important}
+html[data-mode="dark"] .dash .t-inbox .wbi-aibar b{color:#baded1 !important}
+html[data-mode="dark"] .dash .t-inbox .wbi-aibar small{color:#a3adbf !important}
+html[data-mode="dark"] .dash .t-inbox .wbi-aibar.on{background:linear-gradient(135deg,#174627,#1f462f) !important;border-color:#366347 !important}
+html[data-mode="dark"] .dash .adm-limro{background:#151e2e !important;color:#a3adbf !important}
 /* v223 DARK (generated) end */

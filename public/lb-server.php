@@ -1946,6 +1946,11 @@ if (strpos($act, 'adm_') === 0) {
 }
 function lb_counts($DATA) {
   $c = array(); $own = lb_owners($DATA); $dw = lb_downers($DATA);
+  /* v241: domains / subdomains connected before owners were recorded belong to the super admin ('owner') */
+  $mn = function_exists('lb_main_domain') ? lb_main_domain($DATA) : '';
+  foreach (jread($DATA . '/domains.json', array()) as $h => $t) if (!isset($dw[$h])) $dw[$h] = array('uid' => 'owner', 'kind' => $mn !== '' && substr($h, -strlen('.' . $mn)) === '.' . $mn ? 'sub' : 'custom');
+  foreach ($own as $sl => $o) if ($o === '') $own[$sl] = 'owner';
+  foreach ($dw as $h => $o) if (!isset($o['uid']) || $o['uid'] === '') $dw[$h]['uid'] = 'owner';
   foreach ($own as $sl => $o) { if (!isset($c[$o])) $c[$o] = array('sites' => 0, 'subs' => 0, 'domains' => 0); $c[$o]['sites']++; }
   foreach ($dw as $h => $o) { $u = $o['uid']; if (!isset($c[$u])) $c[$u] = array('sites' => 0, 'subs' => 0, 'domains' => 0); $c[$u][$o['kind'] === 'sub' ? 'subs' : 'domains']++; }
   return $c;
@@ -1991,11 +1996,12 @@ if ($act === 'adm_users') {
       $users[$id]['confirmed'] = !empty($su['email_confirmed_at']) || !empty($su['confirmed_at']);
     } else $sbErr = $code === 0 ? 'Supabase could not be reached: ' . lb_http_why() . '. Showing the accounts your server already knows.' : 'Supabase admin list failed (HTTP ' . $code . ') — check service_key in saas.json.';
   }
-  $list = array(); $tn = lb_tenants($DATA); $now = time(); $act7 = 0;
+  $list = array(); $tn = lb_tenants($DATA); $now = time(); $act7 = 0; $S0 = lb_saas(); $sup0 = isset($S0['admins'][0]) ? strtolower(trim($S0['admins'][0])) : '';
   foreach ($users as $id => $u) {
     $t = isset($u['tenant']) ? $u['tenant'] : '';
     if ($OWN_T !== null && $t !== $OWN_T) continue;
     $k = isset($c[$id]) ? $c[$id] : array('sites' => 0, 'subs' => 0, 'domains' => 0);
+    if ($sup0 !== '' && strtolower(isset($u['email']) ? $u['email'] : '') === $sup0 && isset($c['owner'])) foreach ($c['owner'] as $kk => $vv) $k[$kk] += $vv;   /* v241: older sites / domains of the super admin */
     $ls = isset($u['last_seen']) ? (int)$u['last_seen'] : 0; if ($ls > $now - 7 * 86400) $act7++;
     $list[] = array('uid' => $id, 'email' => isset($u['email']) ? $u['email'] : '', 'name' => isset($u['name']) ? $u['name'] : '', 'tenant' => $t, 'access' => isset($u['access']) && is_array($u['access']) ? lb_access_norm($u['access']) : null, 'tenantName' => $t !== '' && isset($tn[$t]) ? $tn[$t]['name'] : '',
       'created' => isset($u['created']) ? (int)$u['created'] : 0, 'last_login' => isset($u['last_login']) ? (int)$u['last_login'] : 0, 'last_seen' => $ls, 'seen' => isset($u['seen']) ? (int)$u['seen'] : 0,
@@ -2020,7 +2026,15 @@ if ($act === 'adm_user') {
     $users[$id] = array('email' => strtolower(isset($su['email']) ? $su['email'] : ''), 'name' => isset($su['user_metadata']['name']) ? $su['user_metadata']['name'] : (isset($su['user_metadata']['full_name']) ? $su['user_metadata']['full_name'] : ''), 'tenant' => '', 'created' => strtotime($su['created_at']), 'seen' => 0, 'disabled' => false, 'pre' => true, 'never' => true);
   }
   if ($OWN_T !== null && (isset($users[$id]['tenant']) ? $users[$id]['tenant'] : '') !== $OWN_T) { lb_unlock($LK); fail('Not your workspace.'); }
-  if (lb_is_admin_email(isset($users[$id]['email']) ? $users[$id]['email'] : '')) { lb_unlock($LK); fail('Admin accounts can\'t be changed here.'); }
+  $isLim = array_key_exists('sub_limit', $d) || array_key_exists('site_limit', $d) || array_key_exists('dom_limit', $d);
+  /* v241: the super admin can set limits on every account (admins too); anything else on an admin account stays locked */
+  if (lb_is_admin_email(isset($users[$id]['email']) ? $users[$id]['email'] : '') && !($OWN_T === null && $isLim && !isset($d['disabled']) && !array_key_exists('access', $d))) { lb_unlock($LK); fail('Admin accounts can\'t be changed here.'); }
+  /* v241: a workspace owner can't decide their OWN limits — only the super admin does. Their clients' limits stay within the owner's. */
+  if ($OWN_T !== null && $isLim) {
+    $tn0 = lb_tenants($DATA); $oem = isset($tn0[$OWN_T]['owner_email']) ? strtolower($tn0[$OWN_T]['owner_email']) : '';
+    if ($id === $ME['uid'] || ($oem !== '' && strtolower(isset($users[$id]['email']) ? $users[$id]['email'] : '') === $oem)) { lb_unlock($LK); fail('Your own limits are set by the main admin.'); }
+    foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (array_key_exists($lk, $d) && $d[$lk] !== null && $d[$lk] !== '') { $cap = lb_limit($ME, $DATA, $lk); if ($cap > 0 && ((int)$d[$lk] === 0 || (int)$d[$lk] > $cap)) { lb_unlock($LK); fail('You can give at most ' . $cap . ' (your own limit).'); } }
+  }
   if (isset($d['disabled'])) $users[$id]['disabled'] = (bool)$d['disabled'];
   if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) { $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); $users[$id]['access'][] = '_wa2'; } }
   foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (array_key_exists($lk, $d)) { $v = $d[$lk]; if ($v === null || $v === '') unset($users[$id][$lk]); else $users[$id][$lk] = max(0, min(1000, (int)$v)); }
