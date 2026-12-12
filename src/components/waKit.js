@@ -93,3 +93,37 @@ export function qrMatrix(text) {
   return M;
 }
 export function qrSvgPath(text) { const M = qrMatrix(text); let d = ""; M.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x + 4} ${y + 4}h1v1h-1z`; })); return { d, n: M.length + 8 }; }
+
+/* ===== v244: lead score 1–10 (1-3 cold · 4-7 warm · 8-10 hot) — the same rule runs on the server ===== */
+const INTENT = /price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i;
+export const n2t = (n) => (n >= 8 ? "hot" : n >= 4 ? "warm" : n >= 1 ? "cold" : "");
+export const scoreOf = (c, now = Date.now()) => {
+  if (!c) return { n: 0, t: "", why: "", by: "" };
+  if (c.opt === "out") return { n: 1, t: "cold", why: "Opted out (sent STOP)", by: "rule" };
+  if (c.tempT && c.tempT * 1000 > now - 14 * 864e5 && (c.sc || c.temp)) { const n = c.sc || { hot: 9, warm: 5, cold: 2 }[c.temp] || 0; return { n, t: n2t(n), why: c.tempWhy || "", by: c.tempBy || "ai" }; }
+  if (c.done) return { n: 10, t: "hot", why: "Converted — marked Done", by: "rule" };
+  if (!c.lastIn) return c.cnt ? { n: 1, t: "cold", why: "Never wrote to you", by: "rule" } : { n: 0, t: "", why: "No messages yet", by: "rule" };
+  let n = 2; const why = []; const age = now - c.lastIn;
+  if (age < 864e5) { n += 3; why.push("wrote today"); } else if (age < 3 * 864e5) { n += 2; why.push("wrote this week"); } else if (age < 7 * 864e5) n += 1;
+  if (c.cnt >= 3) n++; if (c.cnt >= 8) { n++; why.push("long chat"); }
+  if (INTENT.test(c.last || "")) { n += 2; why.push("asked about buying"); }
+  if (c.lead && (c.lead.name || c.lead.need)) { n++; why.push("shared details"); }
+  if (c.lead && c.lead.email) n++;
+  if (c.hand) n++;
+  n = Math.max(1, Math.min(10, n));
+  return { n, t: n2t(n), why: why.length ? why.join(", ").replace(/^./, (x) => x.toUpperCase()) : "From activity", by: "rule" };
+};
+export const TEMP_L = { hot: "Hot", warm: "Warm", cold: "Cold" };
+
+/* ===== v244: groups for campaigns / plans ===== */
+export const myEmail = () => { try { return JSON.parse(localStorage.getItem("lb_session") || "{}").email || ""; } catch { return ""; } };
+/* Lead Finder groups (saved in Lead Finder → Groups) */
+export const lfGroups = () => { try { const v = JSON.parse(localStorage.getItem("lb_lf_" + myEmail()) || "{}"); return Array.isArray(v.groups) ? v.groups : []; } catch { return []; } };
+export const lfMobile = (ph) => { let d = String(ph || "").replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); if (d.length === 11 && d[0] === "0") d = d.slice(1); return /^[6-9]\d{9}$/.test(d) ? d : ""; };
+/* which leads are in a pipeline, and in which stage — the same rules as Leads → Pipeline */
+export const pipeLeads = (pipes, pipe, leads) => {
+  const otherPipes = new Set(pipes.filter((p) => !p.def).map((p) => p.id)), claimed = new Set(pipes.filter((p) => !p.def).flatMap((p) => p.forms || []));
+  const inPipe = (l) => { if (l.pipe) return l.pipe === pipe.id || (pipe.def && !otherPipes.has(l.pipe) && !pipes.some((p) => p.id === l.pipe)); if (pipe.forms && pipe.forms.length) return pipe.forms.includes(l.form); return !!pipe.def && !claimed.has(l.form); };
+  const stageOf = (l) => { const s = (l.pst || {})[pipe.id] || (pipe.def ? l.status : ""); return pipe.stages.some((x) => x.id === s) ? s : pipe.stages[0].id; };
+  return leads.filter(inPipe).map((l) => ({ l, stage: stageOf(l) }));
+};

@@ -1,20 +1,15 @@
 // v210 — WhatsApp Inbox: every customer chat, replies, templates, media, AI agent on/off and human takeover
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmojiPicker, AttachMenu, QuickReplies, ACCEPT } from "./waPick.jsx";
-import { wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
+import { scoreOf, n2t, wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
 import { TplSend } from "./WaTemplates.jsx";
 
 const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["warm", "🌤 Warm"], ["cold", "❄️ Cold"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
 /* v219: Hot / Warm / Cold — the AI's score, or the same activity rule the dashboard uses */
 const TEMP = { hot: "🔥 Hot", warm: "🌤 Warm", cold: "❄️ Cold" };
-export const tempOf = (c, now = Date.now()) => {
-  if (c.opt === "out") return "cold";
-  if (!c.cnt && c.tempBy !== "team") return "";   /* v232: no messages yet → no score */
-  if (c.temp && c.tempT && c.tempT * 1000 > now - 14 * 864e5) return c.temp;
-  const age = c.lastIn ? now - c.lastIn : Infinity;
-  if (!c.lastIn) return "cold"; if (c.lead && age < 7 * 864e5) return "hot";
-  if (age < 2 * 864e5 && (c.cnt >= 4 || /price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i.test(c.last || "") || c.hand)) return "hot";
-  return age < 7 * 864e5 ? "warm" : "cold";
+export const tempOf = (c, now = Date.now()) => {   /* v244: from the 1-10 score */
+  if (!c.cnt && c.tempBy !== "team" && c.opt !== "out") return "";
+  return scoreOf(c, now).t;
 };
 const fuText = (c, me) => {
   const f = c.fu, steps = (me.drip && me.drip.steps) || [];
@@ -127,7 +122,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             {list.map((c, i) => (
               <button key={c.p} className={"wbi-it" + (c.p === open ? " on" : "")} style={{ "--r": Math.min(i, 12) }} onClick={() => setOpen(c.p)}>
                 <Avatar c={c} />
-                <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b>{c.opt === "out" ? <i className="wbi-temp out sm">⛔ Out</i> : c.temp && c.cnt > 0 ? <i className={"wbi-temp sm " + tempOf(c)} title={c.tempWhy || ""}>{TEMP[tempOf(c)]}</i> : null}<small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
+                <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b>{c.opt === "out" ? <i className="wbi-temp out sm">⛔ Out</i> : c.cnt > 0 && tempOf(c) ? <i className={"wbi-temp sm " + tempOf(c)} title={(scoreOf(c).why || "") + " — score " + scoreOf(c).n + "/10"}>{TEMP[tempOf(c)]} {scoreOf(c).n}</i> : null}<small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
                   {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
                   <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
 </span>
@@ -221,10 +216,11 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             <PlanBox cur={cur} tpls={tpls} loadTpls={loadTpls} go={go} onConv={(c) => setConvs((m) => ({ ...m, [c.p]: c }))} flash={flash} />
             <button className="wbi-fus" onClick={() => go("follow-ups")}>⚡ Follow-up Studio — plans for many chats →</button>
           </div>
-          <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
+          <div className="wbi-card wbi-score">{(() => { const sc = scoreOf(cur); return <><div className="wbi-card-h"><b>Lead score</b><span className={"wbi-scn " + sc.t}>{sc.n || "–"}<small>/10</small></span></div>
+            <div className={"wbi-sc10 " + sc.t} title="Click to set the score yourself">{Array.from({ length: 10 }, (_, i) => <button key={i} className={(i < sc.n ? "on " : "") + n2t(i + 1)} onClick={() => setConv({ sc: i + 1 }).then(() => flash(`Score set to ${i + 1}/10`))} aria-label={`Set score ${i + 1}`} />)}</div>
+            <small className="wbi-scby">{sc.by === "team" ? "Set by your team" : sc.by === "ai" ? "Scored by the AI" : "From activity"}{sc.why ? " · " + sc.why : ""}</small></>; })()}
             <div className={"wbi-tbtns seg t-" + (tempOf(cur) || "none")}><i className="wbi-thumb" />{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
-            {cur.tempWhy && <p className="wbi-why">“{cur.tempWhy}”</p>}
-            <button className="wbi-aibtn" disabled={aiBusy} onClick={async () => { setAiBusy(true); try { const r = await wb("score", { p: cur.p }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); flash("AI says: " + TEMP[r.conv.temp]); } catch (e) { flash(e.message); } setAiBusy(false); }}>✨ {aiBusy ? "Reading the chat…" : "Score this chat with AI"}</button>
+            <button className="wbi-aibtn" disabled={aiBusy} onClick={async () => { setAiBusy(true); try { const r = await wb("score", { p: cur.p }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); flash("AI says: " + TEMP[r.conv.temp] + " · " + (r.conv.sc || "?") + "/10"); } catch (e) { flash(e.message); } setAiBusy(false); }}>✨ {aiBusy ? "Reading the chat…" : "Score this chat with AI"}</button>
           </div>
           {cur.lead && <div className="wbi-card wbi-lead"><div className="wbi-card-h"><b>📋 Lead details</b><small>found by the AI</small></div>
             {cur.lead.name && <p><span>Name</span>{cur.lead.name}</p>}{cur.lead.email && <p><span>Email</span>{cur.lead.email}</p>}{cur.lead.need && <p><span>Needs</span>{cur.lead.need}</p>}

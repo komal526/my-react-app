@@ -15,6 +15,7 @@ import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
 import { formHtml, formPageHtml, bookingWidget } from "./tools.js";
 import { resolveEvents } from "./insights.js";
+import WaMini, { openWaChat } from "./WaMini.jsx";
 const Editor = lazy(() => import("./Editor.jsx"));
 const Templates = lazy(() => import("./Templates.jsx"));
 const Domains = lazy(() => import("./Domains.jsx"));
@@ -161,7 +162,11 @@ export default function Dashboard({ user, onLogout }) {
      a draft that is already LIVE is a real project → it moves to Projects automatically */
   const loadDrafts = () => { let d = []; try { d = JSON.parse(localStorage.getItem(DK) || "[]") || []; } catch { d = []; } return d.filter((p) => p && (p.kept || p.host || pagesHash(p.pages) !== p.orig || location.hash === "#/canvas/" + p.id)).map((p) => (location.hash === "#/canvas/" + p.id ? p : { ...p, recovered: true })); };   /* v187: the canvas page open right now is never dropped */
   const promoted = useRef(false);
-  const combine = (drafts, saved) => {
+  const combine = (drafts, saved0) => {
+    /* v244: a project you deleted (moved to Drafts) AFTER its saved copy last changed stays in Drafts — an old saved copy
+       (from the server or another device) no longer pulls it back into your projects */
+    const gone = new Set(drafts.filter((d) => d.kept && d.drafted && saved0.some((x) => x.id === d.id && d.drafted >= (x.updated || 0) - 2000)).map((d) => d.id));
+    const saved = saved0.filter((p) => !gone.has(p.id));
     const out = [...saved], at = new Map(saved.map((p, i) => [p.id, i])), asSaved = ({ recovered, orig, kept, ...p }) => ({ ...p, unsaved: false });
     drafts.forEach((d) => {
       if (at.has(d.id)) { const i = at.get(d.id); if ((d.updated || 0) > (out[i].updated || 0)) { out[i] = asSaved(d); promoted.current = true; } return; }
@@ -174,7 +179,10 @@ export default function Dashboard({ user, onLogout }) {
   const [toast, setToast] = useState(""); useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
   /* v160: every WhatsApp link in the app (leads, pipeline, follow-ups, calendar…) opens in the docked WhatsApp window */
   useEffect(() => {
-    const f = (e) => { if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return; const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"], a[href^="https://api.whatsapp.com/"]'); if (!a || a.closest("iframe, .ed-canvas")) return; e.preventDefault(); openWhatsApp(a.getAttribute("href")); };
+    /* v244: …now they open the small WhatsApp window inside Crecapo (your WhatsApp inbox), not an outside window */
+    const f = (e) => { if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return; const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"], a[href^="https://api.whatsapp.com/"]'); if (!a || a.closest("iframe, .ed-canvas, .wam")) return; e.preventDefault();
+      let ph = "", tx = ""; try { const u = new URL(a.getAttribute("href")); ph = (u.searchParams.get("phone") || u.pathname).replace(/\D/g, ""); tx = u.searchParams.get("text") || ""; } catch { /* */ }
+      openWaChat({ p: ph, text: tx, n: a.dataset.name || "" }); };
     document.addEventListener("click", f); return () => document.removeEventListener("click", f);
   }, []);
   useEffect(() => { const f = (e) => setToast(e.detail); window.addEventListener("lb-toast", f); return () => window.removeEventListener("lb-toast", f); }, []);
@@ -220,6 +228,8 @@ export default function Dashboard({ user, onLogout }) {
     return { type: hs === "landing" ? "landing" : hs ? "website" : o.type || "landing", studio: hs, name: o.name || "", prompt: o.prompt || "", tab: true }; });
   const studioTab = (o = {}) => { try { localStorage.setItem("lb_studio_go", JSON.stringify(o)); } catch { /* ignore */ } const w = window.open(appUrl() + "#/studio" + (o.studio ? "/" + o.studio : ""), "_blank"); if (!w) setStudio(o); };
   /* v175: the AI Studio menu (Landing Page · Website · Clone) opens that studio in its own tab */
+  /* v244: open a WhatsApp sub-page (inbox, follow-ups, connect…) from anywhere — e.g. the small WhatsApp window */
+  const navWa = (v, sub) => { if (v !== "whatsapp" || !sub) return navTo(v); const base = urlForView("whatsapp").replace(/\/$/, ""); history.pushState(null, "", base + "/" + sub + location.search); if (view === "whatsapp") window.dispatchEvent(new PopStateEvent("popstate")); else { setOpenId(null); setView("whatsapp"); } };
   const navTo = (k) => { if (k === "studio") { studioTab({}); return; }   /* v206: menu → AI Studio = the real AI Studio (the chooser with the 4 studios) */
     if (k === "st-canvas") { newCanvas(); return; } if (/^st-/.test(k)) { const s2 = k.slice(3); studioTab({ studio: s2, type: s2 === "landing" ? "landing" : "website" }); } else setView(k); };
   /* the studio finished: save → your projects · editor → opens it (kept in Drafts until saved) · draft → Drafts */
@@ -490,10 +500,10 @@ export default function Dashboard({ user, onLogout }) {
   const duplicate = (p) => !full() && create(p.name + " copy", p.pages.map((x) => ({ ...x, id: uid() })), p.type, undefined, { save: true });
   /* v202: Delete on a saved project → it goes to Drafts first (safe). Deleting it from Drafts removes it for good. */
   const remove = (p) => {
-    if (p.unsaved) { if (!window.confirm(`Delete "${p.name}" for good? This can't be undone.`)) return; setProjects((ps) => ps.filter((x) => x.id !== p.id)); return; }
+    if (p.unsaved) { if (!window.confirm(`Delete "${p.name}" for good? This can't be undone.`)) return; const nf = purgeDrafts([p.id]); setToast(`🗑 “${p.name}” deleted for good${nf ? ` with ${nf} form${nf === 1 ? "" : "s"} only it used` : ""}`); return; }
     if (!window.confirm(`Move "${p.name}" to Drafts?${p.status === "published" ? " The live website stays online — unpublish it first if you want it offline." : ""}\n\nYou can bring it back from Drafts any time, or delete it for good there.`)) return;
     window.lbDeleted && window.lbDeleted(p.id);
-    setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: Date.now(), drafted: Date.now() } : x)));
+    const now = Date.now(); setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: now, drafted: now } : x)));
     setToast("🗑 “" + p.name + "” moved to Drafts — delete it for good from Drafts if you don't need it");
   };
   /* v240: select many → Delete. Saved projects go to Drafts (one question for all); drafts are deleted for good. */
@@ -707,6 +717,7 @@ export default function Dashboard({ user, onLogout }) {
         acts={aiEdit.kind === "project" ? [["save", "💾", "Save changes", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["copy", "📄", "Save as a new copy", "aip-draft"]] : undefined} /></Suspense>}
       {shareOpen && <ShareModal meEmail={me ? me.email : ""} pre={typeof shareOpen === "string" ? shareOpen : ""} projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
       {toast && <div className="dash-toast">{toast}</div>}
+      <WaMini leads={leads} onNav={navWa} />
       {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} onCanvas={(r) => studioDone(r.name, r.pages, r.type, "canvas")} /></Suspense>}
     </div>
   );

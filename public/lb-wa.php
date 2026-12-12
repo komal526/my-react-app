@@ -201,9 +201,11 @@ function wb_ai_system($ai, $cname) {
   $goal = "\n\nRULES: Ask at most ONE question per reply. Don't push a demo in the very first reply — first understand what they need (2-3 messages).";
   if (!empty($ai['demo'])) $goal .= " When they are interested, share this booking / demo link: " . $ai['demo'];
   if (!empty($ai['collect'])) $goal .= "\nCOLLECT DETAILS: naturally, one at a time, learn the customer's name, what they need, and their email. As soon as you know at least their name and need, add ONE extra line at the very end of that reply, exactly: [[LEAD]]{\"name\":\"…\",\"email\":\"…\",\"need\":\"…\"} (empty string if unknown). Never mention this line, never show JSON otherwise.";
-  if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]hot|warm|cold — a reason in 3-8 words. hot = wants to buy / asked price, demo, booking or payment / ready now; warm = interested, asking questions, not decided; cold = just browsing, not interested, wrong number or no need. Never mention this line.";
+  if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]N — a reason in 3-8 words, where N is a number from 1 to 10 for how likely they are to buy. 8-10 = hot (wants to buy / asked price, demo, booking or payment / ready now); 4-7 = warm (interested, asking questions, not decided); 1-3 = cold (just browsing, not interested, wrong number or no need). Never mention this line.";
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
-    . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji.\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
+    . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji."
+    . "\nWRITE LIKE A REAL PERSON FROM THE TEAM typing on WhatsApp: natural, friendly and professional. Mirror the customer's language and style (Hindi, Hinglish or English) and their length. Use their name now and then, not in every message. No robotic phrases (\"I understand your concern\", \"As an AI\", \"I hope this helps\", \"Certainly!\"), no long lists, no over-apologising, no repeating what they said. Answer the actual question first, then one helpful next step. If someone sincerely asks whether they are talking to a bot, be honest that you are the business's assistant and offer a team member."
+    . "\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
 }
 /* v236: which company a key belongs to, from how it starts (so a Gemini key works even if the provider wasn't picked) */
 /* v238: a key that is clearly not an AI company's key (e.g. the Crecapo API key lbk_…) → a clear message instead of a confusing error later */
@@ -230,7 +232,12 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   if ($own !== '' && wb_key_bad($own) === '') { $k = $own; $prov = $ai['provider'] ?: wb_key_prov($k); if (!isset($mods[$prov])) $prov = wb_key_prov($k); $model = $ai['model'] !== '' && $ai['provider'] === $prov ? $ai['model'] : $mods[$prov]; }
   else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }   /* v231: the owner's / admin's connected AI (e.g. Gemini) */
   if ($k === '' || !isset($mods[$prov])) return '';
-  return trim((string)ai_run($prov, $k, $model, $sys, $msgs, 500));
+  /* v244: WhatsApp replies must be quick → Gemini Flash answers without "thinking" first (falls back if the model doesn't allow it) */
+  $GLOBALS['LB_FAST'] = $prov === 'gemini';
+  try { $r = ai_run($prov, $k, $model, $sys, $msgs, 600); }
+  catch (Exception $e) { if (!empty($GLOBALS['LB_FAST']) && stripos($e->getMessage(), 'think') !== false) { $GLOBALS['LB_FAST'] = false; $r = ai_run($prov, $k, $model, $sys, $msgs, 600); } else { $GLOBALS['LB_FAST'] = false; throw $e; } }
+  $GLOBALS['LB_FAST'] = false;
+  return trim((string)$r);
 }
 /* v214: the AI adds a hidden [[LEAD]]{…} line when it has learned the customer's details → saved on the chat, removed from the message */
 function wb_ai_lead(&$reply) {
@@ -249,14 +256,41 @@ function wb_handoff_kind($text) {
 }
 /* v219: the AI adds a hidden [[SCORE]]hot|reason line → the chat is marked Hot / Warm / Cold */
 function wb_ai_score(&$reply) {
-  if (!preg_match('/\[\[SCORE\]\]\s*(hot|warm|cold)\b\s*[|:\-—]*\s*([^\n\[]*)/i', $reply, $m)) return null;
+  if (!preg_match('/\[\[SCORE\]\]\s*(10|[1-9]|hot|warm|cold)\b(?:\s*\/\s*10)?\s*[|:\-—]*\s*(?:(?:hot|warm|cold)\b\s*[|:\-—]*\s*)?([^\n\[]*)/i', $reply, $m)) return null;
   $reply = trim(preg_replace('/\s*\[\[SCORE\]\][^\n]*/i', '', $reply));
-  return array(strtolower($m[1]), mb_substr(trim($m[2]), 0, 120));
+  $v = strtolower($m[1]); $n = ctype_digit($v) ? (int)$v : array('hot' => 9, 'warm' => 5, 'cold' => 2)[$v];
+  return array(wb_n2t($n), mb_substr(trim($m[2]), 0, 120), $n);
+}
+/* v244: lead score 1-10 → 1-3 cold, 4-7 warm, 8-10 hot */
+function wb_n2t($n) { $n = (int)$n; return $n >= 8 ? 'hot' : ($n >= 4 ? 'warm' : 'cold'); }
+/* the score from activity (used until the AI or your team scores the chat) — the same rule runs in the browser */
+function wb_score_rule($c, $now = null) {
+  if ($now === null) $now = wb_ms(); $D = 864e5;
+  if ($c['opt'] === 'out') return array(1, 'Opted out (sent STOP)');
+  if (!empty($c['done'])) return array(10, 'Converted — marked Done');
+  if (!$c['lastIn']) return array(1, 'Never wrote to you');
+  $n = 2; $why = array(); $age = $now - $c['lastIn'];
+  if ($age < $D) { $n += 3; $why[] = 'wrote today'; } elseif ($age < 3 * $D) { $n += 2; $why[] = 'wrote this week'; } elseif ($age < 7 * $D) $n += 1;
+  if ((int)$c['cnt'] >= 3) $n++; if ((int)$c['cnt'] >= 8) { $n++; $why[] = 'long chat'; }
+  if (preg_match('/price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i', (string)$c['last'])) { $n += 2; $why[] = 'asked about buying'; }
+  if (!empty($c['lead']['name']) || !empty($c['lead']['need'])) { $n++; $why[] = 'shared details'; }
+  if (!empty($c['lead']['email'])) $n++;
+  if (!empty($c['hand'])) $n++;
+  $n = max(1, min(10, $n));
+  return array($n, $why ? ucfirst(implode(', ', $why)) : 'From activity');
+}
+/* the score shown everywhere: AI / team score of the last 14 days, else the activity rule */
+function wb_score_of($c, $now = null) {
+  if ($now === null) $now = wb_ms();
+  if ($c['opt'] === 'out') return array(1, 'Opted out (sent STOP)', 'rule');
+  if (!empty($c['tempT']) && $c['tempT'] * 1000 > $now - 14 * 864e5 && (!empty($c['sc']) || !empty($c['temp']))) return array(!empty($c['sc']) ? (int)$c['sc'] : array('hot' => 9, 'warm' => 5, 'cold' => 2)[$c['temp']], isset($c['tempWhy']) ? (string)$c['tempWhy'] : '', isset($c['tempBy']) ? $c['tempBy'] : 'ai');
+  $r = wb_score_rule($c, $now); return array($r[0], $r[1], 'rule');
 }
 /* saves a score on the chat; returns true when the chat just became hot */
-function wb_set_temp($p, $temp, $why, $by) {
+function wb_set_temp($p, $temp, $why, $by, $n = 0) {
   if (!in_array($temp, array('hot', 'warm', 'cold'), true)) return false;
-  $was = ''; wb_conv($p, function (&$x) use ($temp, $why, $by, &$was) { $was = isset($x['temp']) ? $x['temp'] : ''; $x['temp'] = $temp; $x['tempWhy'] = $why; $x['tempBy'] = $by; $x['tempT'] = time(); });
+  $n = $n ? max(1, min(10, (int)$n)) : array('hot' => 9, 'warm' => 5, 'cold' => 2)[$temp];
+  $was = ''; wb_conv($p, function (&$x) use ($temp, $why, $by, &$was, $n) { $was = isset($x['temp']) ? $x['temp'] : ''; $x['sc'] = $n; $x['temp'] = $temp; $x['tempWhy'] = $why; $x['tempBy'] = $by; $x['tempT'] = time(); });
   if ($temp === 'hot' && $was !== 'hot') { $cv = wb_convs(); if (isset($cv[$p])) wb_alert('hot', $cv[$p], $why); return true; }
   return false;
 }
@@ -276,7 +310,7 @@ function wb_score_chat($c, $p, $cname) {
   $ai = wb_ai_cfg($c);
   $ai['prompt'] = "You are a sales manager for {{business_name}}. Read the WhatsApp chat between our team (assistant) and a customer (user) and judge how likely the customer is to buy.";
   $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
-  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]hot|warm|cold — a reason in 3-8 words.");
+  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]N — a reason in 3-8 words. N = 1 to 10 (8-10 hot: ready to buy; 4-7 warm: interested; 1-3 cold: not interested).");
   $r = wb_ai_reply($c, $ai, $hist, $cname); $sc = wb_ai_score($r);
   return $sc ? $sc : array('', '');
 }
@@ -389,7 +423,7 @@ function wb_ai_maybe_run($p, $text) {
   $firstLead = $lead && empty($cv['lead']);
   if ($lead) wb_conv($p, function (&$x) use ($lead) { $old = isset($x['lead']) && is_array($x['lead']) ? $x['lead'] : array(); foreach ($lead as $k => $v) if ($v !== '') $old[$k] = $v; $old['t'] = time(); $x['lead'] = $old; if ($lead['name'] !== '' && ($x['n'] === '' || !empty($x['nAuto']))) { $x['n'] = $lead['name']; $x['nAuto'] = false; } });
   if ($firstLead) { $cv2 = wb_convs(); if (isset($cv2[$p])) wb_alert('lead', $cv2[$p], trim($lead['need'] . ($lead['email'] !== '' ? ' · ' . $lead['email'] : ''))); }
-  if ($sc && !(isset($cv['tempBy']) && $cv['tempBy'] === 'team' && isset($cv['tempT']) && $cv['tempT'] > time() - 86400)) wb_set_temp($p, $sc[0], $sc[1], 'ai');
+  if ($sc && !(isset($cv['tempBy']) && $cv['tempBy'] === 'team' && isset($cv['tempT']) && $cv['tempT'] > time() - 86400)) wb_set_temp($p, $sc[0], $sc[1], 'ai', isset($sc[2]) ? $sc[2] : 0);
   if ($reply === '') return;
   wb_deliver($p, 'text', array('text' => mb_substr($reply, 0, 4000)), 'ai');
   wb_conv($p, function (&$x) { $x['aiN'] = (int)$x['aiN'] + 1; $x['aiAny'] = 1; }); wb_stat('ai');
@@ -582,8 +616,8 @@ function wb_hook_run($entries) {
     } elseif ($f === 'message_template_status_update') wb_in_tpl($v);
     elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
   }
-  wb_tick(6);
-  /* v227: a chat flow answers first, otherwise the AI Chat Buddy. v237: an error in one never stops the other — it is saved and shown in the app */
+  /* v227: a chat flow answers first, otherwise the AI Chat Buddy. v237: an error in one never stops the other — it is saved and shown in the app
+     v244: the customer is answered FIRST — campaigns / follow-ups (wb_tick) run after the reply, so the reply is not delayed */
   foreach ($ask as $p => $t) {
     $done = false;
     try { $GLOBALS['LB_SOFT'] = true; $done = wbf_in($p, $t[0], $t[1]); }
@@ -591,6 +625,7 @@ function wb_hook_run($entries) {
     $GLOBALS['LB_SOFT'] = false;
     if (!$done) wb_ai_maybe($p, $t[0]);
   }
+  wb_tick(6);
 }
 
 /* ---------- campaigns ---------- */
@@ -647,7 +682,8 @@ function wb_fu_at($pl, $ymd) {
 }
 function wb_fu_ymd($pl, $ms) { $d = new DateTime('@' . (int)floor($ms / 1000)); $d->setTimezone(wb_fu_tz($pl)); return $d->format('Y-m-d'); }
 function wb_fu_addd($ymd, $n) { $d = new DateTime($ymd . ' 12:00:00', new DateTimeZone('UTC')); if ($n) $d->modify(($n > 0 ? '+' : '') . (int)$n . ' day'); return $d->format('Y-m-d'); }
-function wb_fu_temp($cv, $now) { return !empty($cv['temp']) && $cv['opt'] !== 'out' && isset($cv['tempT']) && $cv['tempT'] * 1000 > $now - 14 * 864e5 ? $cv['temp'] : wb_temp_rule($cv, $now); }
+function wb_fu_temp($cv, $now) { $s = wb_score_of($cv, $now); return wb_n2t($s[0]); }
+function wb_fu_temp_old($cv, $now) { return !empty($cv['temp']) && $cv['opt'] !== 'out' && isset($cv['tempT']) && $cv['tempT'] * 1000 > $now - 14 * 864e5 ? $cv['temp'] : wb_temp_rule($cv, $now); }
 /* is this chat in the plan's audience? */
 function wb_fu_who($pl, $p, $cv, $now) {
   $w = isset($pl['who']) ? $pl['who'] : 'new';
@@ -846,6 +882,28 @@ function wb_fu_sum($pl, $runs) {
   if ($pl['kind'] === 'cal' && $pl['st'] === 'active') { $t = wb_fu_ymd($pl, wb_ms()); for ($i = 0; $i < 400; $i++) { $d = wb_fu_addd($t, $i); if ($pl['end'] !== '' && $d > $pl['end']) break; if ($d < $pl['start']) continue; if (wb_fu_calstep($pl, $d)) { $at = wb_fu_at($pl, $d); if ($at > wb_ms()) { $o['next'] = $at; break; } } } }
   return $o;
 }
+/* v244: the fast test runs (Follow-up Studio → Test plan → Real test) */
+function wb_fu_test_tick($end) {
+  $f = wb_dir() . '/fu-tests.json'; if (!file_exists($f)) return 0;
+  $sent = 0;
+  foreach (jread($f, array()) as $t) {
+    if ($t['st'] !== 'run' || microtime(true) > $end) continue;
+    $now = wb_ms(); $i = (int)$t['i'];
+    if ($i >= count($t['steps'])) { jmutate($f, array(), function (&$a) use ($t) { foreach ($a as &$x) if ($x['id'] === $t['id']) $x['st'] = 'done'; unset($x); }); continue; }
+    if ($now < $t['a'] + $i * $t['every'] * 60000) continue;
+    /* claim this step first, so two ticks never send it twice */
+    $mine = jmutate($f, array(), function (&$a) use ($t, $i) { foreach ($a as &$x) if ($x['id'] === $t['id']) { if ((int)$x['i'] !== $i || $x['st'] !== 'run') return false; $x['i'] = $i + 1; return true; } return false; });
+    if ($mine !== true) continue;
+    $st = $t['steps'][$i]; $convs = wb_convs(); $cv = isset($convs[$t['p']]) ? $convs[$t['p']] : wb_conv_new($t['p']);
+    $pl = array('id' => 'test', 'name' => $t['name']);
+    if ($cv['opt'] === 'out') { $r = array('skipped', 'This number sent STOP', '', ''); } else $r = wb_fu_send($pl, $st, $t['p'], $cv);
+    if ($r[0] === 'retry') $r[0] = 'failed';
+    $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3]);
+    jmutate($f, array(), function (&$a) use ($t, $row, $i) { foreach ($a as &$x) if ($x['id'] === $t['id']) { $x['log'][] = $row; if ($i + 1 >= count($x['steps'])) $x['st'] = 'done'; } unset($x); });
+    if ($r[0] === 'sent') $sent++;
+  }
+  return $sent;
+}
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
   $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
@@ -888,6 +946,7 @@ function wb_tick($secs) {
   if (microtime(true) < $end) $sent += wb_drip_tick($end);
   if (microtime(true) < $end) $sent += wb_plan_tick($end);   /* v242 */
   if (microtime(true) < $end) $sent += wb_fu_tick($end);   /* v243: Follow-up Studio */
+  if (microtime(true) < $end) $sent += wb_fu_test_tick($end);   /* v244: fast test runs */
   if (microtime(true) < $end) $sent += wbf_tick($end);   /* v227: flows waiting on a Delay */
   flock($lk, LOCK_UN); fclose($lk);
   return $sent;
@@ -1149,7 +1208,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       if (!empty($c['aiAny']) || (int)$c['aiN'] > 0) $o['ai']++;
       if ($now - $born < 7 * $D) $o['new7']++; elseif ($now - $born < 14 * $D) $o['newP']++;
       if ($c['un'] > 0) $o['unread']++;
-      $tp = !empty($c['temp']) && $c['opt'] !== 'out' && isset($c['tempT']) && $c['tempT'] * 1000 > $now - 14 * $D ? $c['temp'] : wb_temp_rule($c, $now); $o[$tp]++;
+      $sco = wb_score_of($c, $now); $tp = wb_n2t($sco[0]); $o[$tp]++;   /* v244: the 1-10 score */
     }
     $o['msgs'] = $sum(0, 30, array('in', 'out')); $o['msgsT'] = $tr($sum(0, 7, array('in', 'out')), $sum(7, 14, array('in', 'out')));
     $o['out30'] = $sum(0, 30, array('out')); $o['read30'] = $sum(0, 30, array('read'));
@@ -1199,6 +1258,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       if (isset($set['star'])) $cv['star'] = (bool)$set['star'];
       if (isset($set['done'])) $cv['done'] = (bool)$set['done'];
       if (!empty($set['leadSaved'])) $cv['leadSaved'] = time();
+      if (isset($set['sc'])) { $n = max(1, min(10, (int)$set['sc'])); $set['temp'] = wb_n2t($n); $cv['sc'] = $n; } elseif (isset($set['temp'])) $cv['sc'] = $set['temp'] === '' ? 0 : array('hot' => 9, 'warm' => 5, 'cold' => 2)[$set['temp']];
       if (isset($set['temp']) && in_array($set['temp'], array('hot', 'warm', 'cold', ''), true)) { $cv['temp'] = $set['temp']; $cv['tempWhy'] = $set['temp'] === '' ? '' : 'Set by ' . $who; $cv['tempBy'] = 'team'; $cv['tempT'] = time(); }
       if (isset($set['fu'])) { if ($set['fu'] === 'start') $cv['fu'] = array('a' => wb_ms(), 'i' => 0, 'x' => '', 'n' => isset($cv['fu']['n']) ? (int)$cv['fu']['n'] : 0); elseif ($set['fu'] === 'stop' && !empty($cv['fu'])) $cv['fu']['x'] = 'stopped'; }
     });
@@ -1369,7 +1429,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $sc = array('', '');
     if (wb_has_ai($c)) $sc = wb_score_chat($c, $p, $all[$p]['n']);
     if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity — no AI key found (add it in AI Chat Buddy, step 1)');
-    wb_set_temp($p, $sc[0], $sc[1], 'ai'); $all = wb_convs();
+    wb_set_temp($p, $sc[0], $sc[1], 'ai', isset($sc[2]) ? $sc[2] : 0); $all = wb_convs();
     out(array('ok' => true, 'conv' => $all[$p]));
   }
 
@@ -1455,8 +1515,13 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   /* add / remove / restart people by hand */
   if ($act === 'wb_fu_people') {
     $all = wb_fu_plans(); $id = (string)(isset($d['id']) ? $d['id'] : ''); if (!isset($all[$id])) fail('Plan not found.');
-    $do = (string)(isset($d['do']) ? $d['do'] : 'add'); $ps = array(); foreach (array_slice(isset($d['ps']) && is_array($d['ps']) ? $d['ps'] : array(), 0, 5000) as $x) { $x = preg_replace('/\D/', '', (string)$x); if ($x !== '') $ps[] = $x; }
-    if (!$ps) fail('Pick at least one chat.'); $convs = wb_convs(); $now = wb_ms(); $n = 0; $skip = 0;
+    $do = (string)(isset($d['do']) ? $d['do'] : 'add'); $ps = array(); $nm0 = isset($d['names']) && is_array($d['names']) ? $d['names'] : array(); $d['names'] = array();
+    foreach (array_slice(isset($d['ps']) && is_array($d['ps']) ? $d['ps'] : array(), 0, 5000) as $x) { $raw = (string)$x; $x = wb_phone($raw, $cc); if ($x !== '') { $ps[] = $x; if (isset($nm0[$raw])) $d['names'][$x] = $nm0[$raw]; } }
+    if (!$ps) fail('Pick at least one chat.'); $now = wb_ms(); $n = 0; $skip = 0;
+    /* v244: a number from Leads / Follow-ups that never chatted gets a chat card (with its name) so the plan can follow it */
+    $names = isset($d['names']) && is_array($d['names']) ? $d['names'] : array(); $convs = wb_convs();
+    if ($do !== 'remove') foreach ($ps as $p) if (!isset($convs[$p])) wb_conv($p, function (&$x) use ($names, $p) { $nm = isset($names[$p]) ? mb_substr(trim((string)$names[$p]), 0, 60) : ''; if ($nm !== '' && $x['n'] === '') $x['n'] = $nm; });
+    $convs = wb_convs();
     wb_fu_runmut($id, function (&$R) use ($ps, $do, $now, $convs, &$n, &$skip) {
       foreach ($ps as $p) {
         if ($do === 'remove') { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = 'Removed'; $R[$p]['xt'] = time(); $n++; } continue; }
@@ -1491,6 +1556,94 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $last = jread(wb_dir() . '/fu-log.json', array()); $l = end($last);
     if ($r !== 'sent') fail(($r === 'skipped' ? 'Not sent: ' : 'Still failing: ') . ($l ? $l['why'] : ''));
     out(array('ok' => true));
+  }
+  /* ---------- v244: "Test plan" — a dry run: who would get it, on which day, as text / template / skipped. Nothing is sent. ---------- */
+  if ($act === 'wb_fu_sim') {
+    $in = isset($d['plan']) && is_array($d['plan']) ? $d['plan'] : array(); if (!isset($in['name']) || trim((string)$in['name']) === '') $in['name'] = 'Test';
+    $pl = wb_fu_clean($in, null); $now = wb_ms(); $convs = wb_convs(); $warn = array(); $good = array();
+    if (empty($c['phone_id'])) $warn[] = 'WhatsApp is not connected — the plan can be built, but nothing can go out until you connect.';
+    /* audience right now */
+    $act0 = isset($in['act']) && (int)$in['act'] > 0 ? (int)$in['act'] : $now; $tmp = $pl; $tmp['act'] = $act0; $list = array();
+    foreach ($convs as $p => $cv) if ($cv['opt'] !== 'out' && wb_fu_who($tmp, (string)$p, $cv, $now)) $list[] = $cv;
+    usort($list, function ($a, $b) { return $b['t'] - $a['t']; });
+    $optout = 0; foreach ($convs as $cv) if ($cv['opt'] === 'out') $optout++;
+    $aud = array('n' => count($list), 'out' => $optout, 'who' => $pl['who'], 'list' => array());
+    foreach (array_slice($list, 0, 8) as $cv) { $sco = wb_score_of($cv, $now); $aud['list'][] = array('p' => $cv['p'], 'n' => $cv['n'], 'sc' => $sco[0], 'open' => $cv['lastIn'] > $now - 864e5); }
+    if (!$list) $warn[] = $pl['who'] === 'new' ? 'Nobody is in it yet — people who message you AFTER you turn it on join by themselves.' : 'No chat matches “' . $pl['who'] . '” right now — nobody would get it today.';
+    else $good[] = count($list) . ' ' . (count($list) === 1 ? 'person matches' : 'people match') . ' the audience right now' . ($optout ? ' (' . $optout . ' who sent STOP are left out)' : '') . '.';
+    /* what each message becomes for one person */
+    $mode = function ($st, $cv, $due) use ($now) {
+      $open = $cv && (int)$cv['lastIn'] > $due - 864e5;
+      if ($st['type'] === 'text') {
+        if ($open) return array('text', 'Goes as your text — their 24-hour window is still open');
+        if (empty($st['fb']['tpl'])) return array('skip', 'Skipped — their 24-hour window will be closed and there is no backup template');
+        $i = wb_tpl_vars($st['fb']['tpl'], $st['fb']['lang'] ?: 'en');
+        if (!$i) return array('skip', 'Backup template “' . $st['fb']['tpl'] . '” not found');
+        if (!$i['ok']) return array('skip', 'Backup template “' . $st['fb']['tpl'] . '” is not approved yet — skipped until Meta approves it');
+        return array('backup', 'Window closed → sends backup template “' . $st['fb']['tpl'] . '”');
+      }
+      $i = wb_tpl_vars($st['tpl'], $st['lang'] ?: 'en');
+      if (!$i) return array('skip', 'Template “' . $st['tpl'] . '” not found — sync Templates');
+      if (!$i['ok']) return array('skip', 'Template “' . $st['tpl'] . '” is waiting for Meta approval — skipped until approved');
+      if ($i['media']) return array('skip', 'Template has a picture/video header — not supported in follow-ups');
+      return array('tpl', 'Sends approved template “' . $st['tpl'] . '”');
+    };
+    $people = array();
+    $sample = $list ? array_slice($list, 0, 3) : array(array_merge(wb_conv_new('919999999999'), array('n' => 'Example lead', 'lastIn' => $now, 'cnt' => 1)));
+    foreach ($sample as $cv) {
+      $rows = array(); $cvx = $cv; if ($pl['who'] === 'new' || !$cvx['lastIn']) $cvx['lastIn'] = $now;   /* a new chat joins right after writing to you */
+      if ($pl['kind'] === 'seq') {
+        $sd = new DateTime($pl['start'] . ' 00:00:00', wb_fu_tz($pl)); $start = max($now, $sd->getTimestamp() * 1000);
+        foreach (wb_fu_seqdue($pl, array('a' => $start)) as $q) { list($key, $st, $due) = $q; $m = $mode($st, $cvx, $due);
+          if ($pl['end'] !== '' && wb_fu_ymd($pl, $due) > $pl['end']) $m = array('skip', 'After the end date (' . $pl['end'] . ') — not sent');
+          $rows[] = array('day' => 'Day ' . $st['d'], 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1]); }
+      } else {
+        $t = max(wb_fu_ymd($pl, $now), $pl['start']); $k = 0;
+        for ($i = 0; $i < 400 && $k < 8; $i++) { $dd = wb_fu_addd($t, $i); if ($pl['end'] !== '' && $dd > $pl['end']) break; $st = wb_fu_calstep($pl, $dd); if (!$st) continue; $due = wb_fu_at($pl, $dd); if ($due < $now) continue;
+          $m = $mode($st, $cvx, $due); $rows[] = array('day' => $dd, 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1]); $k++; }
+        if (!$rows) $warn[] = 'No send date found between the start and end date.';
+      }
+      $people[] = array('p' => $cv['p'], 'n' => $cv['n'] !== '' ? $cv['n'] : '+' . $cv['p'], 'sample' => !$list, 'rows' => $rows);
+    }
+    $sk = 0; $tx = 0; foreach ($people[0]['rows'] as $r) { if ($r['mode'] === 'skip') $sk++; if ($r['mode'] === 'text' || $r['mode'] === 'tpl' || $r['mode'] === 'backup') $tx++; }
+    if ($sk) $warn[] = $sk . ' of ' . count($people[0]['rows']) . ' messages would be skipped for ' . $people[0]['n'] . ' — see the red rows.';
+    if ($tx) $good[] = $tx . ' of ' . count($people[0]['rows']) . ' messages would go out for ' . $people[0]['n'] . '.';
+    if ($pl['stopReply']) $good[] = 'Stops for anyone who replies after the first message.';
+    $ok = 0; foreach (jread(wb_dir() . '/tpls.json', array()) as $x) if ($x['status'] === 'APPROVED') $ok++;
+    if (!$ok) $warn[] = 'You have no approved templates yet — after 24 hours only templates can reach people.';
+    out(array('ok' => true, 'aud' => $aud, 'people' => $people, 'warn' => $warn, 'good' => $good, 'now' => $now));
+  }
+  /* ---------- v244: real fast test — every day of the plan goes to YOUR test number, one every N minutes (runs on the server) ---------- */
+  if ($act === 'wb_fu_trun') {
+    if (empty($c['phone_id'])) fail('Connect WhatsApp first.');
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter your test WhatsApp number with country code.');
+    $in = isset($d['plan']) && is_array($d['plan']) ? $d['plan'] : array(); if (!isset($in['name']) || trim((string)$in['name']) === '') $in['name'] = 'Test';
+    $pl = wb_fu_clean($in, null); $every = max(1, min(1440, (int)(isset($d['every']) ? $d['every'] : 60)));
+    $convs = wb_convs(); if (isset($convs[$p]) && $convs[$p]['opt'] === 'out') fail('This number sent STOP — send “START” or any message from it first.');
+    $t = array('id' => 't' . substr(bin2hex(random_bytes(5)), 0, 8), 'name' => $pl['name'], 'p' => $p, 'every' => $every, 'a' => wb_ms(), 'i' => 0, 'st' => 'run', 'steps' => $pl['steps'], 'log' => array(), 'by' => $who);
+    jmutate(wb_dir() . '/fu-tests.json', array(), function (&$a) use ($t) { foreach ($a as &$x) if ($x['st'] === 'run' && $x['p'] === $t['p']) $x['st'] = 'stopped'; unset($x); $a[] = $t; if (count($a) > 20) $a = array_slice($a, -20); });
+    wb_fu_test_tick(microtime(true) + 8);
+    out(array('ok' => true, 'tests' => array_reverse(jread(wb_dir() . '/fu-tests.json', array()))));
+  }
+  if ($act === 'wb_fu_tests') {
+    if (!empty($d['stop'])) jmutate(wb_dir() . '/fu-tests.json', array(), function (&$a) use ($d) { foreach ($a as &$x) if ($x['id'] === $d['stop'] && $x['st'] === 'run') $x['st'] = 'stopped'; unset($x); });
+    wb_fu_test_tick(microtime(true) + 5);
+    $convs = wb_convs(); $ts = array_reverse(jread(wb_dir() . '/fu-tests.json', array()));
+    foreach ($ts as &$x) { $x['open'] = isset($convs[$x['p']]) && $convs[$x['p']]['lastIn'] > wb_ms() - 864e5; } unset($x);
+    out(array('ok' => true, 'tests' => $ts, 'now' => wb_ms()));
+  }
+  /* ---------- v244: score every recent chat with AI (1-10) ---------- */
+  if ($act === 'wb_score_all') {
+    if (!wb_has_ai($c)) fail('No AI key found — add it in AI Chat Buddy (step 1). Scores from activity are shown meanwhile.');
+    $end = microtime(true) + 40; $all = wb_convs(); $n = 0; $left = 0;
+    uasort($all, function ($a, $b) { return $b['t'] - $a['t']; });
+    foreach ($all as $p => $cv) {
+      if ((int)$cv['cnt'] < 1 || $cv['opt'] === 'out' || (isset($cv['tempBy']) && $cv['tempBy'] !== 'rule' && !empty($cv['sc']) && $cv['tempT'] > time() - 12 * 3600)) continue;
+      if (microtime(true) > $end || $n >= 30) { $left++; continue; }
+      $GLOBALS['LB_SOFT'] = true; try { $sc = wb_score_chat($c, (string)$p, $cv['n']); } catch (Exception $e) { $sc = array('', ''); } $GLOBALS['LB_SOFT'] = false;
+      if ($sc[0] !== '') { wb_set_temp((string)$p, $sc[0], $sc[1], 'ai', isset($sc[2]) ? $sc[2] : 0); $n++; }
+    }
+    out(array('ok' => true, 'n' => $n, 'left' => $left, 'convs' => array_values(wb_convs())));
   }
   fail('Unknown WhatsApp action');
 }

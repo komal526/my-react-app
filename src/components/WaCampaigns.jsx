@@ -1,7 +1,8 @@
 // v210 — WhatsApp campaigns: approved template + contacts from Crecapo (leads, WhatsApp chats, pasted list),
 // personalised variables, send now or schedule, pause / resume / cancel, and live Sent · Delivered · Read · Failed · Replies.
 import { useEffect, useMemo, useState } from "react";
-import { wb, varCount, langName, fmtPhone, k } from "./waKit.js";
+import { wb, varCount, langName, fmtPhone, k, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
+import { loadPipes } from "../lib.js";
 import { WaBubble, toForm } from "./WaTemplates.jsx";
 import { WaPhone } from "./WaPhone.jsx";
 
@@ -110,6 +111,14 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
   const add = (list) => { const n = [...c.recips]; list.forEach((r) => { if (!has(r.p)) n.push(r); }); up({ recips: n }); };
   const remove = (p) => up({ recips: c.recips.filter((r) => String(r.p).replace(/\D/g, "").slice(-10) !== String(p).replace(/\D/g, "").slice(-10)) });
   const leadR = (l) => ({ p: leadPhone(l), n: leadName(l), v: Object.fromEntries(Object.entries(l.data || {}).map(([a, b]) => [a, String(b)])) });
+  /* v244: groups — Lead Finder groups, pipeline stages, and chats by lead score */
+  const [ctemp, setCtemp] = useState(""), [pipeId, setPipeId] = useState(""), [stageId, setStageId] = useState("");
+  const groups = useMemo(() => (src === "lf" ? lfGroups() : []), [src]);
+  const pipes = useMemo(() => (src === "pipe" ? loadPipes(myEmail()) : []), [src]);
+  const pipe = pipes.find((p) => p.id === pipeId) || pipes[0];
+  const inStage = useMemo(() => (pipe ? pipeLeads(pipes, pipe, withPhone).filter((x) => !stageId || x.stage === stageId).map((x) => x.l) : []), [pipes, pipe, stageId, withPhone]);
+  const lfRows = (g) => g.leads.filter((l) => lfMobile(l.phone)).map((l) => ({ p: "91" + lfMobile(l.phone), n: l.name || "", v: { Business: l.name || "", City: l.city || "", Category: l.category || "" } }));
+  const chatsShown = (chats || []).filter((x) => !ctemp || (x.opt !== "out" && scoreOf(x).t === ctemp));
   const cols = useMemo(() => [...new Set(c.recips.flatMap((r) => Object.keys(r.v || {})))], [c.recips]);
   const parsePaste = () => {
     const rows = paste.split(/\r?\n/).map((l) => l.trim()).filter(Boolean); if (!rows.length) return;
@@ -157,13 +166,21 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
             {urlBtn && varPick(c.btn || { src: "text" }, (n) => up({ btn: n }), `Link ending for "${urlBtn.text}"`, "b")}
           </div>}
           <div className="wbc-st"><h4><i>{t && (nv > 0 || hdrNeeds || urlBtn) ? 4 : 3}</i>Contacts <span className="wbc-cnt">{c.recips.length} selected</span></h4>
-            <div className="wbt-fl">{[["leads", `Leads (${withPhone.length})`], ["chats", "WhatsApp chats"], ["paste", "Paste / CSV"], ["picked", `Selected (${c.recips.length})`]].map(([key, l]) => <button key={key} className={src === key ? "on" : ""} onClick={() => setSrc(key)}>{l}</button>)}</div>
+            <div className="wbt-fl">{[["leads", `Leads (${withPhone.length})`], ["pipe", "Pipeline"], ["chats", "WhatsApp chats"], ["lf", "Lead Finder groups"], ["paste", "Paste / CSV"], ["picked", `Selected (${c.recips.length})`]].map(([key, l]) => <button key={key} className={src === key ? "on" : ""} onClick={() => setSrc(key)}>{l}</button>)}</div>
             {src === "leads" && <div className="wbc-pick">
               <div className="wbc-pick-bar"><input value={lq} onChange={(e) => setLq(e.target.value)} placeholder="Search leads" /><select value={lform} onChange={(e) => setLform(e.target.value)}><option value="">All forms</option>{forms.map((f) => <option key={f}>{f}</option>)}</select><button onClick={() => add(shownLeads.map(leadR))}>＋ Add all {shownLeads.length}</button></div>
               <div className="wbc-plist">{shownLeads.slice(0, 300).map((l) => <label key={l.id}><input type="checkbox" checked={has(leadPhone(l))} onChange={(e) => (e.target.checked ? add([leadR(l)]) : remove(leadPhone(l)))} /><b>{leadName(l) || "—"}</b><span>{leadPhone(l)}</span><small>{l.form}</small></label>)}{!shownLeads.length && <p className="wbz-sub">No leads with a phone number{lq || lform ? " match" : " yet"}.</p>}</div></div>}
             {src === "chats" && <div className="wbc-pick">
-              <div className="wbc-pick-bar"><span className="wbz-sub">People who wrote to your WhatsApp. Opted-out people are skipped.</span>{chats && <button onClick={() => add(chats.filter((x) => x.opt !== "out").map((x) => ({ p: x.p, n: x.n })))}>＋ Add all</button>}</div>
-              <div className="wbc-plist">{!chats ? <p className="wbz-sub">Loading…</p> : chats.map((x) => <label key={x.p} className={x.opt === "out" ? "off" : ""}><input type="checkbox" disabled={x.opt === "out"} checked={has(x.p)} onChange={(e) => (e.target.checked ? add([{ p: x.p, n: x.n }]) : remove(x.p))} /><b>{x.n || "—"}</b><span>{fmtPhone(x.p)}</span><small>{x.opt === "out" ? "opted out" : ""}</small></label>)}</div></div>}
+              <div className="wbc-pick-bar"><span className="wbc-temps">{[["", "All"], ["hot", "🔥 Hot 8–10"], ["warm", "🌤 Warm 4–7"], ["cold", "❄️ Cold 1–3"]].map(([v, l]) => <button key={v} className={ctemp === v ? "on" : ""} onClick={() => setCtemp(v)}>{l}</button>)}</span>{chats && <button onClick={() => add(chatsShown.filter((x) => x.opt !== "out").map((x) => ({ p: x.p, n: x.n })))}>＋ Add all {chatsShown.filter((x) => x.opt !== "out").length}</button>}</div>
+              <div className="wbc-plist">{!chats ? <p className="wbz-sub">Loading…</p> : chatsShown.map((x) => <label key={x.p} className={x.opt === "out" ? "off" : ""}><input type="checkbox" disabled={x.opt === "out"} checked={has(x.p)} onChange={(e) => (e.target.checked ? add([{ p: x.p, n: x.n }]) : remove(x.p))} /><b>{x.n || "—"}</b><span>{fmtPhone(x.p)}</span><small>{x.opt === "out" ? "opted out" : ""}</small></label>)}</div></div>}
+            {src === "lf" && <div className="wbc-pick">
+              <div className="wbc-pick-bar"><span className="wbz-sub">Groups you saved in Lead Finder. Only mobile numbers (WhatsApp-ready) are added.</span></div>
+              <div className="wbc-groups">{!groups.length ? <p className="wbz-sub">No Lead Finder groups yet — find businesses in Lead Finder and save them to a group.</p> : groups.map((g) => { const rows = lfRows(g), inIt = rows.length && rows.every((r) => has(r.p)); return <div key={g.id} className={"wbc-grp" + (inIt ? " on" : "")}><span className="wbc-gi">🗂</span><span className="wbc-gt"><b>{g.name}</b><small>{g.leads.length} businesses · {rows.length} WhatsApp-ready{g.desc ? " · " + g.desc : ""}</small></span><button disabled={!rows.length || inIt} onClick={() => add(rows)}>{inIt ? "✓ Added" : `＋ Add ${rows.length}`}</button></div>; })}</div></div>}
+            {src === "pipe" && <div className="wbc-pick">
+              <div className="wbc-pick-bar"><select value={pipe ? pipe.id : ""} onChange={(e) => { setPipeId(e.target.value); setStageId(""); }}>{pipes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select value={stageId} onChange={(e) => setStageId(e.target.value)}><option value="">All stages</option>{pipe && pipe.stages.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</select>
+                <button disabled={!inStage.length} onClick={() => add(inStage.map(leadR))}>＋ Add all {inStage.length}</button></div>
+              <div className="wbc-plist">{inStage.slice(0, 300).map((l) => <label key={l.id}><input type="checkbox" checked={has(leadPhone(l))} onChange={(e) => (e.target.checked ? add([leadR(l)]) : remove(leadPhone(l)))} /><b>{leadName(l) || "—"}</b><span>{leadPhone(l)}</span><small>{(pipe.stages.find((x) => x.id === ((l.pst || {})[pipe.id] || (pipe.def ? l.status : ""))) || pipe.stages[0]).name}</small></label>)}{!inStage.length && <p className="wbz-sub">No leads with a phone number in this stage.</p>}</div></div>}
             {src === "paste" && <div className="wbc-pick"><textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"name,phone,city\nPriya Sharma,9876543210,Shimla\nRahul,+91 98765 11111,Mandi\n\n…or just one number per line"} />
               <div className="wbc-pick-bar"><label className="wbz-btn ghost sm">⬆ Upload CSV<input type="file" hidden accept=".csv,.txt" onChange={(e) => csvFile(e.target.files[0])} /></label><button onClick={parsePaste} disabled={!paste.trim()}>＋ Add these contacts</button></div></div>}
             {src === "picked" && <div className="wbc-pick"><div className="wbc-pick-bar"><span className="wbz-sub">{c.recips.length} contacts</span>{c.recips.length > 0 && <button onClick={() => up({ recips: [] })}>Clear all</button>}</div>

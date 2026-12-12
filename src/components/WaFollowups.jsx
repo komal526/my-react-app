@@ -1,8 +1,8 @@
-// v243 — WhatsApp Follow-up Studio (crecapo.tech/whatsapp/follow-ups). Separate from the Forms follow-ups.
+// v243/v244 — WhatsApp Follow-up Studio (crecapo.tech/whatsapp/follow-ups). Separate from the Forms follow-ups.
 // Plans (day-wise lead sequences or calendar dates), Templates (Meta status), Audience (who is in which plan), Reports (every message).
 // Custom messages go out as normal text only inside the 24-hour window; outside it a Meta-approved backup template is used.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { wb, fmtPhone, initials, colorOf, listTime, windowLeft, fmtLeft, tplBody, tplPart, varCount, fillVars, langName, STATUS_PILL } from "./waKit.js";
+import { wb, fmtPhone, initials, colorOf, listTime, windowLeft, fmtLeft, tplBody, tplPart, varCount, fillVars, langName, STATUS_PILL, scoreOf, TEMP_L } from "./waKit.js";
 
 const I = ({ n, s = 18 }) => {
   const P = {
@@ -49,10 +49,15 @@ const planLine = (p) => p.kind === "seq"
   : p.rep === "monthly" ? `Every month on ${p.steps.map((s) => s.d).join(", ")}` : p.rep === "weekly" ? `Every ${p.steps.map((s) => WEEK[s.d]).join(", ")}` : p.rep === "daily" ? `Every day · ${p.steps.length} rotating message${p.steps.length === 1 ? "" : "s"}` : `On ${p.steps.map((s) => nice(s.d)).join(", ")}`;
 const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked chats` : (WHO.find((w) => w[0] === p.who) || WHO[0])[1]);
 
+const STEPS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["audience", "Audience", "Who gets them · lead scores"], ["test", "Test lab", "Check before going live"], ["reports", "Reports", "See what worked"]];
+const HEAD = { plans: ["Automation plans", "Choose which message goes on which day. Plans keep running on the server — even when Crecapo is closed."], templates: ["Templates", "Messages Meta has approved can reach customers any time — pending ones wait for Meta."], audience: ["Audience", "Everyone who chatted with you, ranked by lead score (1–10). Add people to a plan in one click."], test: ["Test lab", "Try a plan safely: a dry run sends nothing, a real test sends every day of the plan to your own number — fast."], reports: ["Reports", "Every follow-up message and what happened to it."] };
+/* numbers that count up when they appear */
+const Count = ({ n }) => { const [v, setV] = useState(0); useEffect(() => { if (!n) { setV(0); return undefined; } let c = 0; const step = Math.max(1, Math.ceil(n / 18)); const t = setInterval(() => { c = Math.min(n, c + step); setV(c); if (c >= n) clearInterval(t); }, 45); return () => clearInterval(t); }, [n]); return <>{v}</>; };
+
 export default function WaFollowups({ me, tpls = [], tplsLoaded, loadTpls, go }) {
   const [view, setView] = useState("plans");
   const [data, setData] = useState(null), [err, setErr] = useState("");
-  const [edit, setEdit] = useState(null);
+  const [edit, setEdit] = useState(null), [testPlan, setTestPlan] = useState(null);
   const [convs, setConvs] = useState(null);
   const [toast, setToast] = useState("");
   const flash = (t) => { setToast(t); clearTimeout(flash.t); flash.t = setTimeout(() => setToast(""), 3200); };
@@ -62,23 +67,39 @@ export default function WaFollowups({ me, tpls = [], tplsLoaded, loadTpls, go })
   const RANK = { active: 0, paused: 1, draft: 2, stopped: 3, ended: 4 };
   const plans = data ? [...data.plans].sort((a, b) => (RANK[a.st] ?? 5) - (RANK[b.st] ?? 5) || b.upd - a.upd) : [];
   const nAttn = data ? (() => { const ok = fixedSet(data.log); return data.log.filter((e) => needsFix(e, ok)).length; })() : 0;
-  const nav = [["plans", "plan", "Automation plans", "Create & manage schedules", plans.length], ["templates", "doc", "Templates", "Meta templates & status", tpls.length], ["audience", "users", "Audience", "Leads, filters & history", convs ? convs.length : 0], ["reports", "chart", "Reports", "Every message & its result", nAttn]];
+  const badge = { plans: plans.length, templates: (tpls || []).length, audience: convs ? convs.filter((c) => c.cnt > 0).length : 0, test: 0, reports: nAttn };
+  const at = edit ? 0 : STEPS.findIndex((s) => s[0] === view);
+  const openTest = (p) => { setTestPlan(p); setEdit(null); setView("test"); };
+  const [hT, hS] = edit ? [edit.id ? "Edit plan" : "Create new plan", "Pick the days, write the messages, then test it before you turn it on."] : HEAD[view];
 
   return (
     <div className="fus">
+      <div className="fus-blobs" aria-hidden="true"><i /><i /><i /></div>
       <div className="fus-side">
-        <div className="fus-brand"><span className="fus-logo"><I n="bolt" s={20} /></span><div><b>Follow-up Studio</b><small>WhatsApp automations</small></div></div>
-        <div className="fus-nav">{nav.map(([k, ic, l, sub, n]) => <button key={k} className={view === k && !edit ? "on" : ""} onClick={() => { setEdit(null); setView(k); }}><span className="fus-ni"><I n={ic} /></span><span className="fus-nl"><b>{l}</b><small>{sub}</small></span>{n > 0 && <em className={k === "reports" ? "warn" : ""}>{n}</em>}</button>)}</div>
-        <div className="fus-rule"><b><I n="clock" s={15} /> The 24-hour rule</b><p>Inside 24 h of the customer's last message you can send any text. After that WhatsApp only allows <b>Meta-approved templates</b> — so give custom messages a backup template.</p></div>
+        <div className="fus-brand"><span className="fus-logo"><I n="bolt" s={22} /></span><div><b>Follow-up Studio</b><small>WhatsApp automations</small></div></div>
+        <div className="fus-track">
+          <span className="fus-fill" style={{ "--p": Math.max(0, at) / (STEPS.length - 1) }} />
+          {STEPS.map(([k, l, sub], i) => <button key={k} className={"fus-nav2" + (!edit && view === k ? " on" : "") + (!edit && i < at ? " done" : "") + (edit && k === "plans" ? " on" : "")} onClick={() => { setEdit(null); setView(k); }}>
+            <span className="fus-dot">{!edit && i < at ? <I n="check" s={14} /> : i + 1}</span><span className="fus-nl"><strong>{l}</strong><small>{sub}</small></span>{badge[k] > 0 && <em className={k === "reports" ? "warn" : ""}>{badge[k]}</em>}</button>)}
+        </div>
+        <div className="fus-rule2">
+          <div className="fus-rule-h"><span className="fus-ring"><svg width="54" height="54" viewBox="0 0 64 64"><circle className="bg" cx="32" cy="32" r="27" /><circle className="fg" cx="32" cy="32" r="27" /></svg><b>24h</b></span><h4>The 24-hour rule</h4></div>
+          <p>Within 24 h of a customer's last message you can send any text. After that WhatsApp only allows <em>Meta-approved templates</em> — so give custom messages a backup template.</p>
+        </div>
       </div>
       <div className="fus-main">
+        <div className="fus-top"><div><h1 key={hT}>{hT}</h1><p>{hS}</p></div>
+          {!edit && view === "plans" && <button className="fus-cta" onClick={() => setEdit(blankPlan())}><I n="plus" s={18} />Create new plan</button>}</div>
         {err && <div className="fus-err"><I n="warn" s={16} />{err}<button onClick={load}>Try again</button></div>}
         {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
-        {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
-        {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} reload={load} flash={flash} />}
-        {data && !edit && view === "templates" && <Templates tpls={tpls} loaded={tplsLoaded} loadTpls={loadTpls} go={go} flash={flash} plans={plans} />}
-        {data && !edit && view === "audience" && <Audience convs={convs} data={data} reload={() => { load(); loadConvs(); }} flash={flash} />}
-        {data && !edit && view === "reports" && <Reports data={data} reload={load} flash={flash} />}
+        <div className="fus-view" key={edit ? "edit" : view}>
+          {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
+          {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
+          {data && !edit && view === "templates" && <Templates tpls={tpls} loaded={tplsLoaded !== undefined ? tplsLoaded : tpls !== null} loadTpls={loadTpls} go={go} flash={flash} plans={plans} />}
+          {data && !edit && view === "audience" && <Audience convs={convs} data={data} me={me} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
+          {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} tpls={tpls} onEdit={(p) => setEdit({ ...p, dur: 30 })} flash={flash} />}
+          {data && !edit && view === "reports" && <Reports data={data} reload={load} flash={flash} />}
+        </div>
       </div>
       {toast && <div className="fus-toast" role="status"><I n="check" s={16} />{toast}</div>}
     </div>
@@ -86,49 +107,119 @@ export default function WaFollowups({ me, tpls = [], tplsLoaded, loadTpls, go })
 }
 
 /* ================= Plans ================= */
-function Plans({ data, me, onNew, onEdit, reload, flash }) {
+/* how the plan looks to a customer: the days appear one by one like a real chat */
+function ChatPreview({ p }) {
+  const [k, setK] = useState(0);
+  const items = useMemo(() => { const o = []; p.steps.slice(0, 3).forEach((s, i) => { o.push(["day", p.kind === "seq" ? `Day ${s.d} · ${p.at}` : `${p.rep === "weekly" ? WEEK[s.d] : p.rep === "monthly" ? "Date " + s.d : p.rep === "once" ? nice(s.d) : "Turn " + (i + 1)} · ${p.at}`]); o.push(["bub", (s.type === "text" ? s.text : s.title || "Template: " + s.tpl).replace(/\{\{(first_)?name\}\}/g, "Riya").replace(/\{\{full_name\}\}/g, "Riya Sharma") || "…", s.type]); if (i === 0 && p.stopReply) { o.push(["me", "Thanks! Will check it today 👍"]); o.push(["stop", "Customer replied → plan stops for Riya"]); } }); return o; }, [p]);
+  return <div className="fus-chat" onMouseEnter={() => setK((x) => x)}>
+    <h5>How customers see it</h5>
+    <div className="fus-chat-l" key={k}>{items.map((m, i) => <div key={i} style={{ animationDelay: 0.35 + i * 0.55 + "s" }} className={m[0] === "day" ? "fus-cday" : m[0] === "stop" ? "fus-cstop" : "fus-cbub" + (m[0] === "me" ? " me" : "") + (m[2] === "tpl" ? " tpl" : "")}>{m[0] === "bub" && m[2] === "tpl" && <small className="fus-ctag">Template</small>}{m[1]}{(m[0] === "bub" || m[0] === "me") && <time>{m[0] === "me" ? "10:42" : p.at + " ✓✓"}</time>}</div>)}</div>
+    <button className="fus-replay" onClick={() => setK((x) => x + 1)}><I n="retry" s={13} />Replay preview</button>
+  </div>;
+}
+function Plans({ data, me, onNew, onEdit, onTest, reload, flash }) {
   const [busy, setBusy] = useState("");
   const act = async (p, fn, msg) => { setBusy(p.id); try { await fn(); await reload(); if (msg) flash(msg); } catch (e) { flash("⚠ " + e.message); } setBusy(""); };
   const okSet = fixedSet(data.log), attn = data.log.filter((e) => needsFix(e, okSet)).length;
-  const tot = data.plans.reduce((a, p) => ({ on: a.on + (p.st === "active" ? 1 : 0), in: a.in + p.sum.live, sent: a.sent + p.sum.sent, bad: a.bad + p.sum.fail + p.sum.skip }), { on: 0, in: 0, sent: 0, bad: 0 });
+  const tot = data.plans.reduce((a, p) => ({ on: a.on + (p.st === "active" ? 1 : 0), in: a.in + p.sum.live, sent: a.sent + p.sum.sent }), { on: 0, in: 0, sent: 0 });
   const presets = [
-    ["30-day lead follow-up", "Day 1, 3, 7, 15, 25 & 30 — for every new lead", () => { const p = blankPlan(); p.name = "30 Days Customer Follow-up"; p.steps = SUGGEST[30].map(([d, t, x]) => blankStep(d, t, x)); return p; }],
-    ["Weekly offer", "Every Monday at 10 AM to your leads", () => { const p = blankPlan(); p.name = "Weekly offer"; p.kind = "cal"; p.rep = "weekly"; p.who = "leads"; p.steps = [{ ...blankStep(1, "Weekly offer", "Hi {{name}}, this week's offer is here 🎁 Reply to know more."), type: "tpl" }]; return p; }],
-    ["Monthly reminder", "1st & 15th of every month", () => { const p = blankPlan(); p.name = "Monthly reminder"; p.kind = "cal"; p.rep = "monthly"; p.who = "all"; p.steps = [{ ...blankStep(1, "Month start", ""), type: "tpl" }, { ...blankStep(15, "Mid-month", ""), type: "tpl" }]; return p; }],
+    ["🌱", "30-day lead follow-up", "Day 1, 3, 7, 15, 25 & 30 for every new lead.", () => { const p = blankPlan(); p.name = "30 Days Customer Follow-up"; p.steps = SUGGEST[30].map(([d, t, x]) => blankStep(d, t, x)); return p; }],
+    ["🏷️", "Weekly offer", "Every Monday at 10 AM to your leads.", () => { const p = blankPlan(); p.name = "Weekly offer"; p.kind = "cal"; p.rep = "weekly"; p.who = "leads"; p.steps = [{ ...blankStep(1, "Weekly offer", "Hi {{name}}, this week's offer is here 🎁 Reply to know more."), type: "tpl" }]; return p; }],
+    ["🔔", "Monthly reminder", "On the 1st and 15th of every month.", () => { const p = blankPlan(); p.name = "Monthly reminder"; p.kind = "cal"; p.rep = "monthly"; p.who = "all"; p.steps = [{ ...blankStep(1, "Month start", ""), type: "tpl" }, { ...blankStep(15, "Mid-month", ""), type: "tpl" }]; return p; }],
   ];
   return (
     <div className="fus-page">
-      <div className="fus-head"><div><h2>Automation plans</h2><p>Decide yourself which message goes on which day. Plans run on their own — even when Crecapo is closed.</p></div><button className="fus-btn go" onClick={() => onNew()}><I n="plus" s={17} />Create new plan</button></div>
-      {!me.connected && <div className="fus-note warn"><I n="warn" s={16} /><span>WhatsApp isn't connected yet — you can build plans now and turn them on after connecting.</span></div>}
+      {!me.connected && <div className="fus-note warn"><I n="warn" s={16} /><span>WhatsApp isn't connected yet — build and test plans now, turn them on after connecting.</span></div>}
       <div className="fus-stats">
-        {[["Active plans", tot.on, "bolt", "g"], ["People in plans", tot.in, "users", "b"], ["Messages sent", tot.sent, "send", "v"], ["Need attention", attn, "warn", attn ? "r" : "m"]].map(([l, v, ic, c]) => <div key={l} className={"fus-stat " + c}><span><I n={ic} s={17} /></span><div><b>{v}</b><small>{l}</small></div></div>)}
+        {[["Active plans", tot.on, "⚡", "g"], ["People in plans", tot.in, "👥", "b"], ["Messages sent", tot.sent, "✈️", "v"], ["Need attention", attn, "⚠️", attn ? "r" : "a"]].map(([l, v, ic, c]) => <div key={l} className={"fus-stat2 " + c}><span>{ic}</span><div><b><Count n={v} /></b><small>{l}</small></div></div>)}
       </div>
-      {!data.plans.length && <div className="fus-empty"><div className="fus-empty-art"><I n="plan" s={34} /></div><b>No plans yet</b><p>Start from a ready plan or build your own day-wise schedule.</p></div>}
-      <div className="fus-presets">{presets.map(([t, s, mk]) => <button key={t} className="fus-preset" onClick={() => onNew(mk())}><span><I n="bolt" s={15} /></span><div><b>{t}</b><small>{s}</small></div><I n="plus" s={16} /></button>)}</div>
-      <div className="fus-grid">
-        {data.plans.map((p) => { const [sl, sc] = ST[p.st] || ST.draft, s = p.sum; return (
-          <div key={p.id} className={"fus-card st-" + p.st}>
-            <div className="fus-card-h"><div className="fus-card-t"><b title={p.name}>{p.name}</b><small>{planLine(p)}</small></div><span className={"fus-pill " + sc}>{p.st === "active" && <i />}{sl}</span></div>
-            <div className="fus-days">{p.steps.slice(0, 8).map((x) => <span key={x.id} className={x.type} title={x.title || (x.type === "tpl" ? x.tpl : x.text)}>{p.kind === "seq" ? "Day " + x.d : p.rep === "weekly" ? WEEK[x.d] : p.rep === "monthly" ? x.d + (["", "st", "nd", "rd"][x.d % 10 > 3 || (x.d > 10 && x.d < 14) ? 0 : x.d % 10] || "th") : p.rep === "once" ? nice(x.d).replace(/ \d{4}$/, "") : "#" + (p.steps.indexOf(x) + 1)}</span>)}{p.steps.length > 8 && <span>+{p.steps.length - 8}</span>}</div>
-            <div className="fus-meta"><span><I n="users" s={14} />{whoLine(p)}</span><span><I n="clock" s={14} />{p.at} · {(TZS.find((t) => t[0] === p.tz) || [0, p.tz])[1]}</span>{(p.stopReply || p.stopConv) && <span><I n="stop" s={13} />Stops on {[p.stopReply && "reply", p.stopConv && "conversion"].filter(Boolean).join(" / ")}</span>}</div>
-            <div className="fus-nums"><div><b>{s.live}</b><small>In plan</small></div><div><b>{s.sent}</b><small>Sent</small></div><div><b>{s.stop + s.fin}</b><small>Stopped / done</small></div><div className={s.fail + s.skip ? "bad" : ""}><b>{s.fail + s.skip}</b><small>Failed / skipped</small></div></div>
-            <div className="fus-next">{p.st === "active" ? (s.next ? <><I n="cal" s={14} />Next message <b>{when(s.next)}</b></> : <><I n="cal" s={14} />Waiting for people to join</>) : p.st === "draft" ? "Not running — turn it on when it's ready" : p.st === "paused" ? "Paused — nothing goes out until you resume" : p.st === "ended" ? "Finished — the end date has passed" : "Stopped"}</div>
-            <div className="fus-acts">
-              {p.st === "active" ? <button className="fus-btn sm" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: "pause" }), "Paused")}><I n="pause" s={14} />Pause</button>
-                : <button className="fus-btn sm go" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: p.st === "draft" ? "activate" : "resume" }), p.st === "draft" ? "Plan is on ✓" : "Resumed ✓")}><I n="play" s={14} />{p.st === "draft" ? "Turn on" : "Resume"}</button>}
-              <button className="fus-btn sm" onClick={() => onEdit(p)}><I n="edit" s={14} />Edit</button>
-              <button className="fus-ib" title="Duplicate" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_dup", { id: p.id }), "Copy made — it's a draft")}><I n="copy" s={15} /></button>
-              {p.st === "active" || p.st === "paused" ? <button className="fus-ib" title="Stop for good" disabled={busy === p.id} onClick={() => { if (window.confirm(`Stop “${p.name}”? Nobody gets more messages from it. You can turn it on again later.`)) act(p, () => wb("fu_state", { id: p.id, do: "stop" }), "Stopped"); }}><I n="stop" s={14} /></button>
-                : <button className="fus-ib del" title="Delete plan" disabled={busy === p.id} onClick={() => { if (window.confirm(`Delete “${p.name}”? Messages already sent stay in the chats and reports.`)) act(p, () => wb("fu_del", { id: p.id }), "Plan deleted"); }}><I n="trash" s={15} /></button>}
+      <div className="fus-sec"><h3>Start with a ready plan</h3><span>Tap one, change anything later</span></div>
+      <div className="fus-recipes">{presets.map(([ic, t, s, mk]) => <button key={t} className="fus-recipe" onClick={() => onNew(mk())}><span className="fus-ric">{ic}</span><b>{t}</b><small>{s}</small><i>Use this plan →</i></button>)}</div>
+      <div className="fus-sec"><h3>Your plans</h3><span>{tot.on} running · {data.plans.length} total</span></div>
+      {!data.plans.length && <div className="fus-empty"><div className="fus-bars" aria-hidden="true">{[30, 55, 40, 80, 60, 95, 70].map((h, i) => <i key={i} style={{ "--h": h + "%", animationDelay: i * 0.08 + "s" }} />)}</div><b>No plans yet</b><p>Pick a ready plan above, or create your own day-wise schedule.</p></div>}
+      <div className="fus-plist">
+        {data.plans.map((p, idx) => { const [sl, sc] = ST[p.st] || ST.draft, s = p.sum; return (
+          <div key={p.id} className={"fus-plan st-" + p.st}>
+            <div className="fus-plan-l">
+              <div className="fus-plan-h"><div><h3 title={p.name}>{p.name}</h3><small>{planLine(p)}</small></div><span className={"fus-tag " + sc}>{sl}</span></div>
+              <div className="fus-meta2">{p.steps.slice(0, 6).map((x) => <span key={x.id} className={x.type}>🗓 {p.kind === "seq" ? "Day " + x.d : p.rep === "weekly" ? WEEK[x.d] : p.rep === "monthly" ? "Date " + x.d : p.rep === "once" ? nice(x.d).replace(/ \d{4}$/, "") : "#" + (p.steps.indexOf(x) + 1)}</span>)}{p.steps.length > 6 && <span>+{p.steps.length - 6}</span>}<span>🕙 {p.at} {(TZS.find((t) => t[0] === p.tz) || [0, p.tz])[1].replace(/ \(IST\)/, " IST")}</span><span>👥 {whoLine(p)}</span>{p.stopReply && <span>🛑 Stops on reply</span>}</div>
+              <div className="fus-mini"><div><b>{s.live}</b><small>In plan</small></div><div><b>{s.sent}</b><small>Sent</small></div><div><b>{s.stop + s.fin}</b><small>Stopped / done</small></div><div className={s.fail + s.skip ? "bad" : ""}><b>{s.fail + s.skip}</b><small>Failed / skipped</small></div></div>
+              <div className={"fus-wait" + (p.st === "active" ? " on" : "")}>{p.st === "active" ? (s.next ? <>Next message <b>{when(s.next)}</b></> : "Waiting for people to join") : p.st === "draft" ? "Draft — test it, then turn it on" : p.st === "paused" ? "Paused — nothing goes out until you resume" : p.st === "ended" ? "Finished — the end date has passed" : "Stopped"}</div>
+              <div className="fus-acts2">
+                {p.st === "active" ? <button className="fus-b2" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: "pause" }), "Plan paused — no messages go out")}><I n="pause" s={14} />Pause</button>
+                  : <button className="fus-b2 main" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: p.st === "draft" ? "activate" : "resume" }), p.st === "draft" ? "Plan is on ✓" : "Resumed ✓")}><I n="play" s={14} />{p.st === "draft" ? "Turn on" : "Resume"}</button>}
+                <button className="fus-b2" onClick={() => onEdit(p)}><I n="edit" s={14} />Edit</button>
+                <button className="fus-b2" onClick={() => onTest(p)}>🧪 Test</button>
+                <button className="fus-ib" title="Duplicate" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_dup", { id: p.id }), "Copy made — it's a draft")}><I n="copy" s={15} /></button>
+                {p.st === "active" || p.st === "paused" ? <button className="fus-ib" title="Stop for good" disabled={busy === p.id} onClick={() => { if (window.confirm(`Stop “${p.name}”? Nobody gets more messages from it. You can turn it on again later.`)) act(p, () => wb("fu_state", { id: p.id, do: "stop" }), "Stopped"); }}><I n="stop" s={14} /></button>
+                  : <button className="fus-ib del" title="Delete plan" disabled={busy === p.id} onClick={() => { if (window.confirm(`Delete “${p.name}”? Messages already sent stay in the chats and reports.`)) act(p, () => wb("fu_del", { id: p.id }), "Plan deleted"); }}><I n="trash" s={15} /></button>}
+              </div>
             </div>
+            {idx < 4 && <ChatPreview p={p} />}
           </div>); })}
       </div>
     </div>
   );
 }
 
+/* ================= Test lab ================= */
+function TestLab({ plans, init, me, onEdit, flash }) {
+  const [pid, setPid] = useState(() => (init && init.id) || (plans[0] && plans[0].id) || "");
+  const plan = init && (!init.id || init.id === pid) ? init : plans.find((p) => p.id === pid);
+  const [sim, setSim] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState("");
+  const [num, setNum] = useState(() => { try { return localStorage.getItem("lb_fu_testnum") || ""; } catch { return ""; } }), [every, setEvery] = useState(60);
+  const [tests, setTests] = useState(null);
+  const loadTests = useCallback((stop) => wb("fu_tests", stop ? { stop } : {}).then((r) => setTests(r.tests)).catch(() => setTests([])), []);
+  useEffect(() => { loadTests(); const t = setInterval(() => { if (!document.hidden) loadTests(); }, 15000); return () => clearInterval(t); }, [loadTests]);
+  const body = (p) => { const b = { ...p }; delete b.sum; delete b.dur; return b; };
+  const dry = async () => { if (!plan) return; setBusy("dry"); setErr(""); setSim(null); try { setSim(await wb("fu_sim", { plan: body(plan) })); } catch (e) { setErr(e.message); } setBusy(""); };
+  useEffect(() => { if (plan) dry(); }, [pid, init]); // eslint-disable-line react-hooks/exhaustive-deps
+  const real = async () => { if (!plan) return; setBusy("real"); setErr(""); try { localStorage.setItem("lb_fu_testnum", num); } catch { /* */ } try { const r = await wb("fu_trun", { plan: body(plan), p: num, every }); setTests(r.tests); flash(`Test started — day 1 sent to ${num}, then one every ${every < 60 ? every + " min" : every / 60 + " h"}`); } catch (e) { setErr(e.message); } setBusy(""); };
+  const MODE = { text: ["Text", "ok"], tpl: ["Template", "ok"], backup: ["Backup template", "warn"], skip: ["Skipped", "bad"] };
+  const live = (tests || []).filter((t) => t.st === "run");
+  return (
+    <div className="fus-page">
+      <div className="fus-tl-top">
+        <label className="fus-f grow"><span>Plan to test</span><select value={init && !init.id ? "__new" : pid} onChange={(e) => setPid(e.target.value)}>{init && !init.id && <option value="__new">{init.name || "New plan (not saved)"}</option>}{plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {(ST[p.st] || ST.draft)[0]}</option>)}</select></label>
+        {plan && <button className="fus-b2" onClick={() => onEdit(plan)}><I n="edit" s={14} />Edit plan</button>}
+      </div>
+      {!plan ? <div className="fus-empty"><b>No plan to test yet</b><p>Create a plan first — or pick a ready plan on the Plans page.</p></div> : <div className="fus-labs">
+        <div className="fus-lab">
+          <div className="fus-lab-h"><span className="fus-lic g">🔍</span><div><b>Dry run</b><small>Nothing is sent — checks days, audience and the 24-hour rule</small></div><button className="fus-b2" disabled={busy === "dry"} onClick={dry}><I n="retry" s={13} />{busy === "dry" ? "Checking…" : "Run again"}</button></div>
+          {busy === "dry" && <div className="fus-load sm"><i className="wbn-spin" />Simulating…</div>}
+          {sim && <>
+            <div className="fus-aud-sum"><div><b><Count n={sim.aud.n} /></b><small>would get it now</small></div><div><b>{sim.aud.out}</b><small>opted out (skipped)</small></div><div className="fus-aud-av">{sim.aud.list.slice(0, 6).map((x) => <span key={x.p} title={(x.n || fmtPhone(x.p)) + " · score " + x.sc + "/10"} style={{ background: colorOf(x.p) }}>{initials(x.n, x.p)}</span>)}</div></div>
+            {sim.good.map((g, i) => <div key={"g" + i} className="fus-w ok"><I n="check" s={13} />{g}</div>)}
+            {sim.warn.map((g, i) => <div key={"w" + i} className="fus-w warn"><I n="warn" s={13} />{g}</div>)}
+            {sim.people.slice(0, 1).map((pp) => <div key={pp.p} className="fus-simt"><small>{pp.sample ? "Example: someone who messages you today" : "For " + pp.n}</small>
+              <ol>{pp.rows.map((r, i) => <li key={i} className={MODE[r.mode][1]} style={{ animationDelay: i * 0.12 + "s" }}><span className="fus-simd">{/^\d{4}-/.test(r.day) ? nice(r.day).replace(/ \d{4}$/, "") : r.day}</span><span className="fus-simw"><b>{r.title || "Message " + (i + 1)}</b><small>{when(r.at)}</small></span><span className={"fus-pill " + MODE[r.mode][1]}>{MODE[r.mode][0]}</span><small className="fus-simy">{r.why}</small></li>)}</ol></div>)}
+          </>}
+        </div>
+        <div className="fus-lab">
+          <div className="fus-lab-h"><span className="fus-lic v">🧪</span><div><b>Real test — fast</b><small>Every day of the plan goes to YOUR number, one after another</small></div></div>
+          <div className="fus-row2"><label className="fus-f"><span>Your test WhatsApp number</span><input value={num} onChange={(e) => setNum(e.target.value)} placeholder="e.g. 91 98765 43210" /></label>
+            <label className="fus-f"><span>Send one every</span><select value={every} onChange={(e) => setEvery(+e.target.value)}>{[[2, "2 minutes"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [180, "3 hours"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
+          <div className="fus-w info"><I n="clock" s={13} /><span><b>First send “Hi” from that phone to your business number.</b> That opens the 24-hour window, so custom messages go as normal text — no template needed. After 24 h only approved templates go.</span></div>
+          <button className="fus-cta sm" disabled={!num.trim() || busy === "real" || !me.connected} onClick={real}><I n="send" s={15} />{busy === "real" ? "Starting…" : `Start real test (${plan.steps.length} messages)`}</button>
+          {!me.connected && <small className="fus-hint">Connect WhatsApp to run a real test.</small>}
+          <small className="fus-hint">It runs on the server — you can close this page. It only messages your test number, never customers.</small>
+          {tests && tests.length > 0 && <div className="fus-runs">{tests.slice(0, 4).map((t) => { const nx = t.st === "run" ? t.a + t.i * t.every * 60000 : 0; return (
+            <div key={t.id} className={"fus-run " + t.st}><div className="fus-run-h"><b>{t.name}</b><small className="fus-run-to">to {fmtPhone(t.p)} · every {t.every < 60 ? t.every + " min" : t.every / 60 + " h"}</small><span className={"fus-pill " + (t.st === "run" ? "ok" : t.st === "done" ? "mut" : "bad")}>{t.st === "run" ? "Running" : t.st === "done" ? "Done" : "Stopped"}</span>{t.st === "run" && <button className="fus-ib" title="Stop the test" onClick={() => loadTests(t.id)}><I n="stop" s={13} /></button>}</div>
+              <div className="fus-run-bar"><i style={{ width: (t.log.length / Math.max(1, t.steps.length)) * 100 + "%" }} /></div>
+              <div className="fus-run-l">{t.log.map((r) => <span key={r.i} className={r.st} title={r.why}>{r.st === "sent" ? "✓" : r.st === "skipped" ? "–" : "!"} {typeof r.d === "number" ? "Day " + r.d : r.title || "#" + (r.i + 1)}{r.as ? " · " + (r.as === "text" ? "text" : "template") : ""}</span>)}{t.st === "run" && <span className="next">Next {when(nx)}</span>}</div>
+              {t.log.some((r) => r.st !== "sent") && <small className="fus-why">{t.log.filter((r) => r.st !== "sent").slice(-1)[0].why}</small>}
+              {t.st === "run" && !t.open && <small className="fus-why warn">Window closed on that number — send “Hi” from it so text messages can go.</small>}
+            </div>); })}</div>}
+          {live.length === 0 && tests && !tests.length && <p className="fus-hint">No tests yet.</p>}
+        </div>
+      </div>}
+      {err && <div className="fus-err in"><I n="warn" s={16} />{err}</div>}
+    </div>
+  );
+}
+
 /* ================= Editor ================= */
-function Editor({ init, tpls, convs, me, go, onClose, onSaved }) {
+function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   const [p, setP] = useState(() => ({ ...blankPlan(), ...init, steps: (init.steps || []).map((s) => ({ ...blankStep(s.d), ...s, fb: { tpl: "", lang: "en", ...(s.fb || {}) } })) }));
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [pickQ, setPickQ] = useState(""), [testP, setTestP] = useState(""), [testI, setTestI] = useState(null), [testMsg, setTestMsg] = useState(null);
   const up = (o) => setP((x) => ({ ...x, ...o }));
@@ -160,8 +251,8 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved }) {
 
   return (
     <div className="fus-page fus-ed">
-      <div className="fus-head"><div><button className="fus-back" onClick={onClose}><I n="back" s={16} />All plans</button><h2>{p.id ? "Edit plan" : "Create new plan"}</h2></div>
-        <div className="fus-hacts">{p.id && <span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span>}<button className="fus-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : p.st === "active" ? "Save changes" : "Save draft"}</button>{p.st !== "active" && <button className="fus-btn go" disabled={!!busy} onClick={() => save(true)}><I n="play" s={14} />{busy === "on" ? "Turning on…" : "Save & turn on"}</button>}</div></div>
+      <div className="fus-head"><div><button className="fus-back" onClick={onClose}><I n="back" s={16} />All plans</button></div>
+        <div className="fus-hacts">{p.id && <span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span>}<button className="fus-btn test" disabled={!p.steps.length} title="Dry run (nothing is sent) or a fast real test to your own number" onClick={() => onTest({ ...p, name: p.name || "New plan" })}>🧪 Test plan</button><button className="fus-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : p.st === "active" ? "Save changes" : "Save draft"}</button>{p.st !== "active" && <button className="fus-btn go" disabled={!!busy} onClick={() => save(true)}><I n="play" s={14} />{busy === "on" ? "Turning on…" : "Save & turn on"}</button>}</div></div>
       {err && <div className="fus-err"><I n="warn" s={16} />{err}</div>}
       <div className="fus-ed-grid">
         <div className="fus-set">
@@ -257,7 +348,7 @@ function Templates({ tpls, loaded, loadTpls, go, flash, plans }) {
   const sync = async () => { setBusy(true); try { await loadTpls(true); flash("Synced with Meta ✓"); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
   return (
     <div className="fus-page">
-      <div className="fus-head"><div><h2>Templates</h2><p>Only <b>Approved</b> templates can be sent outside the 24-hour window. Pending ones show here and become usable as soon as Meta approves them.</p></div><div className="fus-hacts"><button className="fus-btn" disabled={busy} onClick={sync}><I n="sync" s={15} />{busy ? "Syncing…" : "Sync from Meta"}</button><button className="fus-btn go" onClick={() => go("templates")}><I n="plus" s={15} />Create template</button></div></div>
+      <div className="fus-head"><div /><div className="fus-hacts"><button className="fus-btn" disabled={busy} onClick={sync}><I n="sync" s={15} />{busy ? "Syncing…" : "Sync from Meta"}</button><button className="fus-btn go" onClick={() => go("templates")}><I n="plus" s={15} />Create template</button></div></div>
       <div className="fus-chips">{[["all", "All"], ["ok", "Approved"], ["wait", "Pending"], ["bad", "Rejected / other"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l} <em>{cnt(k)}</em></button>)}</div>
       {!loaded ? <div className="fus-load"><i className="wbn-spin" />Loading templates…</div> : !list.length ? <div className="fus-empty"><div className="fus-empty-art"><I n="doc" s={30} /></div><b>No templates here</b><p>Create one in Templates — Meta usually reviews it in minutes to a few hours.</p></div> :
         <div className="fus-tgrid">{list.map((t) => { const ti = tinfo(t), [sl, sc] = STATUS_PILL[String(t.status).toUpperCase()] || [t.status, "mut"], u = used[tplKey(t)]; return (
@@ -271,37 +362,45 @@ function Templates({ tpls, loaded, loadTpls, go, flash, plans }) {
   );
 }
 
-/* ================= Audience ================= */
-function Audience({ convs, data, reload, flash }) {
-  const [q, setQ] = useState(""), [f, setF] = useState("all"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(""), [open, setOpen] = useState(""), [busy, setBusy] = useState(false);
+/* ================= Audience (ranked by lead score 1–10) ================= */
+function Audience({ convs, data, me, setConvs, reload, flash }) {
+  const [q, setQ] = useState(""), [f, setF] = useState("all"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(""), [open, setOpen] = useState(""), [busy, setBusy] = useState(false), [sort, setSort] = useState("score");
   const pname = Object.fromEntries(data.plans.map((p) => [p.id, p.name]));
-  const temp = (c) => c.temp || (c.opt === "out" ? "cold" : c.lastIn && Date.now() - c.lastIn < 2 * 864e5 ? "warm" : "cold");
+  const list0 = useMemo(() => (convs || []).filter((c) => c.cnt > 0 || c.opt === "out").map((c) => ({ c, s: scoreOf(c) })), [convs]);
   if (!convs) return <div className="fus-load"><i className="wbn-spin" />Loading chats…</div>;
   const inPlan = (c) => (data.mem[c.p] || []).some((m) => !m[1] && pname[m[0]]);
-  const FIL = [["all", "All"], ["hot", "🔥 Hot"], ["warm", "Warm"], ["cold", "Cold"], ["open", "24h window open"], ["in", "In a plan"], ["out", "Not in a plan"], ["stop", "Opted out"]];
-  const pass = (c, k) => k === "all" || (k === "hot" || k === "warm" || k === "cold" ? temp(c) === k && c.opt !== "out" : k === "open" ? windowLeft(c.lastIn) > 0 : k === "in" ? inPlan(c) : k === "out" ? !inPlan(c) && c.opt !== "out" : c.opt === "out");
-  const list = convs.filter((c) => pass(c, f) && (!q || (c.n + " " + c.p).toLowerCase().includes(q.toLowerCase())));
+  const FIL = [["all", "All"], ["hot", "🔥 Hot 8–10"], ["warm", "🌤 Warm 4–7"], ["cold", "❄️ Cold 1–3"], ["open", "24h open"], ["in", "In a plan"], ["out", "Not in a plan"], ["stop", "Opted out"]];
+  const pass = (x, k) => { const c = x.c; return k === "all" || (k === "hot" || k === "warm" || k === "cold" ? x.s.t === k && c.opt !== "out" : k === "open" ? windowLeft(c.lastIn) > 0 : k === "in" ? inPlan(c) : k === "out" ? !inPlan(c) && c.opt !== "out" : c.opt === "out"); };
+  const cnt = (k) => list0.filter((x) => pass(x, k)).length;
+  const list = list0.filter((x) => pass(x, f) && (!q || (x.c.n + " " + x.c.p).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (sort === "score" ? b.s.n - a.s.n || b.c.t - a.c.t : b.c.t - a.c.t));
+  const tot = Math.max(1, list0.filter((x) => x.c.opt !== "out").length);
   const doPeople = async (d) => { if (!to) { flash("Choose a plan first"); return; } setBusy(true); try { const r = await wb("fu_people", { id: to, do: d, ps: [...sel] }); flash(d === "remove" ? `Removed ${r.n} from “${pname[to]}”` : `Added ${r.n} to “${pname[to]}”${r.skip ? ` · ${r.skip} skipped (opted out)` : ""}`); setSel(new Set()); reload(); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
+  const aiAll = async () => { setBusy(true); flash("AI is reading your recent chats…"); try { const r = await wb("score_all"); setConvs(r.convs); flash(`✓ AI scored ${r.n} chat${r.n === 1 ? "" : "s"}${r.left ? ` · ${r.left} more — press again` : ""}`); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
   return (
     <div className="fus-page">
-      <div className="fus-head"><div><h2>Audience</h2><p>Everyone who chatted with you. Pick people to add to a plan by hand, and open a person to see every follow-up they got.</p></div></div>
-      <div className="fus-bar"><div className="fus-search"><I n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number…" /></div>
-        <div className="fus-chips">{FIL.map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l} <em>{convs.filter((c) => pass(c, k)).length}</em></button>)}</div></div>
+      <div className="fus-segs">
+        {[["hot", "🔥 Hot leads", "Score 8–10 · ready to buy"], ["warm", "🌤 Warm leads", "Score 4–7 · interested"], ["cold", "❄️ Cold leads", "Score 1–3 · not yet"]].map(([k, l, s]) => { const n = cnt(k); return <button key={k} className={"fus-seg2 " + k + (f === k ? " on" : "")} onClick={() => setF(f === k ? "all" : k)}><small>{l}</small><b><Count n={n} /></b><span>{s}</span><div className="fus-bar"><i style={{ width: Math.round((n / tot) * 100) + "%" }} /></div></button>; })}
+        <div className="fus-seg2 ai"><small>✨ AI lead scoring</small><span>Reads each chat and gives a score 1–10 with a reason.</span><button className="fus-b2 main" disabled={busy} onClick={aiAll}>{busy ? "Scoring…" : "Score all with AI"}</button></div>
+      </div>
+      <div className="fus-bar2"><div className="fus-search"><I n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number…" /></div>
+        <div className="fus-chips">{FIL.map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l} <em>{cnt(k)}</em></button>)}</div>
+        <select className="fus-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="score">Rank: best score first</option><option value="recent">Most recent first</option></select></div>
       {sel.size > 0 && <div className="fus-selbar"><b>{sel.size} selected</b><select value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a plan…</option>{data.plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({(ST[p.st] || ST.draft)[0]})</option>)}</select><button className="fus-btn sm go" disabled={busy} onClick={() => doPeople("add")}><I n="plus" s={14} />Add to plan</button><button className="fus-btn sm" disabled={busy} onClick={() => doPeople("remove")}>Remove from plan</button><button className="fus-ib" title="Clear" onClick={() => setSel(new Set())}><I n="x" s={15} /></button></div>}
       <div className="fus-aud">
-        <div className="fus-aud-h"><label className="fus-cb"><input type="checkbox" checked={list.length > 0 && list.every((c) => sel.has(c.p))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((c) => c.p)) : new Set())} /></label><span>Contact</span><span>Score</span><span>24h window</span><span>Plans</span><span>Last message</span></div>
+        <div className="fus-aud-h"><label className="fus-cb"><input type="checkbox" checked={list.length > 0 && list.every((x) => sel.has(x.c.p))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((x) => x.c.p)) : new Set())} /></label><span>#</span><span>Contact</span><span>Lead score</span><span>24h window</span><span>Plans</span><span>Last</span></div>
         {!list.length && <div className="fus-empty sm"><b>Nobody here</b><p>Try another filter.</p></div>}
-        {list.slice(0, 400).map((c) => { const left = windowLeft(c.lastIn), mem = (data.mem[c.p] || []).filter((m) => pname[m[0]]), hist = open === c.p ? data.log.filter((e) => e.p === c.p) : []; return (
+        {list.slice(0, 400).map(({ c, s }, i) => { const left = windowLeft(c.lastIn), mem = (data.mem[c.p] || []).filter((m) => pname[m[0]]), hist = open === c.p ? data.log.filter((e) => e.p === c.p) : []; return (
           <div key={c.p} className={"fus-arow" + (open === c.p ? " open" : "")}>
             <div className="fus-arow-m" onClick={() => setOpen(open === c.p ? "" : c.p)}>
-              <label className="fus-cb" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(c.p)} onChange={() => setSel((s) => { const n = new Set(s); n.has(c.p) ? n.delete(c.p) : n.add(c.p); return n; })} /></label>
+              <label className="fus-cb" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(c.p)} onChange={() => setSel((x) => { const n = new Set(x); n.has(c.p) ? n.delete(c.p) : n.add(c.p); return n; })} /></label>
+              <span className={"fus-rank" + (sort === "score" && i < 3 ? " top" + (i + 1) : "")}>{i + 1}</span>
               <span className="fus-who"><span className="fus-av" style={{ background: colorOf(c.p) }}>{initials(c.n, c.p)}</span><span><b>{c.n || fmtPhone(c.p)}</b><small>{fmtPhone(c.p)}</small></span></span>
-              <span>{c.opt === "out" ? <span className="fus-pill bad">Opted out</span> : <span className={"fus-temp " + temp(c)}>{temp(c)}</span>}</span>
+              <span className="fus-scw" title={s.why}>{c.opt === "out" ? <span className="fus-pill bad">Opted out</span> : <><b className={"fus-scn " + s.t}>{s.n}</b><span className={"fus-s10 " + s.t}>{Array.from({ length: 10 }, (_, k) => <i key={k} className={k < s.n ? "on" : ""} />)}</span><small>{s.by === "ai" ? "AI" : s.by === "team" ? "Team" : "Activity"}</small></>}</span>
               <span className={left ? "fus-open" : "fus-closed"}>{left ? "Open · " + fmtLeft(left) : "Closed — templates only"}</span>
               <span className="fus-pp">{mem.length ? mem.map((m) => <em key={m[0]} className={m[1] ? "x" : ""} title={m[1] || "Active"}>{pname[m[0]]}{m[1] ? " · " + m[1] : ""}</em>) : <small>—</small>}</span>
               <span className="fus-lt">{listTime(c.t)}</span>
             </div>
-            {open === c.p && <div className="fus-hist">{hist.length ? hist.slice(0, 30).map((e) => <div key={e.id}><span className={"fus-dot " + e.st} /><b>{e.pn}</b><span>{e.day ? (typeof e.day === "number" ? "Day " + e.day : e.day) : ""}</span><span className={"fus-res " + e.st}>{e.st}{e.as === "text" ? " · text" : e.as === "tpl" ? " · template" : ""}</span><small>{e.why}</small><time>{when(e.t * 1000)}</time></div>) : <p className="fus-hint">No follow-ups sent to this person yet.</p>}</div>}
+            {open === c.p && <div className="fus-hist"><p className="fus-why2">Score {s.n}/10 · {TEMP_L[s.t] || ""} — {s.why || "from activity"}</p>{hist.length ? hist.slice(0, 30).map((e) => <div key={e.id}><span className={"fus-dot " + e.st} /><b>{e.pn}</b><span>{e.day ? (typeof e.day === "number" ? "Day " + e.day : e.day) : ""}</span><span className={"fus-res " + e.st}>{e.st}{e.as === "text" ? " · text" : e.as === "tpl" ? " · template" : ""}</span><small>{e.why}</small><time>{when(e.t * 1000)}</time></div>) : <p className="fus-hint">No follow-ups sent to this person yet.</p>}</div>}
           </div>); })}
       </div>
     </div>
@@ -317,7 +416,7 @@ function Reports({ data, reload, flash }) {
   const retry = async (e) => { setBusy(e.id); try { await wb("fu_retry", { log: e.id }); flash("Sent ✓"); reload(); } catch (x) { flash("⚠ " + x.message); } setBusy(""); };
   return (
     <div className="fus-page">
-      <div className="fus-head"><div><h2>Reports</h2><p>Every follow-up message and what happened to it. Failed and skipped ones can be sent again.</p></div><button className="fus-btn" onClick={reload}><I n="sync" s={15} />Refresh</button></div>
+      <div className="fus-head"><div /><button className="fus-btn" onClick={reload}><I n="sync" s={15} />Refresh</button></div>
       <div className="fus-stats five">{[["Sent", c("sent"), "send", "g"], ["Skipped", c("skipped"), "clock", "a"], ["Failed", c("failed"), "warn", "r"], ["Stopped (reply / done)", c("stopped") - optOut, "stop", "b"], ["Opted out", optOut, "x", "m"]].map(([l, v, ic, cl]) => <div key={l} className={"fus-stat " + cl}><span><I n={ic} s={17} /></span><div><b>{v}</b><small>{l}</small></div></div>)}</div>
       {data.plans.length > 0 && <div className="fus-table"><div className="fus-tr h"><span>Plan</span><span>Status</span><span>In plan</span><span>Sent</span><span>Skipped</span><span>Failed</span><span>Stopped</span><span>Finished</span></div>
         {data.plans.map((p) => <div key={p.id} className="fus-tr"><span><b>{p.name}</b><small>{planLine(p)}</small></span><span><span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span></span><span>{p.sum.live}</span><span>{p.sum.sent}</span><span>{p.sum.skip}</span><span className={p.sum.fail ? "bad" : ""}>{p.sum.fail}</span><span title={Object.entries(p.sum.why).map(([k, v]) => k + ": " + v).join(", ")}>{p.sum.stop}</span><span>{p.sum.fin}</span></div>)}</div>}

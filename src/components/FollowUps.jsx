@@ -1,6 +1,7 @@
 // LaunchBuilder v109 — FollowUps.jsx (every lead you need to call back: overdue · today · upcoming · done)
 import { useMemo, useState, useRef, useEffect } from "react";
 import { Icon } from "./icons.jsx";
+import { openWaChat } from "./WaMini.jsx";
 import { fuState, fuLabel, FU_QUICK, toLocalInput, ago, voiceSave, voiceUrl, voiceDelete, openWhatsApp } from "../lib.js";
 
 const pickK = (d, re) => { const k = Object.keys(d || {}).find((x) => re.test(x)); return k ? d[k] : ""; };
@@ -10,8 +11,10 @@ const waLink = (p, msg) => { let d = String(p || "").replace(/\D/g, ""); if (d.l
 
 /* set / change a follow-up — used here and on pipeline cards */
 /* v160: "Open WhatsApp" — WhatsApp Web in a window docked beside Crecapo; the small arrow chooses how chats open */
+/* v244: ⚡ — put this number on a WhatsApp follow-up plan (opens the small WhatsApp window with the plans) */
+export const AutoBtn = ({ ph, n }) => <button className="fu-ib fu-auto" title="WhatsApp automation for this number" onClick={() => openWaChat({ p: ph, n: String(n || ""), auto: true })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg></button>;
 export function WaButton() {
-  return <div className="wa-btn"><button className="wa-main" onClick={() => openWhatsApp("")} title="Opens WhatsApp Web next to Crecapo — scan the QR code once, then chat while you work"><Icon n="whatsapp" s={17} /> Open WhatsApp</button></div>;
+  return <div className="wa-btn"><button className="wa-main" onClick={() => openWaChat({})} title="Opens your WhatsApp inbox in a small window right here"><Icon n="whatsapp" s={17} /> Open WhatsApp</button></div>;
 }
 export function FuModal({ lead, onSave, onClose, onVoice }) {
   const [at, setAt] = useState(lead.fu && lead.fu.at ? lead.fu.at : FU_QUICK[2][1]()), [note, setNote] = useState((lead.fu && lead.fu.note) || "");
@@ -117,7 +120,8 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
     <div key={"n" + l.id} className="fu-row nodate"><span className="fu-when nodate"><Icon n="clock" s={14} />No date</span>
       <div className="fu-who"><b>{nameOf(l)}</b><small>{l.form || "Lead"}{ph ? " · " + hideP(ph) : ""} · added {ago(l.ts)}</small></div>
       <div className="fu-acts">
-        {waLink(ph) && <a className="fu-wa" href={waLink(ph, `Hi ${String(nameOf(l)).split(" ")[0]}, `)} target="_blank" rel="noopener" title="WhatsApp"><Icon n="whatsapp" s={16} /></a>}
+        {waLink(ph) && <a className="fu-wa" href={waLink(ph, `Hi ${String(nameOf(l)).split(" ")[0]}, `)} data-name={String(nameOf(l))} target="_blank" rel="noopener" title="Chat on WhatsApp (opens here)"><Icon n="whatsapp" s={16} /></a>}
+        {waLink(ph) && <AutoBtn ph={ph} n={nameOf(l)} />}
         {ph && <a className="fu-ib" href={"tel:" + String(ph).replace(/\s/g, "")} title="Call"><Icon n="phone" s={15} /></a>}
         <button className={"fu-ib fu-mic" + ((l.voice || []).length ? " on" : "")} title="Voice notes" onClick={() => setVn(l)}><Icon n="mic" s={15} />{(l.voice || []).length ? <em>{l.voice.length}</em> : null}</button>
         <button className="fu-done" onClick={() => setMd(l)}><Icon n="clock" s={15} /> Set date</button>
@@ -129,7 +133,8 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
         <span className={"fu-when " + state}><Icon n="clock" s={14} />{fuLabel(l.fu.at, now)}</span>
         <div className="fu-who"><b>{nameOf(l)}</b><small>{l.form || "Lead"}{ph ? " · " + hideP(ph) : ""} · added {ago(l.ts)}</small>{l.fu.note && <p>{l.fu.note}</p>}</div>
         <div className="fu-acts">
-          {waLink(ph) && <a className="fu-wa" href={waLink(ph, msg)} target="_blank" rel="noopener" title="WhatsApp"><Icon n="whatsapp" s={16} /></a>}
+          {waLink(ph) && <a className="fu-wa" href={waLink(ph, msg)} data-name={String(nameOf(l))} target="_blank" rel="noopener" title="Chat on WhatsApp (opens here)"><Icon n="whatsapp" s={16} /></a>}
+          {waLink(ph) && <AutoBtn ph={ph} n={nameOf(l)} />}
           {ph && <a className="fu-ib" href={"tel:" + String(ph).replace(/\s/g, "")} title="Call"><Icon n="phone" s={15} /></a>}
           <div className="fu-snz"><button className="fu-ib" title="Later">+1 day</button>
             <div className="fu-snm">{[["+1 hour", 36e5], ["+1 day", 864e5], ["+3 days", 3 * 864e5], ["+1 week", 7 * 864e5]].map(([l2, ms]) => <button key={l2} onClick={() => snooze(l, ms)}>{l2}</button>)}</div></div>

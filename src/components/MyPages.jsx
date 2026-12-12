@@ -494,7 +494,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [filter, setFilter] = useState("All"), [menu, setMenu] = useState(null), [kind, setKind] = useState(() => (kind0 && kind0.k) || "all");
   useEffect(() => { if (kind0 && kind0.k) setKind(kind0.k); }, [kind0]);
-  useEffect(() => { if (kind === "drafts" && !drafts.length) setKind("all"); }, [drafts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v244: the Drafts tab always stays (with 0 and an empty note) */
   const act = (fn, p) => () => { setMenu(null); fn(p); };
   const nWeb = projects.filter((p) => p.type === "website").length, nLand = projects.length - nWeb;
   const nDom = projects.filter((p) => domainState(p, subs) === "connected").length;
@@ -558,7 +558,9 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
       {selOn && <div className="pj-selbar"><label className="pj-selall"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(shown.map((p) => p.id)))} /><i className={"pj-cb" + (allSel ? " on" : sel.size ? " some" : "")}>{allSel ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg> : sel.size ? <b /> : null}</i><span>{allSel ? "All selected" : "Select all"} <em>({shown.length})</em></span></label>
         <b>{sel.size} selected</b><div className="grow" />
         <button className="pj-seldel" disabled={!sel.size} onClick={delSel}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>{isDraftList ? "Delete for good" : "Delete (to Drafts)"}{sel.size ? ` · ${sel.size}` : ""}</button></div>}
-      {!shown.length ? (
+      {!shown.length && isDraftList && !query ? (
+        <div className="empty pj-dempty"><span className="pj-dempty-i">📝</span><b>Nothing in Drafts</b><p className="mut">Deleted projects come here first and stay for 30 days — you can save them back any time.</p></div>
+      ) : !shown.length ? (
         <div className="empty"><b>{typed.length ? "Nothing matches" : mode === "website" ? "No websites yet" : mode === "landing" ? "No landing pages yet" : "Nothing here yet"}</b><p className="mut">Create one from a template, with AI, or import an existing HTML file.</p>
           <button className="pri" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ Create new</button> <button onClick={onImport}>Import HTML</button>{onRestore && !typed.length && <> <button className="pj-restore big" onClick={onRestore}>↺ My projects are missing — bring them back</button></>}</div>
       ) : (
@@ -618,7 +620,7 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
     <div onClick={() => setMenu(null)}>
       <div className="top"><div><h1>{mode === "website" ? "Websites" : mode === "landing" ? "Landing Pages" : "All projects"}</h1><p className="mut">{mode === "website" ? "Multi-page sites with a shared menu." : mode === "landing" ? "Single pages built to convert — offers, events, sign-ups." : "Every website and landing page you've built."}</p></div>
         {mode !== "all" && <button className="pri big" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ New {mode === "website" ? "website" : mode === "landing" ? "landing page" : "project"}</button>}
-      {mode === "all" && <div className="pj-kinds">{[["all", "All projects", projects.length, "layers"], ["website", "Websites", nWeb, "globe"], ["landing", "Landing pages", nLand, "pages"], ["domain", "With domain", nDom, "link"], ...(drafts.length ? [["drafts", "Drafts", drafts.length, "pen"]] : [])].map(([k, l, n, ic]) => (
+      {mode === "all" && <div className="pj-kinds">{[["all", "All projects", projects.length, "layers"], ["website", "Websites", nWeb, "globe"], ["landing", "Landing pages", nLand, "pages"], ["domain", "With domain", nDom, "link"], ["drafts", "Drafts", drafts.length, "pen"]].map(([k, l, n, ic]) => (
         <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><Icon n={ic} s={16} /><b>{l}</b><em>{n}</em></button>))}</div>}</div>
       {shown.length > limit && <div ref={more} className="pc-more">Loading more projects…</div>}
       {list}
