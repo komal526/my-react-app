@@ -2,7 +2,7 @@
 export const ROUTES = { pages: "dashboard", studio: "ai-studio", projects: "projects", templates: "all-templates", leads: "leads", finder: "lead-finder", followups: "follow-ups", whatsapp: "whatsapp", forms: "forms", calendar: "calendar", lms: "courses", domains: "domains", integrations: "integrations", analytics: "analytics", pixels: "tracking-pixels", settings: "settings", admin: "manage" };   /* v232: the admin panel lives at /manage — /admin is the "set up your own builder" page */
 const SLUG2V = Object.fromEntries(Object.entries(ROUTES).map(([v, s]) => [s, v]));
 /* v213: WhatsApp has its own sub-pages: /whatsapp (dashboard), /whatsapp/inbox, /whatsapp/templates … */
-export const WA_TABS = ["inbox", "flows", "templates", "campaigns", "ai-agent", "connect"];
+export const WA_TABS = ["inbox", "flows", "templates", "campaigns", "follow-ups", "ai-agent", "connect"];
 const SECT = new RegExp("/(" + Object.values(ROUTES).join("|") + ")(?:/(?:" + WA_TABS.join("|") + "))?/?$");
 export const waTabFromUrl = () => { const m = (location.pathname + " " + location.hash).match(new RegExp("/whatsapp/(" + WA_TABS.join("|") + ")\\b")); return m ? m[1] : "dashboard"; };
 /* the app's own folder, without the section name ("/forms" → "/") — use it to build preview / form / booking links */

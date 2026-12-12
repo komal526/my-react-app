@@ -26,7 +26,7 @@ function Modal({ title, children, onClose, onOk, ok = "Save", okOff, icon, sub, 
 }
 
 
-export default function Pipeline({ user, leads, update, forms = [], onOpen, toolbar = null, onBack = null }) {
+export default function Pipeline({ user, leads, update, forms = [], onOpen, toolbar = null, onBack = null, views = null, exportBtn = null }) {
   const E = user.email;
   const [pipes, setPipes] = useState(() => loadPipes(E));
   const [pid, setPid] = useState(() => localStorage.getItem("lb_pipe_cur") || "default");
@@ -138,10 +138,10 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
               {!pipe.def && <button onClick={makeDefault}>Set as default</button>}
               {!pipe.def ? <button className="red" onClick={delPipe}>Delete pipeline</button> : <span className="mut sm">The default pipeline can't be deleted.</span>}
             </div>}</div>
-          <span className="pl-src">{pipe.forms && pipe.forms.length ? "Forms: " + pipe.forms.join(", ") : pipe.def ? "All other forms" : "No forms linked yet"}</span>
+          <span className="pl-src" title={pipe.forms && pipe.forms.length ? pipe.forms.join(", ") : ""}>{pipe.forms && pipe.forms.length ? "Forms: " + pipe.forms.join(", ") : pipe.def ? "All other forms" : "No forms linked yet"}</span>
         </div>
-        {toolbar && <div className="pl-mid">{toolbar}</div>}
         <div className="pl-right">
+          {toolbar}
           <div className="pl-seg"><button className={mode === "board" ? "on" : ""} onClick={() => setMode("board")}><Icon n="grid" s={14} /> Board</button><button className={mode === "list" ? "on" : ""} onClick={() => setMode("list")}><Icon n="pages" s={14} /> List</button></div>
           <button className="pri pl-add" onClick={() => setMd({ k: "lead", lead: { priority: "Medium", stage: pipe.stages[0].id } })}>＋ Add lead</button>
         </div>
@@ -154,8 +154,9 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
         <label className="pl-f"><span>Priority:</span><select value={fPri} onChange={(e) => setFPri(e.target.value)}><option value="">All priorities</option>{PRI.map((p) => <option key={p}>{p}</option>)}</select></label>
         <label className="pl-f"><span>Source:</span><select value={fSrc} onChange={(e) => setFSrc(e.target.value)}><option value="">All sources</option>{formNames.map((f) => <option key={f}>{f}</option>)}</select></label>
         <label className="pl-f"><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="updated">Recently updated</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select></label>
-        <button className={"pl-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show phone numbers and emails" : "Hide phone numbers and emails"}><Icon n={masked ? "eyeoff" : "eye"} s={14} /> {masked ? "Masked" : "Visible"}</button>
+        <button className={"pl-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show phone numbers and emails" : "Hide phone numbers and emails"}><Icon n={masked ? "eyeoff" : "eye"} s={14} /> <span className="pl-mtx">{masked ? "Masked" : "Visible"}</span></button>
         <span className="pl-count">{list.length} lead{list.length === 1 ? "" : "s"}</span>
+        {(views || exportBtn) && <div className="pl-fend">{views}{exportBtn}</div>}
       </div>
 
       {!pipe.def && !(pipe.forms || []).length && !list.length && <div className="pl-hint">This pipeline has no forms linked yet. Click <b>⋯ → Rename / choose forms</b> to pick which form's leads come here — or add leads by hand with <b>＋ Add lead</b>.</div>}

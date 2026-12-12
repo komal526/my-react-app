@@ -219,6 +219,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 : <button className="wbz-btn wa sm" disabled={cur.opt === "out"} onClick={() => setConv({ fu: "start" }).then(() => flash("Follow-ups started — days count from now"))}>▶ Start follow-ups</button>}
             {cur.fu && cur.fu.er && <p className="wbi-why bad">Last try failed: {cur.fu.er}</p>}
             <PlanBox cur={cur} tpls={tpls} loadTpls={loadTpls} go={go} onConv={(c) => setConvs((m) => ({ ...m, [c.p]: c }))} flash={flash} />
+            <button className="wbi-fus" onClick={() => go("follow-ups")}>⚡ Follow-up Studio — plans for many chats →</button>
           </div>
           <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
             <div className={"wbi-tbtns seg t-" + (tempOf(cur) || "none")}><i className="wbi-thumb" />{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>

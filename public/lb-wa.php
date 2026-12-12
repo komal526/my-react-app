@@ -624,6 +624,228 @@ function wb_var($src, $r) {
   return isset($src['v']) ? (string)$src['v'] : '';
 }
 /* sends the next people of running campaigns in small batches; stops after $secs seconds. Only one runs at a time. */
+/* ================= v243: WhatsApp Follow-up Studio =================
+   Plans live in fu-plans.json. Each plan has its own runs file (who is in it, which steps went out).
+   A plan is either a "seq" (day 1, day 3, day 7… counted from when the lead joins) or a "cal" (fixed dates:
+   once / daily / weekly / monthly). The cron (wb_tick) sends what is due. Nothing is ever sent twice: every
+   step is claimed in the runs file before it goes out. */
+function wb_fu_file() { return wb_dir() . '/fu-plans.json'; }
+function wb_fu_plans() { return jread(wb_fu_file(), array()); }
+function wb_fu_rfile($id) { return wb_dir() . '/fu-runs/' . preg_replace('/[^a-z0-9]/', '', $id) . '.json'; }
+function wb_fu_runs($id) { return jread(wb_fu_rfile($id), array()); }
+function wb_fu_runmut($id, $fn) { $f = wb_fu_rfile($id); if (!is_dir(dirname($f))) @mkdir(dirname($f), 0775, true); return jmutate($f, array(), $fn); }
+function wb_fu_log($e) {
+  $e['id'] = isset($e['id']) ? $e['id'] : substr(bin2hex(random_bytes(6)), 0, 10); $e['t'] = time();
+  jmutate(wb_dir() . '/fu-log.json', array(), function (&$a) use ($e) { $a[] = $e; if (count($a) > 3000) $a = array_slice($a, -2500); });
+  return $e['id'];
+}
+function wb_fu_tz($pl) { try { return new DateTimeZone(isset($pl['tz']) && $pl['tz'] !== '' ? $pl['tz'] : 'Asia/Kolkata'); } catch (Exception $e) { return new DateTimeZone('Asia/Kolkata'); } }
+/* the moment (ms) of "date + send time" in the plan's time zone */
+function wb_fu_at($pl, $ymd) {
+  $hm = preg_match('/^(\d{1,2}):(\d{2})$/', isset($pl['at']) ? $pl['at'] : '', $m) ? sprintf('%02d:%02d', min(23, (int)$m[1]), min(59, (int)$m[2])) : '10:00';
+  try { $d = new DateTime($ymd . ' ' . $hm . ':00', wb_fu_tz($pl)); return $d->getTimestamp() * 1000; } catch (Exception $e) { return 0; }
+}
+function wb_fu_ymd($pl, $ms) { $d = new DateTime('@' . (int)floor($ms / 1000)); $d->setTimezone(wb_fu_tz($pl)); return $d->format('Y-m-d'); }
+function wb_fu_addd($ymd, $n) { $d = new DateTime($ymd . ' 12:00:00', new DateTimeZone('UTC')); if ($n) $d->modify(($n > 0 ? '+' : '') . (int)$n . ' day'); return $d->format('Y-m-d'); }
+function wb_fu_temp($cv, $now) { return !empty($cv['temp']) && $cv['opt'] !== 'out' && isset($cv['tempT']) && $cv['tempT'] * 1000 > $now - 14 * 864e5 ? $cv['temp'] : wb_temp_rule($cv, $now); }
+/* is this chat in the plan's audience? */
+function wb_fu_who($pl, $p, $cv, $now) {
+  $w = isset($pl['who']) ? $pl['who'] : 'new';
+  if ($w === 'pick') return in_array((string)$p, isset($pl['picks']) ? $pl['picks'] : array(), true);
+  if ($w === 'new') return isset($cv['c0']) && $cv['c0'] >= (isset($pl['act']) ? $pl['act'] : 0);
+  if ($w === 'hot' || $w === 'warm' || $w === 'cold') return wb_fu_temp($cv, $now) === $w;
+  if ($w === 'leads') return !empty($cv['lead']) || !empty($cv['leadSaved']) || in_array(wb_fu_temp($cv, $now), array('hot', 'warm'), true);
+  return true;   /* all */
+}
+/* why we must stop for this person (empty = keep going) */
+function wb_fu_stopwhy($pl, $run, $cv) {
+  if (!$cv) return 'Chat deleted';
+  if ($cv['opt'] === 'out') return 'Opted out (sent STOP)';
+  if (!empty($pl['stopConv']) && !empty($cv['done'])) return 'Converted';
+  if (!empty($pl['stopReply']) && !empty($run['s1']) && (int)$cv['lastIn'] > (int)$run['s1'] + 1500) return 'Replied';
+  return '';
+}
+function wb_fu_fill($s, $cv, $p) {
+  $n = trim((string)(isset($cv['n']) ? $cv['n'] : '')); $first = trim(preg_replace('/\s.*/u', '', $n));
+  return strtr((string)$s, array('{{name}}' => $first !== '' ? $first : 'there', '{{first_name}}' => $first !== '' ? $first : 'there', '{{full_name}}' => $n !== '' ? $n : 'there', '{{phone}}' => '+' . $p));
+}
+/* send one step to one chat. Returns [status, why, wamid, sentAs]. status: sent | skipped | failed | retry */
+function wb_fu_send($pl, $st, $p, $cv) {
+  $now = wb_ms(); $open = $cv && (int)$cv['lastIn'] > $now - (24 * 3600 - 300) * 1000;
+  $useTpl = null;
+  if ($st['type'] === 'text') {
+    if ($open) {
+      $tx = trim(wb_fu_fill($st['text'], $cv, $p)); if ($tx === '') return array('skipped', 'The message is empty', '', 'text');
+      list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), 'follow-up');
+      return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text');
+    }
+    if (empty($st['fb']['tpl'])) return array('skipped', 'Outside the 24-hour window — WhatsApp only allows an approved template here. Add a backup template to this day.', '', 'text');
+    $useTpl = array('tpl' => $st['fb']['tpl'], 'lang' => $st['fb']['lang'], 'vars' => array('{{name}}'));
+  } else $useTpl = array('tpl' => $st['tpl'], 'lang' => $st['lang'], 'vars' => isset($st['vars']) ? $st['vars'] : array());
+  $info = wb_tpl_vars($useTpl['tpl'], $useTpl['lang'] ?: 'en');
+  if (!$info) return array('skipped', 'Template “' . $useTpl['tpl'] . '” was not found — sync Templates', '', 'tpl');
+  if (!$info['ok']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” is not approved by Meta yet', '', 'tpl');
+  if ($info['media']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” needs a picture/video header — pick a text template', '', 'tpl');
+  $body = array(); for ($k = 0; $k < $info['vars']; $k++) { $v = trim(wb_fu_fill(isset($useTpl['vars'][$k]) && $useTpl['vars'][$k] !== '' ? $useTpl['vars'][$k] : ($k === 0 ? '{{name}}' : '-'), $cv, $p)); $body[] = $v !== '' ? $v : '-'; }
+  list($w, $err) = wb_deliver($p, 'template', array('name' => $useTpl['tpl'], 'lang' => $useTpl['lang'] ?: 'en', 'body' => $body), 'follow-up');
+  return $err === '' ? array('sent', '', $w, 'tpl') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'tpl');
+}
+function wb_fu_temperr($e) { return (bool)preg_match('/timed? ?out|temporar|try again|rate limit|too many|131000|131016|130429|HTTP 5\d\d|couldn.t reach|connection/i', (string)$e); }
+/* the list of [key, step, dueMs] for one person in a "seq" plan */
+function wb_fu_seqdue($pl, $run) {
+  $o = array(); $a = (int)$run['a']; $d0 = wb_fu_ymd($pl, $a);
+  foreach ($pl['steps'] as $st) { $day = max(1, (int)$st['d']); $due = wb_fu_at($pl, wb_fu_addd($d0, $day - 1)); if ($due < $a) $due = $a; $o[] = array($st['id'], $st, $due); }
+  usort($o, function ($x, $y) { return $x[2] - $y[2]; }); return $o;
+}
+/* which step a "cal" plan sends on this date (null = none) */
+function wb_fu_calstep($pl, $ymd) {
+  $r = isset($pl['rep']) ? $pl['rep'] : 'monthly'; $ts = strtotime($ymd . ' 12:00:00 UTC');
+  if ($r === 'daily') { $n = count($pl['steps']); if (!$n) return null; $i = (int)round(($ts - strtotime($pl['start'] . ' 12:00:00 UTC')) / 86400); return $i >= 0 ? $pl['steps'][$i % $n] : null; }
+  foreach ($pl['steps'] as $st) {
+    if ($r === 'once' && (string)$st['d'] === $ymd) return $st;
+    if ($r === 'weekly' && (int)$st['d'] === (int)gmdate('w', $ts)) return $st;
+    if ($r === 'monthly') { $last = (int)gmdate('t', $ts); $want = min((int)$st['d'], $last); if ($want === (int)gmdate('j', $ts)) return $st; }
+  }
+  return null;
+}
+function wb_fu_cap($id, $cap, $add = 0) {
+  return jmutate(wb_dir() . '/fu-cap.json', array(), function (&$a) use ($id, $cap, $add) { $d = gmdate('Y-m-d'); foreach ($a as $k => $v) if ($v[0] !== $d) unset($a[$k]); $n = isset($a[$id]) ? $a[$id][1] : 0; if ($add) { $a[$id] = array($d, $n + $add); return $n + $add; } return $n; });
+}
+/* claim → send → record, for one person + one step. Returns the status. */
+function wb_fu_do($pl, $key, $st, $p, $cv, $day, $force = false) {
+  $id = $pl['id']; $now = wb_ms();
+  $ok = wb_fu_runmut($id, function (&$R) use ($p, $key, $now, $force) {
+    if (!isset($R[$p])) $R[$p] = array('a' => $now, 'done' => array(), 'x' => '');
+    $cur = isset($R[$p]['done'][$key]) ? $R[$p]['done'][$key] : null;
+    if ($cur && !$force && !($cur[0] === 'retry' && (isset($cur[5]) ? $cur[5] : 0) <= $now)) return false;
+    if ($cur && $cur[0] === 'sending') return false;
+    $R[$p]['done'][$key] = array('sending', time(), '', '', $cur ? (int)$cur[4] : 0, 0); return true;
+  });
+  if ($ok !== true) return '';
+  list($s, $why, $w, $as) = wb_fu_send($pl, $st, $p, $cv);
+  $tries = 0;
+  wb_fu_runmut($id, function (&$R) use ($p, $key, $s, $why, $w, &$tries, $now) {
+    $tries = (int)$R[$p]['done'][$key][4] + ($s === 'retry' ? 1 : 0);
+    if ($s === 'retry' && $tries >= 3) $s = 'failed';
+    $R[$p]['done'][$key] = array($s, time(), $w, mb_substr($why, 0, 220), $tries, $s === 'retry' ? $now + $tries * 600000 : 0);
+    if ($s === 'sent' && empty($R[$p]['s1'])) $R[$p]['s1'] = $now;
+  });
+  if ($s === 'retry' && $tries >= 3) $s = 'failed';
+  wb_fu_log(array('plan' => $id, 'pn' => $pl['name'], 'p' => $p, 'n' => $cv ? $cv['n'] : '', 'k' => $key, 'day' => $day, 'as' => $as, 'st' => $s, 'why' => mb_substr($why, 0, 220), 'w' => $w, 'try' => $tries));
+  if ($s === 'sent') { wb_stat('fu'); if (!empty($pl['cap'])) wb_fu_cap($id, $pl['cap'], 1); }
+  return $s;
+}
+function wb_fu_tick($end) {
+  $c = wb_cfg(); if (empty($c['phone_id'])) return 0;
+  $plans = wb_fu_plans(); if (!$plans) return 0;
+  $now = wb_ms(); $sent = 0; $convs = null;
+  foreach ($plans as $pl) {
+    if ($pl['st'] !== 'active' || !$pl['steps'] || microtime(true) > $end || $sent >= 40) continue;
+    $today = wb_fu_ymd($pl, $now);
+    if ($pl['start'] !== '' && $today < $pl['start']) continue;
+    $ended = $pl['end'] !== '' && $today > $pl['end'];
+    if ($ended) { jmutate(wb_fu_file(), array(), function (&$a) use ($pl) { if (isset($a[$pl['id']]) && $a[$pl['id']]['st'] === 'active') { $a[$pl['id']]['st'] = 'ended'; $a[$pl['id']]['upd'] = wb_ms(); } }); continue; }
+    if ($convs === null) $convs = wb_convs();
+    $runs = wb_fu_runs($pl['id']);
+    $capLeft = !empty($pl['cap']) ? max(0, (int)$pl['cap'] - wb_fu_cap($pl['id'], $pl['cap'])) : 1e9;
+    if ($pl['kind'] === 'seq') {
+      /* 1) let new people in */
+      $add = array(); foreach ($convs as $p => $cv) if (!isset($runs[$p]) && $cv['opt'] !== 'out' && wb_fu_who($pl, $p, $cv, $now) && !(!empty($pl['stopConv']) && !empty($cv['done']))) $add[] = (string)$p;
+      if ($add) { $runs = wb_fu_runmut($pl['id'], function (&$R) use ($add, $now) { foreach ($add as $p) if (!isset($R[$p])) $R[$p] = array('a' => $now, 'done' => array(), 'x' => ''); return $R; }); }
+      /* 2) send what is due — one step per person per run, in order */
+      foreach ($runs as $p => $run) {
+        if (microtime(true) > $end || $sent >= 40 || $capLeft <= 0) break;
+        if (!empty($run['x'])) continue;
+        $cv = isset($convs[$p]) ? $convs[$p] : null; $why = wb_fu_stopwhy($pl, $run, $cv);
+        if ($why !== '') { wb_fu_runmut($pl['id'], function (&$R) use ($p, $why) { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = $why; $R[$p]['xt'] = time(); } }); wb_fu_log(array('plan' => $pl['id'], 'pn' => $pl['name'], 'p' => (string)$p, 'n' => $cv ? $cv['n'] : '', 'st' => 'stopped', 'why' => $why)); continue; }
+        $left = 0;
+        foreach (wb_fu_seqdue($pl, $run) as $q) {
+          list($key, $st, $due) = $q; $cur = isset($run['done'][$key]) ? $run['done'][$key] : null;
+          if ($cur && $cur[0] === 'retry' && $cur[5] > $now) { $left++; break; }   /* waiting to try again */
+          if ($cur && $cur[0] !== 'retry') continue;
+          $left++; if ($due > $now) break;
+          $r = wb_fu_do($pl, $key, $st, (string)$p, $cv, (int)$st['d']);
+          if ($r === 'sent') { $sent++; $capLeft--; usleep(40000); }
+          break;
+        }
+        if (!$left) wb_fu_runmut($pl['id'], function (&$R) use ($p) { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = 'Finished'; $R[$p]['xt'] = time(); } });
+      }
+    } else {
+      /* calendar: today's step goes to everyone in the audience once the send time has passed */
+      $st = wb_fu_calstep($pl, $today); if (!$st || $now < wb_fu_at($pl, $today)) continue;
+      $key = $today . '|' . $st['id'];
+      foreach ($convs as $p => $cv) {
+        if (microtime(true) > $end || $sent >= 40 || $capLeft <= 0) break;
+        $p = (string)$p; $run = isset($runs[$p]) ? $runs[$p] : null;
+        if ($run && !empty($run['x'])) continue;
+        if (!$run && !wb_fu_who($pl, $p, $cv, $now)) continue;
+        if ($run && isset($run['done'][$key]) && !($run['done'][$key][0] === 'retry' && $run['done'][$key][5] <= $now)) continue;
+        $why = wb_fu_stopwhy($pl, $run ? $run : array(), $cv);
+        if ($why !== '') { if ($run) { wb_fu_runmut($pl['id'], function (&$R) use ($p, $why) { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = $why; $R[$p]['xt'] = time(); } }); wb_fu_log(array('plan' => $pl['id'], 'pn' => $pl['name'], 'p' => $p, 'n' => $cv['n'], 'st' => 'stopped', 'why' => $why)); } continue; }
+        $r = wb_fu_do($pl, $key, $st, $p, $cv, $today);
+        if ($r === 'sent') { $sent++; $capLeft--; usleep(40000); }
+      }
+      if ($pl['rep'] === 'once') { $more = false; foreach ($pl['steps'] as $s2) if ((string)$s2['d'] > $today) $more = true; if (!$more && $sent < 40 && microtime(true) < $end) jmutate(wb_fu_file(), array(), function (&$a) use ($pl) { if (isset($a[$pl['id']]) && $a[$pl['id']]['st'] === 'active') { $a[$pl['id']]['st'] = 'ended'; $a[$pl['id']]['upd'] = wb_ms(); } }); }
+    }
+  }
+  return $sent;
+}
+/* clean a plan coming from the browser */
+function wb_fu_clean($d, $old) {
+  $kind = isset($d['kind']) && $d['kind'] === 'cal' ? 'cal' : 'seq';
+  $rep = isset($d['rep']) && in_array($d['rep'], array('once', 'daily', 'weekly', 'monthly'), true) ? $d['rep'] : 'monthly';
+  $who = isset($d['who']) && in_array($d['who'], array('all', 'new', 'hot', 'warm', 'cold', 'leads', 'pick'), true) ? $d['who'] : 'new';
+  $ymd = function ($v) { $v = (string)$v; return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : ''; };
+  $pl = array(
+    'id' => $old ? $old['id'] : 'f' . substr(bin2hex(random_bytes(6)), 0, 10),
+    'name' => mb_substr(trim((string)(isset($d['name']) ? $d['name'] : '')), 0, 80),
+    'kind' => $kind, 'rep' => $rep, 'who' => $who,
+    'picks' => array_values(array_unique(array_filter(array_map(function ($x) { return preg_replace('/\D/', '', (string)$x); }, array_slice(isset($d['picks']) && is_array($d['picks']) ? $d['picks'] : array(), 0, 5000))))),
+    'start' => $ymd(isset($d['start']) ? $d['start'] : ''), 'end' => $ymd(isset($d['end']) ? $d['end'] : ''),
+    'at' => preg_match('/^\d{1,2}:\d{2}$/', isset($d['at']) ? (string)$d['at'] : '') ? (string)$d['at'] : '10:00',
+    'tz' => in_array(isset($d['tz']) ? $d['tz'] : '', timezone_identifiers_list(), true) ? $d['tz'] : 'Asia/Kolkata',
+    'stopReply' => !empty($d['stopReply']), 'stopConv' => !empty($d['stopConv']),
+    'cap' => max(0, min(100000, (int)(isset($d['cap']) ? $d['cap'] : 0))),
+    'st' => $old ? $old['st'] : 'draft', 'made' => $old ? $old['made'] : wb_ms(), 'upd' => wb_ms(), 'act' => $old && isset($old['act']) ? $old['act'] : 0,
+    'steps' => array(),
+  );
+  if ($pl['name'] === '') fail('Give the plan a name.');
+  if ($pl['start'] === '') $pl['start'] = gmdate('Y-m-d');
+  if ($pl['end'] !== '' && $pl['end'] < $pl['start']) fail('The end date is before the start date.');
+  if ($who === 'pick' && !$pl['picks']) fail('Pick at least one chat for this plan.');
+  foreach (array_slice(isset($d['steps']) && is_array($d['steps']) ? $d['steps'] : array(), 0, 40) as $s) {
+    if (!is_array($s)) continue;
+    $type = isset($s['type']) && $s['type'] === 'text' ? 'text' : 'tpl';
+    $tn = preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($s['tpl']) ? $s['tpl'] : ''))); $lg = preg_replace('/[^A-Za-z_]/', '', (string)(isset($s['lang']) ? $s['lang'] : 'en')) ?: 'en';
+    $fb = isset($s['fb']) && is_array($s['fb']) ? array('tpl' => preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($s['fb']['tpl']) ? $s['fb']['tpl'] : ''))), 'lang' => preg_replace('/[^A-Za-z_]/', '', (string)(isset($s['fb']['lang']) ? $s['fb']['lang'] : 'en')) ?: 'en') : array('tpl' => '', 'lang' => 'en');
+    if ($kind === 'seq') { $dd = (int)(isset($s['d']) ? $s['d'] : 0); if ($dd < 1 || $dd > 366) fail('Each day must be between Day 1 and Day 366.'); }
+    elseif ($rep === 'once') { $dd = $ymd(isset($s['d']) ? $s['d'] : ''); if ($dd === '') fail('Each message needs a date.'); }
+    elseif ($rep === 'weekly') { $dd = max(0, min(6, (int)(isset($s['d']) ? $s['d'] : 1))); }
+    elseif ($rep === 'monthly') { $dd = max(1, min(31, (int)(isset($s['d']) ? $s['d'] : 1))); }
+    else $dd = 0;
+    $tx = mb_substr((string)(isset($s['text']) ? $s['text'] : ''), 0, 4000);
+    if ($type === 'tpl' && $tn === '') fail('Day ' . $dd . ': pick a template (or switch to a custom message).');
+    if ($type === 'text' && trim($tx) === '') fail('Day ' . $dd . ': write the custom message.');
+    $vars = array(); foreach (array_slice(isset($s['vars']) && is_array($s['vars']) ? $s['vars'] : array(), 0, 10) as $v) $vars[] = mb_substr((string)$v, 0, 300);
+    $sid = isset($s['id']) && preg_match('/^[a-z0-9]{4,16}$/', (string)$s['id']) ? (string)$s['id'] : substr(bin2hex(random_bytes(5)), 0, 8);
+    $pl['steps'][] = array('id' => $sid, 'd' => $dd, 'title' => mb_substr(trim((string)(isset($s['title']) ? $s['title'] : '')), 0, 60), 'type' => $type, 'tpl' => $tn, 'lang' => $lg, 'vars' => $vars, 'text' => $tx, 'fb' => $fb);
+  }
+  if (!$pl['steps']) fail('Add at least one message to the schedule.');
+  $ids = array(); foreach ($pl['steps'] as &$s) { while (isset($ids[$s['id']])) $s['id'] = substr(bin2hex(random_bytes(5)), 0, 8); $ids[$s['id']] = 1; } unset($s);
+  if ($kind === 'seq' || $rep === 'monthly' || $rep === 'weekly' || $rep === 'once') usort($pl['steps'], function ($a, $b) { return strcmp(str_pad((string)$a['d'], 10, '0', STR_PAD_LEFT), str_pad((string)$b['d'], 10, '0', STR_PAD_LEFT)); });
+  return $pl;
+}
+/* numbers for the plan cards and the Reports tab */
+function wb_fu_sum($pl, $runs) {
+  $o = array('in' => 0, 'live' => 0, 'fin' => 0, 'stop' => 0, 'sent' => 0, 'fail' => 0, 'skip' => 0, 'wait' => 0, 'next' => 0, 'why' => array());
+  foreach ($runs as $p => $r) {
+    $o['in']++; if (!empty($r['x'])) { if ($r['x'] === 'Finished') $o['fin']++; else { $o['stop']++; $o['why'][$r['x']] = (isset($o['why'][$r['x']]) ? $o['why'][$r['x']] : 0) + 1; } } else $o['live']++;
+    foreach ($r['done'] as $k => $v) { if ($v[0] === 'sent') $o['sent']++; elseif ($v[0] === 'failed') $o['fail']++; elseif ($v[0] === 'skipped') $o['skip']++; elseif ($v[0] === 'retry') $o['wait']++; }
+    if ($pl['kind'] === 'seq' && empty($r['x']) && $pl['st'] === 'active') foreach (wb_fu_seqdue($pl, $r) as $q) if (!isset($r['done'][$q[0]])) { if (!$o['next'] || $q[2] < $o['next']) $o['next'] = $q[2]; break; }
+  }
+  if ($pl['kind'] === 'cal' && $pl['st'] === 'active') { $t = wb_fu_ymd($pl, wb_ms()); for ($i = 0; $i < 400; $i++) { $d = wb_fu_addd($t, $i); if ($pl['end'] !== '' && $d > $pl['end']) break; if ($d < $pl['start']) continue; if (wb_fu_calstep($pl, $d)) { $at = wb_fu_at($pl, $d); if ($at > wb_ms()) { $o['next'] = $at; break; } } } }
+  return $o;
+}
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
   $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
@@ -665,6 +887,7 @@ function wb_tick($secs) {
   }
   if (microtime(true) < $end) $sent += wb_drip_tick($end);
   if (microtime(true) < $end) $sent += wb_plan_tick($end);   /* v242 */
+  if (microtime(true) < $end) $sent += wb_fu_tick($end);   /* v243: Follow-up Studio */
   if (microtime(true) < $end) $sent += wbf_tick($end);   /* v227: flows waiting on a Delay */
   flock($lk, LOCK_UN); fclose($lk);
   return $sent;
@@ -1183,6 +1406,91 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $sc = wb_ai_score($r); $lead = wb_ai_lead($r); if (!$sc) $sc = wb_ai_score($r);
     if ($r === '' && !$lead) fail('The AI returned nothing — check the API key and model.');
     out(array('ok' => true, 'reply' => $r, 'lead' => $lead, 'score' => $sc ? array('t' => $sc[0], 'why' => $sc[1]) : null));
+  }
+  /* ---------- v243: WhatsApp Follow-up Studio ---------- */
+  if ($act === 'wb_fu') {
+    $plans = wb_fu_plans(); $o = array(); $mem = array();
+    foreach ($plans as $pl) { $runs = wb_fu_runs($pl['id']); $pl['sum'] = wb_fu_sum($pl, $runs); $o[] = $pl;
+      foreach ($runs as $p => $r) { $last = ''; foreach ($r['done'] as $v) if ($v[0] === 'sent' && (!$last || $v[1] > $last)) $last = $v[1]; $mem[$p][] = array($pl['id'], empty($r['x']) ? '' : $r['x'], $last ? $last : 0); } }
+    usort($o, function ($a, $b) { return $b['upd'] - $a['upd']; });
+    $log = array_reverse(array_slice(jread(wb_dir() . '/fu-log.json', array()), -400));
+    out(array('ok' => true, 'plans' => $o, 'log' => $log, 'mem' => $mem, 'now' => wb_ms(), 'tz' => 'Asia/Kolkata'));
+  }
+  if ($act === 'wb_fu_save') {
+    $in = isset($d['plan']) && is_array($d['plan']) ? $d['plan'] : array(); $id = isset($in['id']) ? (string)$in['id'] : '';
+    $all = wb_fu_plans(); $old = $id !== '' && isset($all[$id]) ? $all[$id] : null;
+    if ($id !== '' && !$old) fail('This plan was deleted — reload the page.');
+    if (!$old && count($all) >= 60) fail('You can keep up to 60 plans — delete an old one first.');
+    $pl = wb_fu_clean($in, $old); $pl['by'] = $old && isset($old['by']) ? $old['by'] : $who;
+    jmutate(wb_fu_file(), array(), function (&$a) use ($pl) { $a[$pl['id']] = $pl; });
+    $pl['sum'] = wb_fu_sum($pl, wb_fu_runs($pl['id']));
+    out(array('ok' => true, 'plan' => $pl));
+  }
+  if ($act === 'wb_fu_state') {
+    $id = (string)(isset($d['id']) ? $d['id'] : ''); $do = (string)(isset($d['do']) ? $d['do'] : '');
+    $to = array('activate' => 'active', 'resume' => 'active', 'pause' => 'paused', 'stop' => 'stopped'); if (!isset($to[$do])) fail('Unknown action');
+    if ($to[$do] === 'active' && empty($c['phone_id'])) fail('Connect WhatsApp first (WhatsApp → Connect), then turn the plan on.');
+    $pl = jmutate(wb_fu_file(), array(), function (&$a) use ($id, $to, $do) {
+      if (!isset($a[$id])) return null; $a[$id]['st'] = $to[$do]; $a[$id]['upd'] = wb_ms();
+      if ($to[$do] === 'active' && empty($a[$id]['act'])) $a[$id]['act'] = wb_ms();
+      if ($to[$do] === 'active' && $a[$id]['end'] !== '' && $a[$id]['end'] < wb_fu_ymd($a[$id], wb_ms())) return 'ended';
+      return $a[$id];
+    });
+    if ($pl === null) fail('Plan not found.'); if ($pl === 'ended') fail('The end date of this plan has passed — edit the dates first.');
+    if ($to[$do] === 'active') wb_tick(6);
+    $pl = wb_fu_plans(); $pl = $pl[$id]; $pl['sum'] = wb_fu_sum($pl, wb_fu_runs($id));
+    out(array('ok' => true, 'plan' => $pl));
+  }
+  if ($act === 'wb_fu_dup') {
+    $all = wb_fu_plans(); $id = (string)(isset($d['id']) ? $d['id'] : ''); if (!isset($all[$id])) fail('Plan not found.');
+    $n = $all[$id]; $n['id'] = 'f' . substr(bin2hex(random_bytes(6)), 0, 10); $n['name'] = mb_substr($n['name'] . ' (copy)', 0, 80); $n['st'] = 'draft'; $n['act'] = 0; $n['made'] = $n['upd'] = wb_ms(); $n['by'] = $who;
+    jmutate(wb_fu_file(), array(), function (&$a) use ($n) { $a[$n['id']] = $n; });
+    $n['sum'] = wb_fu_sum($n, array()); out(array('ok' => true, 'plan' => $n));
+  }
+  if ($act === 'wb_fu_del') {
+    $id = (string)(isset($d['id']) ? $d['id'] : '');
+    jmutate(wb_fu_file(), array(), function (&$a) use ($id) { unset($a[$id]); });   /* its history (sent messages, log) stays */
+    out(array('ok' => true));
+  }
+  /* add / remove / restart people by hand */
+  if ($act === 'wb_fu_people') {
+    $all = wb_fu_plans(); $id = (string)(isset($d['id']) ? $d['id'] : ''); if (!isset($all[$id])) fail('Plan not found.');
+    $do = (string)(isset($d['do']) ? $d['do'] : 'add'); $ps = array(); foreach (array_slice(isset($d['ps']) && is_array($d['ps']) ? $d['ps'] : array(), 0, 5000) as $x) { $x = preg_replace('/\D/', '', (string)$x); if ($x !== '') $ps[] = $x; }
+    if (!$ps) fail('Pick at least one chat.'); $convs = wb_convs(); $now = wb_ms(); $n = 0; $skip = 0;
+    wb_fu_runmut($id, function (&$R) use ($ps, $do, $now, $convs, &$n, &$skip) {
+      foreach ($ps as $p) {
+        if ($do === 'remove') { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = 'Removed'; $R[$p]['xt'] = time(); $n++; } continue; }
+        if (isset($convs[$p]) && $convs[$p]['opt'] === 'out') { $skip++; continue; }
+        if ($do === 'restart' || !isset($R[$p]) || !empty($R[$p]['x'])) { $R[$p] = array('a' => $now, 'done' => array(), 'x' => ''); $n++; }
+      }
+    });
+    out(array('ok' => true, 'n' => $n, 'skip' => $skip));
+  }
+  /* send one day of the schedule to one number right now (nothing is recorded in the plan) */
+  if ($act === 'wb_fu_test') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter a WhatsApp number with country code.');
+    $in = isset($d['plan']) && is_array($d['plan']) ? $d['plan'] : array(); if (!isset($in['name']) || trim((string)$in['name']) === '') $in['name'] = 'Test';
+    $pl = wb_fu_clean($in, null); $i = (int)(isset($d['i']) ? $d['i'] : 0); $sid = isset($in['steps'][$i]['id']) ? (string)$in['steps'][$i]['id'] : '';
+    $st = null; foreach ($pl['steps'] as $s) if ($s['id'] === $sid) $st = $s; if (!$st) $st = $pl['steps'][0];
+    $convs = wb_convs(); $cv = isset($convs[$p]) ? $convs[$p] : wb_conv_new($p);
+    if ($cv['opt'] === 'out') fail('This number opted out (sent STOP).');
+    list($s, $why) = wb_fu_send($pl, $st, $p, $cv);
+    if ($s !== 'sent') fail(($s === 'skipped' ? 'Not sent: ' : 'WhatsApp said: ') . $why);
+    out(array('ok' => true));
+  }
+  if ($act === 'wb_fu_retry') {
+    $lid = (string)(isset($d['log']) ? $d['log'] : ''); $e = null; foreach (jread(wb_dir() . '/fu-log.json', array()) as $x) if ($x['id'] === $lid) $e = $x;
+    if (!$e || empty($e['k'])) fail('This message can\'t be retried.');
+    $all = wb_fu_plans(); if (!isset($all[$e['plan']])) fail('The plan was deleted.'); $pl = $all[$e['plan']];
+    $sid = strpos($e['k'], '|') !== false ? substr($e['k'], strpos($e['k'], '|') + 1) : $e['k']; $st = null; foreach ($pl['steps'] as $s) if ($s['id'] === $sid) $st = $s;
+    if (!$st) fail('That day was removed from the plan.');
+    $convs = wb_convs(); $cv = isset($convs[$e['p']]) ? $convs[$e['p']] : null; if (!$cv) fail('The chat was deleted.');
+    if ($cv['opt'] === 'out') fail('This customer opted out (sent STOP).');
+    $r = wb_fu_do($pl, $e['k'], $st, $e['p'], $cv, $e['day'], true);
+    if ($r === '') fail('It is being sent right now.');
+    $last = jread(wb_dir() . '/fu-log.json', array()); $l = end($last);
+    if ($r !== 'sent') fail(($r === 'skipped' ? 'Not sent: ' : 'Still failing: ') . ($l ? $l['why'] : ''));
+    out(array('ok' => true));
   }
   fail('Unknown WhatsApp action');
 }

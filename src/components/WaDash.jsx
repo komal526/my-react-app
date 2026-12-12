@@ -90,7 +90,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
   const pc = (v) => Math.round(((v || 0) / hw) * 100);
   const total = x.total || 0;
 
-  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0], ["followups", "cal", "Follow-ups", "Reminders to call or message leads", 0]];
+  const cards = [["inbox", "mail", "Inbox", "Manage & reply to conversations", x.unread], ["templates", "doc", "Templates", "Create & manage templates", 0], ["campaigns", "mega", "Campaigns", "Broadcast to your audience", 0], ["ai-agent", "bot", "AI Chat Buddy", "Auto-replies, follow-ups & lead scores", 0], ["flows", "flow", "Chat Flows", "Buttons, questions & auto-replies", 0], ["follow-ups", "cal", "Follow-ups", "Day-wise WhatsApp follow-up plans", 0]];
 
   return (
     <div className="wbd">
@@ -129,7 +129,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
       {/* ---- row 2: shortcuts ---- */}
       <div className="wbd-cards">
         {cards.map(([t, ic, h, p, badge], ci) => (
-          <button key={t} className="wbd-card" style={{ "--i": ci, "--n": cards.length }} onClick={() => (t === "followups" ? onNav && onNav("followups") : go(t))}>
+          <button key={t} className="wbd-card" style={{ "--i": ci, "--n": cards.length }} onClick={() => go(t)}>
             <span className="wbd-ci"><I n={ic} s={22} />{badge ? <em>{badge}</em> : null}</span>
             <b>{h}</b><small>{p}</small>
             <span className="wbd-go"><I n="arrow" s={17} /></span>
