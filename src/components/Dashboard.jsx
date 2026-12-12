@@ -243,7 +243,9 @@ export default function Dashboard({ user, onLogout }) {
   useEffect(() => { if (/^#\/studio\/canvas/.test(location.hash)) newCanvas(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const closeStudio = () => { if (studio && studio.tab) { history.replaceState(null, "", location.pathname + location.search); if (window.opener) { window.close(); } } setStudio(null); };
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
-  const [me, setMe] = useState(null), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
+  /* v242: the account details are remembered, so the Admin menu, limits and access are the same on every load and every device
+     (they used to be missing when the first check was slow) — and checked again in the background */
+  const [me, setMe] = useState(() => { try { const c = JSON.parse(localStorage.getItem("lb_me_" + E) || "null"); return c && c.email === E ? c : null; } catch { return null; } }), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
   /* v158: designs an admin shared with me (and the admin's Share with users window) */
   const [shared, setShared] = useState([]), [shBusy, setShBusy] = useState(""), [shareOpen, setShareOpen] = useState(false);
   useEffect(() => { const f = () => shareList().then(setShared).catch(() => {}); f(); const t = setInterval(() => { if (!document.hidden) f(); }, 120000); return () => clearInterval(t); }, []);
@@ -251,8 +253,19 @@ export default function Dashboard({ user, onLogout }) {
   const canView = (v) => !acc || v === "admin" || v === "editor" || acc.includes(VIEW_KEY[v] || v);
   useEffect(() => { if (acc && !canView(view)) { const first = ["projects", "leads", "forms", "finder", "followups", "calendar", "templates", "lms", "domains", "integrations", "analytics", "pixels", "settings"].find((k) => acc.includes(k)); setView(first === "projects" || !first ? "pages" : first); } }, [acc && acc.join(","), view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    myAccount().then((m) => { setProjLimit(m); applyBrandMe(m.brand_me, E); setMe(m); }).catch((e) => { if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") setBlocked({ code: e.code, msg: e.message }); });
-    const f = (e) => setBlocked(e.detail); window.addEventListener("lb-blocked", f); return () => window.removeEventListener("lb-blocked", f);
+    let n = 0, t = 0;
+    const get = () => myAccount().then((m) => { setProjLimit(m); applyBrandMe(m.brand_me, E); setMe(m); try { localStorage.setItem("lb_me_" + E, JSON.stringify(m)); } catch { /* full */ } }).catch((e) => {
+      if (e.code === "ACCOUNT_PAUSED" || e.code === "WRONG_WORKSPACE" || e.code === "ACCOUNT_DELETED") { try { localStorage.removeItem("lb_me_" + E); } catch { /* */ } setBlocked({ code: e.code, msg: e.message }); return; }
+      if (++n < 6) t = setTimeout(get, 1500 * n);   /* a slow / failed check is tried again */
+    });
+    get(); const onF = () => { if (!document.hidden) get(); }; document.addEventListener("visibilitychange", onF);
+    const f = (e) => setBlocked(e.detail); window.addEventListener("lb-blocked", f); return () => { clearTimeout(t); document.removeEventListener("visibilitychange", onF); window.removeEventListener("lb-blocked", f); };
+  }, []);
+  /* v242: my colour pick and light / dark are saved with my account — the same look on every device */
+  useEffect(() => {
+    window.__lbSavePref = (o) => { phpCallAi(acctSrvAi(), { action: "theme_my_save", ...o }).catch(() => {}); };
+    phpCallAi(acctSrvAi(), { action: "theme_my" }).then((j) => { if (j.pick != null && j.pick !== myTheme()) setMyTheme(j.pick, true); if (j.mode && j.mode !== getMode()) setMode(j.mode, true); }).catch(() => {});
+    return () => { delete window.__lbSavePref; };
   }, []);
   /* v199: templates the super admin imported — fetched once when the workspace opens, so every account sees them everywhere */
   useEffect(() => { loadSiteTemplates(); }, []);

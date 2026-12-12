@@ -139,6 +139,26 @@ function AppBrand({ me, onBrand, owner, i }) {
   </Card>;
 }
 
+/* v242: a workspace owner names and brands the WHOLE workspace here (it was "My brand" in the admin panel) */
+function WorkspaceBrand({ i }) {
+  const [t, setT] = useState(null), [busy, setBusy] = useState(""), [m, setM] = useState(null), inp = useRef(null);
+  useEffect(() => { phpCall(acctSrv(), { action: "adm_tenants" }).then((r) => { const x = (r.tenants || [])[0]; if (x) setT({ id: x.id, product: x.product || x.name || "", logo: x.logo || "", support_email: x.support_email || "", whatsapp: x.whatsapp || "" }); }).catch((e) => setM({ t: e.message, bad: 1 })); }, []);
+  if (!t) return m ? <Card icon="app" title="Workspace brand" sub="For everyone in your workspace" i={i}><Note m={m} /></Card> : null;
+  const pick = (f) => { if (!f || !/^image\//.test(f.type)) return; const r = new FileReader(); r.onload = async () => { setBusy("up"); try { const u = await imgPut(String(r.result)); setT((x) => ({ ...x, logo: u })); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(""); }; r.readAsDataURL(f); };
+  const save = async () => { setBusy("save"); setM(null); try { await phpCall(acctSrv(), { action: "adm_tenant_save", tenant: t }); setM({ t: "Saved ✓ — everyone in your workspace sees it after a refresh." }); } catch (e) { setM({ t: e.message, bad: 1 }); } setBusy(""); };
+  return <Card icon="app" title="Workspace brand" sub="Name, logo and support — for everyone in your workspace" i={i}>
+    <div className="st-brand">
+      <button type="button" className="st-prev" title="Upload your logo" disabled={!!busy} onClick={() => inp.current && inp.current.click()}><span className={"st-plogo" + (t.logo ? " img" : "")}>{t.logo ? <img src={t.logo} alt="" /> : "⬡"}<em>{busy === "up" ? "…" : "✎"}</em></span><span><b>{t.product || "Your brand"}</b><small>{busy === "up" ? "Uploading…" : "Click to change logo"}</small></span></button>
+      <input ref={inp} type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} />
+      <label className="st-f"><span className="st-sr">Brand name</span><input value={t.product} maxLength={60} onChange={(e) => setT({ ...t, product: e.target.value })} placeholder="Brand name" /></label>
+      <button className="st-btn" disabled={!!busy || !t.product.trim()} onClick={save}>{busy === "save" ? "Saving…" : "Save"}</button>
+    </div>
+    <div className="st-line"><label className="st-f"><span className="st-sr">Support email</span><input type="email" value={t.support_email} onChange={(e) => setT({ ...t, support_email: e.target.value })} placeholder="Support email (optional)" /></label>
+      <label className="st-f"><span className="st-sr">Support WhatsApp</span><input value={t.whatsapp} onChange={(e) => setT({ ...t, whatsapp: e.target.value })} placeholder="Support WhatsApp number (optional)" /></label></div>
+    <Note m={m} />
+  </Card>;
+}
+
 function Email({ user, i }) {
   const [em, setEm] = useState(""), [busy, setBusy] = useState(false), [m, setM] = useState(null);
   const ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em.trim()) && em.trim().toLowerCase() !== String(user.email).toLowerCase();
@@ -174,6 +194,7 @@ export default function Settings({ user, count, admin, owner, me, onBrand = () =
       <div className="st-box">
         <div className="st-boxh"><b>Account</b><small>{user.email}</small></div>
         {cloud && <Profile user={user} i={0} />}
+        {owner && <WorkspaceBrand i={1} />}
         <AppBrand me={me} onBrand={onBrand} owner={owner} i={1} />
         {cloud && <Email user={user} i={2} />}
         {cloud && <Password i={3} />}

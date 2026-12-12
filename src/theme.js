@@ -51,7 +51,7 @@ export function findTheme(cfg) {
 /* my own pick (top-bar dots) — wins over the workspace theme on this browser */
 const PK = "lb_theme_me";
 export const myTheme = () => { try { return localStorage.getItem(PK) || ""; } catch { return ""; } };
-export function setMyTheme(id) { try { if (id) localStorage.setItem(PK, id); else localStorage.removeItem(PK); } catch { /* private window */ } applyCurrent(); }
+export function setMyTheme(id, quiet) { try { if (id) localStorage.setItem(PK, id); else localStorage.removeItem(PK); } catch { /* private window */ } applyCurrent(); if (!quiet && window.__lbSavePref) window.__lbSavePref({ pick: id || "" }); }
 /* v232: colour themes this account made for itself (Settings → Your themes) */
 const MK2 = "lb_theme_my_custom";
 export const myCustom = () => { try { const v = JSON.parse(localStorage.getItem(MK2) || "[]"); return Array.isArray(v) ? v.filter((t) => t && HEX.test(t.n || "") && HEX.test(t.y || "")) : []; } catch { return []; } };
@@ -94,5 +94,5 @@ export function rememberTheme(cfg) { CFG = cfg; try { localStorage.setItem(CK, J
 /* light / dark look — each person's own choice (saved in this browser) */
 const MK = "lb_mode_v1";
 export function getMode() { try { return localStorage.getItem(MK) === "dark" ? "dark" : "light"; } catch { return "light"; } }
-export function setMode(m) { try { localStorage.setItem(MK, m); } catch { /* private window */ } document.documentElement.dataset.mode = m; if (CUR) applyCurrent(); window.dispatchEvent(new CustomEvent("lb-mode", { detail: m })); }
+export function setMode(m, quiet) { try { localStorage.setItem(MK, m); } catch { /* private window */ } if (!quiet && window.__lbSavePref) window.__lbSavePref({ mode: m }); document.documentElement.dataset.mode = m; if (CUR) applyCurrent(); window.dispatchEvent(new CustomEvent("lb-mode", { detail: m })); }
 document.documentElement.dataset.mode = getMode();

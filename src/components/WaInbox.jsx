@@ -213,6 +213,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             </div>
           </div>
           <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{cur.human ? `${cur.agent || "You"} took over — AI is paused` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div>{cur.human ? <button className="wbi-giveback" onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>Give back</button> : <Switch on={curAi} onClick={toggleChatAi} />}</div>
+          <div className="wbi-card wbi-fu"><div className="wbi-card-h"><b>⏰ Follow-ups</b>{(() => { const f = fuText(cur, me); return f ? <small className={f[1]}>{f[0]}</small> : <small>{me.drip && me.drip.on ? "Not started" : "Off"}</small>; })()}</div>
+            {!(me.drip && me.drip.on && (me.drip.steps || []).length) ? <p className="wbi-why">Set up reminders in <button className="wba-link" onClick={() => go("ai-agent")}>AI Chat Buddy → Follow-up messages</button>.</p>
+              : cur.fu && !cur.fu.x ? <button className="wbz-btn ghost sm" onClick={() => setConv({ fu: "stop" }).then(() => flash("Follow-ups stopped for this chat"))}>⏹ Stop follow-ups</button>
+                : <button className="wbz-btn wa sm" disabled={cur.opt === "out"} onClick={() => setConv({ fu: "start" }).then(() => flash("Follow-ups started — days count from now"))}>▶ Start follow-ups</button>}
+            {cur.fu && cur.fu.er && <p className="wbi-why bad">Last try failed: {cur.fu.er}</p>}
+            <PlanBox cur={cur} tpls={tpls} loadTpls={loadTpls} go={go} onConv={(c) => setConvs((m) => ({ ...m, [c.p]: c }))} flash={flash} />
+          </div>
           <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
             <div className={"wbi-tbtns seg t-" + (tempOf(cur) || "none")}><i className="wbi-thumb" />{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
             {cur.tempWhy && <p className="wbi-why">“{cur.tempWhy}”</p>}
@@ -230,12 +237,6 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <button onClick={() => setHist(true)}><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></i>View history</button>
             </div>
           </div>
-          <div className="wbi-card wbi-fu"><div className="wbi-card-h"><b>⏰ Follow-ups</b>{(() => { const f = fuText(cur, me); return f ? <small className={f[1]}>{f[0]}</small> : <small>{me.drip && me.drip.on ? "Not started" : "Off"}</small>; })()}</div>
-            {!(me.drip && me.drip.on && (me.drip.steps || []).length) ? <p className="wbi-why">Set up reminders in <button className="wba-link" onClick={() => go("ai-agent")}>AI Chat Buddy → Follow-up messages</button>.</p>
-              : cur.fu && !cur.fu.x ? <button className="wbz-btn ghost sm" onClick={() => setConv({ fu: "stop" }).then(() => flash("Follow-ups stopped for this chat"))}>⏹ Stop follow-ups</button>
-                : <button className="wbz-btn wa sm" disabled={cur.opt === "out"} onClick={() => setConv({ fu: "start" }).then(() => flash("Follow-ups started — days count from now"))}>▶ Start follow-ups</button>}
-            {cur.fu && cur.fu.er && <p className="wbi-why bad">Last try failed: {cur.fu.er}</p>}
-          </div>
           <div className={"wbi-card wbi-opt" + (cur.opt === "out" ? " out" : "")}><div><b>{cur.opt === "out" ? "⛔ Opted out" : "✅ Gets your messages"}</b><small>{cur.opt === "out" ? "No templates, campaigns or follow-ups go to this number. They can write START to join again." : "Templates, campaigns and follow-ups can be sent. They can write STOP anytime."}</small></div>
             <button className={"wbi-optbtn" + (cur.opt === "out" ? " back" : "")} onClick={() => setConv({ opt: cur.opt === "out" ? "in" : "out" }).then(() => flash(cur.opt === "out" ? "Opted in again" : "Opted out — no more marketing messages"))}>{cur.opt === "out" ? "Opt in again" : "Opt out"}</button></div>
           <div className="wbi-card"><div className="wbi-card-h"><b>Notes</b><small>Only your team sees this</small></div>
@@ -252,6 +253,37 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   );
 }
 
+/* v242: "they come back in N days" → approved templates go out on the days in between, by themselves */
+const PLAN_DAYS = [3, 7, 10, 15, 30];
+function spread(n, D) { const out = []; for (let k = 1; k <= n; k++) { let d = Math.max(1, Math.round((D * k) / (n + 1))); while (out.includes(d) && d < D) d++; out.push(Math.min(d, D)); } return out; }
+const usable = (t) => { const st = String(t.status || "").toUpperCase(); if (st !== "APPROVED") return false; const h = (t.components || []).find((c) => String(c.type).toUpperCase() === "HEADER"); if (h && /IMAGE|VIDEO|DOCUMENT/i.test(h.format || "")) return false; const b = (t.components || []).find((c) => String(c.type).toUpperCase() === "BODY"); const m = String((b && b.text) || "").match(/\{\{(\d+)\}\}/g); return !m || Math.max(...m.map((x) => +x.replace(/\D/g, ""))) <= 1; };
+function PlanBox({ cur, tpls, loadTpls, go, onConv, flash }) {
+  const [open, setOpen] = useState(false), [days, setDays] = useState(10), [pick, setPick] = useState([]), [stop, setStop] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  useEffect(() => { if (open && loadTpls) loadTpls().catch(() => {}); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = (tpls || []).filter(usable), approvedAny = (tpls || []).some((t) => String(t.status).toUpperCase() === "APPROVED"), pend = (tpls || []).filter((t) => /PENDING|IN_APPEAL/i.test(t.status || "")).length;
+  const pl = cur.plan, live = pl && !pl.x, dd = spread(pick.length, days);
+  const day = (ts) => new Date(ts).toLocaleDateString([], { day: "numeric", month: "short" });
+  const save = async () => { setBusy(true); setErr(""); try { const r = await wb("plan", { p: cur.p, days, stop, steps: pick.map((t, i) => ({ tpl: t.name, lang: t.lang, d: dd[i] })) }); onConv(r.conv); setOpen(false); setPick([]); flash(`Planned ✓ — ${pick.length} message${pick.length === 1 ? "" : "s"} in the next ${days} days`); } catch (e) { setErr(e.message); } setBusy(false); };
+  const cancel = async () => { if (!window.confirm("Cancel the planned messages for this chat? Messages already sent stay sent.")) return; try { const r = await wb("plan", { p: cur.p, cancel: 1 }); onConv(r.conv); flash("Plan cancelled"); } catch (e) { flash(e.message); } };
+  if (pl && (live || pl.x === "done" || pl.x === "replied") && !open) return <div className="wbi-plan">
+    <div className="wbi-plan-h"><b>🗓 Planned messages</b><small className={live ? "ok" : ""}>{live ? `until ${day(pl.until)}` : pl.x === "replied" ? "stopped — they replied" : "all sent"}</small></div>
+    <ol className="wbi-plan-l">{pl.steps.map((st, i) => <li key={i} className={st.s || "wait"}><i>{st.s === "sent" ? "✓" : st.s === "failed" ? "!" : i + 1}</i><span><b>{st.tpl.replace(/_/g, " ")}</b><small>{st.s === "sent" ? "Sent " + day(st.t * 1000) : st.s === "failed" ? "Failed: " + (st.er || "") : "Day " + st.d + " · " + day(st.at)}</small></span></li>)}</ol>
+    <div className="wbi-plan-a">{live ? <button className="wbi-plan-x" onClick={cancel}>Cancel plan</button> : <button className="wbi-plan-new" onClick={() => setOpen(true)}>＋ New plan</button>}</div>
+  </div>;
+  if (!open) return <button className="wbi-plan-open" disabled={cur.opt === "out"} onClick={() => setOpen(true)}><span>🗓</span><span><b>Plan messages until they come back</b><small>e.g. “I'll meet you in 10 days” → 3 messages on day 3, 5 and 8</small></span></button>;
+  return <div className="wbi-plan form">
+    <div className="wbi-plan-h"><b>🗓 Plan messages</b><button className="wbi-plan-c" onClick={() => setOpen(false)} aria-label="Close">×</button></div>
+    <label className="wbi-plan-lb">They come back in</label>
+    <div className="wbi-plan-days">{PLAN_DAYS.map((n) => <button key={n} className={days === n ? "on" : ""} onClick={() => setDays(n)}>{n} days</button>)}<input type="number" min="2" max="90" value={days} onChange={(e) => setDays(Math.max(2, Math.min(90, +e.target.value || 2)))} /></div>
+    <label className="wbi-plan-lb">Send these approved templates <em>(up to 4)</em></label>
+    {!list.length ? <p className="wbi-why">{pend ? `${pend} template${pend === 1 ? " is" : "s are"} still waiting for Meta's approval — it usually takes minutes to a few hours.` : approvedAny ? "Your approved templates need a picture or several details — make a simple text one." : "No approved templates yet."} <button className="wba-link" onClick={() => go("templates")}>Open Templates →</button></p>
+      : <div className="wbi-plan-t">{list.slice(0, 20).map((t) => { const on = pick.some((x) => x.name === t.name && x.lang === t.lang); return <button key={t.name + t.lang} className={on ? "on" : ""} disabled={!on && pick.length >= 4} onClick={() => setPick((x) => (on ? x.filter((y) => !(y.name === t.name && y.lang === t.lang)) : [...x, t]))}><i>{on ? pick.findIndex((y) => y.name === t.name && y.lang === t.lang) + 1 : "+"}</i>{t.name.replace(/_/g, " ")}<small>{t.lang}</small></button>; })}</div>}
+    {pick.length > 0 && <div className="wbi-plan-prev">{pick.map((t, i) => <span key={i}><b>Day {dd[i]}</b>{t.name.replace(/_/g, " ")}</span>)}</div>}
+    <label className="wbi-plan-chk"><input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />Stop if they reply before that</label>
+    {err && <p className="wbi-why bad">{err}</p>}
+    <button className="wbz-btn wa sm wbi-plan-go" disabled={busy || !pick.length} onClick={save}>{busy ? "Saving…" : `Plan ${pick.length || ""} message${pick.length === 1 ? "" : "s"}`}</button>
+  </div>;
+}
 /* v240: a soft ripple where you press a button (inbox only) */
 function ripple(e) {
   const b = e.target.closest && e.target.closest(".wbi-pill,.wbi-acts button,.wbi-flt button,.wbi-take,.wbi-aibtn,.wbi-send,.wbi-it"); if (!b) return;

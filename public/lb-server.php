@@ -1348,10 +1348,12 @@ if ($act === 'brand_me_save') {
 }
 if ($act === 'theme_my' || $act === 'theme_my_save') {
   $tf = $DATA . '/theme-u-' . $KID . '.json';
+  if ($act === 'theme_my_save' && !array_key_exists('custom', $d)) {   /* v242: only my colour pick / light-dark (same on every device) */
+    $m = jread($tf, array('custom' => array())); if (isset($d['pick'])) $m['pick'] = preg_replace('/[^a-z0-9-]/', '', substr((string)$d['pick'], 0, 20)); if (isset($d['mode'])) $m['mode'] = $d['mode'] === 'dark' ? 'dark' : 'light'; jwrite($tf, $m); out(array('ok' => true)); }
   if ($act === 'theme_my_save') { $th = array(); foreach (array_slice(isset($d['custom']) && is_array($d['custom']) ? $d['custom'] : array(), 0, 24) as $x) { if (!is_array($x)) continue; $tid = isset($x['id']) ? (string)$x['id'] : ''; $n = isset($x['n']) ? (string)$x['n'] : ''; $y = isset($x['y']) ? (string)$x['y'] : '';
       if (preg_match('/^c-[a-z0-9]{3,12}$/', $tid) && preg_match('/^#[0-9a-fA-F]{6}$/', $n) && preg_match('/^#[0-9a-fA-F]{6}$/', $y)) $th[] = array('id' => $tid, 'name' => clean_str(isset($x['name']) ? $x['name'] : 'My theme', 40) ?: 'My theme', 'n' => strtolower($n), 'y' => strtolower($y)); }
-    jwrite($tf, array('custom' => $th)); out(array('ok' => true, 'custom' => $th)); }
-  $m = jread($tf, array('custom' => array())); out(array('ok' => true, 'custom' => isset($m['custom']) ? $m['custom'] : array()));
+    $m0 = jread($tf, array()); $m0['custom'] = $th; jwrite($tf, $m0); out(array('ok' => true, 'custom' => $th)); }
+  $m = jread($tf, array('custom' => array())); out(array('ok' => true, 'custom' => isset($m['custom']) ? $m['custom'] : array(), 'pick' => isset($m['pick']) ? $m['pick'] : null, 'mode' => isset($m['mode']) ? $m['mode'] : null));
 }
 if ($act === 'theme_save') {
   if (!$IS_ADMIN) fail('Only the super admin can change the colour theme.');
@@ -2224,6 +2226,7 @@ if ($act === 'adm_create_user') { @unlink($DATA . '/sb-users-cache.json');
   if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.'); if (strlen($pw) < 8) fail('Password: at least 8 characters.');
   $tid = $OWN_T !== null ? $OWN_T : (string)(isset($d['tenant']) ? $d['tenant'] : ''); $tn = lb_tenants($DATA);
   if ($tid !== '' && !isset($tn[$tid])) fail('Unknown workspace.');
+  if ($OWN_T !== null) foreach (array('sub_limit' => 'free subdomains', 'site_limit' => 'websites', 'dom_limit' => 'own domains') as $lk => $lt) if (isset($d[$lk]) && $d[$lk] !== '' && $d[$lk] !== null) { $cap = lb_limit($ME, $DATA, $lk); if ($cap > 0 && ((int)$d[$lk] === 0 || (int)$d[$lk] > $cap)) fail('You can give at most ' . $cap . ' ' . $lt . ' (your own limit).'); }
   $users = jread($DATA . '/users.json', array());
   if ($tid !== '' && !empty($tn[$tid]['max_users'])) { $c = 0; foreach ($users as $u) if (isset($u['tenant']) && $u['tenant'] === $tid) $c++; if ($c >= (int)$tn[$tid]['max_users']) fail('This workspace has reached its account limit (' . $tn[$tid]['max_users'] . ').'); }
   $sk = $S['service_key']; $h = array('apikey: ' . $sk, 'Content-Type: application/json'); if (strpos($sk, 'sb_') !== 0) $h[] = 'Authorization: Bearer ' . $sk;
@@ -2233,6 +2236,8 @@ if ($act === 'adm_create_user') { @unlink($DATA . '/sb-users-cache.json');
   if ($code >= 300 || empty($j['id'])) { $m = isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : (isset($j['error_description']) ? $j['error_description'] : 'HTTP ' . $code)); fail(preg_match('/already|exists|registered/i', $m) ? 'An account with this email already exists.' : 'Supabase: ' . $m); }
   $r = array('email' => $em, 'name' => $nm, 'tenant' => $tid, 'created' => time(), 'first_seen' => 0, 'seen' => 0, 'disabled' => false, 'by' => $ME['email']);
   foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (isset($d[$lk]) && $d[$lk] !== '' && $d[$lk] !== null) $r[$lk] = max(0, min(1000, (int)$d[$lk]));
+  /* v242: a workspace owner's new client never gets more than the owner's own limit (only the super admin decides that) */
+  if ($OWN_T !== null) foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) { $cap = lb_limit($ME, $DATA, $lk); if ($cap > 0 && (!isset($r[$lk]) || $r[$lk] === 0 || $r[$lk] > $cap)) $r[$lk] = $cap; }
   $LK = lb_lock($DATA . '/users.json'); $users = jread($DATA . '/users.json', array()); $users[$j['id']] = $r; lb_w($DATA . '/users.json', $users); lb_unlock($LK);
   $where = $tid !== '' && !empty($tn[$tid]['app_domain']) ? $tn[$tid]['app_domain'] : lb_main_domain($DATA);
   out(array('ok' => true, 'uid' => $j['id'], 'login' => 'https://' . $where));

@@ -18,7 +18,7 @@ function wb_dir() {
 }
 function wb_cfg() {
   global $DATA; $c = jread(wb_dir() . '/cfg.json', array());
-  if (wb_t() !== '') { $m = jread($DATA . '/wab/cfg.json', array()); foreach (array('app_id', 'config_id', 'app_secret', 'app_name') as $k) { if (isset($m[$k])) $c[$k] = $m[$k]; else unset($c[$k]); } }
+  if (wb_t() !== '') { $m = jread($DATA . '/wab/cfg.json', array()); foreach (array('app_id', 'config_id', 'app_secret', 'app_name', 'fb_direct') as $k) { if (isset($m[$k])) $c[$k] = $m[$k]; else unset($c[$k]); } }
   return $c;
 }
 /* which workspace a number / WhatsApp account belongs to (filled when a number is connected) */
@@ -309,6 +309,36 @@ function wb_alert($kind, $cv, $detail = '', $force = false) {
 /* ---------- v219: follow-ups — template messages N days after the customer's last message (stops when they reply) ---------- */
 function wb_drip_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(array('on' => false, 'who' => 'all', 'steps' => array()), isset($c['drip']) && is_array($c['drip']) ? $c['drip'] : array()); }
 /* sends the follow-ups that are due; returns how many went out */
+/* v242: a PLAN for one chat — "they come back in 10 days" → approved templates go out on the days in between (e.g. day 3, 6, 9).
+   WhatsApp only allows approved templates outside the 24-hour window, so each step is a template. */
+function wb_tpl_vars($name, $lang) {
+  foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) {
+    $n = 0; $hdr = '';
+    foreach ($t['components'] as $cmp) { $ty = strtoupper($cmp['type']); if ($ty === 'BODY' && isset($cmp['text']) && preg_match_all('/\{\{(\d+)\}\}/', $cmp['text'], $mm)) $n = max(array_map('intval', $mm[1])); if ($ty === 'HEADER') $hdr = strtoupper(isset($cmp['format']) ? $cmp['format'] : 'TEXT'); }
+    return array('ok' => strtoupper(isset($t['status']) ? $t['status'] : '') === 'APPROVED', 'vars' => $n, 'media' => in_array($hdr, array('IMAGE', 'VIDEO', 'DOCUMENT'), true));
+  }
+  return null;
+}
+function wb_plan_tick($end) {
+  $c = wb_cfg(); if (empty($c['phone_id'])) return 0; $now = wb_ms(); $sent = 0;
+  foreach (wb_convs() as $p => $cv) {
+    if (microtime(true) > $end || $sent >= 40) break;
+    if (empty($cv['plan']) || !empty($cv['plan']['x']) || $cv['opt'] === 'out') continue;
+    foreach ($cv['plan']['steps'] as $i => $st) {
+      if (!empty($st['s']) || $st['at'] > $now) continue;
+      $ok = wb_conv($p, function (&$x) use ($i) { if (empty($x['plan']) || !empty($x['plan']['x']) || !empty($x['plan']['steps'][$i]['s'])) return false; $x['plan']['steps'][$i]['s'] = 'sending'; return true; });
+      if ($ok !== true) continue;
+      $first = trim(preg_replace('/\s.*/', '', (string)$cv['n'])); if ($first === '') $first = 'there';
+      $body = array(); for ($k = 0; $k < (int)(isset($st['v']) ? $st['v'] : 0); $k++) $body[] = $k === 0 ? $first : '-';
+      list($w, $err) = wb_deliver($p, 'template', array('name' => $st['tpl'], 'lang' => $st['lang'] ?: 'en', 'body' => $body), 'follow-up');
+      wb_conv($p, function (&$x) use ($i, $err) { if (empty($x['plan']['steps'][$i])) return; $x['plan']['steps'][$i]['s'] = $err === '' ? 'sent' : 'failed'; $x['plan']['steps'][$i]['t'] = time(); if ($err !== '') $x['plan']['steps'][$i]['er'] = mb_substr($err, 0, 160);
+        $left = 0; foreach ($x['plan']['steps'] as $q) if (empty($q['s'])) $left++; if (!$left) $x['plan']['x'] = 'done'; });
+      if ($err === '') { $sent++; wb_stat('fu'); }
+      usleep(40000); break;
+    }
+  }
+  return $sent;
+}
 function wb_drip_tick($end) {
   $c = wb_cfg(); $dp = wb_drip_cfg($c); if (empty($dp['on']) || !$dp['steps'] || empty($c['phone_id'])) return 0;
   $now = wb_ms(); $sent = 0; $D = 864e5;
@@ -409,6 +439,7 @@ function wb_in_msg($v, $names) {
     /* v219 follow-ups: the days count again from this message (a reply stops the reminders until they go quiet again) */
     $dp = wb_drip_cfg($c); if (!empty($dp['on']) && $dp['who'] !== 'manual' && (empty($cv['fu']) || $cv['fu']['x'] !== 'stopped')) $cv['fu'] = array('a' => wb_ms(), 'i' => 0, 'x' => '', 'n' => isset($cv['fu']['n']) ? (int)$cv['fu']['n'] : 0);
     elseif (!empty($cv['fu']) && $cv['fu']['x'] !== 'stopped') { $cv['fu']['a'] = wb_ms(); $cv['fu']['i'] = 0; $cv['fu']['x'] = ''; }
+    if (!empty($cv['plan']) && empty($cv['plan']['x']) && !empty($cv['plan']['stop'])) $cv['plan']['x'] = 'replied';   /* v242: "stop if they reply" */
     $cv['isNew'] = $isNew;
     if ($optOut) $cv['opt'] = 'out'; elseif ($optIn) $cv['opt'] = 'in';
     $lc = isset($cv['lc']) ? $cv['lc'] : null; if ($lc && $lc[2] > time() - 7 * 86400 && empty($cv['lcR'])) { $cv['lcR'] = 1; return $lc; } return false;
@@ -495,7 +526,7 @@ function wb_public($what, $raw) {
     else { wb_t($rec['t']); try { $r = wb_embed_do($code, '', '', wb_fb_redirect()); $ok = true; $msg = 'Connected ' . htmlspecialchars($r['vname'] . ' · ' . $r['display']); } catch (Exception $e) { $msg = $e->getMessage(); } }
     $e = function ($x) { return htmlspecialchars($x, ENT_QUOTES); };
     echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhatsApp</title><body style="font-family:system-ui,sans-serif;background:#f3faf6;display:grid;place-items:center;min-height:100vh;margin:0"><div style="background:#fff;padding:32px 36px;border-radius:18px;box-shadow:0 20px 50px -25px rgba(0,0,0,.35);max-width:440px;text-align:center"><div style="font-size:44px">' . ($ok ? '✅' : '⚠️') . '</div><h2 style="margin:8px 0">' . ($ok ? 'WhatsApp is connected' : 'Not connected yet') . '</h2><p style="color:#4b5563;line-height:1.5">' . ($ok ? $msg . '<br>You can close this tab — the WhatsApp page updates by itself.' : $e($msg)) . '</p><button onclick="window.close()" style="margin-top:10px;border:0;background:#0b8a5f;color:#fff;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer">Close this tab</button></div>'
-      . '<script>try{localStorage.setItem("lb_wa_fb_done",String(Date.now()))}catch(e){}' . ($ok ? 'setTimeout(function(){window.close()},2500)' : '') . '</script></body>';
+      . '<script>try{localStorage.setItem("lb_wa_fb_done",String(Date.now()))}catch(e){}try{if(window.opener)window.opener.postMessage({lbWa:"fb",ok:' . ($ok ? 1 : 0) . ',t:' . json_encode($ok ? '' : $msg) . '},"*")}catch(e){}' . ($ok ? 'setTimeout(function(){window.close()},2500)' : '') . '</script></body>';
     exit;
   }
   if ($what !== 'hook') { http_response_code(404); exit; }
@@ -633,6 +664,7 @@ function wb_tick($secs) {
     }
   }
   if (microtime(true) < $end) $sent += wb_drip_tick($end);
+  if (microtime(true) < $end) $sent += wb_plan_tick($end);   /* v242 */
   if (microtime(true) < $end) $sent += wbf_tick($end);   /* v227: flows waiting on a Delay */
   flock($lk, LOCK_UN); fclose($lk);
   return $sent;
@@ -763,6 +795,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
       'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)$shp, 'ai_shared_prov' => $shp && isset($shp['provider']) ? $shp['provider'] : '', 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
     $o['fb_host'] = wb_fb_host();   /* v241: where the Facebook login runs (the domain listed in the Meta app) */
+    $o['fb_direct'] = !empty($c['fb_direct']);   /* v242: the redirect link is added in Meta → Facebook opens straight away on every domain */
     if ($IS_ADMIN) { $o['team_list'] = isset($c['team']) ? $c['team'] : array(); if (wb_t() === '') { $o['cron'] = $BASE . '/lb-server.php?wa=tick&t=' . $c['tick']; $o['fb_redirect'] = wb_fb_redirect(); } }
     out($o);
   }
@@ -785,6 +818,29 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_embed') {
     if (!$IS_ADMIN) fail('Only the admin can connect the WhatsApp number.');
     try { out(wb_embed_do(isset($d['code']) ? $d['code'] : '', isset($d['waba_id']) ? $d['waba_id'] : '', isset($d['phone_id']) ? $d['phone_id'] : '')); } catch (Exception $e) { fail($e->getMessage()); }
+  }
+  /* v242: the super admin says the redirect link is added in Meta → every account's Connect opens Facebook in one step */
+  if ($act === 'wb_fb_direct') {
+    if (!$IS_SUPER || wb_t() !== '') fail('Only the super admin can change this.');
+    $on = !empty($d['on']); wb_cfg_mut(function (&$x) use ($on) { $x['fb_direct'] = $on; }); out(array('ok' => true, 'on' => $on));
+  }
+  /* v242: plan messages for one chat until a date */
+  if ($act === 'wb_plan') {
+    $p = preg_replace('/\D/', '', isset($d['p']) ? (string)$d['p'] : ''); if ($p === '') fail('Pick a chat.');
+    if (!empty($d['cancel'])) { $cv = wb_conv($p, function (&$x) { if (!empty($x['plan']) && empty($x['plan']['x'])) $x['plan']['x'] = 'cancelled'; }); out(array('ok' => true, 'conv' => $cv)); }
+    $days = (int)(isset($d['days']) ? $d['days'] : 0); if ($days < 2 || $days > 90) fail('Choose 2 to 90 days.');
+    $steps = array(); $now = wb_ms();
+    foreach (array_slice(isset($d['steps']) && is_array($d['steps']) ? $d['steps'] : array(), 0, 6) as $s2) {
+      $tn = preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($s2['tpl']) ? $s2['tpl'] : ''))); $lg = preg_replace('/[^A-Za-z_]/', '', (string)(isset($s2['lang']) ? $s2['lang'] : 'en')) ?: 'en';
+      $dd = (float)(isset($s2['d']) ? $s2['d'] : 0); if ($tn === '' || $dd <= 0 || $dd > $days) fail('Each message needs a template and a day inside the plan.');
+      $info = wb_tpl_vars($tn, $lg); if (!$info) fail('Template “' . $tn . '” was not found — refresh Templates.'); if (!$info['ok']) fail('Template “' . $tn . '” is not approved by Meta yet.'); if ($info['media'] || $info['vars'] > 1) fail('Template “' . $tn . '” needs extra details (picture / more variables) — pick a simpler one.');
+      $steps[] = array('d' => round($dd, 2), 'at' => $now + (int)round($dd * 864e5), 'tpl' => $tn, 'lang' => $lg, 'v' => $info['vars']);
+    }
+    if (!$steps) fail('Pick at least one approved template.');
+    usort($steps, function ($a, $b) { return $a['at'] - $b['at']; });
+    $plan = array('made' => $now, 'until' => $now + $days * 864e5, 'days' => $days, 'stop' => !empty($d['stop']), 'note' => mb_substr(trim((string)(isset($d['note']) ? $d['note'] : '')), 0, 120), 'steps' => $steps, 'x' => '');
+    $cv = wb_conv($p, function (&$x) use ($plan) { $x['plan'] = $plan; });
+    out(array('ok' => true, 'conv' => $cv));
   }
   /* v232: "Connect with Facebook" in a new tab — the tab comes back to lb-server.php?wa=fb with the code (no pop-up that can get lost) */
   if ($act === 'wb_fb_link') {

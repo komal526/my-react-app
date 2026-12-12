@@ -493,8 +493,12 @@ export default function Domains({ projects, onPatch, onPatchPage, onOpen, integ,
       {srvVer !== null && srvVer < SERVER_VERSION && <div className="ver-warn"><b>{srvVer === 0 ? "⚠ The server file isn't answering." : `⚠ The server has an old file (v${srvVer}) — this builder needs v${SERVER_VERSION}.`}</b>
         <span>Push the latest code to GitHub, then run <code>lb-deploy</code> on the VPS.</span></div>}
       <div className="top"><div><h1>Domains</h1><p className="mut">Give every website — or a single page — its own domain (as many as you like). Add 2 DNS records; {BRAND.product} does the rest, including free https.</p></div></div>
-      {vps && <div className="mode-note ok"><b>Your server:</b> point domains to <code>{vps.ip || "your VPS IP"}</code> <Copy v={vps.ip || ""} /></div>}
-      {me && me.role !== "admin" && (me.siteLimit > 0 || me.domLimit > 0) && <div className="plan-note">Your plan: {me.siteLimit > 0 ? <><b>{me.sitesUsed}/{me.siteLimit}</b> live websites · </> : null}<b>{me.subsUsed}/{me.subLimit}</b> free subdomains{me.domLimit > 0 ? <> · <b>{me.domsUsed}/{me.domLimit}</b> own domains</> : null}</div>}
+      {/* v242: one compact row — where to point domains + how much of your plan is used (the super admin sets the limits) */}
+      <div className="dm-strip">
+        {vps && <div className="dm-vip"><span>Point domains to</span><code>{vps.ip || "your VPS IP"}</code><Copy v={vps.ip || ""} /></div>}
+        {me && [["Live websites", me.sitesUsed, me.siteLimit], ["Own domains", me.domsUsed, me.domLimit], ["Free subdomains", me.subsUsed, me.subLimit >= 1000 ? 0 : me.subLimit]].map(([l, u, lim]) => { const full = lim > 0 && u >= lim; return (
+          <div key={l} className={"dm-use" + (full ? " full" : "")} title={full ? "Limit reached — ask your admin for more" : ""}><span>{l}</span><b>{u || 0}<em> / {lim > 0 ? lim : "∞"}</em></b><i><s style={{ width: lim > 0 ? Math.min(100, ((u || 0) / lim) * 100) + "%" : "6%" }} /></i>{full && <small>Limit reached</small>}</div>); })}
+      </div>
       {isAdmin && <a className="adm-jump top" href={urlForView("admin")}><span>🔒</span><div><b>{me.role === "owner" ? "My clients" : "Admin panel"}</b><small>Accounts, all domains, white-label clients — now on its own page: {location.host}/manage</small></div><em>Open →</em></a>}
       <FreeSubs projects={projects} me={me} onPublish={onPublish} />
       {serverOn(integ) && me && me.role === "admin" && (vps.sitesDomain || (integ.server && integ.server.sitesDomain)) && <AutoSub integ={integ} onInteg={onInteg} projects={projects} info={vps} />}

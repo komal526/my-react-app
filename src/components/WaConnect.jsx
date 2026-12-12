@@ -89,9 +89,9 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
   const onMain = !me.fb_host || (() => { try { return new URL(me.fb_host).host === location.host; } catch { return true; } })();
   const connectHosted = async () => {
     const w = window.open("about:blank", "lbfb", "width=560,height=760"); session.current = null;
-    setFlow({ st: "work", t: "A Facebook window opened → click Continue with Facebook → log in → choose your business → " + (way === "scan" ? "scan the QR with WhatsApp Business on your phone." : "add the number and type the SMS code.") });
+    setFlow({ st: "work", t: (me.fb_direct ? "Facebook opened in a small window → log in" : "A small window opened → click Continue with Facebook → log in") + " → choose your business → " + (way === "scan" ? "scan the QR with WhatsApp Business on your phone." : "add the number and type the SMS code.") });
     try {
-      const r = await wb("fb_link", { scan: way === "scan" ? 1 : 0, js: 1 });
+      const r = await wb("fb_link", { scan: way === "scan" ? 1 : 0, js: me.fb_direct ? 0 : 1 });   /* v242: one step (straight to Facebook) when the redirect link is added in Meta */
       if (w) w.location.href = r.url; else window.location.href = r.url;
       const t0 = Date.now(), was = me.connected ? me.display : "";
       const ok = (m) => { clearInterval(tabT.current); window.removeEventListener("message", onMsg); loadTpls(true).catch(() => {}); setFlow({ st: "ok", t: `✓ Connected: ${m.vname || "your number"} · ${m.display}. Messages now come into the Inbox.` }); };
@@ -164,16 +164,22 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
             <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady && me.tenant) { setFlow({ st: "x", t: "WhatsApp connecting isn't switched on on this server yet — please ask support." }); return; } if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
             {!appReady && <p className="wbz-sub warn">⚠ One-time step first: open <b>Meta app setup</b> below.</p>}
             {appReady && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
-            {appReady && <p className="wbz-sub wbn-alt">Facebook opens in a small window. {me.fb_redirect && <button className="wba-link" onClick={() => setTabHelp(!tabHelp)}>Open it in a new tab instead</button>}</p>}
+            {appReady && <p className="wbz-sub wbn-alt">Facebook opens in a small window. {me.fb_redirect && <button className="wba-link" onClick={() => setTabHelp(!tabHelp)}>{me.fb_direct ? "One-step Facebook is on ✓" : "Open it in a new tab / one step for every account"}</button>}</p>}
             {tabHelp && me.fb_redirect && <div className="wbn-tabhelp">
               <b>New-tab way — one-time setting in Meta first</b>
               <ol><li>Open <a href={"https://developers.facebook.com/apps/" + me.app_id + "/fb-login-for-business/settings/"} target="_blank" rel="noopener">your Meta app → Facebook Login for Business → Settings ↗</a></li>
                 <li>Turn on <b>Client OAuth login</b> and <b>Web OAuth login</b>.</li>
                 <li>In <b>Valid OAuth Redirect URIs</b> add <code>{me.fb_redirect}</code> <button className="wba-link" onClick={() => { try { navigator.clipboard.writeText(me.fb_redirect); } catch { /* */ } }}>Copy</button> → Save changes.</li></ol>
+              <label className="wbn-direct"><input type="checkbox" checked={!!me.fb_direct} onChange={async (e) => { try { await wb("fb_direct", { on: e.target.checked }); await reloadMe(); } catch (x) { setFlow({ st: "x", t: x.message }); } }} /><span><b>I added it — Facebook opens in one step for every account</b><small>Client workspaces and custom domains go straight to Facebook (no “Continue with Facebook” page in between).</small></span></label>
               <button className="wbz-btn" onClick={connectTab}>I've added it — open Facebook in a new tab</button>
               <small>Without step 3 Facebook shows “URL Blocked”. The small-window way above needs none of this.</small>
             </div>}
-            {flow && <div className={flow.st === "ok" ? "wbz-ok" : flow.st === "x" ? "wbi-err" : "wbz-note"}>{flow.t}{flow.st === "work" && <><button className="wba-link" style={{ marginLeft: 10 }} onClick={connectFb} title="The Facebook window may be behind this one">Can't see the Facebook window?</button><button className="wba-link" style={{ marginLeft: 10 }} onClick={() => setFlow({ st: "x", t: "Stopped. If no Facebook window opened, allow pop-ups for this site (icon at the right of the address bar) and click Connect again." })}>Cancel</button></>}</div>}
+            {/* v242: one clear status card — working / done / stopped, with the next step as buttons */}
+            {flow && <div className={"wbn-flow " + (flow.st === "ok" ? "ok" : flow.st === "x" ? "bad" : "work")} role="status">
+              <span className="wbn-fi">{flow.st === "ok" ? "✓" : flow.st === "x" ? "!" : <i className="wbn-spin" />}</span>
+              <div className="wbn-ft"><b>{flow.st === "ok" ? "Connected" : flow.st === "x" ? "Not connected yet" : "Waiting for Facebook…"}</b><p>{flow.t}</p>
+                {flow.st === "work" && <div className="wbn-fa"><button className="wbn-fb2" onClick={connectFb} title="The Facebook window may be behind this one">Can't see the Facebook window?</button><button className="wbn-fb2 ghost" onClick={() => setFlow({ st: "x", t: "Stopped. If no Facebook window opened, allow pop-ups for this site (the icon at the right of the address bar) and click Connect again." })}>Cancel</button></div>}
+                {flow.st === "x" && <div className="wbn-fa"><button className="wbn-fb2" onClick={connectFb}>Try again</button><button className="wbn-fb2 ghost" onClick={() => setFlow(null)}>Close</button></div>}</div></div>}
           </>}
         </div>
       </div>

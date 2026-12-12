@@ -59,7 +59,7 @@ export default function Admin({ me, ip = "", page = false }) {
         <div className="adm-tabs">
           <button className={tab === "users" ? "on" : ""} onClick={() => setTab("users")}><Ti d={TI.users} />Accounts</button>
           <button className={tab === "doms" ? "on" : ""} onClick={() => setTab("doms")}><Ti d={TI.doms} />All domains</button>
-          <button className={tab === "wl" ? "on" : ""} onClick={() => setTab("wl")}><Ti d={TI.wl} />{owner ? "My brand" : "Give software to a client"}</button>
+          {!owner && <button className={tab === "wl" ? "on" : ""} onClick={() => setTab("wl")}><Ti d={TI.wl} />Give software to a client</button>}
           {!owner && <button className={tab === "dns" ? "on" : ""} onClick={() => setTab("dns")}><Ti d={TI.dns} />Free-subdomain DNS</button>}
         </div>
         <div className="adm-bot"><Robot mood="happy" /></div>
@@ -312,9 +312,9 @@ function NewAccount({ me, tenants = [], onDone }) {
         <label><span>✉️ Email</span><input value={v.email} onChange={set("email")} placeholder="client@gmail.com" /></label>
         <label><span>🔒 Password</span><div className="na-pw"><input value={v.password} onChange={set("password")} /><button type="button" onClick={() => setV({ ...v, password: gen() })} title="New password">↻</button></div></label>
         {me.role === "admin" && tenants.length > 0 && <label>Workspace<select value={v.tenant} onChange={set("tenant")}><option value="">Main ({me.subBase || "your domain"})</option>{tenants.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
-        <label><span>🌐 Websites</span><input type="number" min="0" value={v.site_limit} onChange={set("site_limit")} /><small>0 = unlimited</small></label>
-        <label><span>⭐ Free subdomains</span><input type="number" min="0" value={v.sub_limit} onChange={set("sub_limit")} /><small>0 = unlimited</small></label>
-        <label><span>🔗 Own domains</span><input type="number" min="0" value={v.dom_limit} onChange={set("dom_limit")} /><small>0 = unlimited</small></label>
+        <label><span>🌐 Websites</span><input type="number" min="0" value={v.site_limit} onChange={set("site_limit")} /><small>{me.role === "admin" ? "0 = unlimited" : "Within your own limit"}</small></label>
+        <label><span>⭐ Free subdomains</span><input type="number" min="0" value={v.sub_limit} onChange={set("sub_limit")} /><small>{me.role === "admin" ? "0 = unlimited" : "Within your own limit"}</small></label>
+        <label><span>🔗 Own domains</span><input type="number" min="0" value={v.dom_limit} onChange={set("dom_limit")} /><small>{me.role === "admin" ? "0 = unlimited" : "Within your own limit"}</small></label>
       </div>
       {err && <div className="cw-st bad">{err}</div>}
       <div className="row"><button className="adm-go" disabled={busy} onClick={go}>{busy ? "Creating…" : "Create account →"}</button></div>
