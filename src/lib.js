@@ -144,6 +144,23 @@ export const aiRefineClone = (ai, html, files, report) => callAI(ai || {},
 /* v155: EXACT COPY — the website's own HTML + the CSS it uses, made safe and editable for the builder (no AI retyping, so nothing gets lost).
    Scripts are removed; scroll animations made by common libraries (AOS, WOW, Elementor…) become Crecapo's own (data-lb-anim), forms send leads to Crecapo. */
 const ANIM_MAP = { "fade-up": "fade-up", "fade-down": "fade-down", "fade-left": "fade-left", "fade-right": "fade-right", "fade-in": "fade-up", fade: "fade-up", "zoom-in": "zoom", "zoom-out": "zoom", "zoom-in-up": "zoom", "flip-up": "flip", "flip-left": "flip", "slide-up": "fade-up", "slide-left": "fade-left", "slide-right": "fade-right" };
+/* v240: the copy keeps the website's language (Hindi, Marathi …) */
+const pageLang = (t) => { const s = String(t || "").slice(0, 20000), n = (re) => (s.match(re) || []).length, L = Math.max(1, n(/\p{L}/gu)), dv = n(/[\u0900-\u097F]/g);
+  const o = [["bn", /[\u0980-\u09FF]/g], ["pa", /[\u0A00-\u0A7F]/g], ["gu", /[\u0A80-\u0AFF]/g], ["ta", /[\u0B80-\u0BFF]/g], ["te", /[\u0C00-\u0C7F]/g], ["kn", /[\u0C80-\u0CFF]/g], ["ml", /[\u0D00-\u0D7F]/g], ["ar", /[\u0600-\u06FF]/g]].map(([l, re]) => [l, n(re)]).sort((a, b) => b[1] - a[1])[0];
+  if (dv >= o[1] && dv / L >= 0.25) return n(/\u0933/g) + n(/आहे|आणि|च्या|मध्ये|साठी|नाही/g) > 2 ? "mr" : "hi"; return o[1] / L >= 0.25 ? o[0] : "en"; };
+/* v240: links between copied pages point to the copied pages (also with #section, ?query, www / no-www, /index.html);
+   a link to the same page with #section stays on the page; links to pages that were not copied open the original website */
+export function relinkPages(html, pages, self) {
+  const key = (u) => { try { const x = new URL(u); return x.host.replace(/^www\./, "").toLowerCase() + (x.pathname.replace(/\/(index|default)\.(html?|php|aspx?)$/i, "/").replace(/\/+$/, "") || ""); } catch { return ""; } };
+  const map = new Map(); pages.forEach(([u, file]) => { const k = key(u); if (k && !map.has(k)) map.set(k, file); });
+  return String(html).replace(/(<a\b[^>]*?\shref=)(["'])(.*?)\2/gi, (m, pre, q, href) => {
+    if (!/^https?:\/\//i.test(href)) return m;
+    let x; try { x = new URL(href.replace(/&amp;/g, "&")); } catch { return m; }
+    const file = map.get(key(href)); if (!file) return m;
+    const to = file === self && x.hash ? x.hash : file + (x.hash || "");
+    return pre + q + to + q;
+  });
+}
 export function exactCopyHtml(r) {
   const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head>${/<body/i.test(r.html) ? r.html : "<body>" + r.html + "</body>"}</html>`, "text/html");
   d.querySelectorAll("script,noscript,iframe[src*='googletagmanager'],iframe[src*='facebook.com/tr'],link,meta,base").forEach((x) => x.remove());
@@ -155,6 +172,14 @@ export function exactCopyHtml(r) {
     ["data-aos", "data-aos-delay", "data-aos-duration", "data-aos-easing", "data-sal", "data-sal-delay", "data-animate"].forEach((k) => el.removeAttribute(k));
     el.classList.remove("elementor-invisible", "wow", "animate__animated", "reveal", "js-reveal");
   });
+  /* v240: every link works on the copy — relative links (about.html, /contact, ../x) point to the original website
+     (links to pages that are copied too are turned into the copied pages afterwards); "#section" stays on the page */
+  if (r.url) d.querySelectorAll("a[href]").forEach((a) => {
+    const h = (a.getAttribute("href") || "").trim();
+    if (!h || /^(#|mailto:|tel:|sms:|whatsapp:|javascript:|data:|https?:)/i.test(h)) { if (/^javascript:/i.test(h)) a.setAttribute("href", "#"); return; }
+    try { a.setAttribute("href", new URL(h, r.url).href); } catch { /* leave it */ }
+  });
+  d.querySelectorAll("a[href^='http']").forEach((a) => { try { if (new URL(a.getAttribute("href")).host.replace(/^www\./, "") !== new URL(r.url).host.replace(/^www\./, "") && !a.getAttribute("target")) a.setAttribute("target", "_blank"); } catch { /* */ } });
   /* forms → leads arrive in Crecapo */
   d.querySelectorAll("form").forEach((f, i) => {
     if (!f.hasAttribute("data-lb-form")) { const h = f.closest("section,div")?.querySelector("h1,h2,h3,h4"); f.setAttribute("data-lb-form", (f.getAttribute("name") || f.id || (h && h.textContent.trim().slice(0, 40)) || "Contact form " + (i + 1)).replace(/\s+/g, " ")); }
@@ -168,7 +193,7 @@ export function exactCopyHtml(r) {
 img{max-width:100%}html,body{overflow-x:hidden}`;
   const fonts = (r.fonts || []).map((f) => `<link rel="stylesheet" href="${f.replace(/"/g, "&quot;")}">`).join("\n");
   const bodyAttr = [...d.body.attributes].map((a) => ` ${a.name}="${a.value.replace(/"/g, "&quot;")}"`).join("");
-  return `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${(r.title || "Copy").replace(/</g, "&lt;")}</title>\n${fonts}\n<style>\n${r.css || ""}\n${fixes}\n</style></head><body${bodyAttr}>${d.body.innerHTML}</body></html>`;
+  return `<!DOCTYPE html>\n<html lang="${r.lang || pageLang(d.body.textContent)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${(r.title || "Copy").replace(/</g, "&lt;")}</title>\n${fonts}\n<style>\n${r.css || ""}\n${fixes}\n</style></head><body${bodyAttr}>${d.body.innerHTML}</body></html>`;
 }
 export async function offloadImages(text) {
   DATA_IMG.lastIndex = 0; const found = [...new Set(String(text).match(DATA_IMG) || [])]; let out = String(text), n = 0;

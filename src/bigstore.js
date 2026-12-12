@@ -82,10 +82,16 @@ export const bigReady = (async () => {
     /* v201: a copy still in localStorage (written by an OLD Crecapo tab that was open during the update) is JOINED with the
        big store, project by project (newest version of each) — it can never replace the list, so nothing is ever dropped.
        The localStorage copy is left in place, so old tabs keep working with what they know. */
+    /* v240: an OLD copy left in localStorage made deleted projects and drafts come back after every reload (it was joined in
+       again each time). Now it is joined only when it is newer than the big store (or the big store has none), and then removed. */
+    const newest = (v) => { const a = pj(v); return a ? Math.max(0, ...a.map(tsOf)) : 0; };
     for (const k of move) {
       const v = _get.call(ls, k); if (v == null) continue;
-      const nv = joinLists(mem.get(k), v); if (nv === mem.get(k)) continue;
-      mem.set(k, nv); const w = db.transaction("kv", "readwrite"); w.objectStore("kv").put(nv, k); await done(w);
+      if (!mem.has(k) || newest(v) > newest(mem.get(k))) {
+        const nv = mem.has(k) ? joinLists(mem.get(k), v) : v;
+        if (nv !== mem.get(k)) { mem.set(k, nv); const w = db.transaction("kv", "readwrite"); w.objectStore("kv").put(nv, k); await done(w); }
+      }
+      try { _rem.call(ls, k); } catch { /* ignore */ }
     }
     mode = "idb"; drain();
   } catch (e) {

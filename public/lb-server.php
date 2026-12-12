@@ -699,6 +699,14 @@ if ($ME['tenant'] !== '' && $ME['role'] !== 'admin') { $t0 = lb_tenants($DATA); 
 /* private files (AI key, voice notes) per account; the owner keeps the files made with the old key */
 $KID = $LEGACY ? substr(hash('sha256', $key), 0, 16) : substr(hash('sha256', 'uid:' . $ME['uid']), 0, 16);
 $IS_ADMIN = $ME['role'] === 'admin';
+/* v240: once — live sites published before this fix get <meta charset="utf-8"> moved to the top (Hindi / Marathi text shows correctly again) */
+if ($IS_ADMIN && !file_exists($DATA . '/charset-fixed-v240') && is_dir($SITES)) {
+  @file_put_contents($DATA . '/charset-fixed-v240', (string)time()); $nfx = 0;
+  try { $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($SITES, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $fi) { if ($nfx > 20000) break; if (!$fi->isFile() || !preg_match('/\.html?$/i', $fi->getFilename()) || $fi->getSize() > 30000000) continue;
+      $h0 = (string)@file_get_contents($fi->getPathname()); if ($h0 === '' || preg_match('#^\s*(<!doctype[^>]*>\s*)?<html[^>]*>\s*<head[^>]*>\s*<meta charset="utf-8">#i', $h0)) continue;
+      $h1 = lb_charset_first($h0); if ($h1 !== $h0) { @file_put_contents($fi->getPathname(), $h1); $nfx++; } } } catch (Exception $e) { /* folder not readable */ }
+}
 /* v150: feature access — an account limited by its admin can't do what it wasn't given */
 function lb_access_keys() { return array('projects', 'templates', 'leads', 'finder', 'followups', 'whatsapp', 'forms', 'calendar', 'lms', 'domains', 'integrations', 'analytics', 'pixels', 'settings', 'publish', 'customdomain'); }
 if (isset($ME['access']) && is_array($ME['access'])) {
@@ -750,6 +758,16 @@ if ($act === 'ping') out(array('ok' => true, 'base' => $BASE, 'php' => PHP_VERSI
 $ALLOWED = array('html', 'htm', 'xml', 'txt', 'css', 'js', 'json', 'mp4', 'webm', 'mov', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'woff', 'woff2', 'pdf');
 function valid_slug($s) { return is_string($s) && preg_match('/^[a-z0-9][a-z0-9-]{1,60}$/', $s); }
 
+/* v240: browsers read the page's character set only in its first 1 KB — put <meta charset="utf-8"> first in <head>
+   (scripts added before it made Hindi / Marathi text show as à¤•… on live sites) */
+function lb_charset_first($h) {
+  $h = (string)$h; if (strncmp($h, "\xEF\xBB\xBF", 3) === 0) $h = substr($h, 3);
+  $h = preg_replace('#<meta\s+charset=["\']?[\w-]+["\']?\s*/?>#i', '', $h);
+  $h = preg_replace('#<meta\s+http-equiv=["\']?content-type["\']?[^>]*>#i', '', $h);
+  if (preg_match('#<head\b[^>]*>#i', $h)) return preg_replace('#<head\b[^>]*>#i', '$0<meta charset="utf-8">', $h, 1);
+  if (preg_match('#<html\b[^>]*>#i', $h)) return preg_replace('#<html\b[^>]*>#i', '$0<head><meta charset="utf-8"></head>', $h, 1);
+  return '<meta charset="utf-8">' . $h;
+}
 if ($act === 'publish') {
   $slug = isset($d['slug']) ? $d['slug'] : '';
   if (!valid_slug($slug)) fail('Use only lowercase letters, numbers and dashes for the link name.');
@@ -768,6 +786,7 @@ if ($act === 'publish') {
     if ($bin === false) { rrmdir($tmp); fail('Bad file data: ' . $name); }
     $dest = $tmp . '/' . $name;
     if (!is_dir(dirname($dest))) @mkdir(dirname($dest), 0755, true);
+    if (($ext === 'html' || $ext === 'htm')) $bin = lb_charset_first($bin);   /* v240: Hindi / Marathi text shows correctly on the live site */
     if (@file_put_contents($dest, $bin) === false) { rrmdir($tmp); fail('Could not write ' . $name . ' — check folder permissions.'); }
   }
   /* every extra page also gets its own folder (p/<page>/) so a subdomain can point at one page */
@@ -1609,7 +1628,8 @@ if ($act === 'ref_fetch') {
     $key = rtrim(preg_replace('#[?\#].*$#', '', $lu), '/'); if ($key === rtrim(preg_replace('#[?\#].*$#', '', $u), '/') || isset($links[$key])) continue; $links[$key] = $lt; if (count($links) >= 12) break;
   }
   $pl = array(); foreach ($links as $k => $v) $pl[] = array('url' => $k, 'text' => $v);
-  out(array('ok' => true, 'url' => $u, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, $raw ? 1500000 : ($big ? 90000 : 45000)), 'css' => mb_substr($css, 0, $raw ? 900000 : ($big ? 70000 : 30000)), 'bodyAttr' => preg_match('#<body([^>]*)>#i', $body, $ba) ? trim($ba[1]) : '',
+  $lang = preg_match('#<html\b[^>]*\blang=["\']?([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)#i', $html, $lm) ? $lm[1] : '';   /* v240: keep the site's language */
+  out(array('ok' => true, 'url' => $u, 'lang' => $lang, 'title' => mb_substr($title, 0, 200), 'html' => mb_substr($body, 0, $raw ? 1500000 : ($big ? 90000 : 45000)), 'css' => mb_substr($css, 0, $raw ? 900000 : ($big ? 70000 : 30000)), 'bodyAttr' => preg_match('#<body([^>]*)>#i', $body, $ba) ? trim($ba[1]) : '',
     'fonts' => array_slice(array_values(array_unique($fonts)), 0, 6), 'pages' => $pl, 'thin' => mb_strlen($text) < 250, 'htmlFull' => mb_strlen($body) <= ($raw ? 1500000 : ($big ? 90000 : 45000))));
 }
 /* v151: safety copies — before a list gets SHORTER (something removed), or at most every 3 hours, the old copy is kept (last 40 per item) */

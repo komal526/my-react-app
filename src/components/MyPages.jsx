@@ -484,7 +484,7 @@ function MobilePop({ p, subs, onClose, onTab, onFixMobile }) {
   </div>, document.body);
 }
 
-export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, onFixMobile, onCover, sharedBlock = null, draftDays }) {
+export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, onImport, onRename, onDuplicate, onPublish, onUnpublish, onDelete, onPreview, onMobile, onSaveTpl, onSaveForms, leads = [], events = [], user = {}, mode = "dash", query = "", onLeads, onAnalytics, onTemplates, onConsult, onUseTpl, onDomain, onView, onSaveDraft, onDiscardDraft, drafts = [], kind0, onAiEdit, onToDraft, onShare, onRestore, onFixMobile, onCover, sharedBlock = null, draftDays, onDeleteMany, onDiscardMany }) {
   /* free subdomains (slug → name.crecapo.tech) so each card shows its real live address */
   const [subs, setSubs] = useState(subsCache);
   useEffect(() => {
@@ -504,7 +504,17 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
   const matching = typed.filter((p) => (filter === "All" || (filter === "Published" ? p.status === "published" : p.status !== "published")) && (!query || p.name.toLowerCase().includes(query.toLowerCase())));
   /* v155: newest first everywhere (projects, websites, landing pages, drafts) — the dashboard shows the 3 most recently edited */
   const born = (p) => p.created || p.updated || 0;
-  const shown = mode === "dash" && !query ? [...matching].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3) : [...matching].sort((a, b) => born(b) - born(a));
+  const isDraftList = mode === "all" && kind === "drafts";
+  /* v240: Drafts → the one deleted most recently first (30 days left on top, fewer days further down) */
+  const shown = mode === "dash" && !query ? [...matching].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 3) : isDraftList ? [...matching].sort((a, b) => (b.drafted || b.updated || 0) - (a.drafted || a.updated || 0)) : [...matching].sort((a, b) => born(b) - born(a));
+  /* v240: select many (or all) and delete them together */
+  const [selOn, setSelOn] = useState(false), [sel, setSel] = useState(() => new Set());
+  useEffect(() => { setSel(new Set()); setSelOn(false); }, [mode, kind, filter]);
+  useEffect(() => { setSel((o) => { const ids = new Set(shown.map((p) => p.id)), n = new Set([...o].filter((id) => ids.has(id))); return n.size === o.size ? o : n; }); }, [shown.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canSel = mode !== "dash" && (isDraftList ? !!onDiscardMany : !!onDeleteMany);
+  const tog = (id) => setSel((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allSel = shown.length > 0 && shown.every((p) => sel.has(p.id));
+  const delSel = () => { const list = shown.filter((p) => sel.has(p.id)); if (!list.length) return; const ok = isDraftList ? onDiscardMany(list) : onDeleteMany(list); if (ok) { setSel(new Set()); setSelOn(false); } };
   /* draw 12 cards first, the rest as you scroll (keeps the page instant with many projects) */
   const [limit, setLimit] = useState(12), more = useRef(null);
   const [menuAt, setMenuAt] = useState(null), menuRef = useRef(null);
@@ -542,16 +552,21 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
         <div className="grow" />
         {onRestore && mode !== "dash" && <button className="pj-restore" onClick={onRestore} title="Look in every saved copy (this browser, your server and its backups, Supabase) for projects missing from this list">↺ Bring back projects</button>}
         {onShare && mode !== "dash" && <button className="sh-open" onClick={onShare} title="Give your designs to customer accounts — they get their own editable copy">🎁 Share with users</button>}
+        {canSel && shown.length > 0 && <button className={"pj-selbtn" + (selOn ? " on" : "")} onClick={() => { setSelOn(!selOn); setSel(new Set()); }}>{selOn ? "✕ Cancel" : "☑ Select"}</button>}
         <div className="chips" style={{ margin: 0 }}>{["All", "Published", "Not live"].map((f) => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f}</button>)}</div>
         {mode === "all" && <button className="pri pj-new" onClick={() => onNew("landing")}>＋ New project</button>}</div>
+      {selOn && <div className="pj-selbar"><label className="pj-selall"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(shown.map((p) => p.id)))} /><span>{allSel ? "All selected" : "Select all"} <em>({shown.length})</em></span></label>
+        <b>{sel.size} selected</b><div className="grow" />
+        <button className="pj-seldel" disabled={!sel.size} onClick={delSel}>🗑 {isDraftList ? "Delete for good" : "Delete (to Drafts)"}{sel.size ? ` · ${sel.size}` : ""}</button></div>}
       {!shown.length ? (
         <div className="empty"><b>{typed.length ? "Nothing matches" : mode === "website" ? "No websites yet" : mode === "landing" ? "No landing pages yet" : "Nothing here yet"}</b><p className="mut">Create one from a template, with AI, or import an existing HTML file.</p>
           <button className="pri" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ Create new</button> <button onClick={onImport}>Import HTML</button>{onRestore && !typed.length && <> <button className="pj-restore big" onClick={onRestore}>↺ My projects are missing — bring them back</button></>}</div>
       ) : (
         <div className={(mode === "dash" && !query ? "grid pc-grid" : "grid") + " pj-grid" + (phones ? " pj-phones" : "")}>{mob && <MobilePop p={mob} subs={subs} onClose={() => setMob(null)} onTab={onMobile} onFixMobile={onFixMobile && ((x) => { onFixMobile(x); setMob(null); })} />}{shown.slice(0, limit).map((p) => (
-          <div key={p.id} className="card" onPointerEnter={warm} onClick={() => (onView ? onView(p) : onOpen(p.id))} onContextMenu={(e) => { e.preventDefault(); setMenu(p.id); }} title="Click to preview · right-click for more">
+          <div key={p.id} className={"card" + (selOn ? " pj-selc" : "") + (sel.has(p.id) ? " pj-sel" : "")} onPointerEnter={warm} onClick={() => (selOn ? tog(p.id) : onView ? onView(p) : onOpen(p.id))} onContextMenu={(e) => { e.preventDefault(); setMenu(p.id); }} title="Click to preview · right-click for more">
             {p.cover ? <div className={phones ? "pj-scr" : ""} style={phones ? { "--g": accentOf(p.pages[0].html) } : undefined}><div className="thumb pj-cover"><img src={p.cover} alt="" decoding="async" /></div></div>
               : phones ? <div className="pj-scr" style={{ "--g": accentOf(p.pages[0].html) }}><Thumb html={p.pages[0].html} mobile /></div> : <Thumb html={p.pages[0].html} img={p.coverY ? "" : tplImg(p)} y={p.coverY} />}
+            {selOn && <span className={"pj-check" + (sel.has(p.id) ? " on" : "")} aria-hidden="true">{sel.has(p.id) ? "✓" : ""}</span>}
             <div className="cb">
               <div className="ct"><b>{p.name}</b></div>
               {(() => { const live = p.status === "published" ? liveAddr(p, subs) : "", ds = domainState(p, subs);

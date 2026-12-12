@@ -521,6 +521,7 @@ export const readCfg = (doc) => { const s = doc.getElementById("lb-settings"); t
  */
 export async function finalize(html, { mode = "zip", preview = false, live = false, page = "index.html", hash = "", leadUrl = "", site = "", pixels = null, phone = false } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html"), head = doc.head, files = [];
+  const lang0 = doc.documentElement.getAttribute("lang") || "", lang1 = guessLang(doc.body ? doc.body.innerHTML.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, " ") : "");
   const cfg = readCfg(doc);
   doc.getElementById("lb-settings") && doc.getElementById("lb-settings").remove();
   doc.querySelectorAll("#lb-style,#lb-tools,#lb-ind").forEach((n) => n.remove());
@@ -561,7 +562,21 @@ export async function finalize(html, { mode = "zip", preview = false, live = fal
   if (preview) { const s = doc.createElement("script"); s.textContent = `window.LB_PREVIEW=1;${live ? "window.LB_LIVE=1;" : ""}window.LB_PAGE=${JSON.stringify(page)};window.LB_HASH=${JSON.stringify(hash)};`; body.appendChild(s); }
   const rt = doc.createElement("script"); rt.id = "lb-runtime"; rt.textContent = RUNTIME + "\n" + WIDGETS_JS; body.appendChild(rt);
   if (cfg.js && cfg.js.trim()) { const s = doc.createElement("script"); s.textContent = cfg.js.replace(/<\/script/gi, "<\\/script"); body.appendChild(s); }
+  /* v240: the browser reads the "this page is UTF-8" line only in the first 1 KB — it must come first in <head>, before our scripts,
+     or Hindi / Marathi / any non-English text shows as garbage (à¤•…) on the live site */
+  head.querySelectorAll("meta[charset],meta[http-equiv]").forEach((m) => { if (m.hasAttribute("charset") || /content-type/i.test(m.getAttribute("http-equiv") || "")) m.remove(); });
+  const cs = doc.createElement("meta"); cs.setAttribute("charset", "utf-8"); head.insertBefore(cs, head.firstChild);
+  if (!lang0 || (/^en\b/i.test(lang0) && lang1 !== "en")) doc.documentElement.setAttribute("lang", lang1);
   return { html: "<!DOCTYPE html>\n" + doc.documentElement.outerHTML, files };
+}
+/* v240: the page's language from its letters (Hindi, Marathi, Bengali …) — so browsers don't offer to "translate" it */
+export function guessLang(t) {
+  const s = String(t || "").slice(0, 20000), n = (re) => (s.match(re) || []).length, L = Math.max(1, n(/\p{L}/gu));
+  const sets = [["hi", /[\u0900-\u097F]/g], ["bn", /[\u0980-\u09FF]/g], ["pa", /[\u0A00-\u0A7F]/g], ["gu", /[\u0A80-\u0AFF]/g], ["ta", /[\u0B80-\u0BFF]/g], ["te", /[\u0C00-\u0C7F]/g], ["kn", /[\u0C80-\u0CFF]/g], ["ml", /[\u0D00-\u0D7F]/g], ["ar", /[\u0600-\u06FF]/g]];
+  let best = ["en", 0]; sets.forEach(([l, re]) => { const c = n(re); if (c > best[1]) best = [l, c]; });
+  if (best[1] / L < 0.25) return "en";
+  if (best[0] === "hi" && n(/\u0933/g) + n(/आहे|आणि|च्या|मध्ये|साठी|नाही/g) > 2) return "mr";   /* ळ is common in Marathi, rare in Hindi */
+  return best[0];
 }
 
 /* ==================== draggable elements library + page templates ==================== */

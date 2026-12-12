@@ -2,7 +2,7 @@
 // A full window for creating with AI: describe it (type or speak), add pictures and documents, then "Create page".
 // Opened from: Create new → Create with AI · the AI Consultant's plan · the editor's "Build with AI" button.
 import { useEffect, useRef, useState, useMemo } from "react";
-import { aiWebsite, aiClone, aiShotClone, capRef, capPages, capPage, capKeep, useKept, exactCopyHtml, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
+import { aiWebsite, aiClone, aiShotClone, capRef, capPages, capPage, capKeep, useKept, exactCopyHtml, relinkPages, capStart, capWait, capResult, capShot, capCompare, capCompareResult, aiRefineClone, aiSection, aiEditPage, callAI, browserAi, serverAiReady, AI_PROVIDERS, pg, aiTts, TTS_VOICES, imgPut, refFetch } from "../lib.js";
 import { BRAND } from "../brand.js";
 import { WIDGETS_JS } from "./widgets-js.js";
 /* the clone's menus, dropdowns, accordions and tabs work in the preview too */
@@ -449,7 +449,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
         R({ step: 3, note: `${list.length} page${list.length > 1 ? "s" : ""} · fonts & pictures saved on your server` });
         const map = list.flatMap((x, k) => [[urlOf(k ? x.url : cloneRef.url), x.file], ...(x.url2 ? [[urlOf(x.url2), x.file]] : [])]);
         const kept = cap ? await keepAssets() : {};
-        const pagesX = list.map((x) => { let h = useKept(exactCopyHtml(x.r), kept); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); return pg(x.name, x.file, h); });
+        const pagesX = list.map((x) => { let h = useKept(exactCopyHtml(x.r), kept); map.forEach(([from, to]) => { if (from) h = h.split(`href="${from}/"`).join(`href="${to}"`).split(`href="${from}"`).join(`href="${to}"`); }); h = relinkPages(h, map, x.file); return pg(x.name, x.file, h); });
         const cmp = await qa(pagesX, false);
         setRes({ name: n, type, pages: pagesX, hist: [], cap: capInfo(cmp), note: `Exact copy made from the website's own code${cap ? " as your browser sees it (after its JavaScript ran)" : ""} — HTML + CSS${list.length > 1 ? `, ${list.length} pages linked to each other` : ""}${Object.keys(kept).length ? `, ${Object.keys(kept).length} fonts & pictures saved on your server` : ""}. Its scripts are removed; scroll animations now run on Crecapo.${qaLine(cmp)} Tell me any change you want.` });
         setBusy(""); setCapStage(null); return;

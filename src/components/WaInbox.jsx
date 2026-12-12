@@ -117,7 +117,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   const campCount = useMemo(() => msgs.filter((m) => m.by === "campaign").length, [msgs]);
 
   return (
-    <div className="wbi">
+    <div className="wbi" onPointerDown={ripple}>
       <div className={"wbi-grid" + (open ? " has-open" : "") + (info && cur ? "" : " no-info")}>
         {/* ---- chat list ---- */}
         <aside className="wbi-list">
@@ -149,8 +149,8 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
           </div> : <>
             <div className="wbi-ch">
               <button className="wbi-back" onClick={() => setOpen("")} aria-label="Back">‹</button>
-              <Avatar c={cur} s={42} />
-              <div className="wbi-ch-who"><b>{cur.n || fmtPhone(cur.p)}</b><small>{fmtPhone(cur.p)} · {left ? <span className="ok">● Chat window open · {fmtLeft(left)} left</span> : <span className="mut">Template only (24h window closed)</span>}</small></div>
+              <span className={"wbi-hav" + (left ? " on" : "")} key={"h" + cur.p}><Avatar c={cur} s={42} /></span>
+              <div className="wbi-ch-who" key={"w" + cur.p}><b>{cur.n || fmtPhone(cur.p)}</b><small><span>{fmtPhone(cur.p)}</span>{left ? <span className="wbi-win"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>{fmtLeft(left)} left</span> : <span className="wbi-win off">Template only · window closed</span>}</small></div>
               {cur.human ? <button className="wbi-take on" title="You are replying in this chat. Click to let the AI Chat Buddy answer again." onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>🤖 Give back to AI</button>
                 : <><button className="wbi-take" title="Pause the AI and reply yourself" onClick={() => setConv({ take: true }).then(() => flash("You took over — AI is paused for this chat"))}>👤 Take over</button>
                   <label className="wbi-aisw" title="AI Chat Buddy replies in this chat"><span>AI reply</span><Switch on={curAi} onClick={toggleChatAi} /></label></>}
@@ -181,9 +181,9 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
             </div>
             <div className="wbi-quick">
-              <button onClick={() => setTplOpen(true)}>📋 Use Template</button>
-              <button disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}>🖼 Send Media</button>
-              <button disabled={aiBusy || !msgs.length} onClick={aiSuggest}>✨ {aiBusy ? "Writing…" : "AI Reply"}</button>
+              <button className="wbi-pill t" onClick={() => setTplOpen(true)}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></i>Use template</button>
+              <button className="wbi-pill m" disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg></i>Send media</button>
+              <button className={"wbi-pill a" + (aiBusy ? " busy" : "")} disabled={aiBusy || !msgs.length} onClick={aiSuggest}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg></i>{aiBusy ? "Writing…" : "AI reply"}</button>
             </div>
             {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}>×</button></div>}
             {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}>×</button></div>}
@@ -191,39 +191,43 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <div className="wbi-emo"><button className={"wbi-cbtn wbi-attbtn" + (att ? " on" : "")} onClick={() => { setAtt(!att); setEmo(false); }} aria-label="Attach" aria-expanded={att}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button>
                 {att && <AttachMenu left={!!left} onClose={() => setAtt(false)} onTemplate={() => setTplOpen(true)} onQuick={() => setQr(true)} onFile={(k) => { const el = fileIn.current; if (!el) return; el.accept = ACCEPT[k]; el.click(); }} />}</div>
               <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,video/mp4,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onChange={(e) => { setFile(e.target.files[0] || null); e.target.value = ""; }} />
-              {left ? <textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message…  (Enter = send · Shift+Enter = new line)"} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+              {left ? <div className="wbi-fw"><div className="wbi-field"><div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div><textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message"} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} /></div></div>
                 : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
-              <div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} disabled={!left} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div>
               {qr && <QuickReplies onPick={insert} onClose={() => setQr(false)} />}
               <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>
             </div>
+            {left && <div className="wbi-hint"><div>Enter to send · Shift + Enter for a new line</div></div>}
           </>}
         </div>
 
         {/* ---- contact panel ---- */}
         {cur && info && <aside className="wbi-info">
-          <div className="wbi-card">
-            <div className="wbi-card-h"><b>Contact Details</b></div>
-            <div className="wbi-prof"><span className="wbi-avw" key={cur.p}><Avatar c={cur} s={58} /><i className={"wbi-stdot" + (left ? " on" : "")} title={left ? "Chat window open — you can reply freely" : "24-hour window closed — send a template"} /></span><div><b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
-              <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div></div></div>
-            <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div><div><b>{left ? fmtLeft(left) : "—"}</b><small>Window left</small></div></div>
+          <div className="wbi-card wbi-pcard">
+            <div className="wbi-banner"><button className="wbi-bx" onClick={() => setInfo(false)} aria-label="Close details" title="Hide details">×</button></div>
+            <div className="wbi-cbody" key={cur.p}>
+              <span className="wbi-avw"><Avatar c={cur} s={68} /><i className={"wbi-stdot" + (left ? " on" : "")} title={left ? "Chat window open — you can reply freely" : "24-hour window closed — send a template"} /></span>
+              <b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
+              <div className="wbi-chips"><span className="cu">{cur.cnt > 1 ? "Customer" : "New"}</span>{cur.opt === "out" ? <span className="bad">Opted out</span> : <span className="ok">{cur.opt === "in" ? "Opted in" : "Can reply"}</span>}{cur.hand && <span className="warn">Needs a person</span>}</div>
+              <div className="wbi-nums"><div><b>{cur.cnt || 0}</b><small>Messages</small></div><div><b>{campCount}</b><small>Campaigns</small></div>
+                <div title={left ? fmtLeft(left) + " left in the 24-hour chat window" : "Chat window closed"}><span className="wbi-ring"><svg viewBox="0 0 56 56"><circle className="bg" cx="28" cy="28" r="22" /><circle className="fg" cx="28" cy="28" r="22" style={{ strokeDashoffset: 138.2 * (1 - Math.min(1, (left || 0) / 864e5)) }} /></svg><em>{left ? fmtLeft(left) : "—"}</em></span><small>Window left</small></div></div>
+            </div>
           </div>
           <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{cur.human ? `${cur.agent || "You"} took over — AI is paused` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div>{cur.human ? <button className="wbi-giveback" onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>Give back</button> : <Switch on={curAi} onClick={toggleChatAi} />}</div>
           <div className="wbi-card wbi-score"><div className="wbi-card-h"><b>Lead score</b><small>{cur.tempBy === "team" ? "set by your team" : cur.temp ? "by the AI" : "from activity"}</small></div>
-            <div className="wbi-tbtns">{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
+            <div className={"wbi-tbtns seg t-" + (tempOf(cur) || "none")}><i className="wbi-thumb" />{["hot", "warm", "cold"].map((t) => <button key={t} className={"wbi-temp " + t + (tempOf(cur) === t ? " on" : "")} onClick={() => setConv({ temp: t }).then(() => flash("Marked " + TEMP[t]))}>{TEMP[t]}</button>)}</div>
             {cur.tempWhy && <p className="wbi-why">“{cur.tempWhy}”</p>}
-            <button className="wba-link" disabled={aiBusy} onClick={async () => { setAiBusy(true); try { const r = await wb("score", { p: cur.p }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); flash("AI says: " + TEMP[r.conv.temp]); } catch (e) { flash(e.message); } setAiBusy(false); }}>✨ {aiBusy ? "Reading the chat…" : "Score this chat with AI"}</button>
+            <button className="wbi-aibtn" disabled={aiBusy} onClick={async () => { setAiBusy(true); try { const r = await wb("score", { p: cur.p }); setConvs((m) => ({ ...m, [r.conv.p]: r.conv })); flash("AI says: " + TEMP[r.conv.temp]); } catch (e) { flash(e.message); } setAiBusy(false); }}>✨ {aiBusy ? "Reading the chat…" : "Score this chat with AI"}</button>
           </div>
           {cur.lead && <div className="wbi-card wbi-lead"><div className="wbi-card-h"><b>📋 Lead details</b><small>found by the AI</small></div>
             {cur.lead.name && <p><span>Name</span>{cur.lead.name}</p>}{cur.lead.email && <p><span>Email</span>{cur.lead.email}</p>}{cur.lead.need && <p><span>Needs</span>{cur.lead.need}</p>}
             {addLead && <button className="wbz-btn wa sm" disabled={!!cur.leadSaved} onClick={() => { addLead({ id: "wa" + cur.p + Date.now().toString(36), ts: Date.now(), form: "WhatsApp", status: "new", data: { Name: cur.lead.name || cur.n || "", Phone: "+" + cur.p, Email: cur.lead.email || "", Need: cur.lead.need || "" } }); setConv({ leadSaved: 1 }).then(() => flash("Added to Leads CRM ✓")); }}>{cur.leadSaved ? "✓ In Leads CRM" : "＋ Add to Leads CRM"}</button>}
           </div>}
-          <div className="wbi-card"><div className="wbi-card-h"><b>Conversation Actions</b></div>
-            <div className="wbi-acts">
-              <button onClick={() => setTplOpen(true)}>📋 Send Template</button>
-              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], schedule: true, name: "Message to " + (cur.n || fmtPhone(cur.p)) })}>📅 Schedule Message</button>
-              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], name: "" })}>📣 Create Campaign</button>
-              <button onClick={() => setHist(true)}>🕘 View History</button>
+          <div className="wbi-card"><div className="wbi-card-h"><b>Conversation actions</b></div>
+            <div className="wbi-acts g2">
+              <button onClick={() => setTplOpen(true)}><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></i>Send template</button>
+              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], schedule: true, name: "Message to " + (cur.n || fmtPhone(cur.p)) })}><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg></i>Schedule message</button>
+              <button onClick={() => onCampaign({ recips: [{ p: cur.p, n: cur.n }], name: "" })}><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 8a5 5 0 0 1 0 8" /></svg></i>Create campaign</button>
+              <button onClick={() => setHist(true)}><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></i>View history</button>
             </div>
           </div>
           <div className="wbi-card wbi-fu"><div className="wbi-card-h"><b>⏰ Follow-ups</b>{(() => { const f = fuText(cur, me); return f ? <small className={f[1]}>{f[0]}</small> : <small>{me.drip && me.drip.on ? "Not started" : "Off"}</small>; })()}</div>
@@ -248,6 +252,13 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   );
 }
 
+/* v240: a soft ripple where you press a button (inbox only) */
+function ripple(e) {
+  const b = e.target.closest && e.target.closest(".wbi-pill,.wbi-acts button,.wbi-flt button,.wbi-take,.wbi-aibtn,.wbi-send,.wbi-it"); if (!b) return;
+  const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, z = (b.offsetWidth && r.width / b.offsetWidth) || 1, sp = document.createElement("span");
+  sp.className = "wbi-ripple"; sp.style.cssText = `width:${d / z}px;height:${d / z}px;left:${(e.clientX - r.left - d / 2) / z}px;top:${(e.clientY - r.top - d / 2) / z}px`;
+  b.appendChild(sp); setTimeout(() => sp.remove(), 700);
+}
 /* v236: is the AI Chat Buddy answering this chat? (switched on by hand, or the inbox-wide switch is on) */
 function chatAi(c, aiOn) { if (!c || c.human || c.ai === false) return false; return !!aiOn || !!c.aiHand; }
 export function Switch({ on, onClick, label }) { return <button type="button" role="switch" aria-checked={!!on} className={"wbz-sw" + (on ? " on" : "")} onClick={onClick}>{label && <span>{label}</span>}<i /></button>; }
