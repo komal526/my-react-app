@@ -49,6 +49,7 @@ function wb_meta_err($j, $code) {
     131047 => 'More than 24 hours since this customer last wrote — send an approved template instead.',
     131026 => 'This number can\'t receive the message (not on WhatsApp, old app, or hasn\'t accepted the new terms).',
     131051 => 'WhatsApp does not support this message type.',
+    131053 => 'Meta could not read the header picture / video / PDF — it must be a real file (JPG or PNG picture, MP4 video, PDF), not a web page link. Upload it from your computer instead.',
     132001 => 'This template does not exist in this language, or it is not approved yet.',
     132000 => 'The number of template variables does not match the template.',
     132012 => 'A template variable is in the wrong format.',
@@ -142,6 +143,7 @@ function wb_tpl_payload($name, $lang, $body, $hdr = null, $btn = null) {
   $cs = array();
   if (is_array($hdr) && !empty($hdr['type'])) {
     if ($hdr['type'] === 'text' && isset($hdr['v']) && $hdr['v'] !== '') $cs[] = array('type' => 'header', 'parameters' => array(array('type' => 'text', 'text' => (string)$hdr['v'])));
+    elseif (in_array($hdr['type'], array('image', 'video', 'document'), true) && !empty($hdr['mid'])) $cs[] = array('type' => 'header', 'parameters' => array(array('type' => $hdr['type'], $hdr['type'] => array('id' => (string)$hdr['mid']))));   /* v250: a file Meta already has */
     elseif (in_array($hdr['type'], array('image', 'video', 'document'), true) && !empty($hdr['v'])) $cs[] = array('type' => 'header', 'parameters' => array(array('type' => $hdr['type'], $hdr['type'] => array('link' => (string)$hdr['v']))));
   }
   if ($body) { $ps = array(); foreach ($body as $v) $ps[] = array('type' => 'text', 'text' => (string)$v === '' ? '-' : (string)$v); $cs[] = array('type' => 'body', 'parameters' => $ps); }
@@ -176,10 +178,91 @@ function wb_send_one($c, $p, $kind, $data, $by) {
   if ($kind === 'text') { $payload = array('type' => 'text', 'text' => array('body' => $data['text'], 'preview_url' => true)); $m['ty'] = 'text'; $m['tx'] = $data['text']; }
   elseif ($kind === 'media') { $t = $data['type']; $o = array('id' => $data['mid']); if ($data['cap'] !== '' && $t !== 'audio') $o['caption'] = $data['cap']; if ($t === 'document') $o['filename'] = $data['name']; $payload = array('type' => $t, $t => $o); $m['ty'] = $t; $m['tx'] = $data['cap']; $m['md'] = array('id' => $data['mid'], 'mime' => $data['mime'], 'name' => $data['name'], 'local' => $data['local']); }
   elseif ($kind === 'ia') { $payload = $data['payload']; $m['ty'] = 'text'; $m['tx'] = $data['tx']; if (!empty($data['btns'])) $m['btns'] = $data['btns']; }   /* v227: buttons, lists, link buttons, media by link (flows) */
-  else { $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], isset($data['hdr']) ? $data['hdr'] : null, isset($data['btn']) ? $data['btn'] : null); $m['ty'] = 'template'; $m['tpl'] = $data['name']; $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']); }
+  else {
+    $m['ty'] = 'template'; $m['tpl'] = $data['name']; $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']);
+    /* v250: a picture / video / PDF header is checked and handed to Meta as a real file (never as a web-page link) */
+    list($hd, $herr) = wb_hdr_prepare($c, $data['name'], $data['lang'], isset($data['hdr']) ? $data['hdr'] : null);
+    if ($herr !== '') { $m['st'] = 'failed'; $m['er'] = $herr; return $m; }
+    $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], $hd, isset($data['btn']) ? $data['btn'] : null);
+  }
   list($w, $err) = wb_send_raw($c, $p, $payload);
-  if ($err === '') { $m['st'] = 'sent'; $m['w'] = $w; } else { $m['st'] = 'failed'; $m['er'] = $err; }
+  if ($err === '') { $m['st'] = 'sent'; $m['w'] = $w; } else { $m['st'] = 'failed'; $m['er'] = $err; if (isset($hd) && is_array($hd) && !empty($hd['hid'])) @unlink(wb_hdr_dir() . '/' . $hd['hid'] . '.mid'); }   /* the stored Meta file id may have expired → upload again next time */
   return $m;
+}
+/* ---------- v250: header picture / video / PDF of a template ----------
+   The file is saved on the server once (uploaded from the computer, or fetched from an old link and CHECKED),
+   then given to Meta as a media id — so a link that is really a web page can no longer cause Meta error #131053. */
+function wb_hdr_dir() { $d = wb_dir() . '/hdr'; if (!is_dir($d)) @mkdir($d, 0700, true); return $d; }
+function wb_hdr_label($type) { return $type === 'image' ? 'picture (JPG or PNG)' : ($type === 'video' ? 'video (MP4)' : 'PDF'); }
+function wb_hdr_limit($type) { return $type === 'image' ? 5 * 1048576 : 16 * 1048576; }
+function wb_hdr_mime($bytes) {
+  if (function_exists('finfo_open')) { $f = finfo_open(FILEINFO_MIME_TYPE); if ($f) { $m = (string)finfo_buffer($f, $bytes); finfo_close($f); if ($m !== '') return $m; } }
+  if (substr($bytes, 0, 3) === "\xFF\xD8\xFF") return 'image/jpeg';
+  if (substr($bytes, 0, 8) === "\x89PNG\r\n\x1a\n") return 'image/png';
+  if (substr($bytes, 0, 5) === '%PDF-') return 'application/pdf';
+  if (substr($bytes, 4, 4) === 'ftyp') return 'video/mp4';
+  return '';
+}
+function wb_hdr_ok($type, $mime) {
+  if ($type === 'image') return in_array($mime, array('image/jpeg', 'image/png'), true);
+  if ($type === 'video') return in_array($mime, array('video/mp4', 'video/3gpp'), true);
+  return $mime === 'application/pdf';
+}
+function wb_hdr_save($type, $bytes, $name, $id = '') {
+  $mime = wb_hdr_mime($bytes);
+  if (!wb_hdr_ok($type, $mime)) return array('', ($mime === 'text/html' || $mime === 'text/plain' ? 'That is a web page, not a ' : 'That file is not a ') . wb_hdr_label($type) . '. Choose the file from your computer.');
+  if (strlen($bytes) > wb_hdr_limit($type)) return array('', 'The file is too big (max ' . ($type === 'image' ? '5' : '16') . ' MB for a ' . $type . ').');
+  if ($id === '') $id = 'h' . substr(sha1($bytes), 0, 20);
+  $f = wb_hdr_dir() . '/' . $id;
+  file_put_contents($f . '.bin', $bytes); file_put_contents($f . '.mime', $mime); file_put_contents($f . '.name', mb_substr((string)$name, 0, 80)); @unlink($f . '.mid');
+  return array($id, '');
+}
+function wb_hdr_defid($name, $lang) { return 't' . substr(sha1($name . '|' . $lang), 0, 20); }
+function wb_hdr_has($id) { return $id !== '' && file_exists(wb_hdr_dir() . '/' . preg_replace('/[^a-z0-9]/', '', $id) . '.bin'); }
+function wb_hdr_fetch($url, $type, $secs = 20) {   /* → array(bytes, error) — public http(s) addresses only */
+  if (!preg_match('#^https?://([^/:?\#]+)#i', $url, $mm)) return array('', 'The header link must start with https://');
+  $ip = gethostbyname($mm[1]);
+  if (filter_var($ip, FILTER_VALIDATE_IP) && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return array('', 'That link points to a private address.');
+  $ch = curl_init($url);
+  curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_TIMEOUT => $secs, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_USERAGENT => 'Mozilla/5.0 (Crecapo)', CURLOPT_MAXFILESIZE => wb_hdr_limit($type) + 1024));
+  $b = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+  if ($b === false) return array('', 'Could not open the header link' . ($err ? ': ' . $err : '.'));
+  if ($code >= 400) return array('', 'The header link gave an error (HTTP ' . $code . ').');
+  return array($b, '');
+}
+/* the saved file → a Meta media id (uploaded once, re-used for about 20 days) */
+function wb_hdr_mid($c, $type, $hid) {
+  $f = wb_hdr_dir() . '/' . $hid;
+  if (!file_exists($f . '.bin')) return array('', 'The header ' . $type . ' file is missing — upload it again.');
+  $mid = (string)@file_get_contents($f . '.mid');
+  if ($mid !== '') { $q = explode('|', $mid); if (count($q) === 2 && $q[0] !== '' && (time() - (int)$q[1]) < 20 * 86400) return array($q[0], ''); }
+  $mime = (string)@file_get_contents($f . '.mime'); $nm = trim((string)@file_get_contents($f . '.name'));
+  list($id, $err) = wb_upload_media($c, file_get_contents($f . '.bin'), $mime, $nm !== '' ? $nm : 'header');
+  if ($err !== '') return array('', 'Could not give the header ' . $type . ' to Meta: ' . $err);
+  file_put_contents($f . '.mid', $id . '|' . time());
+  return array($id, '');
+}
+/* the header of one template message → array(header for the payload or null, error) */
+function wb_hdr_prepare($c, $name, $lang, $hdr) {
+  $info = wb_tpl_vars($name, $lang); $ft = $info && !empty($info['htype']) ? $info['htype'] : '';
+  $type = is_array($hdr) && !empty($hdr['type']) ? (string)$hdr['type'] : $ft;
+  if ($type === 'text' || !in_array($type, array('image', 'video', 'document'), true)) return array($hdr, '');
+  if ($ft === 'text' && $type !== 'text') return array(null, '');   /* the template has no picture header any more */
+  if ($ft !== '' && $ft !== $type) $type = $ft;
+  $hid = is_array($hdr) && !empty($hdr['hid']) ? preg_replace('/[^a-z0-9]/', '', (string)$hdr['hid']) : '';
+  if ($hid !== '' && !wb_hdr_has($hid)) $hid = '';
+  if ($hid === '' && is_array($hdr) && !empty($hdr['v'])) {   /* an older campaign with a link: we fetch it ourselves and make sure it is a real file */
+    $lid = 'u' . substr(sha1((string)$hdr['v']), 0, 20);
+    if (wb_hdr_has($lid)) $hid = $lid;
+    else {
+      list($b, $e) = wb_hdr_fetch((string)$hdr['v'], $type); if ($e !== '') return array(null, $e . ' Upload the ' . $type . ' from your computer instead.');
+      list($hid, $e) = wb_hdr_save($type, $b, basename((string)parse_url((string)$hdr['v'], PHP_URL_PATH)), $lid); if ($e !== '') return array(null, 'The header link is not usable. ' . $e);
+    }
+  }
+  if ($hid === '' && wb_hdr_has(wb_hdr_defid($name, $lang))) $hid = wb_hdr_defid($name, $lang);   /* the picture saved with the template */
+  if ($hid === '') return array(null, 'This template needs a header ' . $type . ' — upload one from your computer.');
+  list($mid, $e) = wb_hdr_mid($c, $type, $hid); if ($e !== '') return array(null, $e);
+  return array(array('type' => $type, 'mid' => $mid, 'hid' => $hid), '');
 }
 function wb_upload_media($c, $bytes, $mime, $name) {
   $tmp = tempnam(sys_get_temp_dir(), 'wbm'); file_put_contents($tmp, $bytes);
@@ -349,7 +432,7 @@ function wb_tpl_vars($name, $lang) {
   foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) {
     $n = 0; $hdr = '';
     foreach ($t['components'] as $cmp) { $ty = strtoupper($cmp['type']); if ($ty === 'BODY' && isset($cmp['text']) && preg_match_all('/\{\{(\d+)\}\}/', $cmp['text'], $mm)) $n = max(array_map('intval', $mm[1])); if ($ty === 'HEADER') $hdr = strtoupper(isset($cmp['format']) ? $cmp['format'] : 'TEXT'); }
-    return array('ok' => strtoupper(isset($t['status']) ? $t['status'] : '') === 'APPROVED', 'vars' => $n, 'media' => in_array($hdr, array('IMAGE', 'VIDEO', 'DOCUMENT'), true));
+    return array('ok' => strtoupper(isset($t['status']) ? $t['status'] : '') === 'APPROVED', 'vars' => $n, 'media' => in_array($hdr, array('IMAGE', 'VIDEO', 'DOCUMENT'), true), 'htype' => strtolower($hdr));
   }
   return null;
 }
@@ -495,12 +578,15 @@ function wb_in_status($s) {
   if ($map[1] !== '' && $map[2] >= 0) wb_camp_ev($map[1], $map[2], $w, $st, $er);
 }
 function wb_in_tpl($v) {
-  $id = isset($v['message_template_id']) ? (string)$v['message_template_id'] : ''; $ev = isset($v['event']) ? strtoupper($v['event']) : '';
-  jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($id, $v, $ev) {
+  $id = isset($v['message_template_id']) ? (string)$v['message_template_id'] : ''; $ev = isset($v['event']) ? strtoupper($v['event']) : ''; $found = false;
+  jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($id, $v, $ev, &$found) {
     foreach ($ts as &$t) if ($t['id'] === $id || ($t['name'] === (isset($v['message_template_name']) ? $v['message_template_name'] : '') && $t['lang'] === (isset($v['message_template_language']) ? $v['message_template_language'] : ''))) {
+      $found = true;
       if ($ev !== '') $t['status'] = $ev === 'PENDING_DELETION' ? 'DELETED' : $ev; $t['reason'] = isset($v['reason']) && $v['reason'] !== 'NONE' ? $v['reason'] : ''; $t['u'] = time();
     }
   });
+  /* v250: a template made somewhere else (another tool, Meta's own page) is not known here yet → pull the list from Meta right now */
+  if (!$found) { try { wb_tpls_sync(wb_cfg()); } catch (Throwable $e) { /* the next automatic sync tries again */ } }
 }
 function wb_public($what, $raw) {
   global $DATA;
@@ -721,7 +807,7 @@ function wb_fu_send($pl, $st, $p, $cv) {
   $info = wb_tpl_vars($useTpl['tpl'], $useTpl['lang'] ?: 'en');
   if (!$info) return array('skipped', 'Template “' . $useTpl['tpl'] . '” was not found — sync Templates', '', 'tpl');
   if (!$info['ok']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” is not approved by Meta yet', '', 'tpl');
-  if ($info['media']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” needs a picture/video header — pick a text template', '', 'tpl');
+  if ($info['media'] && !wb_hdr_has(wb_hdr_defid($useTpl['tpl'], $useTpl['lang'] ?: 'en'))) return array('skipped', 'Template “' . $useTpl['tpl'] . '” needs a picture/video header — upload one in Templates → Edit, or pick a text template', '', 'tpl');
   $body = array(); for ($k = 0; $k < $info['vars']; $k++) { $v = trim(wb_fu_fill(isset($useTpl['vars'][$k]) && $useTpl['vars'][$k] !== '' ? $useTpl['vars'][$k] : ($k === 0 ? '{{name}}' : '-'), $cv, $p)); $body[] = $v !== '' ? $v : '-'; }
   list($w, $err) = wb_deliver($p, 'template', array('name' => $useTpl['tpl'], 'lang' => $useTpl['lang'] ?: 'en', 'body' => $body), 'follow-up');
   return $err === '' ? array('sent', '', $w, 'tpl') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'tpl');
@@ -924,7 +1010,7 @@ function wb_tick($secs) {
         $r = $cp['r'][$i];
         if (isset($convs[$r['p']]) && $convs[$r['p']]['opt'] === 'out') { $res[$i] = array('skip', '', 'Opted out (sent STOP)'); continue; }
         $body = array(); foreach ($cp['vars'] as $vs) $body[] = wb_var($vs, $r);
-        $hdr = !empty($cp['hdr']['type']) ? array('type' => $cp['hdr']['type'], 'v' => $cp['hdr']['type'] === 'text' ? wb_var($cp['hdr'], $r) : (isset($cp['hdr']['v']) ? $cp['hdr']['v'] : '')) : null;
+        $hdr = !empty($cp['hdr']['type']) ? array('type' => $cp['hdr']['type'], 'v' => $cp['hdr']['type'] === 'text' ? wb_var($cp['hdr'], $r) : (isset($cp['hdr']['v']) ? $cp['hdr']['v'] : ''), 'hid' => isset($cp['hdr']['hid']) ? $cp['hdr']['hid'] : '') : null;
         $btn = !empty($cp['btn']) ? wb_var($cp['btn'], $r) : null;
         $m = wb_send_one($c, $r['p'], 'template', array('name' => $cp['tpl'], 'lang' => $cp['lang'], 'body' => $body, 'hdr' => $hdr, 'btn' => $btn), 'campaign');
         $m['camp'] = $cp['name'];
@@ -959,9 +1045,40 @@ function wb_camp_public($cp, $full) {
 }
 
 /* ---------- templates ---------- */
+/* v250: one place that pulls the template list from Meta (used by the Sync button, the automatic sync and the webhook) → error text, '' = ok */
+function wb_tpls_sync($c) {
+  if (empty($c['waba_id'])) return 'Connect WhatsApp first.';
+  $list = array(); $url = $c['waba_id'] . '/message_templates?fields=id,name,language,status,category,components,rejected_reason,quality_score&limit=200';
+  for ($i = 0; $i < 15 && $url; $i++) { list(, $j, $err) = wb_api('GET', $url); if ($err !== '') return $err; foreach (isset($j['data']) ? $j['data'] : array() as $t) $list[] = wb_tpl_norm($t); $url = isset($j['paging']['next']) ? $j['paging']['next'] : ''; }
+  jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($list) { $drafts = array_values(array_filter($ts, function ($t) { return !empty($t['local']); })); $ts = array_merge($drafts, $list); });
+  @touch(wb_dir() . '/tpls.sync');
+  /* an approved template made elsewhere has a sample picture on Meta → keep it as the template's own picture, so campaigns don't ask for one */
+  $n = 0;
+  foreach ($list as $t) {
+    if ($n >= 3) break; if (strtoupper($t['status']) !== 'APPROVED' || wb_tpl_hdr_fmt($t) !== 'image' || wb_hdr_has(wb_hdr_defid($t['name'], $t['lang']))) continue;
+    foreach ($t['components'] as $cmp) if (strtoupper($cmp['type']) === 'HEADER' && !empty($cmp['example']['header_handle'][0]) && preg_match('#^https?://#i', $cmp['example']['header_handle'][0])) {
+      $n++; list($b, $e) = wb_hdr_fetch($cmp['example']['header_handle'][0], 'image', 8); if ($e === '') wb_hdr_save('image', $b, $t['name'], wb_hdr_defid($t['name'], $t['lang']));
+    }
+  }
+  return '';
+}
+function wb_tpl_hdr_fmt($t) { foreach (isset($t['components']) ? $t['components'] : array() as $cmp) if (strtoupper($cmp['type']) === 'HEADER') return strtolower(isset($cmp['format']) ? $cmp['format'] : 'text'); return ''; }
+function wb_tpls_out() {
+  $o = jread(wb_dir() . '/tpls.json', array());
+  foreach ($o as $i => $t) { $o[$i]['hd'] = in_array(wb_tpl_hdr_fmt($t), array('image', 'video', 'document'), true) && wb_hdr_has(wb_hdr_defid($t['name'], $t['lang'])) ? wb_hdr_defid($t['name'], $t['lang']) : ''; }
+  return $o;
+}
 function wb_tpl_norm($t) {
   $o = array('id' => (string)$t['id'], 'name' => $t['name'], 'lang' => $t['language'], 'cat' => isset($t['category']) ? $t['category'] : '', 'status' => isset($t['status']) ? $t['status'] : '', 'reason' => isset($t['rejected_reason']) && $t['rejected_reason'] !== 'NONE' ? $t['rejected_reason'] : '', 'components' => isset($t['components']) ? $t['components'] : array(), 'quality' => isset($t['quality_score']['score']) ? $t['quality_score']['score'] : '', 'u' => time());
   return $o;
+}
+function wb_resumable_handle($c, $bytes, $mime) {
+  if (empty($c['app_id'])) fail('To add a picture / video / PDF header, add your Meta App ID in WhatsApp → Connect first.');
+  if (strlen($bytes) > 15000000) fail('The sample file is too big (max 15 MB).');
+  list(, $j, $err) = wb_api('POST', $c['app_id'] . '/uploads?file_length=' . strlen($bytes) . '&file_type=' . rawurlencode($mime), array(), wb_tok($c)); if ($err !== '') fail('Sample upload: ' . $err);
+  $ch = curl_init(wb_graph() . '/' . $j['id']); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array('Authorization: OAuth ' . wb_tok($c), 'file_offset: 0', 'Content-Type: application/octet-stream'), CURLOPT_POSTFIELDS => $bytes));
+  $u = json_decode((string)curl_exec($ch), true); curl_close($ch); $hd = isset($u['h']) ? $u['h'] : ''; if ($hd === '') fail('Meta did not accept the sample file.');
+  return $hd;
 }
 function wb_tpl_build($t, $c) {
   global $DATA;
@@ -971,13 +1088,13 @@ function wb_tpl_build($t, $c) {
   if ($h['type'] === 'text' && trim($h['text']) !== '') { $x = array('type' => 'HEADER', 'format' => 'TEXT', 'text' => mb_substr(trim($h['text']), 0, 60)); if (strpos($x['text'], '{{1}}') !== false) $x['example'] = array('header_text' => array(trim(isset($h['ex']) && $h['ex'] !== '' ? $h['ex'] : 'Komal'))); $cs[] = $x; }
   elseif (in_array($h['type'], array('image', 'video', 'document'), true)) {
     $hd = isset($h['handle']) ? (string)$h['handle'] : '';
+    if ($hd !== '' && preg_match('#^https?://#i', $hd) && !empty($c['app_id'])) {   /* v250: when Meta lists a template its sample comes back as a link — Meta wants a fresh handle when the template is edited */
+      list($b0, $e0) = wb_hdr_fetch($hd, strtolower($h['type']), 15); $m0 = $e0 === '' ? wb_hdr_mime($b0) : '';
+      if ($e0 === '' && wb_hdr_ok(strtolower($h['type']), $m0)) $hd = wb_resumable_handle($c, $b0, $m0);
+    }
     if ($hd === '' && !empty($h['b64'])) {   /* sample file → Meta's resumable upload → a handle Meta keeps with the template */
-      if (empty($c['app_id'])) fail('To add a picture / video / PDF header, add your Meta App ID in WhatsApp → Connect first.');
       $bytes = base64_decode(preg_replace('/[^A-Za-z0-9+\/=]/', '', $h['b64'])); $mime = isset($h['mime']) ? $h['mime'] : 'image/jpeg';
-      if (strlen($bytes) > 15000000) fail('The sample file is too big (max 15 MB).');
-      list(, $j, $err) = wb_api('POST', $c['app_id'] . '/uploads?file_length=' . strlen($bytes) . '&file_type=' . rawurlencode($mime), array(), wb_tok($c)); if ($err !== '') fail('Sample upload: ' . $err);
-      $ch = curl_init(wb_graph() . '/' . $j['id']); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array('Authorization: OAuth ' . wb_tok($c), 'file_offset: 0', 'Content-Type: application/octet-stream'), CURLOPT_POSTFIELDS => $bytes));
-      $u = json_decode((string)curl_exec($ch), true); curl_close($ch); $hd = isset($u['h']) ? $u['h'] : ''; if ($hd === '') fail('Meta did not accept the sample file.');
+      $hd = wb_resumable_handle($c, $bytes, $mime);
     }
     if ($hd === '') fail('Add a sample picture / video / PDF for the header.');
     $cs[] = array('type' => 'HEADER', 'format' => strtoupper($h['type']), 'example' => array('header_handle' => array($hd)));
@@ -1304,13 +1421,25 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
 
   /* ----- templates ----- */
   if ($act === 'wb_tpls') {
-    if (!empty($d['sync'])) {
-      if (empty($c['waba_id'])) fail('Connect WhatsApp first.');
-      $list = array(); $url = $c['waba_id'] . '/message_templates?fields=id,name,language,status,category,components,rejected_reason,quality_score&limit=200';
-      for ($i = 0; $i < 15 && $url; $i++) { list(, $j, $err) = wb_api('GET', $url); if ($err !== '') fail($err); foreach (isset($j['data']) ? $j['data'] : array() as $t) $list[] = wb_tpl_norm($t); $url = isset($j['paging']['next']) ? $j['paging']['next'] : ''; }
-      jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($list) { $drafts = array_values(array_filter($ts, function ($t) { return !empty($t['local']); })); $ts = array_merge($drafts, $list); });
+    $serr = '';
+    if (!empty($d['sync'])) { $serr = wb_tpls_sync($c); if ($serr !== '') fail($serr); }
+    elseif (!empty($d['auto']) && !empty($c['waba_id']) && !empty($c['tok'])) {   /* v250: automatic sync — often while a template is waiting for Meta, rarely otherwise */
+      $sf = wb_dir() . '/tpls.sync'; $age = file_exists($sf) ? time() - filemtime($sf) : 99999; $wait = false;
+      foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if (empty($t['local']) && in_array(strtoupper(isset($t['status']) ? $t['status'] : ''), array('PENDING', 'IN_APPEAL'), true)) $wait = true;
+      if ($age > ($wait ? 15 : 90)) { @touch($sf); $serr = wb_tpls_sync($c); }
     }
-    out(array('ok' => true, 'tpls' => jread(wb_dir() . '/tpls.json', array())));
+    out(array('ok' => true, 'tpls' => wb_tpls_out(), 'sync_err' => $serr, 'synced' => file_exists(wb_dir() . '/tpls.sync') ? filemtime(wb_dir() . '/tpls.sync') : 0));
+  }
+  /* v250: header picture / video / PDF — uploaded from the computer, kept on the server, given to Meta when sending */
+  if ($act === 'wb_hdr_up') {
+    $type = isset($d['type']) ? (string)$d['type'] : 'image'; if (!in_array($type, array('image', 'video', 'document'), true)) fail('Unknown header type.');
+    $bytes = base64_decode(preg_replace('/[^A-Za-z0-9+\/=]/', '', (string)(isset($d['b64']) ? $d['b64'] : '')), true); if ($bytes === false || $bytes === '') fail('Could not read the file.');
+    list($hid, $err) = wb_hdr_save($type, $bytes, isset($d['name']) ? (string)$d['name'] : 'file'); if ($err !== '') fail($err);
+    out(array('ok' => true, 'hid' => $hid, 'name' => (string)(isset($d['name']) ? $d['name'] : '')));
+  }
+  if ($act === 'wb_hdr_get') {
+    $hid = preg_replace('/[^a-z0-9]/', '', (string)(isset($d['hid']) ? $d['hid'] : '')); if (!wb_hdr_has($hid)) fail('Picture not found.');
+    $f = wb_hdr_dir() . '/' . $hid; out(array('ok' => true, 'mime' => (string)@file_get_contents($f . '.mime'), 'name' => (string)@file_get_contents($f . '.name'), 'b64' => base64_encode(file_get_contents($f . '.bin'))));
   }
   if ($act === 'wb_tpl_save') {
     $t = isset($d['tpl']) && is_array($d['tpl']) ? $d['tpl'] : array();
@@ -1318,6 +1447,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (!preg_match('/^[a-z0-9_]{1,512}$/', $name) || trim($name, '_') === '') fail('Template name: only small letters, numbers and _ (e.g. webinar_reminder).');
     $lang = preg_replace('/[^A-Za-z_]/', '', (string)(isset($t['lang']) ? $t['lang'] : 'en')) ?: 'en';
     list($cat, $cs) = wb_tpl_build($t, $c);
+    if (isset($t['header']['b64']) && in_array(isset($t['header']['type']) ? $t['header']['type'] : '', array('image', 'video', 'document'), true)) {   /* v250: the picture chosen here is also the one used when this template is sent */
+      $hb = base64_decode(preg_replace('/[^A-Za-z0-9+\/=]/', '', (string)$t['header']['b64'])); if ($hb !== false && $hb !== '') wb_hdr_save($t['header']['type'], $hb, isset($t['header']['fname']) ? $t['header']['fname'] : 'header', wb_hdr_defid($name, $lang));
+    }
     $editId = isset($t['id']) ? (string)$t['id'] : ''; $isMeta = $editId !== '' && preg_match('/^\d+$/', $editId);
     $src = $t; if (isset($src['header']['b64'])) unset($src['header']['b64'], $src['header']['fname']);
     $draft = array('id' => $isMeta ? $editId : ($editId !== '' ? $editId : 'local-' . wb_id()), 'name' => $name, 'lang' => $lang, 'cat' => $cat, 'status' => 'DRAFT', 'reason' => '', 'components' => $cs, 'local' => true, 'u' => time(), 'src' => $src);
@@ -1367,7 +1499,10 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $id = isset($x['id']) && preg_match('/^[a-f0-9]{12}$/', (string)$x['id']) ? (string)$x['id'] : wb_id();
     $f = wb_camp_file($id); $old = jread($f, array());
     if ($old && !in_array($old['st'], array('draft', 'scheduled'), true)) fail('This campaign already started — duplicate it to send again.');
-    $cp = array('id' => $id, 'name' => $name, 'tpl' => $tpl, 'lang' => $lang, 'cat' => $tp ? $tp['cat'] : '', 'vars' => $vars, 'hdr' => isset($x['hdr']) && is_array($x['hdr']) ? array('type' => (string)$x['hdr']['type'], 'src' => isset($x['hdr']['src']) ? (string)$x['hdr']['src'] : 'text', 'v' => mb_substr((string)(isset($x['hdr']['v']) ? $x['hdr']['v'] : ''), 0, 1000), 'fb' => '') : null,
+    if ($go !== 'draft' && $tp && in_array(wb_tpl_hdr_fmt($tp), array('image', 'video', 'document'), true)) {   /* v250: the picture / video / PDF is checked now, before anything is sent */
+      $hx = isset($x['hdr']) && is_array($x['hdr']) ? $x['hdr'] : array(); $hx['type'] = wb_tpl_hdr_fmt($tp); list(, $he) = wb_hdr_prepare($c, $tpl, $lang, $hx); if ($he !== '') fail($he);
+    }
+    $cp = array('id' => $id, 'name' => $name, 'tpl' => $tpl, 'lang' => $lang, 'cat' => $tp ? $tp['cat'] : '', 'vars' => $vars, 'hdr' => isset($x['hdr']) && is_array($x['hdr']) ? array('type' => (string)$x['hdr']['type'], 'src' => isset($x['hdr']['src']) ? (string)$x['hdr']['src'] : 'text', 'v' => mb_substr((string)(isset($x['hdr']['v']) ? $x['hdr']['v'] : ''), 0, 1000), 'hid' => preg_replace('/[^a-z0-9]/', '', (string)(isset($x['hdr']['hid']) ? $x['hdr']['hid'] : '')), 'fb' => '') : null,
       'btn' => isset($x['btn']) && is_array($x['btn']) && !empty($x['btn']['src']) ? array('src' => (string)$x['btn']['src'], 'v' => mb_substr((string)(isset($x['btn']['v']) ? $x['btn']['v'] : ''), 0, 300), 'fb' => '') : null,
       'r' => $rs, 'st' => $go === 'now' ? 'running' : ($go === 'schedule' ? 'scheduled' : 'draft'), 'at' => $go === 'now' ? time() : $at, 'created' => $old ? $old['created'] : time(), 'by' => $who, 'log' => $old ? $old['log'] : array(), 'consent' => !empty($x['consent']));
     wb_camp_log($cp, $go === 'now' ? 'Started by ' . $who . ' (' . count($rs) . ' contacts)' : ($go === 'schedule' ? 'Scheduled by ' . $who . ' for ' . gmdate('Y-m-d H:i', $at) . ' UTC' : 'Saved as draft by ' . $who));

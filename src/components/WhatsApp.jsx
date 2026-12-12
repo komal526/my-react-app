@@ -42,6 +42,19 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
   });
 
+  /* v250: templates sync by themselves — often while one waits for Meta's approval, otherwise about once a minute, and whenever you come back to this tab */
+  const tplWaiting = !!(tpls && tpls.some((t) => !t.local && (t.status === "PENDING" || t.status === "IN_APPEAL")));
+  const tplAuto = !!(me && me.team && me.connected);
+  useEffect(() => {
+    if (!tplAuto) return undefined;
+    let stop = false;
+    const run = () => { if (stop || document.hidden) return; wb("tpls", { auto: 1 }).then((r) => { if (!stop && r && Array.isArray(r.tpls)) setTpls((prev) => (prev && JSON.stringify(prev) === JSON.stringify(r.tpls) ? prev : r.tpls)); }).catch(() => {}); };
+    const first = setTimeout(run, 900), iv = setInterval(run, tplWaiting ? 15000 : 60000);
+    const back = () => { if (!document.hidden) run(); };
+    document.addEventListener("visibilitychange", back); window.addEventListener("focus", back);
+    return () => { stop = true; clearTimeout(first); clearInterval(iv); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
+  }, [tplAuto, tplWaiting]);
+
   if (!me) return <div className="wbz wbz-boot" ref={box}><WaLogo s={54} /><span>Opening WhatsApp…</span></div>;
   if (!me.team) {
     /* v211: say exactly why WhatsApp Business couldn't open (old server file on the VPS, or no PHP on localhost) */

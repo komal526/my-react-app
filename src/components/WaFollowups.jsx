@@ -52,6 +52,8 @@ const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked cha
 
 /* v245: one simple page inside WhatsApp — tabs on top (no separate dashboard / side menu) */
 const TABS = [["plans", "Plans", "plan"], ["test", "Test", "send"], ["scores", "Lead scores", "users"], ["activity", "Activity", "chart"]];
+/* v250: the Follow-up Funnel sidebar — six steps (Templates and WhatsApp reminder open their own WhatsApp tab) */
+const STEPS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead segments"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"], ["reminder", "WhatsApp reminder", "Nudge leads automatically"]];
 /* numbers that count up when they appear */
 const Count = ({ n }) => { const [v, setV] = useState(0); useEffect(() => { if (!n) { setV(0); return undefined; } let c = 0; const step = Math.max(1, Math.ceil(n / 16)); const t = setInterval(() => { c = Math.min(n, c + step); setV(c); if (c >= n) clearInterval(t); }, 40); return () => clearInterval(t); }, [n]); return <>{v}</>; };
 
@@ -71,25 +73,49 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
   const badge = { plans: plans.length, scores: convs ? convs.filter((c) => c.cnt > 0).length : 0, activity: nAttn };
   const openTest = (p) => { setTestPlan(p); setEdit(null); setView("test"); };
 
+  const act = Math.max(0, STEPS.findIndex((x) => x[0] === (edit ? "plans" : view)));
+  const stepCount = { plans: plans.length, templates: tpls.filter((t) => String(t.status).toUpperCase() === "APPROVED").length, scores: badge.scores, activity: nAttn };
+  const pickStep = (k) => { if (k === "templates") { if (go) go("templates"); return; } if (k === "reminder") { if (go) go("agent"); return; } setEdit(null); setView(k); };
   return (
     <div className="fu3">
-      <div className="fu3-top">
-        <div className="fu3-title"><span className="fu3-ic"><I n="bolt" s={18} /></span><div><h2>Follow-ups</h2><small>Messages that go out by themselves, day by day</small></div></div>
-        <div className="fu3-tabs" role="tablist">{TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={!edit && view === k} className={!edit && view === k ? "on" : ""} onClick={() => { setEdit(null); setView(k); }}><I n={ic} s={15} />{l}{badge[k] > 0 && <em className={k === "activity" ? "warn" : ""}>{badge[k]}</em>}</button>)}</div>
-        <span className="fu3-rule" tabIndex={0}><span className="fu3-ring"><svg width="22" height="22" viewBox="0 0 64 64"><circle className="bg" cx="32" cy="32" r="26" /><circle className="fg" cx="32" cy="32" r="26" /></svg></span>24-hour rule
-          <span className="fu3-pop"><b>The 24-hour rule</b>Within 24 hours of a customer's last message you can send any text. After that WhatsApp only allows <em>Meta-approved templates</em> — so give custom messages a backup template.</span></span>
-        <button className="fu3-new" onClick={() => setEdit(blankPlan())}><I n="plus" s={16} />New plan</button>
+      <aside className="fu3s" aria-label="Follow-up steps">
+        <div className="fu3s-head">
+          <span className="fu3s-logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg></span>
+          <div><b>Follow-up Funnel</b><small><i />WhatsApp automations</small></div>
+        </div>
+        <div className="fu3s-prog"><div><b>Setup progress</b><span>Step {act + 1} of {STEPS.length}</span></div><div className="fu3s-bar"><i style={{ width: ((act + 1) / STEPS.length) * 100 + "%" }} /></div></div>
+        <nav className="fu3s-nav">
+          {STEPS.map(([k, l, sub], i) => { const on = i === act, done = i < act, lit = i < act + 1; return (
+            <div key={k} className="fu3s-row">
+              {i < STEPS.length - 1 && <><span className={"fu3s-line " + (lit ? "on" : "off")} aria-hidden="true" /><svg className="fu3s-chev" aria-hidden="true" width="16" height="11" viewBox="0 0 12 9"><path d="M1.5 1.5 6 6.5l4.5-5" fill="none" stroke={lit ? "#128C7E" : "#7ccfb0"} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg></>}
+              <button type="button" className={"fu3s-step" + (on ? " on" : "")} style={{ animationDelay: 0.15 + i * 0.08 + "s" }} aria-current={on ? "step" : undefined} onClick={() => pickStep(k)}>
+                <span className={"fu3s-dot" + (on ? " on" : done ? " done" : "")}>{done ? "✓" : i + 1}</span>
+                <span className="fu3s-tx"><b>{l}</b><small>{sub}</small></span>
+                {stepCount[k] > 0 && <em className={k === "activity" ? "warn" : ""}>{stepCount[k]}</em>}
+              </button>
+            </div>); })}
+        </nav>
+        <div className="fu3s-rule">
+          <div className="fu3s-rule-h"><span className="fu3s-ring"><svg width="44" height="44" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" className="bg" /><circle cx="26" cy="26" r="22" className="fg" /></svg><b>24h</b></span><div><b>The 24-hour rule</b><small>WhatsApp policy</small></div></div>
+          <p>Within 24 h of a customer's last message you can send any text. After that WhatsApp only allows <mark>Meta-approved templates</mark> — so give custom messages a backup template.</p>
+        </div>
+      </aside>
+      <div className="fu3-main">
+        <div className="fu3-top">
+          <div className="fu3-title"><span className="fu3-ic"><I n="bolt" s={18} /></span><div><h2>{STEPS[act][1]}</h2><small>{STEPS[act][2]}</small></div></div>
+          <button className="fu3-new" onClick={() => setEdit(blankPlan())}><I n="plus" s={16} />New plan</button>
+        </div>
+        {err && <div className="fus-err"><I n="warn" s={16} />{err}<button onClick={load}>Try again</button></div>}
+        <div className="fu3-body" key={edit ? "edit" : view}>
+          {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
+          {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
+          {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
+          {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
+          {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
+          {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
+        </div>
+        {toast && <div className="fus-toast" role="status"><I n="check" s={16} />{toast}</div>}
       </div>
-      {err && <div className="fus-err"><I n="warn" s={16} />{err}<button onClick={load}>Try again</button></div>}
-      <div className="fu3-body" key={edit ? "edit" : view}>
-        {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
-        {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
-        {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
-        {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
-        {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
-        {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
-      </div>
-      {toast && <div className="fus-toast" role="status"><I n="check" s={16} />{toast}</div>}
     </div>
   );
 }

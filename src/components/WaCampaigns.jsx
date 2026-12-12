@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { wb, varCount, langName, fmtPhone, k, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
 import { loadPipes } from "../lib.js";
-import { WaBubble, toForm } from "./WaTemplates.jsx";
+import { WaBubble, toForm, HeaderMedia } from "./WaTemplates.jsx";
 import { WaPhone } from "./WaPhone.jsx";
 
 const ST = { draft: ["Draft", "mut"], scheduled: ["Scheduled", "warn"], running: ["Sending", "run"], paused: ["Paused", "warn"], done: ["Completed", "ok"], cancelled: ["Cancelled", "bad"] };
@@ -26,7 +26,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
     if (d === "delete" && !window.confirm(`Delete "${c.name}"?`)) return;
     setBusy(c.id + d); try { await wb("camp_act", { id: c.id, do: d }); await load(); } catch (e) { setMsg(e.message); } setBusy("");
   };
-  const dup = async (c) => { setBusy(c.id + "dup"); try { const r = await wb("camp", { id: c.id }); setEdit({ name: c.name + " (copy)", tpl: c.tpl, lang: c.lang, vars: c.vars, hdr: c.hdr, btn: c.btn, recips: r.camp.r.map((x) => ({ p: x.p, n: x.n })) }); } catch (e) { setMsg(e.message); } setBusy(""); };
+  const dup = async (c) => { setBusy(c.id + "dup"); try { const r = await wb("camp", { id: c.id }); setEdit({ name: c.name + " (copy)", tpl: c.tpl, lang: c.lang, vars: c.vars, hdr: c.hdr && c.hdr.type !== "text" ? (c.hdr.hid ? { ...c.hdr, v: "" } : null) : c.hdr, btn: c.btn, recips: r.camp.r.map((x) => ({ p: x.p, n: x.n })) }); } catch (e) { setMsg(e.message); } setBusy(""); };
   if (edit) return <Wizard me={me} init={edit} tpls={tpls} loadTpls={loadTpls} leads={leads} go={go} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />;
   const tot = (camps || []).reduce((a, c) => { const x = c.k || {}; a.s += x.sent || 0; a.d += x.delivered || 0; a.r += x.read || 0; a.f += x.failed || 0; a.p += x.replies || 0; return a; }, { s: 0, d: 0, r: 0, f: 0, p: 0 });
   return (
@@ -137,7 +137,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
     setBusy(goMode); setErr("");
     try {
       if (goMode !== "draft" && c.vars.some((v) => v.src === "text" && !String(v.v || "").trim())) throw new Error("Fill the text for every variable.");
-      if (goMode !== "draft" && hdrNeeds && fm.header.type !== "text" && !/^https:\/\//.test((c.hdr && c.hdr.v) || "")) throw new Error("Paste a https:// link for the header " + fm.header.type + ".");
+      if (goMode !== "draft" && hdrNeeds && fm.header.type !== "text" && !(c.hdr && (c.hdr.hid || c.hdr.v)) && !t.hd) throw new Error("Upload the header " + (fm.header.type === "document" ? "PDF" : fm.header.type) + " from your computer.");
       await wb("camp_save", { go: goMode, camp: { ...c, at: goMode === "schedule" ? c.at : 0 } });
       onSaved();
     } catch (e) { setErr(e.message); }
@@ -156,13 +156,13 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
           <div className="wbc-st"><h4><i>1</i>Name</h4><input className="wbc-in" value={c.name} onChange={(e) => up({ name: e.target.value })} placeholder="e.g. December Masterclass invite" /></div>
           <div className="wbc-st"><h4><i>2</i>Approved template</h4>
             {!ok.length ? <div className="wbi-warn">No approved templates yet. <button onClick={() => go("templates")}>Create one →</button> <button onClick={() => loadTpls(true).catch((e) => setErr(e.message))}>⟳ Sync</button></div>
-              : <div className="wbc-tpls">{ok.map((x) => <button key={x.id} className={c.tpl === x.name && c.lang === x.lang ? "on" : ""} onClick={() => up({ tpl: x.name, lang: x.lang })}><b>{x.name}</b><small>{x.cat} · {langName(x.lang)}</small></button>)}</div>}
+              : <div className="wbc-tpls">{ok.map((x) => <button key={x.id} className={c.tpl === x.name && c.lang === x.lang ? "on" : ""} onClick={() => up({ tpl: x.name, lang: x.lang, hdr: null })}><b>{x.name}</b><small>{x.cat} · {langName(x.lang)}</small></button>)}</div>}
             <small className="wbz-sub">Only templates approved by Meta can be used. Pending or rejected ones are hidden.</small>
           </div>
           {t && (nv > 0 || hdrNeeds || urlBtn) && <div className="wbc-st"><h4><i>3</i>Personalise</h4>
             {c.vars.map((s, i) => varPick(s, (n) => { const vs = [...c.vars]; vs[i] = n; up({ vars: vs }); }, `{{${i + 1}}}`, i))}
             {hdrNeeds && (fm.header.type === "text" ? varPick(c.hdr || { src: "text" }, (n) => up({ hdr: { ...n, type: "text" } }), "Header {{1}}", "h")
-              : <label className="wbz-f"><span>Header {fm.header.type} link</span><input value={(c.hdr && c.hdr.v) || ""} onChange={(e) => up({ hdr: { type: fm.header.type, src: "text", v: e.target.value } })} placeholder="https://crecapo.tech/banner.jpg" /></label>)}
+              : <HeaderMedia fm={fm} tplHd={t.hd} value={c.hdr && c.hdr.hid ? c.hdr : null} onChange={(h) => up({ hdr: h })} />)}
             {urlBtn && varPick(c.btn || { src: "text" }, (n) => up({ btn: n }), `Link ending for "${urlBtn.text}"`, "b")}
           </div>}
           <div className="wbc-st"><h4><i>{t && (nv > 0 || hdrNeeds || urlBtn) ? 4 : 3}</i>Contacts <span className="wbc-cnt">{c.recips.length} selected</span></h4>
@@ -195,7 +195,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
           <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy} onClick={() => save("draft")}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
             <button className="wbz-btn wa" disabled={!!busy || !t || !c.recips.length || !c.consent || !me.connected} onClick={() => save(c.mode === "schedule" ? "schedule" : "now")}>{busy && busy !== "draft" ? "Starting…" : c.mode === "schedule" ? `Schedule for ${c.recips.length} contacts` : `Send to ${c.recips.length} contacts`}</button></div>
         </div>
-        <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}>{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wba-hint">Pick a template to see the preview</p>}</WaPhone>
+        <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}>{fm ? <WaBubble t={c.hdr && c.hdr.hid && fm.header.type !== "text" ? { ...fm, header: { ...fm.header, hid: c.hdr.hid, prev: c.hdr.prev } } : fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wba-hint">Pick a template to see the preview</p>}</WaPhone>
           <small className="wbz-sub">Preview for {sample.n || fmtPhone(sample.p)}{c.recips.length ? "" : " (sample)"}</small></div>
       </div>
     </div>
