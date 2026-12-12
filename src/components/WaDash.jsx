@@ -1,7 +1,7 @@
 // v213 — WhatsApp dashboard (crecapo.tech/whatsapp): account + scan QR, 4 rings, shortcuts, AI chat buddy, lead follow-up funnel.
 // Fits one screen — nothing scrolls.
 import { useEffect, useMemo, useState } from "react";
-import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt } from "./waKit.js";
+import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt, openLeadScores } from "./waKit.js";
 import RedRobot from "./Robot.jsx";   /* v222: the same (red) AI robot as the dashboard, small and animated */
 
 const LIMIT_TXT = { TIER_50: ["50", "24 hours"], TIER_250: ["250", "24 hours"], TIER_1K: ["1K", "24 hours"], TIER_10K: ["10K", "24 hours"], TIER_100K: ["100K", "24 hours"], TIER_UNLIMITED: ["Unlimited", ""] };
@@ -139,7 +139,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
       {/* ---- row 3: AI chat buddy + funnel ---- */}
       <div className="wbd-buddy">
-        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} leads scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span></div>
+        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} leads scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span><button className="wbd-lsbtn" onClick={() => openLeadScores(go)} title="Every chat ranked by lead score (1–10)">Lead scores →</button></div>
         <div className="wbd-bb">
           <div className="wbd-bot">
             <svg className="wbd-bot-ring" viewBox="0 0 140 140">
@@ -149,7 +149,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
             <span className="wbd-rb"><RedRobot mood="happy" /></span>
           </div>
           <div className="wbd-heat">
-            {[["Hot Leads", "hot", "flame", "#e5532b", "Rated hot by the AI, or asked about price / demo"], ["Warm Leads", "warm", "sun", "#e8a317", "Wrote in the last 7 days"], ["Cold Leads", "cold", "snow", "#3b82f6", "Quiet for over a week"]].map(([l, key, ic, col, tip]) => (
+            {[["Hot · 8–10", "hot", "flame", "#e5532b", "Lead score 8–10: ready to buy (asked price, demo, booking)"], ["Warm · 4–7", "warm", "sun", "#e8a317", "Lead score 4–7: interested, still deciding"], ["Cold · 1–3", "cold", "snow", "#3b82f6", "Lead score 1–3: quiet or not interested"]].map(([l, key, ic, col, tip]) => (
               <div key={key} title={tip}><span className="wbd-hic" style={{ color: col, background: col + "18" }}><I n={ic} s={15} /></span><b>{l}</b><strong>{x[key] || 0}</strong><em style={{ color: col, background: col + "18" }}>{pc(x[key])}%</em><i><s style={{ width: pc(x[key]) + "%", background: col }} /></i></div>
             ))}
           </div>

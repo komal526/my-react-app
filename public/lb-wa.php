@@ -898,7 +898,7 @@ function wb_fu_test_tick($end) {
     $pl = array('id' => 'test', 'name' => $t['name']);
     if ($cv['opt'] === 'out') { $r = array('skipped', 'This number sent STOP', '', ''); } else $r = wb_fu_send($pl, $st, $t['p'], $cv);
     if ($r[0] === 'retry') $r[0] = 'failed';
-    $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3]);
+    $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3], 'tx' => mb_substr($st['type'] === 'text' && $r[3] === 'text' ? wb_fu_fill($st['text'], $cv, $t['p']) : ($st['type'] === 'text' ? 'Template: ' . $st['fb']['tpl'] : 'Template: ' . $st['tpl']), 0, 400));
     jmutate($f, array(), function (&$a) use ($t, $row, $i) { foreach ($a as &$x) if ($x['id'] === $t['id']) { $x['log'][] = $row; if ($i + 1 >= count($x['steps'])) $x['st'] = 'done'; } unset($x); });
     if ($r[0] === 'sent') $sent++;
   }
@@ -1572,6 +1572,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (!$list) $warn[] = $pl['who'] === 'new' ? 'Nobody is in it yet — people who message you AFTER you turn it on join by themselves.' : 'No chat matches “' . $pl['who'] . '” right now — nobody would get it today.';
     else $good[] = count($list) . ' ' . (count($list) === 1 ? 'person matches' : 'people match') . ' the audience right now' . ($optout ? ' (' . $optout . ' who sent STOP are left out)' : '') . '.';
     /* what each message becomes for one person */
+    /* v245: the message text for the phone preview */
+    $tbody = function ($name, $lang, $cv) { foreach (jread(wb_dir() . '/tpls.json', array()) as $x) if ($x['name'] === $name && ($x['lang'] === $lang || $lang === '')) { foreach (isset($x['components']) ? $x['components'] : array() as $cp) if (strtoupper(isset($cp['type']) ? $cp['type'] : '') === 'BODY') { $first = trim(preg_replace('/\s.*/u', '', (string)$cv['n'])); return preg_replace('/\{\{1\}\}/', $first !== '' ? $first : 'there', (string)(isset($cp['text']) ? $cp['text'] : '')); } } return ''; };
+    $txOf = function ($st, $m, $cv, $p) use ($tbody) { if ($m === 'text' || ($m === 'skip' && $st['type'] === 'text')) return wb_fu_fill($st['text'], $cv, $p); if ($m === 'backup') return $tbody($st['fb']['tpl'], $st['fb']['lang'], $cv); return $st['type'] === 'tpl' ? $tbody($st['tpl'], $st['lang'], $cv) : ''; };
     $mode = function ($st, $cv, $due) use ($now) {
       $open = $cv && (int)$cv['lastIn'] > $due - 864e5;
       if ($st['type'] === 'text') {
@@ -1596,11 +1599,11 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
         $sd = new DateTime($pl['start'] . ' 00:00:00', wb_fu_tz($pl)); $start = max($now, $sd->getTimestamp() * 1000);
         foreach (wb_fu_seqdue($pl, array('a' => $start)) as $q) { list($key, $st, $due) = $q; $m = $mode($st, $cvx, $due);
           if ($pl['end'] !== '' && wb_fu_ymd($pl, $due) > $pl['end']) $m = array('skip', 'After the end date (' . $pl['end'] . ') — not sent');
-          $rows[] = array('day' => 'Day ' . $st['d'], 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1]); }
+          $rows[] = array('day' => 'Day ' . $st['d'], 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1], 'tx' => mb_substr($txOf($st, $m[0], $cvx, $cvx['p']), 0, 600), 'kind' => $st['type'], 'tpl' => $m[0] === 'backup' ? $st['fb']['tpl'] : $st['tpl']); }
       } else {
         $t = max(wb_fu_ymd($pl, $now), $pl['start']); $k = 0;
         for ($i = 0; $i < 400 && $k < 8; $i++) { $dd = wb_fu_addd($t, $i); if ($pl['end'] !== '' && $dd > $pl['end']) break; $st = wb_fu_calstep($pl, $dd); if (!$st) continue; $due = wb_fu_at($pl, $dd); if ($due < $now) continue;
-          $m = $mode($st, $cvx, $due); $rows[] = array('day' => $dd, 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1]); $k++; }
+          $m = $mode($st, $cvx, $due); $rows[] = array('day' => $dd, 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1], 'tx' => mb_substr($txOf($st, $m[0], $cvx, $cvx['p']), 0, 600), 'kind' => $st['type'], 'tpl' => $m[0] === 'backup' ? $st['fb']['tpl'] : $st['tpl']); $k++; }
         if (!$rows) $warn[] = 'No send date found between the start and end date.';
       }
       $people[] = array('p' => $cv['p'], 'n' => $cv['n'] !== '' ? $cv['n'] : '+' . $cv['p'], 'sample' => !$list, 'rows' => $rows);

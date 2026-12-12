@@ -1,6 +1,6 @@
 // v210 — AI agent for WhatsApp: who it is, what it knows, which AI it uses, memory, and when it hands the chat to a person.
 import { useEffect, useRef, useState } from "react";
-import { wb, tplBody, varCount, langName } from "./waKit.js";
+import { wb, tplBody, varCount, langName, openLeadScores, scoreOf } from "./waKit.js";
 import { browserAi, loadInteg, phpCall, acctSrv } from "../lib.js";
 import { Switch } from "./WaInbox.jsx";
 import { WaPhone } from "./WaPhone.jsx";
@@ -35,7 +35,21 @@ function StepRow({ st, i, tpls, onChange, onDel }) {
   );
 }
 
-export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
+/* v245: a light lead-score strip — top leads at a glance, the full ranked table one click away */
+function ScoreStrip({ go }) {
+  const [cv, setCv] = useState(null);
+  useEffect(() => { wb("poll", { since: 0 }).then((r) => setCv(r.convs || [])).catch(() => setCv([])); }, []);
+  if (!cv) return null;
+  const L = cv.filter((c) => c.cnt > 0 && c.opt !== "out").map((c) => ({ c, s: scoreOf(c) })).sort((a, b) => b.s.n - a.s.n || b.c.t - a.c.t);
+  const n = (t) => L.filter((x) => x.s.t === t).length;
+  return <div className="wba-ls">
+    <b>Lead scores</b>
+    <span className="wba-lsz"><i className="hot" />{n("hot")} hot</span><span className="wba-lsz"><i className="warm" />{n("warm")} warm</span><span className="wba-lsz"><i className="cold" />{n("cold")} cold</span>
+    <span className="wba-lstop">{L.slice(0, 3).map((x, i) => <em key={x.c.p} title={x.s.why}>#{i + 1} {x.c.n || "+" + x.c.p} <b className={x.s.t}>{x.s.n}</b></em>)}</span>
+    {go && <button onClick={() => openLeadScores(go)}>View all scores →</button>}
+  </div>;
+}
+export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const D0 = { on: false, who: "all", steps: [] }, A0 = { on: false, to: "", new: false, lead: true, hot: true, hand: true, tpl: "", lang: "en" };
   const [drip, setDrip] = useState(() => ({ ...D0, ...(me.drip || {}) })), [al, setAl] = useState(() => ({ ...A0, ...(me.alert || {}) })), [atMsg, setAtMsg] = useState("");
   const upD = (o) => { setDrip((x) => ({ ...x, ...o })); setDirty(true); }, upA = (o) => { setAl((x) => ({ ...x, ...o })); setDirty(true); };
@@ -90,6 +104,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls }) {
           <span><button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : dirty ? "Save changes" : "Saved ✓"}</button></span></div>
       </div>
 
+      <ScoreStrip go={go} />
       <div className="wba-col">
         <div className="wbz-card"><h4><i className="wba-n">1</i>Who is your agent?</h4>
           <div className="wbz-cols2"><label className="wbz-f"><span>Agent name</span><input value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="Sunny" /></label><label className="wbz-f"><span>Business name</span><input value={a.biz} onChange={(e) => up({ biz: e.target.value })} placeholder="SDC Business" /></label></div>

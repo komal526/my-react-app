@@ -127,3 +127,6 @@ export const pipeLeads = (pipes, pipe, leads) => {
   const stageOf = (l) => { const s = (l.pst || {})[pipe.id] || (pipe.def ? l.status : ""); return pipe.stages.some((x) => x.id === s) ? s : pipe.stages[0].id; };
   return leads.filter(inPipe).map((l) => ({ l, stage: stageOf(l) }));
 };
+
+/* v245: open WhatsApp → Follow-ups → Lead scores (the ranked table) */
+export const openLeadScores = (go) => { try { sessionStorage.setItem("lb_fu_tab", "scores"); } catch { /* */ } go("follow-ups"); };
