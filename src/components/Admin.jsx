@@ -406,22 +406,24 @@ function WhiteLabel({ me }) {
         </div>
         <button className="adm-go" onClick={() => setEdit({ ...EMPTY })}>＋ Add a client</button>
       </div>}
-      {edit && <TenantForm t={edit} onDone={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />}
+      {edit && !edit.id && <TenantForm t={edit} onDone={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />}
       {d.tenants.map((t) => {
+        const open1 = edit && edit.id === t.id;   /* v246: Edit opens right under its own row — one at a time, like FAQs */
         const c = chk[t.id];
         return (
-          <div key={t.id} className={"panel wl-card" + (t.active === false ? " off" : "")}>
+          <div key={t.id} className={"panel wl-card" + (t.active === false ? " off" : "") + (open1 ? " open" : "")}>
             <div className="wl-h">
               <span className="wl-logo" style={{ background: t.color || "#f5b301" }}>{t.logo ? <img src={t.logo} alt="" /> : (t.product || t.name || "?")[0].toUpperCase()}</span>
               <div><b>{t.name}</b><small><a href={"https://" + t.app_domain} target="_blank" rel="noopener">{t.app_domain} ↗</a> · {t.users}{t.max_users ? " / " + t.max_users : ""} accounts</small></div>
               <div className="grow" />
               {(t.by === "public link" || t.by === "request link") && <span className="wl-src" title={(t.by === "request link" ? "Asked through your open request link" : "Made with a private invite link") + (t.owner_name ? " · " + t.owner_name : "")}>{t.by === "request link" ? "📨 Request" : "🔗 Invite"}</span>}<span className={"fs-st " + (t.active === false ? "wait" : t.https ? "on" : "wait")}>{t.pending ? "Waiting for your approval" : t.active === false ? "Paused" : t.https ? "● Live" : "Waiting for their DNS"}</span>
               <button className="wl-login" disabled={busy === "lg" + t.id || !t.users} title={t.users ? "Open their builder as the owner (new tab)" : "Nobody has logged in to this workspace yet"} onClick={() => open(t)}>👁 Login</button>
-              <button onClick={() => setEdit({ ...EMPTY, ...t })}>Edit</button>
+              <button className={open1 ? "on" : ""} aria-expanded={!!open1} onClick={() => setEdit(open1 ? null : { ...EMPTY, ...t })}>{open1 ? "Close ▴" : "Edit ▾"}</button>
               <button disabled={busy === t.id} onClick={() => toggle(t)}>{t.pending ? "✓ Approve" : t.active === false ? "▶ Switch on" : "⏸ Pause"}</button>
               {!t.users && <button className="red" onClick={() => del(t)}>Delete</button>}
             </div>
-            {!t.https && t.active !== false && <div className="wl-send">
+            {open1 && <div className="wl-inline"><TenantForm key={t.id} t={edit} inline onDone={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} /></div>}
+            {!open1 && !t.https && t.active !== false && <div className="wl-send">
               <b>Send this to {t.name}:</b>
               <pre>{msgFor(t, d.ip || "your VPS IP")}</pre>
               <div className="row">
@@ -443,7 +445,8 @@ function WhiteLabel({ me }) {
   );
 }
 
-function TenantForm({ t, owner = false, onDone, onCancel }) {
+function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
+  const [pwOpen, setPwOpen] = useState(false);
   const [v, setV] = useState(t), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [ok, setOk] = useState("");
   useEffect(() => { if (!ok && !err) return; const x = setTimeout(() => { setOk(""); setErr(""); }, ok ? 5000 : 9000); return () => clearTimeout(x); }, [ok, err]);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
@@ -484,18 +487,12 @@ function TenantForm({ t, owner = false, onDone, onCancel }) {
   const PRESETS = THEMES.map((t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n]);   /* v228: the builder's own themes */
   const c1 = v.color || "#f5b301", c2 = v.color2 || "#ffd35c", c3 = /^#[0-9a-f]{6}$/i.test(v.color3 || "") ? v.color3 : "";
   const color = <div className="wl-f wl-theme">Theme colours
-    <div className="wl-presets">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><i style={{ background: d }} /><i style={{ background: a }} /></button>)}</div>
-    <div className="wl-two">
-      <label>Base colour<small>menu & buttons (empty = default)</small><div className="wl-col"><input type="color" value={c3 || "#121852"} onChange={set("color3")} /><input value={v.color3 || ""} placeholder="#121852" onChange={set("color3")} /></div></label>
-      <label>Main colour<small>buttons, active menu, highlights</small><div className="wl-col"><input type="color" value={c1} onChange={set("color")} /><input value={v.color || ""} placeholder="#f5b301" onChange={set("color")} /></div></label>
-      <label>Second colour<small>text & glows on the dark parts</small><div className="wl-col"><input type="color" value={c2} onChange={set("color2")} /><input value={v.color2 || ""} placeholder="#ffd35c" onChange={set("color2")} /></div></label>
-    </div>
+    <div className="wl-presets wl-pnamed">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><span><i style={{ background: d }} /><i style={{ background: a }} /></span><small>{n}</small></button>)}</div>
     <div className="wl-mock"><div className="wl-mock-side"><span className="wl-mock-logo" style={{ background: c1 }} /><em style={{ color: c1 }}>● Domains</em><em>Projects</em><b style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</b></div>
       <div className="wl-mock-main"><span>Preview</span><button type="button" style={{ background: "#0d1324", color: c1 }}>🚀 Live</button><button type="button" style={{ background: c1, color: "#0d1324" }}>Use</button><i style={{ background: c2 }} /></div></div>
-    <button type="button" className="wl-reset" onClick={() => setV({ ...v, color: "#f5b301", color2: "#ffd35c", color3: "" })}>Reset to default colours</button>
   </div>;
   return (
-    <div className="panel wl-form">
+    <div className={"panel wl-form" + (inline ? " in" : "")}>
       <div className="wl-fh"><b>{owner ? "Your brand" : v.id ? "Edit " + v.name : "Add a client"}</b>
         <div className="wl-prev"><span className="wl-logo" style={{ background: v.color || "#f5b301" }}>{v.logo ? <img src={v.logo} alt="" /> : (v.product || v.name || "A")[0].toUpperCase()}</span><b>{v.product || v.name || "Their brand"}</b><i style={{ background: v.color || "#f5b301" }} /></div></div>
       <div className="wl-fg">
@@ -516,6 +513,8 @@ function TenantForm({ t, owner = false, onDone, onCancel }) {
           {F({ k: "whatsapp", l: "Support WhatsApp", ph: "919876543210" })}
           {!owner && <label className="wl-f wl-chk2"><input type="checkbox" checked={v.active !== false} onChange={set("active")} /> Active</label>}
         </div></details>
+      {!owner && v.id && <div className="wl-pw"><span className="wl-pw-i">🔑</span><div><b>Client's login password</b><small>{v.owner_uid ? `Set a new password for ${v.owner_email}. Passwords are kept scrambled, so nobody (not even you) can read the old one.` : v.owner_email ? `${v.owner_email} hasn't created their login yet — once they sign up you can set a password here.` : "Add the client's login email first."}</small></div>{v.owner_uid && <button type="button" onClick={() => setPwOpen(true)}>Set new password</button>}</div>}
+      {pwOpen && createPortal(<SetPassword u={{ uid: v.owner_uid, email: v.owner_email, name: v.name }} onClose={() => setPwOpen(false)} />, document.querySelector(".dash") || document.body)}
       {err && <div className="cw-st bad">{err}</div>}{ok && <div className="cw-st ok">{ok}</div>}
       <div className="row"><button className="adm-go" disabled={busy} onClick={save}>{busy ? "Saving…" : owner ? "Save" : v.id ? "Save" : "Save & get the message for the client"}</button>{onCancel && <button onClick={onCancel}>Cancel</button>}</div>
     </div>

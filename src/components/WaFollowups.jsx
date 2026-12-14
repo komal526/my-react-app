@@ -51,9 +51,9 @@ const planLine = (p) => p.kind === "seq"
 const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked chats` : (WHO.find((w) => w[0] === p.who) || WHO[0])[1]);
 
 /* v245: one simple page inside WhatsApp — tabs on top (no separate dashboard / side menu) */
-const TABS = [["plans", "Plans", "plan"], ["test", "Test", "send"], ["scores", "Lead scores", "users"], ["activity", "Activity", "chart"]];
-/* v250: the Follow-up Funnel sidebar — six steps (Templates and WhatsApp reminder open their own WhatsApp tab) */
-const STEPS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead segments"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"], ["reminder", "WhatsApp reminder", "Nudge leads automatically"]];
+/* v246: the side journey (from the "Follow-up Funnel" design) — numbers only, the open step glows, a flowing line leads to the next */
+const TABS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead scores"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"], ["reminder", "WhatsApp reminder", "Nudge leads automatically"]];
+const HEADS = { plans: ["Automation plans", "Choose which message goes on which day. Plans run on the server — even when Crecapo is closed."], templates: ["Templates", "The same templates as WhatsApp → Templates. Only approved ones can reach people after 24 hours."], scores: ["Audience · lead scores", "Everyone who chatted with you, ranked 1–10. Add people to a plan in one click."], test: ["Test lab", "Try a plan safely before it goes live — a dry run, or real messages to your own phone."], activity: ["Reports", "Every follow-up message and what happened to it."], reminder: ["WhatsApp reminder", "A gentle nudge when a customer stops replying — set once, runs by itself."] };
 /* numbers that count up when they appear */
 const Count = ({ n }) => { const [v, setV] = useState(0); useEffect(() => { if (!n) { setV(0); return undefined; } let c = 0; const step = Math.max(1, Math.ceil(n / 16)); const t = setInterval(() => { c = Math.min(n, c + step); setV(c); if (c >= n) clearInterval(t); }, 40); return () => clearInterval(t); }, [n]); return <>{v}</>; };
 
@@ -70,52 +70,45 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
   const RANK = { active: 0, paused: 1, draft: 2, stopped: 3, ended: 4 };
   const plans = data ? [...data.plans].sort((a, b) => (RANK[a.st] ?? 5) - (RANK[b.st] ?? 5) || b.upd - a.upd) : [];
   const nAttn = data ? (() => { const ok = fixedSet(data.log); return data.log.filter((e) => needsFix(e, ok)).length; })() : 0;
-  const badge = { plans: plans.length, scores: convs ? convs.filter((c) => c.cnt > 0).length : 0, activity: nAttn };
+  const badge = { plans: plans.length, templates: (tpls || []).filter((t) => String(t.status).toUpperCase() === "APPROVED").length, scores: convs ? convs.filter((c) => c.cnt > 0).length : 0, activity: nAttn };
   const openTest = (p) => { setTestPlan(p); setEdit(null); setView("test"); };
 
-  const act = Math.max(0, STEPS.findIndex((x) => x[0] === (edit ? "plans" : view)));
-  const stepCount = { plans: plans.length, templates: tpls.filter((t) => String(t.status).toUpperCase() === "APPROVED").length, scores: badge.scores, activity: nAttn };
-  const pickStep = (k) => { if (k === "templates") { if (go) go("templates"); return; } if (k === "reminder") { if (go) go("agent"); return; } setEdit(null); setView(k); };
+  const at = edit ? 0 : Math.max(0, TABS.findIndex((t) => t[0] === view));
+  const [hT, hS] = edit ? [edit.id ? "Edit plan" : "Create new plan", "Pick the days, write the messages, then test it before you turn it on."] : HEADS[view];
   return (
-    <div className="fu3">
-      <aside className="fu3s" aria-label="Follow-up steps">
-        <div className="fu3s-head">
-          <span className="fu3s-logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg></span>
-          <div><b>Follow-up Funnel</b><small><i />WhatsApp automations</small></div>
+    <div className="fu3 fu4">
+      <div className="fu4-side">
+        <div className="fu4-brand"><span className="fu4-logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg></span><div><b>Follow-up Studio</b><small><i />WhatsApp automations</small></div></div>
+        <div className="fu4-prog"><div><b>Setup progress</b><span>Step {at + 1} of {TABS.length}</span></div><span className="fu4-bar"><i style={{ width: ((at + 1) / TABS.length) * 100 + "%" }} /></span></div>
+        <div className="fu4-nav" role="list" aria-label="Follow-up steps">{TABS.map(([k, l, sub], i) => { const on = i === at; return (
+          <div key={k} className="fu4-st">
+            {i < TABS.length - 1 && <><span className={"fu4-line " + (i <= at ? "flowOn" : "flowOff")} aria-hidden="true" /><svg className="fu4-bob" width="16" height="11" viewBox="0 0 12 9" aria-hidden="true"><path d="M1.5 1.5 6 6.5l4.5-5" fill="none" stroke={i <= at ? "#128C7E" : "#7ccfb0"} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg></>}
+            <button className={"fu4-step" + (on ? " on" : "")} style={{ animationDelay: 0.15 + i * 0.08 + "s" }} onClick={() => { setEdit(null); setView(k); }} aria-current={on ? "step" : undefined}>
+              <span className={"fu4-dot" + (on ? " pulse" : "")}>{i + 1}</span>
+              <span className="fu4-tx"><b>{l}</b><small>{sub}</small></span>
+              {badge[k] > 0 && <em className={k === "activity" ? "warn" : ""}>{badge[k]}</em>}
+            </button>
+          </div>); })}</div>
+        <div className="fu4-rule">
+          <div className="fu4-rule-h"><span className="fu4-ring"><svg width="44" height="44" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="5" /><circle className="ring" cx="26" cy="26" r="22" fill="none" stroke="#25D366" strokeWidth="5" strokeLinecap="round" strokeDasharray="138.2" /></svg><b>24h</b></span><div><b>The 24-hour rule</b><small>WhatsApp policy</small></div></div>
+          <p>Within 24 h of a customer's last message you can send any text. After that WhatsApp only allows <span className="mark">Meta-approved templates</span> — so give custom messages a backup template.</p>
         </div>
-        <div className="fu3s-prog"><div><b>Setup progress</b><span>Step {act + 1} of {STEPS.length}</span></div><div className="fu3s-bar"><i style={{ width: ((act + 1) / STEPS.length) * 100 + "%" }} /></div></div>
-        <nav className="fu3s-nav">
-          {STEPS.map(([k, l, sub], i) => { const on = i === act, done = i < act, lit = i < act + 1; return (
-            <div key={k} className="fu3s-row">
-              {i < STEPS.length - 1 && <><span className={"fu3s-line " + (lit ? "on" : "off")} aria-hidden="true" /><svg className="fu3s-chev" aria-hidden="true" width="16" height="11" viewBox="0 0 12 9"><path d="M1.5 1.5 6 6.5l4.5-5" fill="none" stroke={lit ? "#128C7E" : "#7ccfb0"} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg></>}
-              <button type="button" className={"fu3s-step" + (on ? " on" : "")} style={{ animationDelay: 0.15 + i * 0.08 + "s" }} aria-current={on ? "step" : undefined} onClick={() => pickStep(k)}>
-                <span className={"fu3s-dot" + (on ? " on" : done ? " done" : "")}>{done ? "✓" : i + 1}</span>
-                <span className="fu3s-tx"><b>{l}</b><small>{sub}</small></span>
-                {stepCount[k] > 0 && <em className={k === "activity" ? "warn" : ""}>{stepCount[k]}</em>}
-              </button>
-            </div>); })}
-        </nav>
-        <div className="fu3s-rule">
-          <div className="fu3s-rule-h"><span className="fu3s-ring"><svg width="44" height="44" viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" className="bg" /><circle cx="26" cy="26" r="22" className="fg" /></svg><b>24h</b></span><div><b>The 24-hour rule</b><small>WhatsApp policy</small></div></div>
-          <p>Within 24 h of a customer's last message you can send any text. After that WhatsApp only allows <mark>Meta-approved templates</mark> — so give custom messages a backup template.</p>
-        </div>
-      </aside>
-      <div className="fu3-main">
-        <div className="fu3-top">
-          <div className="fu3-title"><span className="fu3-ic"><I n="bolt" s={18} /></span><div><h2>{STEPS[act][1]}</h2><small>{STEPS[act][2]}</small></div></div>
-          <button className="fu3-new" onClick={() => setEdit(blankPlan())}><I n="plus" s={16} />New plan</button>
-        </div>
-        {err && <div className="fus-err"><I n="warn" s={16} />{err}<button onClick={load}>Try again</button></div>}
-        <div className="fu3-body" key={edit ? "edit" : view}>
-          {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
-          {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
-          {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
-          {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
-          {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
-          {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
-        </div>
-        {toast && <div className="fus-toast" role="status"><I n="check" s={16} />{toast}</div>}
       </div>
+      <div className="fu4-main">
+      <div className="fu4-top"><div><h2 key={hT}>{hT}</h2><p>{hS}</p></div>{!edit && (view === "plans" || view === "templates") && <button className="fu3-new" onClick={() => (view === "templates" ? go("templates") : setEdit(blankPlan()))}><I n="plus" s={16} />{view === "templates" ? "New template" : "New plan"}</button>}</div>
+      {err && <div className="fus-err"><I n="warn" s={16} />{err}<button onClick={load}>Try again</button></div>}
+      <div className="fu3-body" key={edit ? "edit" : view}>
+        {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
+        {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
+        {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
+        {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
+        {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
+        {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
+        {data && !edit && view === "templates" && <TplView tpls={tpls} loadTpls={loadTpls} go={go} plans={plans} flash={flash} />}
+        {data && !edit && view === "reminder" && <Reminder me={me} go={go} tpls={tpls} flash={flash} />}
+      </div>
+      </div>
+      {toast && <div className="fus-toast" role="status"><I n="check" s={16} />{toast}</div>}
     </div>
   );
 }
@@ -422,4 +415,39 @@ function Reports({ data, reload, flash }) {
           {needsFix(e, okSet) && e.k ? <button className="fus-btn sm" disabled={busy === e.id} onClick={() => retry(e)}><I n="retry" s={13} />{busy === e.id ? "…" : "Retry"}</button> : <span />}</div>))}</div>
     </div>
   );
+}
+
+/* ================= Templates (the same list as WhatsApp → Templates) ================= */
+function TplView({ tpls, loadTpls, go, plans, flash }) {
+  const [busy, setBusy] = useState(false);
+  const used = useMemo(() => { const m = {}; plans.forEach((p) => p.steps.forEach((s) => { [s.type === "tpl" ? s.tpl : "", s.fb && s.fb.tpl].filter(Boolean).forEach((k) => { (m[k] = m[k] || new Set()).add(p.name); }); })); return m; }, [plans]);
+  const sync = async () => { setBusy(true); try { await loadTpls(true); flash("Synced with Meta ✓"); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
+  const st = (t) => String(t.status).toUpperCase();
+  return <div className="fu3-page">
+    <div className="fu4-tbar"><span className="fu4-auto"><i />Updates from Meta by itself</span><button className="fus-b2" disabled={busy} onClick={sync}><I n="sync" s={13} />{busy ? "Syncing…" : "Sync now"}</button><button className="fus-b2" onClick={() => go("templates")}>Open Templates →</button></div>
+    {!tpls.length ? <div className="fu3-empty"><b>No templates yet</b><p>Create one in WhatsApp → Templates. Meta usually approves it within minutes.</p><button className="fus-b2 main" onClick={() => go("templates")}><I n="plus" s={14} />New template</button></div>
+      : <div className="fu4-tgrid">{tpls.map((t, i) => { const [l, c] = STATUS_PILL[st(t)] || [t.status, "mut"]; const u = used[t.name]; return <div key={t.name + t.lang} className="fu4-tc" style={{ animationDelay: Math.min(i, 12) * 0.04 + "s" }}>
+        <div className="fu4-tch"><b title={t.name}>{t.name}</b><span className={"fus-pill " + (st(t) === "APPROVED" ? "ok" : st(t) === "REJECTED" ? "bad" : "warn")}>{l}</span></div>
+        <small>{(t.cat || "").charAt(0) + (t.cat || "").slice(1).toLowerCase()} · {langName(t.lang)}</small>
+        <p>{tplBody(t) || "—"}</p>
+        <span className={"fu4-use" + (st(t) === "APPROVED" ? " ok" : "")}>{st(t) === "APPROVED" ? (u ? "Used in " + [...u].join(", ") : "Ready for follow-ups") : st(t) === "REJECTED" ? "Rejected — fix it in Templates" : "Waiting for Meta"}</span>
+      </div>; })}</div>}
+  </div>;
+}
+
+/* ================= WhatsApp reminder (AI Chat Buddy → Follow-up messages) ================= */
+function Reminder({ me, go, tpls, flash }) {
+  const [d, setD] = useState(() => ({ on: false, who: "all", steps: [], ...(me.drip || {}) })), [busy, setBusy] = useState(false);
+  const toggle = async () => { setBusy(true); try { const r = await wb("auto_save", { drip: { ...d, on: !d.on } }); setD({ ...d, ...r.drip }); flash(!d.on ? "Reminders are on ✓" : "Reminders are off"); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
+  const ok = (n) => tpls.some((t) => t.name === n && String(t.status).toUpperCase() === "APPROVED");
+  return <div className="fu3-page">
+    <div className="fu4-rem">
+      <div className="fu4-rem-h"><span className="fu4-rem-i">⏰</span><div><b>Reminder when a customer goes quiet</b><small>Days count from their last message. If they reply, the reminders start again from that reply.</small></div>
+        <button className={"fu4-sw" + (d.on ? " on" : "")} disabled={busy || (!d.on && !(d.steps || []).length)} onClick={toggle} aria-pressed={!!d.on}><i /></button></div>
+      {(d.steps || []).length ? <ol className="fu4-rem-l">{d.steps.map((x, i) => <li key={i}><span>Day {x.d}</span><b>{x.tpl || "—"}</b>{x.tpl && <em className={ok(x.tpl) ? "ok" : "warn"}>{ok(x.tpl) ? "Approved" : "Not approved yet"}</em>}</li>)}</ol>
+        : <p className="fus-hint">No reminders set yet.</p>}
+      <div className="fu3-row"><button className="fus-b2 main" onClick={() => go("ai-agent")}><I n="edit" s={13} />{(d.steps || []).length ? "Change reminders" : "Set up reminders"}</button><small className="fus-hint">They live in AI Chat Buddy → step 5 “Follow-up messages”.</small></div>
+    </div>
+    <div className="fu4-diff"><b>Reminder or plan — which one?</b><div><span><i>⏰</i><b>Reminder</b>One rule for everyone: “no reply for X days → send this”.</span><span><i>🗓</i><b>Plan</b>A full schedule (Day 1, 3, 7…) for chosen people, with tests and reports.</span></div></div>
+  </div>;
 }

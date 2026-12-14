@@ -1,7 +1,7 @@
 // v210 — WhatsApp Inbox: every customer chat, replies, templates, media, AI agent on/off and human takeover
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmojiPicker, AttachMenu, QuickReplies, ACCEPT } from "./waPick.jsx";
-import { scoreOf, n2t, wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
+import { scoreOf, n2t, errHuman, openLeadScores, TEMP_L, wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
 import { TplSend } from "./WaTemplates.jsx";
 
 const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["warm", "🌤 Warm"], ["cold", "❄️ Cold"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
@@ -111,12 +111,15 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   const grouped = useMemo(() => { const out = []; let day = ""; msgs.forEach((m) => { const d = new Date(m.ts).toDateString(); if (d !== day) { day = d; out.push({ day: dayLabel(m.ts), key: "d" + m.ts }); } out.push(m); }); return out; }, [msgs]);
   const campCount = useMemo(() => msgs.filter((m) => m.by === "campaign").length, [msgs]);
 
+  const [rank, setRank] = useState(false);
   return (
     <div className="wbi" onPointerDown={ripple}>
+      {rank && <LeadRank convs={convs} onClose={() => setRank(false)} onOpen={(p) => { setOpen(p); setRank(false); }} onAll={() => openLeadScores(go)} />}
       <div className={"wbi-grid" + (open ? " has-open" : "") + (info && cur ? "" : " no-info")}>
         {/* ---- chat list ---- */}
         <aside className="wbi-list">
           <div className="wbi-search"><label className="wbi-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" /></label><button className="wbi-new" title="Start a new chat" onClick={() => setNewChat(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button></div>
+          <button className="wbi-lsbtn" onClick={() => setRank(true)} title="Every chat ranked by lead score 1–10"><span>📊</span>Lead scores<em>{Object.values(convs).filter((c) => c.cnt > 0 && c.opt !== "out" && scoreOf(c).t === "hot").length} hot</em><i>›</i></button>
           <div className="wbi-flt">{FILTERS.map(([f, l]) => <button key={f} className={flt === f ? "on" : ""} onClick={() => setFlt(f)}>{l}{f === "unread" && unreadAll ? <b>{unreadAll}</b> : null}</button>)}</div>
           <div className="wbi-items">
             {list.map((c, i) => (
@@ -171,7 +174,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                   {m.tx && <p>{m.tx}</p>}
                   {Array.isArray(m.btns) && m.btns.length > 0 && <div className="wbi-btns">{m.btns.map((b, i) => <span key={i}>{typeof b === "string" ? b : b.t || b.title || ""}</span>)}</div>}
                   <span className="wbi-meta" title={m.d === "out" && m.by && !["ai", "campaign", "system", "follow-up", "flow", "phone"].includes(m.by) ? "Sent by " + m.by : undefined}>{m.d === "out" && m.by === "phone" && <em>📱 </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
-                  {m.er && <span className="wbi-er">{m.er}</span>}
+                  {m.er && (() => { const h = errHuman(m.er); return <span className="wbi-er" title={m.er}>{h.t}{h.link && <> <a href={h.link} target="_blank" rel="noopener">Fix it →</a></>}</span>; })()}
                 </div>))}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
             </div>
@@ -212,7 +215,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             {!(me.drip && me.drip.on && (me.drip.steps || []).length) ? <p className="wbi-why">Set up reminders in <button className="wba-link" onClick={() => go("ai-agent")}>AI Chat Buddy → Follow-up messages</button>.</p>
               : cur.fu && !cur.fu.x ? <button className="wbz-btn ghost sm" onClick={() => setConv({ fu: "stop" }).then(() => flash("Follow-ups stopped for this chat"))}>⏹ Stop follow-ups</button>
                 : <button className="wbz-btn wa sm" disabled={cur.opt === "out"} onClick={() => setConv({ fu: "start" }).then(() => flash("Follow-ups started — days count from now"))}>▶ Start follow-ups</button>}
-            {cur.fu && cur.fu.er && <p className="wbi-why bad">Last try failed: {cur.fu.er}</p>}
+            {cur.fu && cur.fu.er && <p className="wbi-why bad" title={cur.fu.er}>Last try failed: {errHuman(cur.fu.er).t}</p>}
             <PlanBox cur={cur} tpls={tpls} loadTpls={loadTpls} go={go} onConv={(c) => setConvs((m) => ({ ...m, [c.p]: c }))} flash={flash} />
             <button className="wbi-fus" onClick={() => go("follow-ups")}>⚡ Follow-up Studio — plans for many chats →</button>
           </div>
@@ -321,5 +324,21 @@ function History({ msgs, cur, onClose }) {
     <h3>History · {cur.n || fmtPhone(cur.p)}</h3><p className="wbz-sub">Templates, campaigns, AI replies and failed messages in this chat.</p>
     <div className="wbz-hist">{ev.length ? ev.slice().reverse().map((m) => <div key={m.id}><span>{new Date(m.ts).toLocaleString()}</span><b>{m.by === "campaign" ? "📣 " + (m.camp || "Campaign") : m.ty === "template" ? "📋 " + m.tpl : m.by === "ai" ? "🤖 AI reply" : "Message"}</b><em className={m.st}>{m.st === "failed" ? "Failed" : m.st}</em><p>{(m.tx || "").slice(0, 140)}{m.er ? " — " + m.er : ""}</p></div>) : <p className="wbz-sub">Nothing yet.</p>}</div>
     <div className="wbz-row"><button className="wbz-btn" onClick={onClose}>Close</button></div>
+  </div></div>;
+}
+
+/* v246: lead scores inside the Inbox — every chat ranked 1–10; click one to open the chat */
+function LeadRank({ convs, onClose, onOpen, onAll }) {
+  const [f, setF] = useState("all");
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const L = Object.values(convs).filter((c) => c.cnt > 0 && c.opt !== "out").map((c) => ({ c, s: scoreOf(c) })).sort((a, b) => b.s.n - a.s.n || b.c.t - a.c.t);
+  const n = (t) => L.filter((x) => x.s.t === t).length, shown = L.filter((x) => f === "all" || x.s.t === f);
+  return <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><div className="wbz-dlg wbi-rank">
+    <div className="wbi-rank-h"><div><h3>Lead scores</h3><small>Who is most likely to buy — ranked 1–10. Click a person to open the chat.</small></div><button className="wbi-rank-x" onClick={onClose}>×</button></div>
+    <div className="wbi-rank-f">{[["all", "All", L.length], ["hot", "Hot · 8–10", n("hot")], ["warm", "Warm · 4–7", n("warm")], ["cold", "Cold · 1–3", n("cold")]].map(([k, l, c]) => <button key={k} className={(f === k ? "on " : "") + k} onClick={() => setF(k)}>{k !== "all" && <i />}{l} <em>{c}</em></button>)}</div>
+    <div className="wbi-rank-l">{!shown.length && <p className="wbz-sub">No chats here yet.</p>}{shown.slice(0, 300).map(({ c, s }, i) => <button key={c.p} onClick={() => onOpen(c.p)} style={{ animationDelay: Math.min(i, 14) * 0.025 + "s" }}>
+      <span className="wbi-rank-n">#{L.indexOf(L.find((x) => x.c.p === c.p)) + 1}</span><Avatar c={c} /><span className="wbi-rank-m"><b>{c.n || fmtPhone(c.p)}</b><small>{s.why || "—"} · {s.by === "ai" ? "AI" : s.by === "team" ? "Team" : "Activity"}</small></span>
+      <span className="wbi-rank-s"><b className={s.t}>{s.n}</b><span className={"wbi-rank-bar " + s.t}><i style={{ width: s.n * 10 + "%" }} /></span><small>{TEMP_L[s.t]}</small></span></button>)}</div>
+    <div className="wbz-row"><button className="wbz-btn ghost" onClick={onAll}>Open full table (add to plans) →</button><button className="wbz-btn" onClick={onClose}>Close</button></div>
   </div></div>;
 }

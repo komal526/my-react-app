@@ -2246,8 +2246,9 @@ if ($act === 'adm_tenants') {
   $tn = lb_tenants($DATA); $users = jread($DATA . '/users.json', array()); $res = array();
   foreach ($tn as $id => $t) {
     if ($OWN_T !== null && $id !== $OWN_T) continue;
-    $n = 0; foreach ($users as $u) if (isset($u['tenant']) && $u['tenant'] === $id) $n++;
-    $res[] = array_merge(array('id' => $id, 'users' => $n, 'https' => !empty($t['app_domain']) && @file_exists('/etc/nginx/lb-ssl/' . $t['app_domain'] . '.conf')), $t);
+    $n = 0; $ouid = ''; $oe = strtolower(trim(isset($t['owner_email']) ? (string)$t['owner_email'] : ''));
+    foreach ($users as $uk => $u) if (isset($u['tenant']) && $u['tenant'] === $id) { $n++; if ($oe !== '' && strtolower((string)$u['email']) === $oe) $ouid = (string)$uk; }
+    $res[] = array_merge(array('id' => $id, 'users' => $n, 'owner_uid' => $ouid, 'https' => !empty($t['app_domain']) && @file_exists('/etc/nginx/lb-ssl/' . $t['app_domain'] . '.conf')), $t);
   }
   out(array('ok' => true, 'tenants' => $res, 'ip' => vps_info()['ip'], 'main' => lb_main_domain($DATA)));
 }

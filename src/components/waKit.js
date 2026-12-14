@@ -130,3 +130,31 @@ export const pipeLeads = (pipes, pipe, leads) => {
 
 /* v245: open WhatsApp → Follow-ups → Lead scores (the ranked table) */
 export const openLeadScores = (go) => { try { sessionStorage.setItem("lb_fu_tab", "scores"); } catch { /* */ } go("follow-ups"); };
+
+/* v246: Meta's error codes in plain words (+ what to do). The original text stays in the tooltip. */
+export const errHuman = (er) => {
+  const e = String(er || ""); if (!e) return null;
+  const link = (e.match(/https:\/\/business\.facebook\.com\/[^\s)]+/) || [])[0] || "";
+  const R = [
+    [/131042|currency is not configured|payment (method|issue)|billing/i, "Meta can't charge for this message yet — add a payment method and currency for your WhatsApp account in Meta Business → Billing. Then press “Retry failed”.", link || "https://business.facebook.com/billing_hub/"],
+    [/131053|mime type|media upload error|unsupported image/i, "The header picture link opens a web page, not an image. Edit/duplicate the campaign and press Upload for the picture (JPG or PNG)."],
+    [/131047|re-engagement|more than 24 hours/i, "More than 24 hours since the customer last wrote — only an approved template can be sent now."],
+    [/131026|undeliverable|unable to deliver/i, "Couldn't deliver — the number may not be on WhatsApp, or the person uses an old WhatsApp app."],
+    [/131049|healthy ecosystem|not delivered to maintain/i, "Meta held this marketing message to protect the customer (they got many marketing messages lately). Try again in a day or two."],
+    [/131050|stopped marketing/i, "This person turned off marketing messages from businesses."],
+    [/132001|template name does not exist|does not exist in the translation/i, "This template (in this language) isn't on Meta — sync Templates and pick it again."],
+    [/132000|132012|parameter (format|count)|number of parameters/i, "The template's {{variables}} don't match — check step “Personalise”."],
+    [/132015|template is paused/i, "Meta paused this template because of low quality — use another template."],
+    [/132016|template is disabled/i, "Meta disabled this template — create a new one."],
+    [/131056|pair rate/i, "Too many messages to this person in a short time — wait a few minutes and retry."],
+    [/131048|spam rate/i, "Meta slowed your sending because people blocked or reported messages — send to fewer, interested people."],
+    [/130429|rate limit hit|throughput/i, "Sending too fast for your WhatsApp limit — it will continue slower. Press Retry later."],
+    [/131031|account (has been )?locked|business account (is )?restricted/i, "Your WhatsApp Business account is restricted by Meta — check Meta Business Support."],
+    [/368|temporarily blocked/i, "Your account is temporarily blocked by Meta for policy reasons — check Meta Business Support."],
+    [/\b190\b|access token|session has expired|OAuthException/i, "The WhatsApp connection expired — reconnect WhatsApp (WhatsApp → Connect)."],
+    [/131021|recipient (cannot|can't) be sender/i, "You can't send a message to your own business number."],
+    [/opted|STOP/i, "This person sent STOP — they don't get messages any more."],
+  ];
+  for (const [re, t, l] of R) if (re.test(e)) return { t, link: l || "", raw: e };
+  return { t: e.replace(/^Meta:\s*/, ""), link: "", raw: e };
+};
