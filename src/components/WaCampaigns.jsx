@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { wb, varCount, langName, fmtPhone, k, errHuman, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
 import { loadPipes } from "../lib.js";
-import { WaBubble, toForm } from "./WaTemplates.jsx";
+import { WaBubble, toForm, TrashI } from "./WaTemplates.jsx";
 import { WaPhone } from "./WaPhone.jsx";
 
 const ST = { draft: ["Draft", "mut"], scheduled: ["Scheduled", "warn"], running: ["Sending", "run"], paused: ["Paused", "warn"], done: ["Completed", "ok"], cancelled: ["Cancelled", "bad"] };
@@ -53,7 +53,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
               <span><small>Contacts</small><b>{x.total || 0}</b></span><span className="g"><small>Sent</small><b>{x.sent || 0}</b></span><span className="p"><small>Delivered</small><b>{x.delivered || 0}<em>{pct(x.delivered, x.sent)}%</em></b></span>
               <span className="m"><small>Read</small><b>{x.read || 0}<em>{pct(x.read, x.sent)}%</em></b></span><span className="o"><small>Replies</small><b>{x.replies || 0}</b></span><span className="r"><small>Failed</small><b>{x.failed || 0}</b></span>
             </div>
-            {x.failed > 0 && c.er && <div className="wbc-why" title={c.er}>⚠ {errHuman(c.er).t}</div>}
+            {x.failed > 0 && c.er && <CampFix c={c} busy={busy} setBusy={setBusy} setMsg={setMsg} load={load} />}
             <div className="wbc-acts">
               {(c.st === "running" || c.st === "scheduled") && <button disabled={!!busy} onClick={() => act(c, "pause")}>⏸ Pause</button>}
               {c.st === "paused" && <button disabled={!!busy} onClick={() => act(c, "resume")}>▶ Resume</button>}
@@ -62,7 +62,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
               {(c.st === "done" || c.st === "paused") && x.failed > 0 && <button disabled={!!busy} onClick={() => act(c, "retry")}>↻ Retry failed</button>}
               <button disabled={!!busy} onClick={() => dup(c)}>⧉ Duplicate</button>
               <button onClick={() => setView(c)}>📊 Report</button>
-              <button className="bad wbc-del" title="Delete campaign" disabled={!!busy} onClick={() => act(c, "delete")}>🗑</button>
+              <button className="bad wbc-del" title="Delete campaign" disabled={!!busy} onClick={() => act(c, "delete")}><TrashI s={15} /></button>
             </div>
           </div>); })}
         {!camps && <div className="wbt-empty">Loading…</div>}
@@ -93,11 +93,22 @@ function Report({ c, onClose }) {
 }
 
 /* v246: upload the header picture / video / PDF to your server → a real file link Meta accepts */
-function HdrUpload({ type, onUrl }) {
+/* v247: the latest error on a campaign card — in plain words, with the fix right there */
+function CampFix({ c, busy, setBusy, setMsg, load }) {
+  const h = errHuman(c.er) || { t: c.er }, bill = /131042|currency|payment|billing/i.test(c.er), media = /131053|mime type|media upload|unsupported image/i.test(c.er);
+  const retryWith = async (u) => { setBusy(c.id + "hdr"); try { await wb("camp_hdr", { id: c.id, v: u }); await wb("camp_act", { id: c.id, do: "retry" }); setMsg("New file saved — sending the failed messages again."); await load(); } catch (e) { setMsg(e.message); } setBusy(""); };
+  return (
+    <div className="wbc-why" title={c.er}><span>⚠ {h.t}</span>
+      {bill && <a className="wbc-fix" href={h.link || "https://business.facebook.com/billing_hub/"} target="_blank" rel="noopener noreferrer">Open Meta Billing ↗</a>}
+      {media && c.hdr && ["image", "video", "document"].includes(c.hdr.type) && (busy === c.id + "hdr" ? <em className="wbc-fix">Sending…</em> : <HdrUpload type={c.hdr.type} label="⬆ Upload the right file & retry" onUrl={retryWith} />)}
+    </div>
+  );
+}
+function HdrUpload({ type, onUrl, label }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const acc = type === "image" ? "image/jpeg,image/png" : type === "video" ? "video/mp4" : "application/pdf";
   const pick = async (file) => { if (!file) return; setBusy(true); setErr(""); try { const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); }); const r = await wb("file_put", { data }); onUrl(r.url); } catch (e) { setErr(e.message); } setBusy(false); };
-  return <span className="wbc-up"><label className="wbc-upb">{busy ? "Uploading…" : "⬆ Upload"}<input type="file" hidden accept={acc} onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>{err && <em>{err}</em>}</span>;
+  return <span className="wbc-up"><label className="wbc-upb">{busy ? "Uploading…" : label || "⬆ Upload"}<input type="file" hidden accept={acc} onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>{err && <em>{err}</em>}</span>;
 }
 const SRC = [["name", "First name"], ["fullname", "Full name"], ["phone", "Phone number"], ["text", "Same text for everyone"], ["col", "A field from the lead / list"]];
 function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
@@ -108,7 +119,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
   const hdrNeeds = fm && (fm.header.type === "text" ? (fm.header.text || "").includes("{{1}}") : ["image", "video", "document"].includes(fm.header.type));
   const urlBtn = fm && fm.buttons.find((b) => b.type === "URL" && b.url.includes("{{1}}"));
   const up = (o) => setC((x) => ({ ...x, ...o }));
-  useEffect(() => { if (!t) return; setC((x) => ({ ...x, vars: Array.from({ length: nv }, (_, i) => (x.vars && x.vars[i]) || (i === 0 ? { src: "name", fb: "there" } : { src: "text", v: "" })), hdr: hdrNeeds ? x.hdr || { type: fm.header.type, src: "text", v: "" } : null, btn: urlBtn ? x.btn || { src: "text", v: "" } : null })); }, [c.tpl, c.lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!t) return; setC((x) => ({ ...x, vars: Array.from({ length: nv }, (_, i) => (x.vars && x.vars[i]) || (i === 0 ? { src: "name", fb: "there" } : { src: "text", v: "" })), hdr: hdrNeeds ? (x.hdr && (x.hdr.v || x.hdr.src !== "text") ? x.hdr : { type: fm.header.type, src: "text", v: fm.header.type !== "text" && t.hurl ? t.hurl : "" }) : null, btn: urlBtn ? x.btn || { src: "text", v: "" } : null })); }, [c.tpl, c.lang]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (src === "chats" && !chats) wb("poll", { since: 0 }).then((r) => setChats(r.convs)).catch(() => setChats([])); }, [src, chats]);
 
   const withPhone = useMemo(() => leads.filter((l) => leadPhone(l).length >= 10), [leads]);

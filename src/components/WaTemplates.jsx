@@ -7,7 +7,7 @@ const CATS = [["MARKETING", "Marketing", "Offers, launches, webinars, reminders 
 const blank = () => ({ name: "", lang: "en", cat: "MARKETING", header: { type: "none", text: "", ex: "" }, body: "", ex: [], footer: "", buttons: [], expiry: 10 });
 
 /* turns a saved template back into the editor's shape */
-function toForm(t) {
+function toForm0(t) {
   if (t.src) return { ...blank(), ...t.src, id: t.id };
   const h = tplPart(t, "HEADER"), f = tplPart(t, "FOOTER"), b = tplPart(t, "BODY"), bs = tplPart(t, "BUTTONS");
   return { ...blank(), id: t.id, name: t.name, lang: t.lang, cat: t.cat || "MARKETING",
@@ -16,20 +16,37 @@ function toForm(t) {
     buttons: bs ? bs.buttons.map((x) => ({ type: x.type, text: x.text || "", url: x.url || "", phone: x.phone_number || "", ex: "" })) : [] };
 }
 
+/* v247: every editor field always exists (old drafts / Meta templates miss some) — fixes the header-switch crash */
+function normForm(f, t = {}) {
+  const h = { type: "none", text: "", ex: "", ...(f.header || {}) };
+  ["text", "ex"].forEach((k) => { if (typeof h[k] !== "string") h[k] = h[k] == null ? "" : String(h[k]); });
+  if (!h.prev && t.hurl) h.prev = t.hurl;
+  if (!h.prev && /^https:\/\//.test(h.handle || "") && h.type === "image") h.prev = h.handle;
+  return { ...f, header: h, body: typeof f.body === "string" ? f.body : "", footer: typeof f.footer === "string" ? f.footer : "",
+    ex: Array.isArray(f.ex) ? f.ex : [], buttons: Array.isArray(f.buttons) ? f.buttons.map((b) => ({ type: "QUICK_REPLY", text: "", url: "", phone: "", ex: "", ...b })) : [] };
+}
+function toForm(t) { return normForm(toForm0(t), t); }
+
+/* v247: a clean bin icon (instead of the emoji) */
+export const TrashI = ({ s = 14 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>;
+
 /* the WhatsApp-style message bubble used in previews */
-export function WaBubble({ t, vals = [], hdrVal = "", compact }) {
+export function WaBubble({ t, vals = [], hdrVal = "", compact, onPick, active }) {
   if (!t) return null;
   const isAuth = t.cat === "AUTHENTICATION";
+  /* v247: in the editor, every part of the message can be clicked to jump to its field */
+  const P = (k) => onPick ? { "data-pk": k, role: "button", tabIndex: 0, title: "Click to edit", onClick: (e) => { e.stopPropagation(); onPick(k); }, onKeyDown: (e) => { if (e.key === "Enter") onPick(k); } } : {};
+  const pc = (k, c = "") => c + (onPick ? " wbt-pk" + (active === k ? " on" : "") : "");
   const h = t.header || {}, body = isAuth ? "123456 is your verification code. For your security, do not share this code." : fillVars(t.body, vals.length ? vals : t.ex || []);
   return (
     <div className={"wbt-bub" + (compact ? " sm" : "")}>
-      {h.type === "text" && h.text && <b className="wbt-h">{fillVars(h.text, [hdrVal || h.ex || "{{1}}"])}</b>}
-      {["image", "video", "document"].includes(h.type) && <div className={"wbt-media " + h.type}>{h.prev ? <img src={h.prev} alt="" /> : <span>{h.type === "image" ? "🖼 Picture" : h.type === "video" ? "🎬 Video" : "📄 PDF"}</span>}</div>}
-      <p>{body || <i className="mut">Your message text…</i>}</p>
-      {!isAuth && t.footer && <small className="wbt-f">{t.footer}</small>}
+      {h.type === "text" && (h.text || onPick) && <b className={pc("header", "wbt-h")} {...P("header")}>{h.text ? fillVars(h.text, [hdrVal || h.ex || "{{1}}"]) : <i className="mut">Header text…</i>}</b>}
+      {["image", "video", "document"].includes(h.type) && <div className={pc("header", "wbt-media " + h.type)} {...P("header")}>{h.prev && h.type === "image" ? <img src={h.prev} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}<span>{h.type === "image" ? "🖼 Picture" : h.type === "video" ? "🎬 Video" : "📄 PDF"}</span></div>}
+      <p className={pc("body")} {...P("body")}>{body || <i className="mut">Your message text…</i>}</p>
+      {!isAuth && (t.footer || onPick) && <small className={pc("footer", "wbt-f")} {...P("footer")}>{t.footer || (onPick ? <i className="mut">Footer (optional)</i> : null)}</small>}
       {isAuth && <small className="wbt-f">This code expires in {t.expiry || 10} minutes.</small>}
       <span className="wbt-time">11:45 AM</span>
-      {(isAuth ? [{ type: "OTP", text: "Copy code" }] : t.buttons || []).filter((b) => b.text).map((b, i) => <div key={i} className="wbt-btn">{b.type === "URL" ? "↗ " : b.type === "PHONE_NUMBER" ? "📞 " : b.type === "OTP" ? "⧉ " : "↩ "}{b.text}</div>)}
+      {(isAuth ? [{ type: "OTP", text: "Copy code" }] : t.buttons || []).filter((b) => b.text).map((b, i) => <div key={i} className={pc("btn" + i, "wbt-btn")} {...(isAuth ? {} : P("btn" + i))}>{b.type === "URL" ? "↗ " : b.type === "PHONE_NUMBER" ? "📞 " : b.type === "OTP" ? "⧉ " : "↩ "}{b.text}</div>)}
     </div>
   );
 }
@@ -63,7 +80,7 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
             <div className="wbt-acts">
               <button onClick={() => setEdit(fm)}>✏️ Edit</button>
               <button onClick={() => setEdit({ ...fm, id: undefined, name: t.name + "_copy" })}>⧉ Duplicate</button>
-              <button className="bad" disabled={busy === t.id} onClick={() => del(t)}>🗑 Delete</button>
+              <button className="bad" disabled={busy === t.id} onClick={() => del(t)}><TrashI />Delete</button>
             </div>
           </div>); })}
         {!shown.length && <div className="wbt-empty">{!tplsLoaded ? "Loading templates…" : tpls.length ? "No templates match." : <><b>No templates yet.</b><span>Templates are pre-approved messages. WhatsApp needs them to start a chat or send campaigns.</span><button className="wbz-btn" onClick={() => setEdit(blank())}>＋ Create your first template</button></>}</div>}
@@ -73,8 +90,20 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
 }
 
 function Builder({ me, init, onClose, onSaved }) {
-  const [t, setT] = useState(init), [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const bodyRef = useRef(null), fileRef = useRef(null);
+  const [t, setT] = useState(() => normForm(init, init)), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [act, setAct] = useState("");
+  const bodyRef = useRef(null), fileRef = useRef(null), formRef = useRef(null);
+  /* v247: click a part of the phone preview → its field is shown, highlighted and focused */
+  const pick = (k) => {
+    setAct(k); const box = formRef.current; if (!box) return;
+    let el = box.querySelector(`[data-fk="${k}"]`);
+    if (!el && k.startsWith("btn")) el = box.querySelector('[data-fk="buttons"]');
+    if (!el && k === "footer") el = box.querySelector('[data-fk="footer"]');
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("wbt-glow"); void el.offsetWidth; el.classList.add("wbt-glow");
+    setTimeout(() => { const i = el.querySelector("input:not([type=file]),textarea,button"); if (i) i.focus({ preventScroll: true }); }, 250);
+  };
+  const fk = (k) => ({ "data-fk": k, onFocus: () => setAct(k) });
   const up = (o) => setT((x) => ({ ...x, ...o })), upH = (o) => setT((x) => ({ ...x, header: { ...x.header, ...o } }));
   const nv = varCount(t.body), isAuth = t.cat === "AUTHENTICATION", isMeta = t.id && /^\d+$/.test(String(t.id));
   const addVar = () => { const el = bodyRef.current, n = nv + 1, ins = `{{${n}}}`, s = el ? el.selectionStart : t.body.length; up({ body: t.body.slice(0, s) + ins + t.body.slice(s) }); setTimeout(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = s + ins.length; } }, 0); };
@@ -88,7 +117,7 @@ function Builder({ me, init, onClose, onSaved }) {
   const btnAdd = (type) => t.buttons.length < 10 && up({ buttons: [...t.buttons, { type, text: type === "QUICK_REPLY" ? "Interested" : type === "URL" ? "Visit website" : "Call us", url: "https://", phone: "", ex: "" }] });
   return (
     <div className="wbt-b">
-      <div className="wbt-b-form">
+      <div className="wbt-b-form" ref={formRef}>
         <div className="wbt-b-top"><button className="wbz-btn ghost" onClick={onClose}>← Back</button><h2>{t.id ? "Edit template" : "New template"}</h2></div>
         <div className="wbz-cols2">
           <label className="wbz-f"><span>Template name</span><input value={t.name} disabled={!!isMeta} onChange={(e) => up({ name: e.target.value.toLowerCase().replace(/[^a-z0-9_ ]/g, "").replace(/ /g, "_") })} placeholder="webinar_reminder" /><small>Small letters, numbers and _ only.{isMeta ? " The name can't change after submitting." : ""}</small></label>
@@ -96,17 +125,17 @@ function Builder({ me, init, onClose, onSaved }) {
         </div>
         <div className="wbz-f"><span>Category</span><div className="wbt-cats">{CATS.map(([c, l, d]) => <button key={c} type="button" className={t.cat === c ? "on" : ""} onClick={() => up({ cat: c })}><b>{l}</b><small>{d}</small></button>)}</div></div>
         {isAuth ? <label className="wbz-f"><span>Code expires after (minutes)</span><input type="number" min="1" max="90" value={t.expiry} onChange={(e) => up({ expiry: e.target.value })} /><small>Meta writes the OTP message itself: "123456 is your verification code" with a Copy code button.</small></label> : <>
-          <div className="wbz-f"><span>Header <em>(optional)</em></span>
+          <div className="wbz-f" {...fk("header")}><span>Header <em>(optional)</em></span>
             <div className="wbt-seg">{[["none", "None"], ["text", "Text"], ["image", "Picture"], ["video", "Video"], ["document", "PDF"]].map(([k, l]) => <button key={k} type="button" className={t.header.type === k ? "on" : ""} onClick={() => upH({ type: k })}>{l}</button>)}</div>
-            {t.header.type === "text" && <><input value={t.header.text} maxLength={60} onChange={(e) => upH({ text: e.target.value })} placeholder="Free AI Masterclass for {{1}}" />{t.header.text.includes("{{1}}") && <input className="wbt-ex" value={t.header.ex || ""} onChange={(e) => upH({ ex: e.target.value })} placeholder="Sample for {{1}}, e.g. Komal" />}</>}
+            {t.header.type === "text" && <><input value={t.header.text || ""} maxLength={60} onChange={(e) => upH({ text: e.target.value })} placeholder="Free AI Masterclass for {{1}}" />{(t.header.text || "").includes("{{1}}") && <input className="wbt-ex" value={t.header.ex || ""} onChange={(e) => upH({ ex: e.target.value })} placeholder="Sample for {{1}}, e.g. Komal" />}</>}
             {["image", "video", "document"].includes(t.header.type) && <div className="wbt-up"><button type="button" className="wbz-btn ghost" onClick={() => fileRef.current.click()}>⬆ {t.header.fname || t.header.handle ? "Change sample" : "Upload a sample " + (t.header.type === "document" ? "PDF" : t.header.type)}</button><span>{t.header.fname || (t.header.handle ? "Sample saved with Meta" : "Meta needs one sample. In campaigns you can use any link.")}</span><input ref={fileRef} type="file" hidden accept={t.header.type === "image" ? "image/jpeg,image/png" : t.header.type === "video" ? "video/mp4" : "application/pdf"} onChange={(e) => pickFile(e.target.files[0])} />{!me.app_id && <small className="bad">Add your Meta App ID in Connect to upload header samples.</small>}</div>}
           </div>
-          <label className="wbz-f"><span>Message text</span><textarea ref={bodyRef} rows={6} maxLength={1024} value={t.body} onChange={(e) => up({ body: e.target.value })} placeholder={"Hi {{1}} 👋\nOur free live class on landing pages starts {{2}}. Seats are limited — tap Register to book yours."} />
+          <label className="wbz-f" {...fk("body")}><span>Message text</span><textarea ref={bodyRef} rows={6} maxLength={1024} value={t.body} onChange={(e) => up({ body: e.target.value })} placeholder={"Hi {{1}} 👋\nOur free live class on landing pages starts {{2}}. Seats are limited — tap Register to book yours."} />
             <span className="wbt-tools"><button type="button" onClick={addVar}>＋ Add variable {`{{${nv + 1}}}`}</button><small>{t.body.length}/1024 · *bold* _italic_</small></span></label>
           {nv > 0 && <div className="wbz-f"><span>Sample values <em>(Meta checks these)</em></span><div className="wbt-exs">{Array.from({ length: nv }, (_, i) => <label key={i}><b>{`{{${i + 1}}}`}</b><input value={t.ex[i] || ""} onChange={(e) => { const ex = [...t.ex]; ex[i] = e.target.value; up({ ex }); }} placeholder={i === 0 ? "Komal" : i === 1 ? "Sunday 7 PM" : "sample"} /></label>)}</div></div>}
-          <label className="wbz-f"><span>Footer <em>(optional)</em></span><input value={t.footer} maxLength={60} onChange={(e) => up({ footer: e.target.value })} placeholder={t.cat === "MARKETING" ? "Reply STOP to unsubscribe" : "Crecapo"} /></label>
-          <div className="wbz-f"><span>Buttons <em>(optional)</em></span>
-            {t.buttons.map((b, i) => <div key={i} className="wbt-brow">
+          <label className="wbz-f" {...fk("footer")}><span>Footer <em>(optional)</em></span><input value={t.footer} maxLength={60} onChange={(e) => up({ footer: e.target.value })} placeholder={t.cat === "MARKETING" ? "Reply STOP to unsubscribe" : "Crecapo"} /></label>
+          <div className="wbz-f" {...fk("buttons")}><span>Buttons <em>(optional)</em></span>
+            {t.buttons.map((b, i) => <div key={i} className="wbt-brow" {...fk("btn" + i)}>
               <select value={b.type} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, type: e.target.value }; up({ buttons: bs }); }}><option value="QUICK_REPLY">Quick reply</option><option value="URL">Website link</option><option value="PHONE_NUMBER">Call phone</option></select>
               <input value={b.text} maxLength={25} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, text: e.target.value }; up({ buttons: bs }); }} placeholder="Button text" />
               {b.type === "URL" && <input value={b.url} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, url: e.target.value }; up({ buttons: bs }); }} placeholder="https://crecapo.tech/register  (add {{1}} at the end for a personal link)" />}
@@ -120,7 +149,7 @@ function Builder({ me, init, onClose, onSaved }) {
         <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy || !!isMeta} onClick={() => save(false)}>{busy === "draft" ? "Saving…" : "Save draft"}</button><button className="wbz-btn wa" disabled={!!busy || !me.connected} onClick={() => save(true)}>{busy === "submit" ? "Submitting…" : isMeta ? "Submit changes to Meta" : "Submit to Meta for approval"}</button></div>
         <p className="wbz-sub">Tips for quick approval: write a clear purpose, don't start or end with a variable, use real-looking samples, and choose Marketing for anything promotional.</p>
       </div>
-      <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}><WaBubble t={t} /></WaPhone><small className="wbz-sub">This is how customers see it on WhatsApp.</small></div>
+      <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}><WaBubble t={t} onPick={isAuth ? undefined : pick} active={act} /></WaPhone><small className="wbz-sub">This is how customers see it. Click any part of the message to edit it.</small></div>
     </div>
   );
 }

@@ -7,7 +7,6 @@ import { createPortal } from "react-dom";
 import Robot from "./Robot.jsx";
 import { admin, ago, rootDomain, cachedAdminUsers, putAdminUsers } from "../lib.js";
 import { appUrl } from "../route.js";
-import { THEMES, mixHex } from "../theme.js";
 import { ACCESS_GROUPS } from "./parts.jsx";
 
 const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -147,7 +146,7 @@ function SetPassword({ u, onClose }) {
   const gen = () => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; let t = ""; const r = new Uint32Array(12); crypto.getRandomValues(r); r.forEach((x) => { t += a[x % a.length]; }); return t.slice(0, 4) + "-" + t.slice(4, 8) + "-" + t.slice(8); };
   const [v, setV] = useState(gen), [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [done, setDone] = useState(false), [cp, setCp] = useState(false), [show, setShow] = useState(true);
   useEffect(() => { const k = (e) => e.key === "Escape" && !busy && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
-  const go = async () => { if (v.length < 8 || busy) return; setBusy(true); setMsg(""); try { await admin("set_pw", { uid: u.uid, pw: v }); setDone(true); } catch (e) { setMsg(/Unknown action/i.test(e.message) ? "The server file is old — run lb-deploy on the VPS, then try again." : e.message); } setBusy(false); };
+  const go = async () => { if (v.length < 8 || busy) return; setBusy(true); setMsg(""); try { await admin("set_pw", u.uid ? { uid: u.uid, pw: v } : { email: u.email, pw: v }); setDone(true); } catch (e) { setMsg(/Unknown action/i.test(e.message) ? "The server file is old — run lb-deploy on the VPS, then try again." : e.message); } setBusy(false); };
   const copy = () => { navigator.clipboard && navigator.clipboard.writeText(`Login: ${location.origin}\nEmail: ${u.email}\nPassword: ${v}`).then(() => { setCp(true); setTimeout(() => setCp(false), 1800); }); };
   const name = u.name || u.email.split("@")[0];
   return (
@@ -366,11 +365,11 @@ function PartnerLink() {
             </> : <button className="pl-x" onClick={() => del(x.code)} title="Remove from the list"><Ti d={AI.trash} s={15} /></button>}
           </div>);
       })}{d.invites.length > 5 && <button className="pl-more" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${d.invites.length}`}</button>}</div>}
-      {p && <label className="pl-chk"><input type="checkbox" checked={!!p.partner.approve} onChange={(e) => saveP({ approve: e.target.checked })} /> Builders made with an invite link wait for my approval before they go live</label>}
+      {/* v247: one tick — turns on the request link and shows it. Every builder made with a link waits for your approval. */}
       {p && <div className={"pl-req" + (p.partner.public ? " on" : "")}>
-        <label className="pl-chk"><input type="checkbox" checked={!!p.partner.public} onChange={(e) => saveP({ public: e.target.checked })} /> <b>Open request link</b> — anyone can ask for a builder, <u>nothing goes live until you approve it</u></label>
-        {p.partner.public && <div className="pl-url"><code>{location.origin + "/admin/"}</code><button onClick={() => { try { navigator.clipboard.writeText(location.origin + "/admin/"); } catch { /* old browser */ } setCp("req"); setTimeout(() => setCp(""), 1400); }}>{cp === "req" ? "✓ Copied" : "Copy"}</button></div>}
-        <small className="mut">Good for your website or ads. Requests show below as “Waiting for your approval” — click ✓ Approve or Delete. Max 5 requests a day from one internet connection.</small>
+        <label className="pl-chk"><input type="checkbox" checked={!!p.partner.public} onChange={(e) => saveP({ public: e.target.checked, approve: e.target.checked })} /> <span><b>Open request link</b> — anyone can ask for a builder. <u>Nothing goes live until you approve it.</u></span></label>
+        {p.partner.public && <div className="pl-url"><code>{location.origin + "/admin/"}</code><button onClick={() => { try { navigator.clipboard.writeText(location.origin + "/admin/"); } catch { /* old browser */ } setCp("req"); setTimeout(() => setCp(""), 1400); }}>{cp === "req" ? "✓ Copied" : "Copy link"}</button></div>}
+        {p.partner.public && <small className="mut">Share it on your website or ads. Requests show below as “Waiting for your approval” — click ✓ Approve or Delete.</small>}
       </div>}
     </div>
   );
@@ -400,7 +399,7 @@ function WhiteLabel({ me }) {
       {!edit && <div className="panel wl-how">
         <b>Give your software to a client — 3 simple steps</b>
         <div className="wl-steps">
-          <div><span>1</span><b>Add the client</b><small>Their name, logo, colour and the address they want (like app.theirbrand.com).</small></div>
+          <div><span>1</span><b>Add the client</b><small>Their name, logo and the address they want — a domain or a subdomain.</small></div>
           <div><span>2</span><b>Send them 1 message</b><small>It has the 2 DNS records they add. No code, nothing to install.</small></div>
           <div><span>3</span><b>They're live</b><small>Their customers sign up on their address. You can pause them any time.</small></div>
         </div>
@@ -483,25 +482,17 @@ function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
       <input type="file" hidden accept="image/*,.svg,.ico" onChange={(e) => { logoFile(e.target.files[0]); e.target.value = ""; }} />
     </label>
     <div className="wl-logo-in"><input value={v.logo && v.logo.startsWith("data:") ? "" : v.logo || ""} onChange={set("logo")} placeholder="…or paste an https:// image link" />{v.logo && <button type="button" onClick={() => setV({ ...v, logo: "" })}>Remove</button>}</div></div>;
-  /* theme colours: main = buttons, active menu, highlights · second = text & glows on the dark parts (e.g. "Upgrade to Pro") */
-  const PRESETS = THEMES.map((t) => [t.name, t.y, mixHex(t.y, "#ffffff", 0.38), t.n]);   /* v228: the builder's own themes */
-  const c1 = v.color || "#f5b301", c2 = v.color2 || "#ffd35c", c3 = /^#[0-9a-f]{6}$/i.test(v.color3 || "") ? v.color3 : "";
-  const color = <div className="wl-f wl-theme">Theme colours
-    <div className="wl-presets wl-pnamed">{PRESETS.map(([n, a, b, d]) => <button key={n} type="button" title={n} className={c1 === a && c3 === d ? "on" : ""} onClick={() => setV({ ...v, color: a, color2: b, color3: d })}><span><i style={{ background: d }} /><i style={{ background: a }} /></span><small>{n}</small></button>)}</div>
-    <div className="wl-mock"><div className="wl-mock-side"><span className="wl-mock-logo" style={{ background: c1 }} /><em style={{ color: c1 }}>● Domains</em><em>Projects</em><b style={{ color: c2, borderColor: c1 }}>👑 Upgrade to Pro</b></div>
-      <div className="wl-mock-main"><span>Preview</span><button type="button" style={{ background: "#0d1324", color: c1 }}>🚀 Live</button><button type="button" style={{ background: c1, color: "#0d1324" }}>Use</button><i style={{ background: c2 }} /></div></div>
-  </div>;
   return (
     <div className={"panel wl-form" + (inline ? " in" : "")}>
       <div className="wl-fh"><b>{owner ? "Your brand" : v.id ? "Edit " + v.name : "Add a client"}</b>
         <div className="wl-prev"><span className="wl-logo" style={{ background: v.color || "#f5b301" }}>{v.logo ? <img src={v.logo} alt="" /> : (v.product || v.name || "A")[0].toUpperCase()}</span><b>{v.product || v.name || "Their brand"}</b><i style={{ background: v.color || "#f5b301" }} /></div></div>
       <div className="wl-fg">
         {owner ? F({ k: "product", l: "Software name", ph: "ABC Sites" }) : F({ k: "name", l: "Client / brand name", ph: "ABC Sites" })}
-        {!owner && F({ k: "app_domain", l: "Their address for the builder", ph: "app.theirbrand.com", hint: "Use a NEW address like app.theirbrand.com — not a domain that already shows a website. Their customers get name.theirbrand.com" })}
+        {!owner && F({ k: "app_domain", l: "Their address for the builder", ph: "theirbrand.com or builder.theirbrand.com", hint: "A main domain or a subdomain — both work. Point it to this server and the builder opens there." })}
         {!owner && F({ k: "owner_email", l: "Client's login email", ph: "owner@theirbrand.com", hint: "The client's own email (not yours). They sign up with it on their address and see their customers." })}
-        {logo}{color}
+        {logo}
       </div>
-      <details className="wl-more"><summary>More options</summary>
+      {!owner && <details className="wl-more"><summary>More options</summary>
         <div className="wl-fg">
           {!owner && F({ k: "product", l: "Software name (if different)", ph: v.name || "Same as client name" })}
           {!owner && F({ k: "sites_domain", l: "Domain for their customers' subdomains", ph: v.app_domain ? rootDomain(String(v.app_domain).replace(/^https?:\/\//, "")) : "theirbrand.com" })}
@@ -512,8 +503,8 @@ function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
           {F({ k: "support_email", l: "Support email", ph: "support@theirbrand.com" })}
           {F({ k: "whatsapp", l: "Support WhatsApp", ph: "919876543210" })}
           {!owner && <label className="wl-f wl-chk2"><input type="checkbox" checked={v.active !== false} onChange={set("active")} /> Active</label>}
-        </div></details>
-      {!owner && v.id && <div className="wl-pw"><span className="wl-pw-i">🔑</span><div><b>Client's login password</b><small>{v.owner_uid ? `Set a new password for ${v.owner_email}. Passwords are kept scrambled, so nobody (not even you) can read the old one.` : v.owner_email ? `${v.owner_email} hasn't created their login yet — once they sign up you can set a password here.` : "Add the client's login email first."}</small></div>{v.owner_uid && <button type="button" onClick={() => setPwOpen(true)}>Set new password</button>}</div>}
+        </div></details>}
+      {!owner && v.id && <div className="wl-pw"><span className="wl-pw-i">🔑</span><div><b>Client's login password</b><small>{v.owner_email ? `Set a new password for ${v.owner_email}. Passwords are kept scrambled, so nobody (not even you) can read the old one.` : "Add the client's login email first, then Save."}</small></div>{v.owner_email && <button type="button" onClick={() => setPwOpen(true)}>Set new password</button>}</div>}
       {pwOpen && createPortal(<SetPassword u={{ uid: v.owner_uid, email: v.owner_email, name: v.name }} onClose={() => setPwOpen(false)} />, document.querySelector(".dash") || document.body)}
       {err && <div className="cw-st bad">{err}</div>}{ok && <div className="cw-st ok">{ok}</div>}
       <div className="row"><button className="adm-go" disabled={busy} onClick={save}>{busy ? "Saving…" : owner ? "Save" : v.id ? "Save" : "Save & get the message for the client"}</button>{onCancel && <button onClick={onCancel}>Cancel</button>}</div>

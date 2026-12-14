@@ -137,7 +137,7 @@ export const errHuman = (er) => {
   const link = (e.match(/https:\/\/business\.facebook\.com\/[^\s)]+/) || [])[0] || "";
   const R = [
     [/131042|currency is not configured|payment (method|issue)|billing/i, "Meta can't charge for this message yet — add a payment method and currency for your WhatsApp account in Meta Business → Billing. Then press “Retry failed”.", link || "https://business.facebook.com/billing_hub/"],
-    [/131053|mime type|media upload error|unsupported image/i, "The header picture link opens a web page, not an image. Edit/duplicate the campaign and press Upload for the picture (JPG or PNG)."],
+    [/131053|mime type|media upload error|unsupported image/i, "The header link opened a web page, not the picture / video / PDF itself — so WhatsApp refused it. Press “Upload the right file & retry”."],
     [/131047|re-engagement|more than 24 hours/i, "More than 24 hours since the customer last wrote — only an approved template can be sent now."],
     [/131026|undeliverable|unable to deliver/i, "Couldn't deliver — the number may not be on WhatsApp, or the person uses an old WhatsApp app."],
     [/131049|healthy ecosystem|not delivered to maintain/i, "Meta held this marketing message to protect the customer (they got many marketing messages lately). Try again in a day or two."],

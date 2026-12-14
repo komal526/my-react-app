@@ -2151,7 +2151,13 @@ if ($act === 'adm_user_del') { @unlink($DATA . '/sb-users-cache.json');
    Super admin: any non-admin account · workspace owner: accounts in their own workspace. Every change is logged. */
 if ($act === 'adm_set_pw') {
   $S = lb_saas(); if (empty($S['service_key'])) fail('Setting a password needs the Supabase secret key — run  bash /opt/launchbuilder/vps/lb-saas-setup.sh  on the VPS and paste it when asked.');
-  $id = isset($d['uid']) ? (string)$d['uid'] : ''; if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
+  $id = isset($d['uid']) ? (string)$d['uid'] : '';
+  /* v247: a client's login found by email (users.json first, then Supabase) — super admin only */
+  if ($id === '' && $OWN_T === null && !empty($d['email'])) { $fe = strtolower(trim((string)$d['email']));
+    foreach (jread($DATA . '/users.json', array()) as $k => $x) if (strtolower(isset($x['email']) ? (string)$x['email'] : '') === $fe) { $id = (string)$k; break; }
+    for ($pg = 1; $id === '' && $pg <= 10; $pg++) { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?per_page=200&page=' . $pg, sb_admin_headers($S), 15); $jj = json_decode((string)$b, true); $lst = isset($jj['users']) ? $jj['users'] : array(); if ($code !== 200 || !$lst) break; foreach ($lst as $x) if (strtolower(isset($x['email']) ? $x['email'] : '') === $fe) { $id = (string)$x['id']; break; } }
+    if ($id === '') fail('No login with ' . $fe . ' yet — ask them to sign up first.'); }
+  if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
   $pw = isset($d['pw']) ? (string)$d['pw'] : ''; if (strlen($pw) < 8 || strlen($pw) > 72) fail('Use 8 to 72 characters.');
   $users = jread($DATA . '/users.json', array()); $u = isset($users[$id]) ? $users[$id] : null;
   if (!$u && $OWN_T === null) { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users/' . $id, sb_admin_headers($S), 12); $su = json_decode($b, true); if ($code === 200 && !empty($su['email'])) $u = array('email' => strtolower($su['email']), 'tenant' => ''); }
@@ -2173,6 +2179,7 @@ if ($act === 'adm_login_as') {
   /* v230: "Login" on a client workspace card → its owner's account */
   if ($id === '' && !empty($d['tenant'])) { $wt = (string)$d['tenant']; $tn0 = lb_tenants($DATA); if (!isset($tn0[$wt])) fail('Workspace not found.'); $oe = strtolower(isset($tn0[$wt]['owner_email']) ? $tn0[$wt]['owner_email'] : '');
     foreach ($users as $k => $x) if (isset($x['tenant']) && $x['tenant'] === $wt && strtolower(isset($x['email']) ? $x['email'] : '') === $oe) $id = $k;
+    if ($id === '' && $oe !== '') foreach ($users as $k => $x) if (strtolower(isset($x['email']) ? $x['email'] : '') === $oe) { $id = $k; break; }
     if ($id === '') foreach ($users as $k => $x) if (isset($x['tenant']) && $x['tenant'] === $wt && empty($x['disabled'])) { $id = $k; break; }
     if ($id === '') fail('Nobody has opened this workspace yet — the owner logs in on ' . (isset($tn0[$wt]['app_domain']) ? $tn0[$wt]['app_domain'] : 'their address') . ' first.'); }
   if (!preg_match('/^[0-9A-Za-z_-]{3,64}$/', $id)) fail('Bad account.');
@@ -2248,6 +2255,8 @@ if ($act === 'adm_tenants') {
     if ($OWN_T !== null && $id !== $OWN_T) continue;
     $n = 0; $ouid = ''; $oe = strtolower(trim(isset($t['owner_email']) ? (string)$t['owner_email'] : ''));
     foreach ($users as $uk => $u) if (isset($u['tenant']) && $u['tenant'] === $id) { $n++; if ($oe !== '' && strtolower((string)$u['email']) === $oe) $ouid = (string)$uk; }
+    /* v247: the client's login may live in another workspace (e.g. they signed up on the main site) — find it by email anywhere */
+    if ($ouid === '' && $oe !== '') foreach ($users as $uk => $u) if (strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) { $ouid = (string)$uk; break; }
     $res[] = array_merge(array('id' => $id, 'users' => $n, 'owner_uid' => $ouid, 'https' => !empty($t['app_domain']) && @file_exists('/etc/nginx/lb-ssl/' . $t['app_domain'] . '.conf')), $t);
   }
   out(array('ok' => true, 'tenants' => $res, 'ip' => vps_info()['ip'], 'main' => lb_main_domain($DATA)));

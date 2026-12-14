@@ -52,13 +52,14 @@ const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked cha
 
 /* v245: one simple page inside WhatsApp — tabs on top (no separate dashboard / side menu) */
 /* v246: the side journey (from the "Follow-up Funnel" design) — numbers only, the open step glows, a flowing line leads to the next */
-const TABS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead scores"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"], ["reminder", "WhatsApp reminder", "Nudge leads automatically"]];
+const TABS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead scores"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"]];
+/* v247: the reminder is no longer its own step — a slim row under Plans opens it */
 const HEADS = { plans: ["Automation plans", "Choose which message goes on which day. Plans run on the server — even when Crecapo is closed."], templates: ["Templates", "The same templates as WhatsApp → Templates. Only approved ones can reach people after 24 hours."], scores: ["Audience · lead scores", "Everyone who chatted with you, ranked 1–10. Add people to a plan in one click."], test: ["Test lab", "Try a plan safely before it goes live — a dry run, or real messages to your own phone."], activity: ["Reports", "Every follow-up message and what happened to it."], reminder: ["WhatsApp reminder", "A gentle nudge when a customer stops replying — set once, runs by itself."] };
 /* numbers that count up when they appear */
 const Count = ({ n }) => { const [v, setV] = useState(0); useEffect(() => { if (!n) { setV(0); return undefined; } let c = 0; const step = Math.max(1, Math.ceil(n / 16)); const t = setInterval(() => { c = Math.min(n, c + step); setV(c); if (c >= n) clearInterval(t); }, 40); return () => clearInterval(t); }, [n]); return <>{v}</>; };
 
 export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
-  const [view, setView] = useState(() => { try { const t = sessionStorage.getItem("lb_fu_tab"); sessionStorage.removeItem("lb_fu_tab"); return TABS.some((x) => x[0] === t) ? t : "plans"; } catch { return "plans"; } });
+  const [view, setView] = useState(() => { try { const t = sessionStorage.getItem("lb_fu_tab"); sessionStorage.removeItem("lb_fu_tab"); return TABS.some((x) => x[0] === t) || t === "reminder" ? t : "plans"; } catch { return "plans"; } });
   const [data, setData] = useState(null), [err, setErr] = useState("");
   const [edit, setEdit] = useState(null), [testPlan, setTestPlan] = useState(null);
   const [convs, setConvs] = useState(null);
@@ -100,6 +101,7 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
       <div className="fu3-body" key={edit ? "edit" : view}>
         {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
         {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
+        {data && !edit && view === "plans" && <ReminderRow me={me} onOpen={() => setView("reminder")} />}
         {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
         {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
         {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
@@ -433,6 +435,11 @@ function TplView({ tpls, loadTpls, go, plans, flash }) {
         <span className={"fu4-use" + (st(t) === "APPROVED" ? " ok" : "")}>{st(t) === "APPROVED" ? (u ? "Used in " + [...u].join(", ") : "Ready for follow-ups") : st(t) === "REJECTED" ? "Rejected — fix it in Templates" : "Waiting for Meta"}</span>
       </div>; })}</div>}
   </div>;
+}
+
+function ReminderRow({ me, onOpen }) {
+  const d = me.drip || {}, n = (d.steps || []).length;
+  return <button type="button" className={"fu4-remrow" + (d.on ? " on" : "")} onClick={onOpen}><span className="fu4-remrow-i">⏰</span><span className="fu4-remrow-t"><b>WhatsApp reminder</b><small>{d.on ? `On · ${n} reminder${n === 1 ? "" : "s"} when a customer goes quiet` : "Off · nudge customers who stop replying"}</small></span><em>{d.on ? "On" : "Off"}</em><i>›</i></button>;
 }
 
 /* ================= WhatsApp reminder (AI Chat Buddy → Follow-up messages) ================= */

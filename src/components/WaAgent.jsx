@@ -81,7 +81,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const useBrowserKey = async () => { if (!browserKey) return; setBusy(true); setMsg(""); try { await phpCall(acctSrv(), { action: "aikey", provider: browserKey.p, apikey: browserKey.k, model: browserKey.m }); await reloadMe(); setEditKey(false); setMsg("Using your Integrations key ✓"); } catch (e) { setMsg(e.message); } setBusy(false); };
   useEffect(() => { if (me.admin && !me.ai_key && !me.ai_platform && browserKey) useBrowserKey(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* v244: by default WhatsApp uses the key from Integrations → AI; a WhatsApp-only key (optional) is used instead when added */
-  const keyText = me.ai_key ? `WhatsApp-only ${PNAME[a.provider] || "AI"} key ••••${a.last4 || ""}` : me.ai_platform ? "Crecapo AI (platform key)" : `${PNAME[me.ai_shared_prov] || "AI"} key from Integrations → AI (default)`;
+  const keyText = me.ai_key ? `${PNAME[a.provider] || "AI"} ••••${a.last4 || ""} · WhatsApp only` : me.ai_platform ? "Crecapo AI · included" : `${PNAME[me.ai_shared_prov] || "AI"} · from Integrations`;
   const keyProv = (k) => (/^AIza/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "claude" : /^sk-/.test(k) && k.length < 45 ? "deepseek" : "openai");
   /* the switch and the key save at once — no separate Save needed */
   const quickOn = async () => { const v = !a.on; setA((x) => ({ ...x, on: v })); try { const r = await wb("ai_save", { ai: { on: v } }); setA((x) => ({ ...x, on: r.ai.on })); await reloadMe(); setMsg(v ? "AI Chat Buddy is ON ✓" : "AI Chat Buddy is OFF"); setTimeout(() => setMsg(""), 2500); } catch (e) { setA((x) => ({ ...x, on: !v })); setMsg(e.message); } };
@@ -90,18 +90,27 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   return (
     <div className="wba wba2">
       {/* v236: 3 simple steps — key, switch on, test */}
-      <div className={"wba-hero" + (a.on ? " on" : "")}>
-        <div className="wba-hero-bot"><span>🤖</span><i className={a.on ? "on" : ""} /></div>
-        <div className={"wba-hs key" + (hasKey && !editKey ? " ok" : "") + (!hasKey ? " need" : "")}><em>{hasKey && !editKey ? "✓" : "1"}</em>
-          {hasKey && !editKey ? <div><b>AI key</b><small title={keyText}>{keyText}</small><button className="wba-kch" onClick={() => setEditKey(true)}>{me.ai_key ? "Change" : "Use another key for WhatsApp"}</button>{me.ai_key && (browserKey || me.ai_shared_prov) && <button className="wba-kch" disabled={busy} onClick={removeKey} title="Remove the WhatsApp-only key — WhatsApp then uses your Integrations key">Use Integrations key</button>}</div>
-            : <div className="wba-keyrow">{browserKey && !me.ai_platform && <button className="wbz-btn wa sm" disabled={busy} onClick={async () => { if (me.ai_key) await removeKey(); await useBrowserKey(); }}>Use my {PNAME[browserKey.p] || "AI"} key from Integrations</button>}
-              <span className="wba-keyin"><input type="password" value={qk} onChange={(e) => setQk(e.target.value)} placeholder={browserKey && !me.ai_platform ? "…or paste a WhatsApp-only key" : "Paste your Gemini key (AIza…)"} autoComplete="off" /><button className="wbz-btn wa sm" disabled={qk.trim().length < 20 || busy} onClick={quickKey}>{busy ? "Checking…" : "Save"}</button>{editKey && <button className="wba-kch" onClick={() => { setEditKey(false); setQk(""); }}>Cancel</button>}</span>
-              {!browserKey && !editKey && <a className="wba-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a free key ↗</a>}</div>}
+      {/* v247: one clean row — robot · AI key · reply automatically · test · save */}
+      <div className={"wba-bar" + (a.on ? " on" : "")}>
+        <div className="wba-bar-bot"><span>🤖</span><i className={a.on ? "on" : ""} /></div>
+        <div className={"wba-bs key" + (hasKey && !editKey ? " ok" : " need")}>
+          <em>{hasKey && !editKey ? "✓" : "1"}</em>
+          {hasKey && !editKey ? <>
+            <div className="wba-bt"><b>AI key</b><small title={keyText}>{keyText}</small></div>
+            <span className="wba-ba"><button className="wba-kch" onClick={() => setEditKey(true)}>Change</button>{me.ai_key && (browserKey || me.ai_shared_prov) && <button className="wba-kch" disabled={busy} onClick={removeKey} title="Remove the WhatsApp-only key — WhatsApp then uses your Integrations key">Use Integrations key</button>}</span>
+          </> : <>
+            {browserKey && !me.ai_platform && !qk && <button className="wbz-btn wa sm wba-bk" disabled={busy} title={"Use my " + (PNAME[browserKey.p] || "AI") + " key from Integrations"} onClick={async () => { if (me.ai_key) await removeKey(); await useBrowserKey(); }}>Use my {PNAME[browserKey.p] || "AI"} key</button>}
+            <span className="wba-keyin"><input type="password" value={qk} onChange={(e) => setQk(e.target.value)} placeholder={browserKey && !me.ai_platform ? "or paste a key" : "Paste Gemini key (AIza…)"} autoComplete="off" /><button className="wbz-btn wa sm" disabled={qk.trim().length < 20 || busy} onClick={quickKey}>{busy ? "Checking…" : "Save"}</button></span>
+            {editKey ? <button className="wba-kch" onClick={() => { setEditKey(false); setQk(""); }}>Cancel</button> : !browserKey && <a className="wba-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Free key ↗</a>}
+          </>}
         </div>
-        <div className={"wba-hs" + (a.on ? " ok" : "")}><em>{a.on ? "✓" : "2"}</em><div><b>Reply automatically</b><small>{a.on ? "On — every chat" : "Off"}</small></div><Switch on={!!a.on} onClick={quickOn} /></div>
-        <div className="wba-hs t"><em>3</em><div><b>Test it</b><small>Phone on the right →</small></div></div>
-        <div className="wba-hero-r">{(msg || (me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400)) && <small className={msg ? "wba-st" : "wba-err"} title={msg || me.ai_err.m}>{msg || "⚠ " + me.ai_err.m}</small>}
-          <span><button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button><button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : dirty ? "Save changes" : "Saved ✓"}</button></span></div>
+        <div className={"wba-bs" + (a.on ? " ok" : "")}><em>{a.on ? "✓" : "2"}</em><div className="wba-bt"><b>Reply automatically</b><small>{a.on ? "On — every chat" : "Off"}</small></div><Switch on={!!a.on} onClick={quickOn} /></div>
+        <div className="wba-bs t"><em>3</em><div className="wba-bt"><b>Test it</b><small>Phone on the right →</small></div></div>
+        <div className="wba-br">
+          {(msg || (me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400)) && <small className={msg ? "wba-st" : "wba-err"} title={msg || me.ai_err.m}>{msg || "⚠ " + me.ai_err.m}</small>}
+          <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button>
+          <button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : dirty ? "Save changes" : "Saved ✓"}</button>
+        </div>
       </div>
 
       <ScoreStrip go={go} />

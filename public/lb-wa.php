@@ -1325,7 +1325,10 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       for ($i = 0; $i < 15 && $url; $i++) { list(, $j, $err) = wb_api('GET', $url); if ($err !== '') fail($err); foreach (isset($j['data']) ? $j['data'] : array() as $t) $list[] = wb_tpl_norm($t); $url = isset($j['paging']['next']) ? $j['paging']['next'] : ''; }
       jmutate(wb_dir() . '/tpls.json', array(), function (&$ts) use ($list) { $drafts = array_values(array_filter($ts, function ($t) { return !empty($t['local']); })); $ts = array_merge($drafts, $list); });
     }
-    out(array('ok' => true, 'tpls' => jread(wb_dir() . '/tpls.json', array())));
+    /* v247: templates with a picture / video / PDF header carry the sample's https link (hurl) — campaigns use it by default */
+    $tl = jread(wb_dir() . '/tpls.json', array()); $tm = jread(wb_dir() . '/tpl-media.json', array());
+    foreach ($tl as $i => $t) { $k = (isset($t['name']) ? $t['name'] : '') . '|' . (isset($t['lang']) ? $t['lang'] : ''); if (isset($tm[$k])) $tl[$i]['hurl'] = $tm[$k]; }
+    out(array('ok' => true, 'tpls' => $tl));
   }
   if ($act === 'wb_tpl_save') {
     $t = isset($d['tpl']) && is_array($d['tpl']) ? $d['tpl'] : array();
@@ -1333,6 +1336,16 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (!preg_match('/^[a-z0-9_]{1,512}$/', $name) || trim($name, '_') === '') fail('Template name: only small letters, numbers and _ (e.g. webinar_reminder).');
     $lang = preg_replace('/[^A-Za-z_]/', '', (string)(isset($t['lang']) ? $t['lang'] : 'en')) ?: 'en';
     list($cat, $cs) = wb_tpl_build($t, $c);
+    /* v247: keep a public copy of the header sample on this server, so campaigns can send it without asking for a link */
+    if (!empty($t['header']['b64']) && in_array(isset($t['header']['type']) ? $t['header']['type'] : '', array('image', 'video', 'document'), true)) {
+      global $SITES; $bin = base64_decode(preg_replace('#^data:[^,]*,#', '', (string)$t['header']['b64']), true);
+      $ext = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'video/mp4' => 'mp4', 'application/pdf' => 'pdf'); $mi = strtolower(isset($t['header']['mime']) ? (string)$t['header']['mime'] : '');
+      if ($bin !== false && $bin !== '' && isset($ext[$mi]) && strlen($bin) <= 16 * 1048576 && !empty($SITES)) {
+        $sub = substr(hash('sha256', 'img:' . $ME['uid']), 0, 16); $dir = $SITES . '/_u/' . $sub; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        $fn = substr(sha1($bin), 0, 24) . '.' . $ext[$mi];
+        if (file_exists($dir . '/' . $fn) || @file_put_contents($dir . '/' . $fn, $bin) !== false) { $hu = $BASE . '/sites/_u/' . $sub . '/' . $fn; jmutate(wb_dir() . '/tpl-media.json', array(), function (&$m) use ($name, $lang, $hu) { $m[$name . '|' . $lang] = $hu; }); }
+      }
+    }
     $editId = isset($t['id']) ? (string)$t['id'] : ''; $isMeta = $editId !== '' && preg_match('/^\d+$/', $editId);
     $src = $t; if (isset($src['header']['b64'])) unset($src['header']['b64'], $src['header']['fname']);
     $draft = array('id' => $isMeta ? $editId : ($editId !== '' ? $editId : 'local-' . wb_id()), 'name' => $name, 'lang' => $lang, 'cat' => $cat, 'status' => 'DRAFT', 'reason' => '', 'components' => $cs, 'local' => true, 'u' => time(), 'src' => $src);
@@ -1391,6 +1404,14 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     jwrite($f, $cp); @unlink(preg_replace('/\.json$/', '.st', $f));
     jmutate(wb_dir() . '/camps.json', array(), function (&$l) use ($cp) { $l = array_values(array_filter($l, function ($m) use ($cp) { return $m['id'] !== $cp['id']; })); array_unshift($l, array('id' => $cp['id'], 'st' => $cp['st'])); });
     if ($go === 'now') wb_tick(8);
+    out(array('ok' => true, 'camp' => wb_camp_public(wb_camp_load($id), false)));
+  }
+  /* v247: give a campaign a new header picture / video / PDF (after error #131053) — checked first, then Retry sends again */
+  if ($act === 'wb_camp_hdr') {
+    $id = (string)(isset($d['id']) ? $d['id'] : ''); $v = trim((string)(isset($d['v']) ? $d['v'] : '')); $cp = wb_camp_load($id); if (!$cp) fail('Campaign not found.');
+    $ty = isset($cp['hdr']['type']) ? $cp['hdr']['type'] : ''; if (!in_array($ty, array('image', 'video', 'document'), true)) fail('This campaign has no picture, video or PDF header.');
+    $why = wb_media_bad($v, $ty); if ($why !== '') fail($why);
+    wb_camp_mut($id, function (&$x) use ($v, $who) { $x['hdr']['v'] = $v; wb_camp_log($x, 'Header file changed by ' . $who); return $x; });
     out(array('ok' => true, 'camp' => wb_camp_public(wb_camp_load($id), false)));
   }
   if ($act === 'wb_camp_act') {
