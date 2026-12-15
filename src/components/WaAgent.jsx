@@ -135,6 +135,16 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
             <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
             {!faqs.length && <button className="wba-empty" onClick={() => setFaqs([{ q: "What is the price?", a: "" }, { q: "What are your timings?", a: "" }])}>＋ Add your first questions</button>}</div>
         </div>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
+          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
+          {drip.on && <>
+            <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
+            <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
+            {steps.length < 8 && <button className="wba-link" onClick={() => setSteps([...steps, { d: (steps.length ? +steps[steps.length - 1].d : 0) + 3, tpl: "", lang: "en", vars: [] }])}>＋ Add a step</button>}
+            {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
+            <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
+          </>}
+        </div>
         <div className="wbz-card">
           <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
           {adv && <div style={{ marginTop: 12 }}>
@@ -170,16 +180,6 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           {/* v253: phone alerts in one simple line (templates & test moved out — they work by themselves) */}
           <label className="wba-tg"><Switch on={!!al.on} onClick={() => { upA({ on: !al.on, lead: true, hot: true, hand: true }); if (!al.on && me.connected && !tpls.some((t) => t.name === "crecapo_alert")) makeAlertTpl(); }} /><span><b>Also message me on WhatsApp</b><small>New lead, hot chat or "talk to a person" → a short alert on your phone.</small></span></label>
           {al.on && <label className="wbz-f"><span>Your WhatsApp number</span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>}
-        </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
-          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
-          {drip.on && <>
-            <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
-            <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
-            {steps.length < 8 && <button className="wba-link" onClick={() => setSteps([...steps, { d: (steps.length ? +steps[steps.length - 1].d : 0) + 3, tpl: "", lang: "en", vars: [] }])}>＋ Add a step</button>}
-            {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
-            <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
-          </>}
         </div>
       </div>
 
