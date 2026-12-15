@@ -1,6 +1,6 @@
 // v210 — AI agent for WhatsApp: who it is, what it knows, which AI it uses, memory, and when it hands the chat to a person.
 import { useEffect, useRef, useState } from "react";
-import { XI, BotFace } from "./waIcons.jsx";
+import { XI, BotFace, WaToast, errSeen } from "./waIcons.jsx";
 import { wb, tplBody, varCount, langName, scoreOf } from "./waKit.js";
 import { browserAi, loadInteg, phpCall, acctSrv } from "../lib.js";
 import { Switch } from "./WaInbox.jsx";
@@ -60,10 +60,11 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const pr = useRef(null), box = useRef(null);
   const up = (o) => { setA((x) => ({ ...x, ...o })); setDirty(true); };
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [chat, thinking]);
-  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, key: key.trim() }); const r2 = await wb("auto_save", { drip, alert: al }); setA(r.ai); setDrip({ ...D0, ...r2.drip }); setAl({ ...A0, ...r2.alert }); setKey(""); setDirty(false); await reloadMe(); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, aikey: key.trim() }); const r2 = await wb("auto_save", { drip, alert: al }); setA(r.ai); setDrip({ ...D0, ...r2.drip }); setAl({ ...A0, ...r2.alert }); setKey(""); setDirty(false); await reloadMe(); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
   const cancel = () => { setA({ ...me.ai }); setDrip({ ...D0, ...(me.drip || {}) }); setAl({ ...A0, ...(me.alert || {}) }); setKey(""); setDirty(false); };
   const testAlert = async () => { setAtMsg("Sending…"); try { if (dirty) await save(); await wb("alert_test"); setAtMsg("✓ Test alert sent — check WhatsApp on that phone"); } catch (e) { setAtMsg("⚠ " + e.message); } };
-  const makeAlertTpl = async () => { setAtMsg("Sending the template to Meta…"); try { await wb("tpl_save", { submit: 1, tpl: { name: "lead_alert", lang: "en", cat: "UTILITY", body: "{{1}}\nContact: {{2}}\nDetails: {{3}}\n\nOpen Crecapo to reply.", ex: ["New lead from WhatsApp", "Ritu · +91 98111 00001", "Wants a landing page"] } }); upA({ tpl: "lead_alert", lang: "en" }); loadTpls && loadTpls(false); setAtMsg("✓ Template \"lead_alert\" sent to Meta — usually approved in minutes. Press Save."); } catch (e) { setAtMsg("⚠ " + e.message); } };
+  const makeAlertTpl = async () => { setAtMsg("Sending the template to Meta…"); try { /* v249: Meta refuses a short text with 3 blanks (#100) — so the fixed words are longer now, and it has a fresh name */
+    await wb("tpl_save", { submit: 1, tpl: { name: "crecapo_alert", lang: "en", cat: "UTILITY", body: "Hello, there is a new update in your WhatsApp inbox on Crecapo.\n\nUpdate: {{1}}\nCustomer: {{2}}\nDetails: {{3}}\n\nPlease open Crecapo, go to WhatsApp and then Inbox to read the full chat and reply to this customer.", ex: ["New lead from WhatsApp", "Ritu, +91 98111 00001", "Wants a landing page for her shop"] } }); upA({ tpl: "crecapo_alert", lang: "en" }); loadTpls && loadTpls(false); setAtMsg("✓ Template sent to Meta — usually approved in a few minutes. Then press Save."); } catch (e) { setAtMsg("⚠ " + e.message); } };
   const steps = drip.steps || [], setSteps = (l) => upD({ steps: l });
   const ins = (v) => { const el = pr.current, s = el ? el.selectionStart : a.prompt.length; up({ prompt: a.prompt.slice(0, s) + v + a.prompt.slice(s) }); };
   const test = async () => {
@@ -75,7 +76,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const setFaqs = (l) => up({ faqs: JSON.stringify(l) });
   const [adv, setAdv] = useState(false), [qk, setQk] = useState(""), [editKey, setEditKey] = useState(false);
   const PNAME = { gemini: "Gemini", openai: "OpenAI", claude: "Claude", deepseek: "DeepSeek" };
-  const removeKey = async () => { setBusy(true); try { const r = await wb("ai_save", { ai: {}, nokey: 1 }); setA((x) => ({ ...x, last4: r.ai.last4 })); await reloadMe(); setMsg("Removed — paste your Gemini key"); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const removeKey = async () => { setBusy(true); try { const r = await wb("ai_save", { ai: {}, nokey: 1 }); setA((x) => ({ ...x, last4: r.ai.last4 })); await reloadMe(); setMsg("Removed ✓ — now WhatsApp uses your Integrations key"); } catch (e) { setMsg(e.message); } setBusy(false); };
   const hasKey = !!(me.ai_key || me.ai_platform);
   /* v239: the AI key you added in Integrations → AI (kept in this browser) — WhatsApp uses that same key, no second key needed */
   const browserKey = (() => { try { const ss = JSON.parse(localStorage.getItem("lb_session") || "{}"); const ai = browserAi(loadInteg(ss.email || "")); const k = ai && ai.keys && ai.keys[ai.provider]; return k ? { p: ai.provider, k, m: ai.model || "" } : null; } catch { return null; } })();
@@ -84,12 +85,20 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   /* v244: by default WhatsApp uses the key from Integrations → AI; a WhatsApp-only key (optional) is used instead when added */
   const keyText = me.ai_key ? `${PNAME[a.provider] || "AI"} ••••${a.last4 || ""} · WhatsApp only` : me.ai_platform ? "Crecapo AI · included" : `${PNAME[me.ai_shared_prov] || "AI"} · from Integrations`;
   const keyProv = (k) => (/^AIza/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "claude" : /^sk-/.test(k) && k.length < 45 ? "deepseek" : "openai");
+  /* v249: say which AI a pasted key belongs to, while typing */
+  const qkP = qk.trim().length >= 20 ? keyProv(qk.trim()) : "";
   /* the switch and the key save at once — no separate Save needed */
   const quickOn = async () => { const v = !a.on; setA((x) => ({ ...x, on: v })); try { const r = await wb("ai_save", { ai: { on: v } }); setA((x) => ({ ...x, on: r.ai.on })); await reloadMe(); setMsg(v ? "AI Chat Buddy is ON ✓" : "AI Chat Buddy is OFF"); setTimeout(() => setMsg(""), 2500); } catch (e) { setA((x) => ({ ...x, on: !v })); setMsg(e.message); } };
-  const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, key: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); setEditKey(false); await reloadMe(); setMsg("Key works ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, aikey: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); setEditKey(false); await reloadMe(); setMsg(a.on ? "Key works ✓ — the AI replies with it now" : "Key works ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
   const Tg = (k, title, sub) => <label className="wba-tg" key={k}><Switch on={!!a[k]} onClick={() => up({ [k]: !a[k] })} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span></label>;
+  /* v249: the AI's last problem is shown once as a pop-up, not as red text */
+  const [errT, setErrT] = useState("");
+  useEffect(() => { if (me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && !errSeen(me.ai_err.t)) setErrT("AI couldn't reply: " + me.ai_err.m); }, [me.ai_err]); // eslint-disable-line react-hooks/exhaustive-deps
+  const okMsg = /✓|^Saved|^Removed/.test(msg || "");
   return (
     <div className="wba wba2">
+      <WaToast text={msg} kind={okMsg ? "ok" : "bad"} onDone={() => setMsg("")} />
+      {!msg && <WaToast text={errT} kind="warn" ms={7000} onDone={() => setErrT("")} />}
       {/* v236: 3 simple steps — key, switch on, test */}
       {/* v247: one clean row — robot · AI key · reply automatically · test · save */}
       <div className={"wba-bar" + (a.on ? " on" : "")}>
@@ -101,14 +110,13 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
             <span className="wba-ba"><button className="wba-kch" onClick={() => setEditKey(true)}>Change</button>{me.ai_key && (browserKey || me.ai_shared_prov) && <button className="wba-kch" disabled={busy} onClick={removeKey} title="Remove the WhatsApp-only key — WhatsApp then uses your Integrations key">Use Integrations key</button>}</span>
           </> : <>
             {browserKey && !me.ai_platform && !qk && <button className="wbz-btn wa sm wba-bk" disabled={busy} title={"Use my " + (PNAME[browserKey.p] || "AI") + " key from Integrations"} onClick={async () => { if (me.ai_key) await removeKey(); await useBrowserKey(); }}>Use my {PNAME[browserKey.p] || "AI"} key</button>}
-            <span className="wba-keyin"><input type="password" value={qk} onChange={(e) => setQk(e.target.value)} placeholder={browserKey && !me.ai_platform ? "or paste a key" : "Paste Gemini key (AIza…)"} autoComplete="off" /><button className="wbz-btn wa sm" disabled={qk.trim().length < 20 || busy} onClick={quickKey}>{busy ? "Checking…" : "Save"}</button></span>
+            <span className="wba-keyin"><input type="password" value={qk} onChange={(e) => setQk(e.target.value)} placeholder={browserKey && !me.ai_platform ? "or paste any AI key" : "Paste any AI key — Gemini, OpenAI, Claude…"} autoComplete="off" />{qkP && <em className="wba-det">{PNAME[qkP]}</em>}<button className="wbz-btn wa sm" disabled={qk.trim().length < 20 || busy} onClick={quickKey}>{busy ? "Checking…" : "Save"}</button></span>
             {editKey ? <button className="wba-kch" onClick={() => { setEditKey(false); setQk(""); }}>Cancel</button> : !browserKey && <a className="wba-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Free key ↗</a>}
           </>}
         </div>
         <div className={"wba-bs" + (a.on ? " ok" : "")}><em>{a.on ? "✓" : "2"}</em><div className="wba-bt"><b>Reply automatically</b><small>{a.on ? "On — every chat" : "Off"}</small></div><Switch on={!!a.on} onClick={quickOn} /></div>
         <div className="wba-bs t"><em>3</em><div className="wba-bt"><b>Test it</b><small>Phone on the right →</small></div></div>
         <div className="wba-br">
-          {(msg || (me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400)) && <small className={msg ? "wba-st" : "wba-err"} title={msg || me.ai_err.m}>{msg || "⚠ " + me.ai_err.m}</small>}
           <button className="wbz-btn ghost sm" disabled={!dirty || busy} onClick={cancel}>Cancel</button>
           <button className="wbz-btn wa sm" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : dirty ? "Save changes" : "Saved ✓"}</button>
         </div>
@@ -172,7 +180,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           <label className="wbz-f"><span>Message when handing over</span><input value={a.h_msg} onChange={(e) => up({ h_msg: e.target.value })} /></label>
         </div>
         <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">6</i>Alerts on your phone</h4><Switch on={!!al.on} onClick={() => upA({ on: !al.on })} /></div>
-          <p className="wbz-sub">Get a WhatsApp message on your own phone when something needs you.</p>
+          <p className="wbz-sub">When a new lead comes in, a chat turns Hot, or a customer asks for a person, your business number sends a short WhatsApp to <b>your own phone</b> — so you never miss it.</p>
           {al.on && <>
             <label className="wbz-f"><span>Your WhatsApp number(s) <em>(comma between numbers)</em></span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>
             <div className="wba-chk">{[["lead", "📋 New lead (details collected)"], ["hot", "🔥 Chat becomes Hot"], ["hand", "🙋 Customer needs a person"], ["new", "💬 Every new chat"]].map(([k2, l]) => <label key={k2}><input type="checkbox" checked={!!al[k2]} onChange={() => upA({ [k2]: !al[k2] })} />{l}</label>)}</div>
@@ -182,8 +190,8 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
                 {al.tpl && !tpls.some((t) => t.name === al.tpl) && <option value={al.tpl + "|" + al.lang}>{al.tpl}</option>}
                 {tpls.filter((t) => t.status !== "REJECTED" && t.status !== "DELETED" && varCount(tplBody(t)) === 3).map((t) => <option key={t.id} value={t.name + "|" + t.lang}>{t.name} · {t.status === "APPROVED" ? "approved" : String(t.status).toLowerCase()}</option>)}
               </select></label>
-            <div className="wba-albtns">{!tpls.some((t) => t.name === "lead_alert") && <button className="wbz-btn ghost sm" onClick={makeAlertTpl}>＋ Create the alert template</button>}<button className="wbz-btn wa sm" onClick={testAlert}>Send a test alert</button></div>
-            {atMsg && <p className={"wbz-sub" + (atMsg[0] === "⚠" ? " warn" : "")}>{atMsg}</p>}
+            <div className="wba-albtns">{!tpls.some((t) => t.name === "crecapo_alert") && <button className="wbz-btn ghost sm" onClick={makeAlertTpl}>＋ Create the alert template</button>}<button className="wbz-btn wa sm" onClick={testAlert}>Send a test alert</button></div>
+            <WaToast text={atMsg && !/…$/.test(atMsg) ? atMsg.replace(/^[⚠✓]\s*/, "") : ""} kind={atMsg && atMsg[0] === "⚠" ? "bad" : "ok"} ms={6000} onDone={() => setAtMsg("")} />{atMsg && /…$/.test(atMsg) && <p className="wbz-sub">{atMsg}</p>}
             <p className="wbz-sub">Tip: send "Hi" from your phone to your business number once a day — then alerts come as normal messages, free.</p>
           </>}
         </div>

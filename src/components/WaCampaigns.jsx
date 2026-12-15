@@ -39,7 +39,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
       {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}><XI /></button></div>}
       {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> before sending campaigns. <button onClick={() => go("connect")}>Connect →</button></div>}
       <div className="wbc-list">
-        {camps && <button className={"wbc-newc" + (camps.length ? "" : " big")} onClick={() => setEdit({})}>
+        {camps && !camps.length && <button className="wbc-newc big" onClick={() => setEdit({})}>
           <i>＋</i><span><b>New campaign</b><small>Send an approved template to many people at once — leads from your forms, WhatsApp chats or a pasted list.</small></span>
           <ol><li><em>1</em>Pick a template</li><li><em>2</em>Choose people</li><li><em>3</em>Send now or schedule</li></ol>
         </button>}
@@ -80,16 +80,20 @@ function Report({ c, onClose }) {
   const rows = d ? d.r.filter((r) => f === "all" || (f === "replied" ? r.rep : f === "delivered" ? r.s === "delivered" || r.s === "read" : r.s === f)) : [];
   const csv = () => { const lines = [["Phone", "Name", "Status", "Replied", "Error"], ...d.r.map((r) => ["+" + r.p, r.n, r.s, r.rep ? "yes" : "", r.er])].map((l) => l.map((v) => `"${String(v || "").replace(/"/g, '""')}"`).join(",")).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines], { type: "text/csv" })); a.download = c.name.replace(/[^\w]+/g, "_") + ".csv"; a.click(); };
   const S = { q: "Waiting", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Failed", skip: "Skipped" };
-  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg wide" onClick={(e) => e.stopPropagation()}>
-    <h3>{c.name}</h3><p className="wbz-sub">📋 {c.tpl} · {(ST[(d || c).st] || [""])[0]}</p>
-    <div className="wbc-big">{[["Sent", x.sent, "g"], ["Delivered", x.delivered, "p"], ["Read", x.read, "m"], ["Replies", x.replies, "o"], ["Failed", x.failed, "r"], ["Waiting", x.q, "b"]].map(([l, v, cl]) => <div key={l} className={"wbc-s " + cl}><small>{l}</small><b>{v || 0}</b>{l !== "Sent" && l !== "Waiting" && <em>{pct(v, x.sent)}%</em>}</div>)}</div>
+  /* v249: a clearer report — the journey from Sent to Replied as bars */
+  const st = (d || c).st, [lab, cls] = ST[st] || [st, "mut"];
+  const fun = [["Sent", x.sent, "g"], ["Delivered", x.delivered, "p"], ["Read", x.read, "m"], ["Replied", x.replies, "o"]];
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg wide wbc-repd" onClick={(e) => e.stopPropagation()}>
+    <div className="wbc-rh"><div><h3>{c.name}</h3><p className="wbz-sub">📋 {c.tpl} · {langName(c.lang)} · {new Date(c.created * 1000).toLocaleDateString()} · by {c.by}</p></div><span className={"wbz-pill " + cls}>{lab}</span><button className="wls-x" onClick={onClose} aria-label="Close"><XI s={16} /></button></div>
+    <div className="wbc-fun">{fun.map(([l, v, cl]) => <div key={l} className={"wbc-fr " + cl}><span>{l}</span><div className="wbc-fb"><i style={{ width: (l === "Sent" ? pct(v, x.total) : pct(v, x.sent)) + "%" }} /></div><b>{v || 0}</b><em>{l === "Sent" ? pct(v, x.total) + "% of " + (x.total || 0) : pct(v, x.sent) + "%"}</em></div>)}
+      <div className="wbc-fx">{x.failed > 0 && <span className="bad">{x.failed} failed</span>}{x.q > 0 && <span>{x.q} waiting</span>}{x.skip > 0 && <span>{x.skip} skipped</span>}</div></div>
     {err && <div className="wbi-err">{err}</div>}
     <div className="wbc-rep">
       <div><div className="wbt-fl">{[["all", "All"], ["read", "Read"], ["delivered", "Delivered"], ["sent", "Sent only"], ["replied", "Replied"], ["failed", "Failed"], ["skip", "Skipped"]].map(([key, l]) => <button key={key} className={f === key ? "on" : ""} onClick={() => setF(key)}>{l}</button>)}</div>
         <div className="wbc-tbl">{!d ? <p className="wbz-sub">Loading…</p> : rows.slice(0, 500).map((r) => <div key={r.p}><b>{r.n || "—"}</b><span>{fmtPhone(r.p)}</span><em className={r.s}>{S[r.s] || r.s}{r.rep ? " · replied" : ""}</em>{r.er && <small title={r.er}>{errHuman(r.er).t}{errHuman(r.er).link && <> <a href={errHuman(r.er).link} target="_blank" rel="noopener">Open →</a></>}</small>}</div>)}{d && rows.length > 500 && <p className="wbz-sub">Showing 500 of {rows.length} — download the CSV for everyone.</p>}</div></div>
-      <div className="wbc-log"><b>Activity</b>{d && (d.log || []).slice().reverse().map((l, i) => <p key={i}><small>{new Date(l[0] * 1000).toLocaleString()}</small>{l[1]}</p>)}</div>
+      <div className="wbc-log"><b>Activity</b>{d && !(d.log || []).length && <p><small>Nothing here yet.</small></p>}{d && (d.log || []).slice().reverse().map((l, i) => <p key={i}><small>{new Date(l[0] * 1000).toLocaleString()}</small>{l[1]}</p>)}</div>
     </div>
-    <div className="wbz-row"><button className="wbz-btn ghost" disabled={!d} onClick={csv}>⬇ Download CSV</button><button className="wbz-btn" onClick={onClose}>Close</button></div>
+    <div className="wbz-row"><button className="wbz-btn ghost" disabled={!d} onClick={csv}>⬇ Download CSV</button></div>
   </div></div>;
 }
 
@@ -99,7 +103,7 @@ function CampFix({ c, busy, setBusy, setMsg, load }) {
   const h = errHuman(c.er) || { t: c.er }, bill = /131042|currency|payment|billing/i.test(c.er), media = /131053|mime type|media upload|unsupported image/i.test(c.er);
   const retryWith = async (u) => { setBusy(c.id + "hdr"); try { await wb("camp_hdr", { id: c.id, v: u }); await wb("camp_act", { id: c.id, do: "retry" }); setMsg("New file saved — sending the failed messages again."); await load(); } catch (e) { setMsg(e.message); } setBusy(""); };
   return (
-    <div className="wbc-why" title={c.er}><span>⚠ {h.t}</span>
+    <div className="wbc-why" title={c.er}><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" /></svg>{h.t}</span>
       {bill && <a className="wbc-fix" href={h.link || "https://business.facebook.com/billing_hub/"} target="_blank" rel="noopener noreferrer">Open Meta Billing ↗</a>}
       {media && c.hdr && ["image", "video", "document"].includes(c.hdr.type) && (busy === c.id + "hdr" ? <em className="wbc-fix">Sending…</em> : <HdrUpload type={c.hdr.type} label="⬆ Upload the right file & retry" onUrl={retryWith} />)}
     </div>

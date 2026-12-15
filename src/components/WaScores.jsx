@@ -2,7 +2,7 @@
 // Opens on the last 24 hours; switch to 7 days / 30 days / all time. Used as its own tab and as a pop-up in the Inbox.
 import { useEffect, useMemo, useState } from "react";
 import { wb, scoreOf, TEMP_L, fmtPhone, colorOf, initials, listTime, openLeadScores } from "./waKit.js";
-import { XI } from "./waIcons.jsx";
+import { XI, WaToast } from "./waIcons.jsx";
 
 const H = 3600e3;
 const SPANS = [["24h", "Last 24 hours", 24 * H], ["7d", "7 days", 7 * 24 * H], ["30d", "30 days", 30 * 24 * H], ["all", "All time", Infinity]];
@@ -25,7 +25,14 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
   const qq = q.trim().toLowerCase();
   const shown = inSpan.filter((x) => (temp === "all" || x.s.t === temp) && (!qq || (x.c.n || "").toLowerCase().includes(qq) || String(x.c.p).includes(qq.replace(/\D/g, "") || "~")));
   const open = (p) => (onOpen ? onOpen(p) : go && openChat(go, p));
-  const aiAll = async () => { setBusy(true); setNote("AI is reading your recent chats…"); try { const r = await wb("score_all"); setOwn(r.convs || []); setNote(`✓ AI scored ${r.n} chat${r.n === 1 ? "" : "s"}${r.left ? ` · ${r.left} more next time` : ""}`); } catch (e) { setNote(e.message); } setBusy(false); };
+  /* v250: never a raw server error — a short pop-up with the reason in plain words */
+  const [tk, setTk] = useState("ok");
+  const plain = (m) => { m = String(m || "").replace(/\s*(Stack trace|#0 ).*$/s, ""); return /undefined function|Uncaught|\.php|Server error/i.test(m) ? "The server needs the latest Crecapo update — deploy it, then press “Score again with AI”." : m; };
+  const aiAll = async () => { setBusy(true); try { const r = await wb("score_all"); if (r.convs) setOwn(r.convs);
+      if (r.n) { setTk("ok"); setNote(`AI scored ${r.n} chat${r.n === 1 ? "" : "s"}${r.left ? ` · ${r.left} more next time` : ""}`); }
+      else if (r.why) { setTk("bad"); setNote(plain(r.why)); }
+      else { setTk("ok"); setNote("All scores are already fresh (AI scored them in the last 12 hours)."); } }
+    catch (e) { setTk("bad"); setNote(plain(e.message)); } setBusy(false); };
   const spanSpan = SPANS.find((x) => x[0] === span)[1].toLowerCase();
 
   const body = (
@@ -37,10 +44,16 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
       </div>
       <div className="wls-bar">
         <div className="wls-seg" role="tablist">{SPANS.map(([k, l]) => <button key={k} role="tab" aria-selected={span === k} className={span === k ? "on" : ""} onClick={() => setSpan(k)}>{l}</button>)}</div>
+        <span className="wls-sep" />
+        <div className="wls-f">{TEMPS.map(([k, l]) => <button key={k} className={(temp === k ? "on " : "") + k} onClick={() => setTemp(k)}>{k !== "all" && <i />}{l}<em>{cnt(k)}</em></button>)}</div>
         <label className="wls-q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number" /></label>
       </div>
-      <div className="wls-f">{TEMPS.map(([k, l]) => <button key={k} className={(temp === k ? "on " : "") + k} onClick={() => setTemp(k)}>{k !== "all" && <i />}{l}<em>{cnt(k)}</em></button>)}</div>
-      {note && <div className="wls-note">{note}</div>}
+      <WaToast text={note} kind={tk} ms={6000} onDone={() => setNote("")} />
+      {!modal && <details className="wls-how"><summary>💡 How the 1–10 score is worked out</summary><div>
+        <div><h5>1 · AI reads the whole chat</h5><ul><li>Up to the last 40 messages, mostly the <b>customer's own words</b>.</li><li>Plus facts: how often they wrote, how long ago, and how many of your messages they left unanswered.</li><li>Runs after every AI reply, and when you press <b>Score again with AI</b>.</li></ul></div>
+        <div><h5>2 · One fixed scale</h5><ul><li><b>9–10</b> ready to buy — asked to pay, book or join</li><li><b>7–8</b> asked price / demo / details with a clear need</li><li><b>5–6</b> interested, still asking</li><li><b>3–4</b> only “hi” or one vague question</li><li><b>1–2</b> said no / too costly / wrong number</li><li>−1 if 2+ of your messages unanswered, −1 more if quiet 7+ days</li></ul></div>
+        <div><h5>3 · Without AI (or until it scores)</h5><ul><li>Starts at 1 · <b>+3</b> wrote today, +2 this week, +1 in 2 weeks</li><li><b>+1</b> wrote 2+ times, +1 more at 5+</li><li><b>+3</b> asked price / demo / booking (English, Hinglish, Hindi)</li><li><b>+1</b> shared name or need, +1 email, +1 asked for a person</li><li><b>−3</b> said “not interested / mehnga”</li><li>If you pick Hot / Warm / Cold yourself in the Inbox, your pick stays for at least 24 hours.</li></ul></div>
+      </div></details>}
       <div className="wls-l">
         {!given && own === null && <p className="wls-empty">Loading…</p>}
         {(given || own) && !shown.length && <div className="wls-empty"><b>{qq ? "Nobody matches that search" : `No chats in the ${spanSpan}`}</b>{!qq && span !== "all" && <button onClick={() => setSpan(span === "24h" ? "7d" : span === "7d" ? "30d" : "all")}>Show {span === "24h" ? "7 days" : span === "7d" ? "30 days" : "all time"} →</button>}</div>}

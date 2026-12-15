@@ -9,6 +9,7 @@
 if (!function_exists('mb_strlen')) { function mb_strlen($s, $e = null) { $n = preg_match_all('/./us', (string)$s); return $n === false ? strlen((string)$s) : $n; } }
 if (!function_exists('mb_substr')) { function mb_substr($s, $start, $len = null, $e = null) { $s = (string)$s; if (!preg_match_all('/./us', $s, $m)) return $len === null ? substr($s, $start) : substr($s, $start, $len); return implode('', $len === null ? array_slice($m[0], $start) : array_slice($m[0], $start, $len)); } }
 /* v237: some servers have PHP without the mbstring extension — these small stand-ins keep WhatsApp flows and AI working there */
+if (!function_exists('mb_convert_encoding')) { function mb_convert_encoding($s, $to, $from = null) { $s = (string)$s; if (preg_match('//u', $s)) return $s; $o = function_exists('iconv') ? @iconv('UTF-8', 'UTF-8//IGNORE', $s) : false; return $o === false ? preg_replace('/[\x80-\xFF]/', '', $s) : $o; } }   /* v249: servers without mbstring */
 if (!function_exists('mb_strtolower')) { function mb_strtolower($s, $e = null) { return strtolower((string)$s); } }
 if (!function_exists('mb_strtoupper')) { function mb_strtoupper($s, $e = null) { return strtoupper((string)$s); } }
 if (!function_exists('mb_strpos')) { function mb_strpos($h, $n, $o = 0, $e = null) { $h = (string)$h; $b = $o > 0 ? strlen(mb_substr($h, 0, $o)) : 0; $r = strpos($h, (string)$n, $b); return $r === false ? false : mb_strlen(substr($h, 0, $r)); } }

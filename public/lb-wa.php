@@ -227,7 +227,7 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   if ($msgs[count($msgs) - 1]['role'] === 'assistant') $msgs[] = array('role' => 'user', 'content' => '[Note from our team, not the customer: write our next WhatsApp message to this customer, following up on the chat above.]');
   if (getenv('LB_WA_AI_URL')) {   /* testing only: an OpenAI-style mock */
     $ch = curl_init(getenv('LB_WA_AI_URL')); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => array('Content-Type: application/json'), CURLOPT_POSTFIELDS => json_encode(array('messages' => array_merge(array(array('role' => 'system', 'content' => $sys)), $msgs)))));
-    $j = json_decode((string)curl_exec($ch), true); curl_close($ch); return isset($j['choices'][0]['message']['content']) ? trim($j['choices'][0]['message']['content']) : '';
+    $j = json_decode((string)curl_exec($ch), true); curl_close($ch); if (!isset($j['choices'][0]['message']['content'])) throw new Exception('Could not reach the AI service: test AI is down'); return trim($j['choices'][0]['message']['content']);
   }
   $mods = ai_models();
   $own = !empty($c['ai_key']) ? ai_dec($c['ai_key'], $DATA) : '';
@@ -326,14 +326,29 @@ function wb_temp_rule($c, $now = null) {
   return $age < 7 * $D ? 'warm' : 'cold';
 }
 /* "Score with AI" button: reads the chat and decides hot / warm / cold */
-function wb_score_chat($c, $p, $cname) {
-  $hist = array(); foreach (array_slice(wb_msgs($p), -30) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t !== '') $hist[] = array($m['d'], $t); }
-  if (!$hist) return array('', '');
+/* v250: an AI problem in plain words (no file names / stack traces) */
+function wb_ai_why($m) {
+  $m = (string)$m; $m = preg_replace('/\s*(Stack trace|#0 ).*$/s', '', $m);
+  if (preg_match('/undefined function|Uncaught|syntax error|\.php/i', $m)) return 'The server needs the latest Crecapo update — deploy it and try again.';
+  if (preg_match('/401|403|invalid.{0,20}key|API key not valid|incorrect api key|permission/i', $m)) return 'The AI key was refused — paste a fresh key in AI Chat Buddy → AI key.';
+  if (preg_match('/429|quota|rate.?limit|exhausted|billing|insufficient/i', $m)) return 'The AI key has used up its free limit for now — wait a few minutes or add billing to that AI account.';
+  if (preg_match('/timed? ?out|could not reach|resolve host|connection/i', $m)) return 'The AI service did not answer in time — try again in a minute.';
+  return mb_substr(trim($m), 0, 160);
+}
+/* v250: score ONE chat with AI. It reads the whole recent chat (up to 40 messages) plus simple facts
+   (how many times the customer wrote, how long ago, how many of our messages are still unanswered) and follows one fixed scale. */
+function wb_score_chat($c, $p, $cv) {
+  $all = wb_msgs($p); $hist = array(); $inN = 0; $unans = 0; $lastIn = 0;
+  foreach ($all as $m) { if ($m['d'] === 'in') { $inN++; $unans = 0; $lastIn = isset($m['ts']) ? $m['ts'] : $lastIn; } else $unans++; }
+  foreach (array_slice($all, -40) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t === '' && isset($m['ty']) && $m['ty'] !== 'text') $t = '[' . $m['ty'] . ']'; if ($t !== '') $hist[] = array($m['d'], $t); }
+  if (!$hist || !$inN) return array('', '');
+  $ago = $lastIn ? max(0, (int)floor((wb_ms() - $lastIn) / 3600e3)) : 999;
+  $facts = 'Facts: the customer wrote ' . $inN . ' message(s); their last message was ' . ($ago < 1 ? 'less than an hour' : $ago . ' hour(s)') . ' ago; ' . $unans . ' of our messages after it are still unanswered.' . (!empty($cv['lead']['need']) ? ' Need they shared: ' . $cv['lead']['need'] . '.' : '');
   $ai = wb_ai_cfg($c);
-  $ai['prompt'] = "You are a sales manager for {{business_name}}. Read the WhatsApp chat between our team (assistant) and a customer (user) and judge how likely the customer is to buy.";
+  $ai['prompt'] = "You are an experienced sales manager for {{business_name}}. Read the whole WhatsApp chat between our team (assistant) and one customer (user) and judge how likely this customer is to buy soon.";
   $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
-  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]N — a reason in 3-8 words. N = 1 to 10 judged mostly on the customer's own words: 9-10 ready now (asked for payment / booking / to join); 7-8 strong interest (asked price, demo or details with a clear need); 5-6 interested, still asking; 3-4 only a greeting or one vague question; 1-2 not interested, said no / too costly, wrong number. Score lower if they stopped replying.");
-  $r = wb_ai_reply($c, $ai, $hist, $cname); $sc = wb_ai_score($r);
+  $hist[] = array('in', "[Instruction from the manager, not the customer] " . $facts . "\nScore 1-10 on this scale, judging mostly the CUSTOMER's own words:\n9-10 ready to buy: asked to pay / book / join, gave a date, said yes.\n7-8 strong interest: asked price, demo or details AND has a clear need.\n5-6 interested: asking questions or comparing, no clear need yet.\n3-4 low: only a greeting or one vague question.\n1-2 not a lead: said no / too costly / not interested, wrong number, spam.\nThen lower it by 1 if 2 or more of our messages are unanswered, and by 1 more if they have been quiet for over 7 days (never below 1).\nReply with ONE line only, exactly: [[SCORE]]N — a reason in 4-9 words.");
+  $r = wb_ai_reply($c, $ai, $hist, isset($cv['n']) ? $cv['n'] : ''); $sc = wb_ai_score($r);
   return $sc ? $sc : array('', '');
 }
 
@@ -438,6 +453,13 @@ function wb_ai_maybe_run($p, $text) {
     if (trim($ai['h_msg']) !== '') wb_deliver($p, 'text', array('text' => $ai['h_msg']), 'ai');
     return;
   }
+  /* v249: the customer sees "typing…" (and blue ticks) while the AI writes; the Inbox shows it too */
+  $mid = isset($GLOBALS['LB_WA_MID']) ? (string)$GLOBALS['LB_WA_MID'] : '';
+  if ($mid !== '' && !empty($c['phone_id'])) wb_api('POST', $c['phone_id'] . '/messages', array('messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $mid, 'typing_indicator' => array('type' => 'text')));
+  wb_conv($p, function (&$x) { $x['aiT'] = wb_ms(); });
+  try { wb_ai_answer($p, $c, $ai, $cv); } finally { wb_conv($p, function (&$x) { unset($x['aiT']); }); }
+}
+function wb_ai_answer($p, $c, $ai, $cv) {
   $hist = array(); foreach (array_slice(wb_msgs($p), -max(5, min(40, (int)$ai['memory']))) as $m) { $t = isset($m['tx']) ? trim($m['tx']) : ''; if ($t === '' && isset($m['ty']) && $m['ty'] !== 'text') $t = '[' . $m['ty'] . ']'; if ($t !== '' && (!isset($m['st']) || $m['st'] !== 'failed')) $hist[] = array($m['d'], $t); }
   $reply = wb_ai_reply($c, $ai, $hist, $cv['n']);
   $sc = wb_ai_score($reply);
@@ -627,7 +649,7 @@ function wb_hook_run($entries) {
     if ($f === 'messages') {
       if (!empty($c['phone_id']) && isset($v['metadata']['phone_number_id']) && (string)$v['metadata']['phone_number_id'] !== (string)$c['phone_id']) continue;   /* another number on the same app */
       $names = array(); foreach (isset($v['contacts']) ? $v['contacts'] : array() as $k) if (isset($k['wa_id'])) $names[$k['wa_id']] = isset($k['profile']['name']) ? $k['profile']['name'] : '';
-      foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = array($r[1], $r[2]); }
+      foreach (isset($v['messages']) ? $v['messages'] : array() as $m) { $r = wb_in_msg($m, $names); if ($r) $ask[$r[0]] = array($r[1], $r[2], isset($m['id']) ? (string)$m['id'] : ''); }
       foreach (isset($v['statuses']) ? $v['statuses'] : array() as $s) wb_in_status($s);
     } elseif ($f === 'smb_message_echoes') {   /* you replied from the WhatsApp Business app on the phone */
       foreach (isset($v['message_echoes']) ? $v['message_echoes'] : array() as $m) wb_import(wb_phone(isset($m['to']) ? $m['to'] : '', ''), $m, 'out', 'phone');
@@ -648,7 +670,7 @@ function wb_hook_run($entries) {
     try { $GLOBALS['LB_SOFT'] = true; $done = wbf_in($p, $t[0], $t[1]); }
     catch (Throwable $e) { wb_err_log('flow', $e->getMessage() . ' (' . basename($e->getFile()) . ' line ' . $e->getLine() . ')'); }
     $GLOBALS['LB_SOFT'] = false;
-    if (!$done) wb_ai_maybe($p, $t[0]);
+    if (!$done) { $GLOBALS['LB_WA_MID'] = isset($t[2]) ? $t[2] : ''; wb_ai_maybe($p, $t[0]); $GLOBALS['LB_WA_MID'] = ''; }
   }
   wb_tick(6);
 }
@@ -1493,8 +1515,10 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_score') {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); $all = wb_convs(); if (!isset($all[$p])) fail('Chat not found.');
     $sc = array('', '');
-    if (wb_has_ai($c)) $sc = wb_score_chat($c, $p, $all[$p]['n']);
-    if ($sc[0] === '') $sc = array(wb_temp_rule($all[$p]), 'From activity — no AI key found (add it in AI Chat Buddy, step 1)');
+    if (!wb_has_ai($c)) fail('No AI key yet — add one in AI Chat Buddy → AI key. Until then the score comes from the chat activity.');
+    $GLOBALS['LB_SOFT'] = true; $why = ''; try { $sc = wb_score_chat($c, $p, $all[$p]); } catch (Throwable $e) { $why = wb_ai_why($e->getMessage()); } $GLOBALS['LB_SOFT'] = false;
+    if ($why !== '') fail($why);
+    if ($sc[0] === '') fail(empty($all[$p]['lastIn']) ? 'This customer has not written anything yet, so there is nothing for the AI to read. The score from activity stays.' : 'The AI did not send back a score — try again in a minute.');
     wb_set_temp($p, $sc[0], $sc[1], 'ai', isset($sc[2]) ? $sc[2] : 0); $all = wb_convs();
     out(array('ok' => true, 'conv' => $all[$p]));
   }
@@ -1505,7 +1529,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' || $k === 'faqs' ? 12000 : 400)); }
     $o['memory'] = max(5, min(40, $o['memory'])); $o['h_after'] = max(0, min(50, $o['h_after']));
     if (!in_array($o['provider'], array('', 'openai', 'claude', 'gemini', 'deepseek'), true)) $o['provider'] = '';
-    $key = trim((string)(isset($d['key']) ? $d['key'] : ''));
+    /* v249: the AI key comes as "aikey" — "key" is the account key every request carries (it used to overwrite the pasted AI key) */
+    $key = trim((string)(isset($d['aikey']) ? $d['aikey'] : ''));
+    if ($key === '' && isset($d['key']) && stripos((string)$d['key'], 'lbk_') !== 0) $key = trim((string)$d['key']);
     if ($key !== '') {   /* v238: check the key before saving it */
       $bad = wb_key_bad($key); if ($bad !== '') fail($bad);
       $o['provider'] = wb_key_prov($key); $o['model'] = '';
@@ -1639,6 +1665,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (!$list && $pl['who'] !== 'new') $warn[] = 'No chat matches “' . $pl['who'] . '” right now — nobody would get it today.';
     elseif (!$list) $good[] = 'Everyone who messages you from now on joins this plan by themselves.';
     else $good[] = count($list) . ' ' . (count($list) === 1 ? 'person matches' : 'people match') . ' the audience right now' . ($optout ? ' (' . $optout . ' who sent STOP are left out)' : '') . '.';
+    /* v249: a message that is only a name (e.g. "{{name}} {{name}}") is sent like that — say so before it goes out */
+    foreach ($pl['steps'] as $stx) { $raw = isset($stx['tx']) ? (string)$stx['tx'] : (isset($stx['text']) ? (string)$stx['text'] : ''); if ($stx['type'] === 'tpl' || trim($raw) === '') continue;
+      if (strlen(trim(preg_replace('/\{\{[^}]*\}\}|\s+/', ' ', $raw))) < 6) $warn[] = 'Day ' . $stx['d'] . ' message is almost empty (“' . mb_substr(trim($raw), 0, 40) . '”) — customers would get just that. Edit the plan and write a full line, e.g. “Hi {{name}}, just checking in — any questions?”'; }
     /* what each message becomes for one person */
     /* v245: the message text for the phone preview */
     $tbody = function ($name, $lang, $cv) { foreach (jread(wb_dir() . '/tpls.json', array()) as $x) if ($x['name'] === $name && ($x['lang'] === $lang || $lang === '')) { foreach (isset($x['components']) ? $x['components'] : array() as $cp) if (strtoupper(isset($cp['type']) ? $cp['type'] : '') === 'BODY') { $first = trim(preg_replace('/\s.*/u', '', (string)$cv['n'])); return preg_replace('/\{\{1\}\}/', $first !== '' ? $first : 'there', (string)(isset($cp['text']) ? $cp['text'] : '')); } } return ''; };
@@ -1711,10 +1740,11 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     foreach ($all as $p => $cv) {
       if ((int)$cv['cnt'] < 1 || $cv['opt'] === 'out' || (isset($cv['tempBy']) && $cv['tempBy'] !== 'rule' && !empty($cv['sc']) && $cv['tempT'] > time() - 12 * 3600)) continue;
       if (microtime(true) > $end || $n >= 30) { $left++; continue; }
-      $GLOBALS['LB_SOFT'] = true; try { $sc = wb_score_chat($c, (string)$p, $cv['n']); } catch (Exception $e) { $sc = array('', ''); } $GLOBALS['LB_SOFT'] = false;
+      /* v250: one chat failing never stops the rest, and never shows a raw server error — we keep the first reason in plain words */
+      $GLOBALS['LB_SOFT'] = true; try { $sc = wb_score_chat($c, (string)$p, $cv); } catch (Throwable $e) { $sc = array('', ''); if (!isset($why)) $why = wb_ai_why($e->getMessage()); } $GLOBALS['LB_SOFT'] = false;
       if ($sc[0] !== '') { wb_set_temp((string)$p, $sc[0], $sc[1], 'ai', isset($sc[2]) ? $sc[2] : 0); $n++; }
     }
-    out(array('ok' => true, 'n' => $n, 'left' => $left, 'convs' => array_values(wb_convs())));
+    out(array('ok' => true, 'n' => $n, 'left' => $left, 'why' => $n === 0 && isset($why) ? $why : '', 'convs' => array_values(wb_convs())));
   }
   fail('Unknown WhatsApp action');
 }

@@ -37,7 +37,24 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
   const syncNow = async () => { setSyncing("…"); try { const n = await syncServerLeads(user.email, integ, projects); setLeads(loadLeads(user.email)); setSyncing(n ? `✓ ${n} new` : "✓ Up to date"); } catch (e) { setSyncing("✕ " + e.message); } setTimeout(() => setSyncing(""), 4000); };
 
   const formNames = [...new Set([...forms.map((f) => f.name), ...leads.map((l) => l.form)])];
-  const shown = useMemo(() => leads.filter((l) => (!proj || l.projectId === proj) && (!form || l.form === form) && (!st || l.status === st) && (!q || JSON.stringify(l.data).toLowerCase().includes(q.toLowerCase()))), [leads, proj, form, st, q]);
+  /* v250: CRM-style table — date filters, sortable columns, row numbers, tick boxes for bulk actions, pages of 50 */
+  const [range, setRange] = useState("all"), [from, setFrom] = useState(""), [to, setTo] = useState(""), [pay, setPay] = useState(""), [fOpen, setFOpen] = useState(false);
+  const [sortK, setSortK] = useState("ts"), [sortD, setSortD] = useState(-1), [sel, setSel] = useState(() => new Set()), [pg, setPg] = useState(0);
+  const inRange = (ts) => { if (range === "all") return true; const d = new Date(), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), D = 864e5;
+    if (range === "today") return ts >= t0; if (range === "yday") return ts >= t0 - D && ts < t0; if (range === "7") return ts >= t0 - 6 * D; if (range === "30") return ts >= t0 - 29 * D;
+    if (range === "month") return ts >= new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    if (range === "custom") { const a = from ? new Date(from).getTime() : 0, b = to ? new Date(to).getTime() + D : Infinity; return ts >= a && ts < b; } return true; };
+  const SORTS = { name: (l) => String(nameOf(l)).toLowerCase(), status: (l) => l.status || "", email: (l) => String(mailOf(l)).toLowerCase(), form: (l) => l.form || "", ts: (l) => l.ts || 0 };
+  const shown = useMemo(() => { const f = SORTS[sortK] || SORTS.ts; return leads.filter((l) => (!proj || l.projectId === proj) && (!form || l.form === form) && (!st || l.status === st) && (!pay || (pay === "none" ? !l.payment : l.payment && l.payment.status === pay)) && inRange(l.ts || 0) && (!q || JSON.stringify(l.data).toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => { const x = f(a), y = f(b); return (x > y ? 1 : x < y ? -1 : 0) * sortD; }); }, [leads, proj, form, st, q, pay, range, from, to, sortK, sortD]); // eslint-disable-line react-hooks/exhaustive-deps
+  const PER = 50, pages = Math.max(1, Math.ceil(shown.length / PER)), page = Math.min(pg, pages - 1), rowsP = shown.slice(page * PER, page * PER + PER);
+  const sortBy = (k) => { if (sortK === k) setSortD(-sortD); else { setSortK(k); setSortD(k === "ts" ? -1 : 1); } };
+  const Th = ({ k, children }) => <th className={"lt-s" + (sortK === k ? " on" : "")} onClick={() => sortBy(k)}>{children}<i>{sortK === k ? (sortD > 0 ? "↑" : "↓") : "↕"}</i></th>;
+  const togSel = (id) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allOn = rowsP.length > 0 && rowsP.every((l) => sel.has(l.id));
+  const bulkStatus = (v) => { if (!v) return; update(leads.map((l) => (sel.has(l.id) ? { ...l, status: v } : l))); setSel(new Set()); };
+  const bulkDel = () => { if (!window.confirm(`Delete ${sel.size} lead${sel.size === 1 ? "" : "s"}?`)) return; const gone = leads.filter((l) => sel.has(l.id) && l.lid && l.source === "live-site"); if (gone.length && serverOn(integ)) phpCall(integ.server, { action: "deletelead", lids: gone.map((l) => l.lid) }).catch(() => {}); update(leads.filter((l) => !sel.has(l.id))); setSel(new Set()); };
+  const nFil = [proj, form, st, pay].filter(Boolean).length;
   const cols = useMemo(() => { const c = []; shown.forEach((l) => Object.keys(l.data || {}).forEach((k) => !c.includes(k) && c.push(k))); return c; }, [shown]);
   const exportCsv = () => {
     const head = ["Date", "Status", "Payment", "Amount", "Payment ID / UTR", "Form", "Source", "Page", ...cols, "Note"];
@@ -70,27 +87,44 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
         <div className="empty"><b>No leads yet</b>
           <p className="mut">Create a form in <b>Forms</b>, add it to a page (or share its link), then submit it once — the entry lands here instantly.</p></div>
       ) : <>
-        <div className="lfilters">
-          <input placeholder="Search name, email, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={proj} onChange={(e) => setProj(e.target.value)}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          <select value={form} onChange={(e) => setForm(e.target.value)}><option value="">All forms</option>{formNames.map((f) => <option key={f}>{f}</option>)}</select>
-          {view === "table" && <select value={st} onChange={(e) => setSt(e.target.value)}><option value="">Any status</option>{LEAD_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
-          <span className="mut">{shown.length} shown</span>
+        <div className="lt-bar">
+          <div className="lt-pop"><button className={"lt-btn" + (nFil ? " on" : "")} onClick={() => setFOpen(!fOpen)}><Icon n="filter" s={15} /> Filters{nFil > 0 && <em>{nFil}</em>}</button>
+            {fOpen && <div className="lt-menu" onMouseLeave={() => setFOpen(false)}>
+              <label>Project<select value={proj} onChange={(e) => setProj(e.target.value)}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Form<select value={form} onChange={(e) => setForm(e.target.value)}><option value="">All forms</option>{formNames.map((f) => <option key={f}>{f}</option>)}</select></label>
+              <label>Status<select value={st} onChange={(e) => setSt(e.target.value)}><option value="">Any status</option>{LEAD_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              <label>Payment<select value={pay} onChange={(e) => setPay(e.target.value)}><option value="">Any</option><option value="paid">Paid</option><option value="claimed">Payment claimed</option><option value="pending">Payment pending</option><option value="none">No payment</option></select></label>
+              {nFil > 0 && <button className="lt-clear" onClick={() => { setProj(""); setForm(""); setSt(""); setPay(""); }}>Clear filters</button>}
+            </div>}</div>
+          <select className="lt-sel" value={sortK + (sortD > 0 ? "+" : "-")} onChange={(e) => { const v = e.target.value; setSortK(v.slice(0, -1)); setSortD(v.endsWith("+") ? 1 : -1); }} title="Sort">
+            <option value="ts-">Newest first</option><option value="ts+">Oldest first</option><option value="name+">Name A–Z</option><option value="status+">Status</option></select>
+          <select className="lt-sel" value={range} onChange={(e) => { setRange(e.target.value); setPg(0); }} title="Date range">
+            <option value="all">Any date</option><option value="today">Today</option><option value="yday">Yesterday</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="month">This month</option><option value="custom">Pick dates…</option></select>
+          {range === "custom" && <span className="lt-dates"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><b>→</b><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></span>}
+          <label className="lt-q"><Icon n="search" s={15} /><input placeholder="Search name, email, phone…" value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} /></label>
+          <span className="lt-n">{shown.length} lead{shown.length === 1 ? "" : "s"}</span>
         </div>
+        {sel.size > 0 && <div className="lt-bulk"><b>{sel.size} selected</b><select value="" onChange={(e) => bulkStatus(e.target.value)}><option value="">Change status…</option>{LEAD_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><button onClick={bulkDel}>Delete</button><button onClick={() => setSel(new Set())}>Clear</button></div>}
         {view === "table" ? (
-          <div className="ltable"><table>
-            <thead><tr><th>Lead</th><th>Contact</th><th>Form</th><th>Location</th><th>Payment</th><th>Status</th><th>Received</th></tr></thead>
-            <tbody>{shown.map((l) => (
-              <tr key={l.id} className={open === l.id ? "on" : ""} onClick={() => setOpen(l.id)}>
+          <div className="ltable lt2"><table>
+            <thead><tr><th className="lt-c"><input type="checkbox" checked={allOn} onChange={() => setSel((x) => { const n = new Set(x); rowsP.forEach((l) => (allOn ? n.delete(l.id) : n.add(l.id))); return n; })} aria-label="Select all" /></th><th className="lt-i">#</th><Th k="name">Name</Th><Th k="status">Status</Th><Th k="email">Email</Th><th>Phone</th><Th k="form">Form</Th><th>Location</th><th>Payment</th><Th k="ts">Received</Th></tr></thead>
+            <tbody>{rowsP.map((l, i) => (
+              <tr key={l.id} className={(open === l.id ? "on" : "") + (sel.has(l.id) ? " sel" : "")} onClick={() => setOpen(l.id)}>
+                <td className="lt-c" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(l.id)} onChange={() => togSel(l.id)} aria-label="Select" /></td>
+                <td className="lt-i">{page * PER + i + 1}</td>
                 <td><div className="lname"><div className="lav">{String(nameOf(l))[0].toUpperCase()}</div><b>{nameOf(l)}</b></div></td>
-                <td><div>{hide(mailOf(l))}</div><div className="mut">{hide(phoneOf(l))}</div></td>
-                <td><div>{l.form}</div><div className="mut">{l.projectName}{l.page ? " · " + l.page : ""}</div></td>
+                <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
+                <td className="lt-mail">{hide(mailOf(l)) || <span className="mut">—</span>}</td>
+                <td>{hide(phoneOf(l)) || <span className="mut">—</span>}</td>
+                <td className="lt-form" title={(l.projectName || "") + (l.page ? " · " + l.page : "")}>{l.form}<span className="mut"> · {l.projectName}</span></td>
                 <td>{(() => { const p = placeOf(l); return p.state || p.country ? <div className="ld-loc" title={p.how === "gps" ? "From the visitor's phone location (they allowed it) — exact" : p.how === "form" ? "From what the visitor typed in the form (exact)" : "From the visitor's internet connection — the state is usually right, the city often is not"}><i>📍</i><div><b>{p.state || p.country}</b><small>{p.how === "form" ? "from the form" : p.how === "gps" ? (p.city ? p.city + " · exact (GPS)" : "exact (GPS)") : p.unsure ? "state unclear · add a State field" : "approx. · internet"}</small></div></div> : <span className="mut">—</span>; })()}</td>
                 <td><PayTag l={l} /></td>
-                <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
-                <td className="ld-when" title={new Date(l.ts).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "medium" })}><b>{whenTxt(l.ts)}</b><small>{ago(l.ts)}</small></td>
-              </tr>))}</tbody>
-          </table></div>
+                <td className="lt-when" title={new Date(l.ts).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "medium" }) + " · " + ago(l.ts)}>{whenTxt(l.ts)}</td>
+              </tr>))}
+              {!rowsP.length && <tr><td colSpan={10} className="lt-none">No leads match these filters.</td></tr>}</tbody>
+          </table>
+          <div className="lt-foot"><span>Showing {shown.length ? page * PER + 1 : 0}–{Math.min(shown.length, page * PER + PER)} of {shown.length}</span>{pages > 1 && <span className="lt-pg"><button disabled={!page} onClick={() => setPg(page - 1)}>‹</button>{Array.from({ length: pages }, (_, k) => k).filter((k) => k < 2 || k > pages - 3 || Math.abs(k - page) < 2).map((k, ix, arr) => <span key={k}>{ix > 0 && k - arr[ix - 1] > 1 && <em>…</em>}<button className={k === page ? "on" : ""} onClick={() => setPg(k)}>{k + 1}</button></span>)}<button disabled={page >= pages - 1} onClick={() => setPg(page + 1)}>›</button></span>}</div>
+          </div>
         ) : null}
       </>}
       </>; })()}

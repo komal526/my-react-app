@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 // v248 — small, clean icons for the WhatsApp area (always centred: they are drawn on a 24×24 box)
 export const XI = ({ s = 14 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
 export const ChartI = ({ s = 17 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M5 20V12M12 20V5M19 20v-5" /></svg>;
@@ -27,3 +28,13 @@ export function BotFace({ s = 96, live = true }) {
     </svg>
   );
 }
+
+/* v249: a short pop-up message (bottom-right) that goes away by itself — instead of red text inside the page */
+export function WaToast({ text, kind = "ok", onDone, ms = 4500 }) {
+  const done = useRef(onDone); done.current = onDone;
+  useEffect(() => { if (!text) return undefined; const t = setTimeout(() => done.current && done.current(), ms); return () => clearTimeout(t); }, [text, ms]);
+  if (!text) return null;
+  return <div className={"wa-toast " + kind} role="status" onClick={() => onDone && onDone()}><i>{kind === "bad" ? "!" : kind === "warn" ? "!" : "✓"}</i><span>{text}</span></div>;
+}
+/* show the AI's last error once (per error) as a pop-up */
+export const errSeen = (t) => { try { if (sessionStorage.getItem("lb_wa_err_seen") === String(t)) return true; sessionStorage.setItem("lb_wa_err_seen", String(t)); } catch { /* private */ } return false; };

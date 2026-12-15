@@ -134,7 +134,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             ))}
             {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
           </div>
-          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot"><BotFace s={30} live={false} /></span><div><b>AI Chat Buddy</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies to every chat` : "Off — only chats you switch on"}</small>{me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && <small className="wbi-aierr" title={me.ai_err.m}>⚠ {me.ai_err.m}</small>}</div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
+          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot"><BotFace s={30} live={false} /></span><div><b>AI Chat Buddy</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies to every chat` : "Off — only chats you switch on"}</small></div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
         </aside>
 
         {/* ---- conversation ---- */}
@@ -177,6 +177,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                   <span className="wbi-meta" title={m.d === "out" && m.by && !["ai", "campaign", "system", "follow-up", "flow", "phone"].includes(m.by) ? "Sent by " + m.by : undefined}>{m.d === "out" && m.by === "phone" && <em>📱 </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
                   {m.er && (() => { const h = errHuman(m.er); return <span className="wbi-er" title={m.er}>{h.t}{h.link && <> <a href={h.link} target="_blank" rel="noopener">Fix it →</a></>}</span>; })()}
                 </div>))}
+              {cur.aiT && Date.now() - cur.aiT < 90000 && <div className="wbi-b out wbi-typing" aria-label="AI is typing"><span className="wbi-tag ai">🤖 AI</span><span className="wbi-dots"><i /><i /><i /></span></div>}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
             </div>
             <div className="wbi-quick">
