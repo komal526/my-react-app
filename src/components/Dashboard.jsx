@@ -274,7 +274,10 @@ export default function Dashboard({ user, onLogout }) {
   /* v242: my colour pick and light / dark are saved with my account — the same look on every device */
   useEffect(() => {
     window.__lbSavePref = (o) => { phpCallAi(acctSrvAi(), { action: "theme_my_save", ...o }).catch(() => {}); };
-    phpCallAi(acctSrvAi(), { action: "theme_my" }).then((j) => { if (j.pick != null && j.pick !== myTheme()) setMyTheme(j.pick, true); if (j.mode && j.mode !== getMode()) setMode(j.mode, true); }).catch(() => {});
+    /* v253: Emerald is the default for everyone — an old top-bar pick is cleared once (you can still pick another colour any time) */
+    let reset = false; try { reset = !localStorage.getItem("lb_theme_v253"); localStorage.setItem("lb_theme_v253", "1"); } catch { /* private window */ }
+    if (reset) { setMyTheme("", true); window.__lbSavePref({ pick: "" }); }
+    phpCallAi(acctSrvAi(), { action: "theme_my" }).then((j) => { if (!reset && j.pick != null && j.pick !== myTheme()) setMyTheme(j.pick, true); if (j.mode && j.mode !== getMode()) setMode(j.mode, true); }).catch(() => {});
     return () => { delete window.__lbSavePref; };
   }, []);
   /* v199: templates the super admin imported — fetched once when the workspace opens, so every account sees them everywhere */

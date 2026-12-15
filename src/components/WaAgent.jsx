@@ -60,7 +60,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const pr = useRef(null), box = useRef(null);
   const up = (o) => { setA((x) => ({ ...x, ...o })); setDirty(true); };
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [chat, thinking]);
-  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, aikey: key.trim() }); const r2 = await wb("auto_save", { drip, alert: al }); setA(r.ai); setDrip({ ...D0, ...r2.drip }); setAl({ ...A0, ...r2.alert }); setKey(""); setDirty(false); await reloadMe(); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const save = async () => { setBusy(true); setMsg(""); try { const r = await wb("ai_save", { ai: a, aikey: key.trim() }); const r2 = await wb("auto_save", { drip, alert: al }); setA(r.ai); setDrip({ ...D0, ...r2.drip }); setAl({ ...A0, ...r2.alert }); setKey(""); setDirty(false); await reloadMe(); if (r.warn) setErrT(r.warn); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500); } catch (e) { setMsg(e.message); } setBusy(false); };
   const cancel = () => { setA({ ...me.ai }); setDrip({ ...D0, ...(me.drip || {}) }); setAl({ ...A0, ...(me.alert || {}) }); setKey(""); setDirty(false); };
   const testAlert = async () => { setAtMsg("Sending…"); try { if (dirty) await save(); await wb("alert_test"); setAtMsg("✓ Test alert sent — check WhatsApp on that phone"); } catch (e) { setAtMsg("⚠ " + e.message); } };
   const makeAlertTpl = async () => { setAtMsg("Sending the template to Meta…"); try { /* v249: Meta refuses a short text with 3 blanks (#100) — so the fixed words are longer now, and it has a fresh name */
@@ -89,7 +89,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const qkP = qk.trim().length >= 20 ? keyProv(qk.trim()) : "";
   /* the switch and the key save at once — no separate Save needed */
   const quickOn = async () => { const v = !a.on; setA((x) => ({ ...x, on: v })); try { const r = await wb("ai_save", { ai: { on: v } }); setA((x) => ({ ...x, on: r.ai.on })); await reloadMe(); setMsg(v ? "AI Chat Buddy is ON ✓" : "AI Chat Buddy is OFF"); setTimeout(() => setMsg(""), 2500); } catch (e) { setA((x) => ({ ...x, on: !v })); setMsg(e.message); } };
-  const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, aikey: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); setEditKey(false); await reloadMe(); setMsg(a.on ? "Key works ✓ — the AI replies with it now" : "Key works ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
+  const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, aikey: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); setEditKey(false); await reloadMe(); if (r.warn) { setErrT(r.warn); } else setMsg(a.on ? "Key saved ✓ — the AI replies with it now" : "Key saved ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
   const Tg = (k, title, sub) => <label className="wba-tg" key={k}><Switch on={!!a[k]} onClick={() => up({ [k]: !a[k] })} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span></label>;
   /* v249: the AI's last problem is shown once as a pop-up, not as red text */
   const [errT, setErrT] = useState("");
@@ -122,7 +122,6 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
         </div>
       </div>
 
-      <ScoreStrip go={go} />
       <div className="wba-col">
         <div className="wbz-card"><h4><i className="wba-n">1</i>Who is your agent?</h4>
           <div className="wbz-cols2"><label className="wbz-f"><span>Agent name</span><input value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="Sunny" /></label><label className="wbz-f"><span>Business name</span><input value={a.biz} onChange={(e) => up({ biz: e.target.value })} placeholder="SDC Business" /></label></div>
@@ -135,16 +134,6 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
             <textarea rows={2} value={f.a} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, a: e.target.value }; setFaqs(l); }} placeholder="Answer, e.g. Plans start at ₹999/month, with a 7-day free trial." />
             <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
             {!faqs.length && <button className="wba-empty" onClick={() => setFaqs([{ q: "What is the price?", a: "" }, { q: "What are your timings?", a: "" }])}>＋ Add your first questions</button>}</div>
-        </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
-          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
-          {drip.on && <>
-            <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
-            <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
-            {steps.length < 8 && <button className="wba-link" onClick={() => setSteps([...steps, { d: (steps.length ? +steps[steps.length - 1].d : 0) + 3, tpl: "", lang: "en", vars: [] }])}>＋ Add a step</button>}
-            {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
-            <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
-          </>}
         </div>
         <div className="wbz-card">
           <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
@@ -178,21 +167,18 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           {Tg("h_ask", "Customer asks for a person", "\"talk to someone\", \"call me\", \"इंसान से बात\"…")}
           {Tg("h_complain", "Customer complains", "\"refund\", \"not working\", \"शिकायत\"…")}
           <label className="wbz-f"><span>Message when handing over</span><input value={a.h_msg} onChange={(e) => up({ h_msg: e.target.value })} /></label>
+          {/* v253: phone alerts in one simple line (templates & test moved out — they work by themselves) */}
+          <label className="wba-tg"><Switch on={!!al.on} onClick={() => { upA({ on: !al.on, lead: true, hot: true, hand: true }); if (!al.on && me.connected && !tpls.some((t) => t.name === "crecapo_alert")) makeAlertTpl(); }} /><span><b>Also message me on WhatsApp</b><small>New lead, hot chat or "talk to a person" → a short alert on your phone.</small></span></label>
+          {al.on && <label className="wbz-f"><span>Your WhatsApp number</span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>}
         </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">6</i>Alerts on your phone</h4><Switch on={!!al.on} onClick={() => upA({ on: !al.on })} /></div>
-          <p className="wbz-sub">When a new lead comes in, a chat turns Hot, or a customer asks for a person, your business number sends a short WhatsApp to <b>your own phone</b> — so you never miss it.</p>
-          {al.on && <>
-            <label className="wbz-f"><span>Your WhatsApp number(s) <em>(comma between numbers)</em></span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>
-            <div className="wba-chk">{[["lead", "📋 New lead (details collected)"], ["hot", "🔥 Chat becomes Hot"], ["hand", "🙋 Customer needs a person"], ["new", "💬 Every new chat"]].map(([k2, l]) => <label key={k2}><input type="checkbox" checked={!!al[k2]} onChange={() => upA({ [k2]: !al[k2] })} />{l}</label>)}</div>
-            <label className="wbz-f"><span>Alert template <em>(needed when your phone hasn't messaged the business number in 24 h)</em></span>
-              <select value={al.tpl ? al.tpl + "|" + al.lang : ""} onChange={(e) => { const [tpl, lang] = e.target.value.split("|"); upA({ tpl: tpl || "", lang: lang || "en" }); }}>
-                <option value="">None — only inside the 24-hour window</option>
-                {al.tpl && !tpls.some((t) => t.name === al.tpl) && <option value={al.tpl + "|" + al.lang}>{al.tpl}</option>}
-                {tpls.filter((t) => t.status !== "REJECTED" && t.status !== "DELETED" && varCount(tplBody(t)) === 3).map((t) => <option key={t.id} value={t.name + "|" + t.lang}>{t.name} · {t.status === "APPROVED" ? "approved" : String(t.status).toLowerCase()}</option>)}
-              </select></label>
-            <div className="wba-albtns">{!tpls.some((t) => t.name === "crecapo_alert") && <button className="wbz-btn ghost sm" onClick={makeAlertTpl}>＋ Create the alert template</button>}<button className="wbz-btn wa sm" onClick={testAlert}>Send a test alert</button></div>
-            <WaToast text={atMsg && !/…$/.test(atMsg) ? atMsg.replace(/^[⚠✓]\s*/, "") : ""} kind={atMsg && atMsg[0] === "⚠" ? "bad" : "ok"} ms={6000} onDone={() => setAtMsg("")} />{atMsg && /…$/.test(atMsg) && <p className="wbz-sub">{atMsg}</p>}
-            <p className="wbz-sub">Tip: send "Hi" from your phone to your business number once a day — then alerts come as normal messages, free.</p>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
+          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
+          {drip.on && <>
+            <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
+            <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
+            {steps.length < 8 && <button className="wba-link" onClick={() => setSteps([...steps, { d: (steps.length ? +steps[steps.length - 1].d : 0) + 3, tpl: "", lang: "en", vars: [] }])}>＋ Add a step</button>}
+            {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
+            <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
           </>}
         </div>
       </div>

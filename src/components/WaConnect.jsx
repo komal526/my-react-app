@@ -38,6 +38,10 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
   const [way, setWay] = useState("scan"), [flow, setFlow] = useState(null), [fbOk, setFbOk] = useState(!!window.FB);
   const [qrText, setQrText] = useState(""), [testP, setTestP] = useState(""), [testMsg, setTestMsg] = useState(null);
   const session = useRef(null);
+  /* v253: change number + sync with Meta live here (the green "Connected" button opens this page) */
+  const [phones, setPhones] = useState(null), [phErr, setPhErr] = useState(""), [sync, setSync] = useState("");
+  const openPhones = () => { setPhErr(""); setPhones([]); wb("phones").then((r) => setPhones(r.phones || [])).catch((e) => setPhErr(e.message)); };
+  const syncNow = async () => { setSync("…"); try { await wb("refresh", { force: 1 }); await reloadMe(); setSync("✓ Synced with Meta just now"); } catch (e) { setSync(e.message); } };
   const appReady = !!(me.app_id && me.config_id && me.has_secret);
   const digits = String(me.display || "").replace(/\D/g, "");
   const link = digits ? `https://wa.me/${digits}${qrText.trim() ? "?text=" + encodeURIComponent(qrText.trim()) : ""}` : "";
@@ -150,6 +154,18 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
         </div>
         <div className="wbn-how">
           <div className="wbn-status">{me.connected ? <><span className="wbz-pill ok">● Connected</span><b>{me.vname}</b><span>{me.display}</span><span className={"wbz-pill " + qc}>Quality: {ql}</span><span className="wbz-pill mut">{LIMITS[me.limit] || "—"}</span>{me.mode === "coex" && <span className="wbz-pill run">📱 + Crecapo</span>}</> : <><span className="wbz-pill bad">Not connected</span><span>Connect your number in 3 steps</span></>}</div>
+          {me.connected && <div className="wbn-acts">
+            {me.admin && <button onClick={openPhones}>✎ Change number</button>}
+            <button disabled={sync === "…"} onClick={syncNow}>{sync === "…" ? "Syncing…" : "↻ Sync with Meta now"}</button>
+            {sync && sync !== "…" && <small>{sync}</small>}
+          </div>}
+          {phones && <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && setPhones(null)}><div className="wbz-dlg wbd-phd">
+            <h3>Your WhatsApp numbers</h3><p className="wbz-sub">Pick the number this inbox uses. To add a brand-new number, use <b>Connect again / change number</b> below — Meta's pop-up adds it.</p>
+            {phErr && <div className="wbi-err">{phErr}</div>}
+            {!phErr && !phones.length && <p className="wbz-sub">Loading from Meta…</p>}
+            <div className="wbd-phl">{phones.map((p) => <button key={p.id} className={p.on ? "on" : ""} disabled={p.on} onClick={async () => { setPhErr(""); try { await wb("phone_pick", { id: p.id }); window.location.reload(); } catch (e) { setPhErr(e.message); } }}><b>{p.num}</b><small>{p.name || "—"}</small><em>{p.on ? "In use" : "Use this"}</em></button>)}</div>
+            <div className="wbz-row"><button className="wbz-btn ghost" onClick={() => setPhones(null)}>Close</button></div>
+          </div></div>}
           {!me.admin ? <p className="wbz-sub">Only the {me.tenant ? "workspace owner" : "super admin"} can connect or change the WhatsApp number.</p> : <>
             <div className="wbt-seg wbn-way"><button className={way === "scan" ? "on" : ""} onClick={() => setWay("scan")}>📱 I use the WhatsApp Business app</button><button className={way === "new" ? "on" : ""} onClick={() => setWay("new")}>🆕 New number</button></div>
             <ol className="wbn-steps">{way === "scan" ? <>

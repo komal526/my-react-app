@@ -31,7 +31,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
   const [tpls, setTpls] = useState(null);
   const [draft, setDraft] = useState(null);
   /* v252: the "Connected" button opens a small menu — number, change number, sync with Meta, account */
-  const [acct, setAcct] = useState(false), [phones, setPhones] = useState(null), [phErr, setPhErr] = useState(""), [syncing, setSyncing] = useState(false);   /* a contact handed from the Inbox to a new campaign */
+  /* a contact handed from the Inbox to a new campaign */
   const load = useCallback(() => wb("me").then((r) => { setMe(r); setErr(""); return r; }).catch((e) => { setErr(e.message); setMe({ team: false, failed: true }); }), []);
   const loadTpls = useCallback((sync) => wb("tpls", sync ? { sync: 1 } : {}).then((r) => { setTpls(r.tpls); return r.tpls; }), []);
   useEffect(() => { load().then((r) => { if (r && r.team) loadTpls(false).then((t) => { if (r.connected && !t.length) loadTpls(true).catch(() => {}); }).catch(() => setTpls([])); }); }, [load, loadTpls]);
@@ -79,25 +79,12 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
           {TABS.map(([t, l, ic]) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => go(t)}><TabIc n={ic} /><span>{l}</span></button>)}
         </div>
         <div className="wbz-right">
-          <span className="wbz-acw"><button className={"wbz-conn2 " + (me.connected ? (me.tok_bad ? "bad" : "ok") : "off")} onClick={() => (me.connected ? setAcct(!acct) : go("connect"))} aria-expanded={acct}>{me.connected ? (me.tok_bad ? <><i>!</i>Reconnect</> : <><i>✓</i><span className="wbz-cl">WhatsApp </span>Connected</>) : <><WaLogo s={20} />Connect WhatsApp</>}</button>
-            {acct && me.connected && <div className="wbz-acm" onMouseLeave={() => setAcct(false)}>
-              <div className="wbz-acm-h"><b>{me.display || "Your number"}</b><small>{me.vname || ""}</small></div>
-              <button onClick={() => { setAcct(false); setPhErr(""); setPhones([]); wb("phones").then((r) => setPhones(r.phones || [])).catch((e) => setPhErr(e.message)); }}>✎ Change number</button>
-              <button disabled={syncing} onClick={async () => { setSyncing(true); try { await wb("refresh", { force: 1 }); await load(); } catch (e) { setErr(e.message); } setSyncing(false); setAcct(false); }}>{syncing ? "Syncing…" : "↻ Sync with Meta now"}</button>
-              <button onClick={() => { setAcct(false); go("connect"); }}>⚙ Account & connection</button>
-            </div>}
-          </span>
+          {/* v253: one click → Account & connection (change number, sync, everything is there) */}
+          <button className={"wbz-conn2 " + (me.connected ? (me.tok_bad ? "bad" : "ok") : "off")} onClick={() => go("connect")}>{me.connected ? (me.tok_bad ? <><i>!</i>Reconnect</> : <><i>✓</i><span className="wbz-cl">WhatsApp </span>Connected</>) : <><WaLogo s={20} />Connect WhatsApp</>}</button>
           <span className="wbz-av" title={me.me}>{ini || "C"}</span>
         </div>
       </header>
       {me.connected && me.tok_bad && <div className="wbz-tokbad"><b>Meta access changed</b> — the key Crecapo uses was changed or removed in Meta. Connect again to keep sending messages.<button onClick={() => go("connect")}>Connect again →</button></div>}
-      {phones && <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && setPhones(null)}><div className="wbz-dlg wbd-phd">
-        <h3>Your WhatsApp numbers</h3><p className="wbz-sub">Pick the number this inbox uses. A brand-new number is added in Meta's pop-up: Account & connection → Connect again.</p>
-        {phErr && <div className="wbi-err">{phErr}</div>}
-        {!phErr && !phones.length && <p className="wbz-sub">Loading from Meta…</p>}
-        <div className="wbd-phl">{phones.map((p) => <button key={p.id} className={p.on ? "on" : ""} disabled={p.on} onClick={async () => { setPhErr(""); try { await wb("phone_pick", { id: p.id }); window.location.reload(); } catch (e) { setPhErr(e.message); } }}><b>{p.num}</b><small>{p.name || "—"}</small><em>{p.on ? "In use" : "Use this"}</em></button>)}</div>
-        <div className="wbz-row"><button className="wbz-btn ghost" onClick={() => setPhones(null)}>Close</button></div>
-      </div></div>}
       <div className={"wbz-win t-" + tab}>
       <Suspense fallback={<div className="wbz-loading">Loading…</div>}>
         {tab === "dashboard" && <WaDash {...shared} leads={leads} onNav={onNav} />}

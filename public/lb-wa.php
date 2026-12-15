@@ -65,6 +65,12 @@ function wb_meta_err($j, $code) {
   $t = isset($hint[$c]) ? $hint[$c] : '';
   return $t !== '' ? $t . ' (Meta: ' . $m . ')' : 'Meta: ' . $m . ($c ? ' (#' . $c . ')' : '');
 }
+/* v253: Meta moved the daily limit to a new field (messaging_limit_tier is old) — read the new one, fall back to the old one */
+function wb_limit($pid, $old = '', $tok = null) {
+  $g = preg_replace('#/v\d+\.\d+$#', '/v23.0', wb_graph());
+  list(, $j, $err) = wb_api('GET', $g . '/' . $pid . '?fields=whatsapp_business_manager_messaging_limit', null, $tok);
+  return ($err === '' && !empty($j['whatsapp_business_manager_messaging_limit'])) ? (string)$j['whatsapp_business_manager_messaging_limit'] : (string)$old;
+}
 function wb_api($method, $path, $body = null, $tok = null, $raw = false) {
   if ($tok === null) $tok = wb_tok();
   if ($tok === '') return array(0, array(), 'WhatsApp is not connected yet — open WhatsApp → Connect.');
@@ -364,6 +370,7 @@ function wb_alert($kind, $cv, $detail = '', $force = false) {
   if ($detail === '') $detail = (string)$cv['last'];
   $detail = mb_substr(preg_replace('/\s+/', ' ', $detail), 0, 300);
   $convs = wb_convs(); $errs = array();
+  if ($al['tpl'] === '') foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === 'crecapo_alert' && $t['status'] === 'APPROVED') { $al['tpl'] = 'crecapo_alert'; $al['lang'] = $t['lang']; }   /* v253: the alert template is used by itself once Meta approves it */
   foreach (array_slice(array_filter(array_map('trim', explode(',', (string)$al['to']))), 0, 5) as $raw) {
     $to = wb_phone($raw, isset($c['cc']) ? $c['cc'] : '91'); if ($to === '' || $to === $cv['p'] && $kind !== 'test') continue;
     $open = isset($convs[$to]) && $convs[$to]['lastIn'] > 0 && wb_ms() - $convs[$to]['lastIn'] < 23.5 * 3600 * 1000;
@@ -1097,6 +1104,7 @@ function wb_embed_do($code, $waba, $pid, $redir = '') {
     if (!$ph && $nums) { usort($nums, function ($a, $b) { return strcmp(isset($b['last_onboarded_time']) ? $b['last_onboarded_time'] : '', isset($a['last_onboarded_time']) ? $a['last_onboarded_time'] : ''); }); $ph = $nums[0]; }
     if (!$ph) wb_efail('This WhatsApp account has no phone number yet. Connect again and add your number in the pop-up.');
     $pid = (string)$ph['id']; $coex = !empty($ph['is_on_biz_app']); $notes = array();
+    $ph['messaging_limit_tier'] = wb_limit($pid, isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : '', $tok);
     $pin = isset($c['pin']) ? ai_dec($c['pin'], $DATA) : ''; if ($pin === '') $pin = (string)random_int(100000, 999999);
     if (!$coex && (!isset($ph['platform_type']) || $ph['platform_type'] !== 'CLOUD_API')) {   /* a new number must be registered once on the Cloud API (6-digit two-step PIN) */
       list(, , $rerr) = wb_api('POST', $pid . '/register', array('messaging_product' => 'whatsapp', 'pin' => $pin), $tok);
@@ -1227,6 +1235,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if ($sec === '' && empty($c['app_secret'])) fail('Paste the App Secret (Meta → App settings → Basic) — it proves messages really come from Meta.');
     list(, $j, $err) = wb_api('GET', $pid . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,name_status', null, $tok);
     if ($err !== '') fail('Meta did not accept these details: ' . $err);
+    $j['messaging_limit_tier'] = wb_limit($pid, isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '', $tok);
     list(, , $serr) = wb_api('POST', $wid . '/subscribed_apps', array(), $tok);   /* without this Meta never sends incoming messages */
     $c = wb_cfg_mut(function (&$x) use ($pid, $wid, $aid, $tok, $sec, $j, $serr, $DATA, $d) {
       $x['phone_id'] = $pid; $x['waba_id'] = $wid; $x['app_id'] = $aid; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4);
@@ -1247,6 +1256,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput');
     /* v252: Meta access was removed / changed (new key, password change, app removed) → the app asks you to connect again */
     if ($err !== '') { if (preg_match('/\(#?190\)|OAuth|expired|invalidated|Invalid OAuth|session has been|not authorized/i', $err)) wb_cfg_mut(function (&$x) { $x['tok_bad'] = time(); }); fail($err); }
+    $j['messaging_limit_tier'] = wb_limit($c['phone_id'], isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '');
     $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
     out(array('ok' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'synced_at' => time()));
   }
@@ -1263,6 +1273,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     list(, $j, $err) = wb_api('GET', $c['waba_id'] . '/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type'); if ($err !== '') fail($err);
     $ph = null; foreach (isset($j['data']) ? $j['data'] : array() as $n) if ((string)$n['id'] === $id) $ph = $n; if (!$ph) fail('That number is not in your WhatsApp account.');
     if (!isset($ph['platform_type']) || $ph['platform_type'] !== 'CLOUD_API') { $pin = isset($c['pin']) ? ai_dec($c['pin'], $DATA) : ''; if ($pin === '') $pin = (string)random_int(100000, 999999); list(, , $rerr) = wb_api('POST', $id . '/register', array('messaging_product' => 'whatsapp', 'pin' => $pin)); if ($rerr !== '') fail('Meta did not switch the number on: ' . $rerr); }
+    $ph['messaging_limit_tier'] = wb_limit($id, isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : '');
     $c = wb_cfg_mut(function (&$x) use ($ph, $id) { $x['phone_id'] = $id; $x['display'] = isset($ph['display_phone_number']) ? $ph['display_phone_number'] : ''; $x['vname'] = isset($ph['verified_name']) ? $ph['verified_name'] : ''; $x['quality'] = isset($ph['quality_rating']) ? $ph['quality_rating'] : ''; $x['limit'] = isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : ''; $x['synced_at'] = time(); return $x; });
     wb_map_set($id, $c['waba_id']);
     out(array('ok' => true, 'display' => $c['display']));
@@ -1574,8 +1585,11 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       $bad = wb_key_bad($key); if ($bad !== '') fail($bad);
       $o['provider'] = wb_key_prov($key); $o['model'] = '';
       if (!getenv('LB_WA_AI_URL')) { $mods = ai_models(); $txt = '';
-        $GLOBALS['LB_SOFT'] = true; try { $txt = ai_run($o['provider'], $key, $mods[$o['provider']], 'Reply with the single word OK.', array(array('role' => 'user', 'content' => 'Test')), 20); } catch (Exception $e) { $GLOBALS['LB_SOFT'] = false; fail('That key didn\'t work: ' . preg_replace('/^AI service error:\s*/', '', $e->getMessage())); }
-        $GLOBALS['LB_SOFT'] = false; if (trim((string)$txt) === '') fail('The key was accepted but the AI answered nothing — try again in a minute.'); }
+        /* v253: only a WRONG key is refused. A busy AI or an account with no credit → the key is still saved, with a clear note */
+        $GLOBALS['LB_SOFT'] = true; try { $txt = ai_run($o['provider'], $key, $mods[$o['provider']], 'Reply with the single word OK.', array(array('role' => 'user', 'content' => 'Test')), 20); } catch (Throwable $e) { $txt = 'x'; $em = preg_replace('/^AI service error:\s*/', '', $e->getMessage());
+          if (preg_match('/\b401\b|\b403\b|invalid.{0,20}key|incorrect api key|API key not valid|invalid x-api-key|authentication|unauthori[sz]ed/i', $em)) { $GLOBALS['LB_SOFT'] = false; fail('That key was refused by the AI company — copy it again (the whole key) and paste it here.'); }
+          $warn = preg_match('/no credit/i', $em) ? $em : 'Saved. The AI company is busy right now, so the first replies may take a minute.'; }
+        $GLOBALS['LB_SOFT'] = false; }
     }
     wb_cfg_mut(function (&$x) use (&$o, $key, $d, $DATA) {
       if ($key !== '') { $x['ai_key'] = ai_enc($key, $DATA); $o['last4'] = substr($key, -4); }
@@ -1584,7 +1598,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       $x['ai'] = $o;
     });
     if ($key !== '' || !empty($d['nokey'])) wb_cfg_mut(function (&$x) { unset($x['ai_err']); });
-    out(array('ok' => true, 'ai' => $o));
+    out(array('ok' => true, 'ai' => $o, 'warn' => isset($warn) ? $warn : ''));
   }
   if ($act === 'wb_ai_test') {
     $ai = array_merge(wb_ai_cfg($c), isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array());

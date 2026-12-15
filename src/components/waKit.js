@@ -21,7 +21,7 @@ export const windowLeft = (lastIn) => { const left = 24 * 3600e3 - (Date.now() -
 export const fmtLeft = (ms) => { const h = Math.floor(ms / 3600e3), m = Math.floor((ms % 3600e3) / 60e3); return h ? `${h}h ${m}m` : `${m}m`; };
 export const k = (n) => (n >= 1e5 ? (n / 1e3).toFixed(0) + "K" : n >= 1e4 ? (n / 1e3).toFixed(1) + "K" : String(n || 0));
 export const QUALITY = { GREEN: ["High", "ok"], YELLOW: ["Medium", "warn"], RED: ["Low", "bad"], UNKNOWN: ["Not rated yet", "mut"] };
-export const LIMITS = { TIER_50: "50 / 24h", TIER_250: "250 / 24h", TIER_1K: "1K / 24h", TIER_10K: "10K / 24h", TIER_100K: "100K / 24h", TIER_UNLIMITED: "Unlimited" };
+export const LIMITS = { TIER_50: "50 / 24h", TIER_250: "250 / 24h", TIER_1K: "1K / 24h", TIER_2K: "2K / 24h", TIER_10K: "10K / 24h", TIER_100K: "100K / 24h", TIER_UNLIMITED: "Unlimited" };
 
 /* ---------- templates ---------- */
 export const tplBody = (t) => { const b = (t.components || []).find((c) => String(c.type).toUpperCase() === "BODY"); return b ? b.text || (t.cat === "AUTHENTICATION" ? "{{1}} is your verification code. For your security, do not share this code." : "") : ""; };

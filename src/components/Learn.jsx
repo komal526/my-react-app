@@ -111,6 +111,28 @@ function Player({ cid, tok, lesson, need, onReport, onEnded }) {
   );
 }
 
+/* v253: the short test at the end of a course — one question at a time, big tappable answers */
+export function Quiz({ qs, pass = 60, last, onSubmit }) {
+  const [ans, setAns] = useState({}), [k, setK] = useState(0), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const q = qs[k], all = qs.every((x) => ans[x.id] != null);
+  const send = async () => { setBusy(true); setErr(""); try { setRes(await onSubmit(ans)); } catch (e) { setErr(e.message); } setBusy(false); };
+  if (res) return <div className={"lx-quiz res " + (res.pass ? "ok" : "bad")}>
+    <div className="lx-qscore"><b>{res.score}%</b><small>{res.pass ? "Passed" : "Need " + pass + "%"}</small></div>
+    <div><h3>{res.pass ? "🎉 Well done — you passed!" : "Almost there — try once more"}</h3><p>{res.pass ? "Your certificate is ready." : "Watch the lessons again if you like, then take the test again."}</p>
+      <div className="lx-qrev">{qs.map((x, i) => <span key={x.id} className={res.right && res.right[x.id] ? "y" : "n"}>{i + 1}</span>)}</div>
+      {!res.pass && <button onClick={() => { setRes(null); setAns({}); setK(0); }}>Try again</button>}</div>
+  </div>;
+  return <div className="lx-quiz">
+    <div className="lx-qh"><b>📝 Final test</b><small>{qs.length} questions · pass mark {pass}%{last != null ? ` · last try ${last}%` : ""}</small><span>{k + 1} / {qs.length}</span></div>
+    <div className="lx-qbar"><i style={{ width: ((k + 1) / qs.length) * 100 + "%" }} /></div>
+    <h3>{q.q}</h3>
+    <div className="lx-qops">{q.opts.map((o, i) => <button key={i} className={ans[q.id] === i ? "on" : ""} onClick={() => setAns({ ...ans, [q.id]: i })}><em>{"ABCDEF"[i]}</em>{o}</button>)}</div>
+    {err && <div className="lx-err">{err}</div>}
+    <div className="lx-qnav"><button className="ghost" disabled={k === 0} onClick={() => setK(k - 1)}>← Back</button>
+      {k < qs.length - 1 ? <button disabled={ans[q.id] == null} onClick={() => setK(k + 1)}>Next →</button> : <button disabled={!all || busy} onClick={send}>{busy ? "Checking…" : "Submit answers ✓"}</button>}</div>
+  </div>;
+}
+
 export default function Learn({ cid }) {
   const [c, setC] = useState(null), [miss, setMiss] = useState(false), [tok, setTok] = useState(() => { try { return localStorage.getItem(TK(cid)) || ""; } catch { return ""; } });
   const [me, setMe] = useState(null), [cur, setCur] = useState(""), [f, setF] = useState({ name: "", contact: "" }), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [side, setSide] = useState(false);
@@ -155,6 +177,7 @@ export default function Learn({ cid }) {
     </div>
   );
   const finished = me.done || (all.length > 0 && doneN === all.length);
+  const quizOn = !!(c.quiz && c.quiz.qs && c.quiz.qs.length), quizLeft = finished && quizOn && !(me.quiz && me.quiz.pass);
   return (
     <div className="lx-page lx-app" style={{ "--lx": color }}>
       <header className="lx-top">
@@ -164,8 +187,9 @@ export default function Learn({ cid }) {
       </header>
       <div className="lx-body">
         <main className="lx-main">
-          {finished && <div className="lx-done">
-            <div><b>🎉 Course complete, {me.name.split(" ")[0]}!</b><span>{c.cert ? "Your certificate is ready." : "Great work — you finished every lesson."}</span></div>
+          {quizLeft && <Quiz qs={c.quiz.qs} pass={c.quiz.pass} last={me.quiz ? me.quiz.last : null} onSubmit={async (ans) => { const r = await learnCall("learn_quiz", { cid, token: tok, ans }); setMe(r.me); return r; }} />}
+          {finished && !quizLeft && <div className="lx-done">
+            <div><b>🎉 Course complete, {me.name.split(" ")[0]}!</b><span>{c.cert ? "Your certificate is ready." : "Great work — you finished every lesson."}{me.quiz && me.quiz.pass ? ` Test score: ${me.quiz.score}%.` : ""}</span></div>
             {c.cert && me.cert && <div className="lx-done-b"><button onClick={() => downloadCert({ name: me.name, course: c.title, date: me.done, by: c.by, color, id: me.cert })}>⬇ Download certificate</button>
               <button className="ghost" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(certLink(cid, me.cert)); }}>🔗 Copy certificate link</button></div>}
           </div>}
@@ -176,7 +200,7 @@ export default function Learn({ cid }) {
               <div className="lx-nav"><button className="ghost" disabled={i <= 0} onClick={() => setCur(all[i - 1].id)}>← Previous</button><button disabled={i >= all.length - 1} onClick={() => setCur(all[i + 1].id)}>Next lesson →</button></div></div>
             {l.notes && <p className="lx-notes">{l.notes}</p>}
             {c.resources && c.resources.length > 0 && <div className="lx-res"><b>Resources</b>{c.resources.map((r, k) => <a key={k} href={r.url} target="_blank" rel="noopener noreferrer">📎 {r.title || r.url}</a>)}</div>}
-            <p className="lx-hint">A lesson is completed when you've watched {c.need || 90}% of it. Skipping ahead doesn't count — watching faster does.</p>
+            <p className="lx-hint">A lesson is completed when you've watched {c.need || 90}% of it. Skipping ahead doesn't count — watching faster does.{quizOn ? " After the last lesson there is a short test." : ""}</p>
           </>}
         </main>
         <aside className={"lx-side" + (side ? " open" : "")}>{c.sections.map((s, si) => <div key={s.id} className="lx-sec"><b>{si + 1}. {s.title}</b>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt } from "./waKit.js";
 import { BotFace } from "./waIcons.jsx";   /* v248: a clean green face instead of the red robot */
 
-const LIMIT_TXT = { TIER_50: ["50", "24 hours"], TIER_250: ["250", "24 hours"], TIER_1K: ["1K", "24 hours"], TIER_10K: ["10K", "24 hours"], TIER_100K: ["100K", "24 hours"], TIER_UNLIMITED: ["Unlimited", ""] };
+const LIMIT_TXT = { TIER_50: ["50", "24 hours"], TIER_250: ["250", "24 hours"], TIER_1K: ["1K", "24 hours"], TIER_2K: ["2K", "24 hours"], TIER_10K: ["10K", "24 hours"], TIER_100K: ["100K", "24 hours"], TIER_UNLIMITED: ["Unlimited", ""] };
 const I = ({ n, s = 20 }) => {
   const P = {
     edit: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />, chat: <path d="M4 5h16v11H9l-5 4z" />, send: <path d="M21 3 3 11l7 3 3 7z M10 14l11-11" />, users: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14c2.8 0 5 2.2 5 5" /></>,

@@ -254,15 +254,22 @@ export function PlacesConnect({ srv, onDone, compact }) {
 }
 
 /* "Save to Google Sheet" — rows = [{ column: value }] */
+/* v253: after saving, the button becomes "Open the sheet ↗" (with a small ↻ to save again); messages pop up as a short alert */
 export function SheetBtn({ rows, tab, label = "▦ Save to Google Sheet", cls = "lf-b lf-sheet" }) {
-  const [st, setSt] = useState(null);
+  const LK = "lb_sheet_link_" + tab;
+  const [st, setSt] = useState(null), [link, setLink] = useState(() => { try { return localStorage.getItem(LK) || ""; } catch { return ""; } });
   const go = async () => {
     setSt(["wait", "Saving " + rows.length + " rows…"]);
-    try { const r = await gsRows(tab, rows); setSt(["ok", <>✓ {r.n} rows saved{r.tab ? <> in the tab “{r.tab}”</> : ""}{r.sheet ? <> — <a href={r.sheet} target="_blank" rel="noopener">open the sheet ↗</a></> : ""}</>]); }
+    try { const r = await gsRows(tab, rows); if (r.sheet) { setLink(r.sheet); try { localStorage.setItem(LK, r.sheet); } catch { /* private */ } } setSt(["ok", <>✓ {r.n} rows saved{r.tab ? <> in the tab “{r.tab}”</> : ""}</>]); }
     catch (e) { setSt(["bad", e.message === "NO_SHEET" ? <>Connect your Google Sheet first: <a href="#/integrations" onClick={(ev) => { ev.preventDefault(); window.dispatchEvent(new CustomEvent("lb-go", { detail: "integrations" })); }}>Integrations → Google Sheets</a></> : e.message]); }
   };
-  useEffect(() => { if (!st || st[0] === "wait") return; const t = setTimeout(() => setSt(null), 9000); return () => clearTimeout(t); }, [st]);
-  return <span className="lf-sheetw"><button className={cls} disabled={!rows.length || (st && st[0] === "wait")} onClick={go}>{st && st[0] === "wait" ? "Saving…" : label}</button>{st && <span className={"lf-sheetmsg " + st[0]}>{st[1]}</span>}</span>;
+  useEffect(() => { if (!st || st[0] === "wait") return; const t = setTimeout(() => setSt(null), 5000); return () => clearTimeout(t); }, [st]);
+  const waiting = st && st[0] === "wait";
+  return <span className="lf-sheetw">
+    {link ? <><a className={cls + " lf-open"} href={link} target="_blank" rel="noopener noreferrer">▦ Open the sheet ↗</a><button className={cls + " lf-again"} disabled={!rows.length || waiting} onClick={go} title={"Save " + rows.length + " rows to the sheet again"} aria-label="Save to the sheet again">{waiting ? "…" : "↻"}</button></>
+      : <button className={cls} disabled={!rows.length || waiting} onClick={go}>{waiting ? "Saving…" : label}</button>}
+    {st && st[0] !== "wait" && <span className={"lf-sheetmsg toast " + st[0]} role="status" onClick={() => setSt(null)}>{st[1]}</span>}
+  </span>;
 }
 
 /* ---------------- one form → its own Google Sheet (shown inside the form's Settings) ---------------- */

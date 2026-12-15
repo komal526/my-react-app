@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { uid, coursePub, courseUnpub, courseLearners, courseLink, ytApi } from "../lib.js";
-import { Certificate } from "./Learn.jsx";
+import { Certificate, Quiz } from "./Learn.jsx";
 
 const KEY = (e) => "lb_lms_" + e;
 export const loadCourses = (e) => { try { return JSON.parse(localStorage.getItem(KEY(e)) || "[]"); } catch { return []; } };
@@ -63,6 +63,7 @@ function Player({ c, onClose, email }) {
             <div className="lms-lt"><div><small>Lesson {i + 1} of {all.length}{l.type === "playlist" ? " · Playlist" : ""}</small><h2>{l.title}</h2></div>
               <button className="pri" onClick={mark}>{done.includes(cur) ? (all[i + 1] ? "Next lesson →" : "✓ Completed") : all[i + 1] ? "Mark complete & next →" : "Mark complete ✓"}</button></div>
             {l.notes && <p className="lms-notes">{l.notes}</p>}
+            {pct === 100 && c.quiz && c.quiz.on && (c.quiz.qs || []).length > 0 && <Quiz qs={c.quiz.qs.filter((q) => q.q && q.opts.filter(Boolean).length > 1).map((q) => ({ ...q, opts: q.opts.filter(Boolean) }))} pass={c.quiz.pass || 60} onSubmit={async (ans) => { const qs = c.quiz.qs, right = Object.fromEntries(qs.map((q) => [q.id, ans[q.id] === q.a])), ok = qs.filter((q) => ans[q.id] === q.a).length, score = Math.round((ok / qs.length) * 100); return { score, pass: score >= (c.quiz.pass || 60), right }; }} />}
             {pct === 100 && c.cert.on && <div className="lms-done">🎓 Course complete! Certificate: <b>{c.cert.title}</b></div>}
             {c.resources.length > 0 && <div className="lms-res"><b>Resources</b>{c.resources.map((r) => <a key={r.id} href={r.url} target="_blank" rel="noopener">📎 {r.title || r.url}</a>)}</div>}</>
             : <div className="empty"><b>No lessons yet</b><p className="mut">Add YouTube videos in Course content.</p></div>}
@@ -78,7 +79,8 @@ function Player({ c, onClose, email }) {
 /* ---------------------------------------------------------------- course editor */
 function Editor({ course, onSave, onClose, onPreview }) {
   const [c, setC] = useState(course), [tab, setTab] = useState(course.title ? "content" : "info"), [add, setAdd] = useState({}), [busy, setBusy] = useState(""), [cp, setCp] = useState(false);
-  useEffect(() => { const t = setTimeout(() => onSave({ ...c, updated: Date.now() }), 500); return () => clearTimeout(t); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v253: a new course is saved only once it has a name or a lesson (no more empty "Untitled course" cards) */
+  useEffect(() => { if (!c.title.trim() && !lessonsOf(c).length) return undefined; const t = setTimeout(() => onSave({ ...c, updated: Date.now() }), 500); return () => clearTimeout(t); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
   const up = (o) => setC({ ...c, ...o });
   const secUp = (sid, fn) => up({ sections: c.sections.map((s) => (s.id === sid ? fn(s) : s)) });
   /* v162: paste one or many links; a playlist link becomes one lesson per video (so each video's watching is tracked) */
@@ -101,7 +103,7 @@ function Editor({ course, onSave, onClose, onPreview }) {
   const moveL = (sid, idx, d) => secUp(sid, (s) => { const l = [...s.lessons], j = idx + d; if (j < 0 || j >= l.length) return s; [l[idx], l[j]] = [l[j], l[idx]]; return { ...s, lessons: l }; });
   const lUp = (sid, lid, o) => secUp(sid, (s) => ({ ...s, lessons: s.lessons.map((l) => (l.id === lid ? { ...l, ...o } : l)) }));
   const cover = coverOf(c);
-  const T = [["info", "Course information", "card"], ["content", "Course content", "pages"], ["res", "Resources", "share"], ["cert", "Completion & certificate", "star"]];
+  const T = [["info", "Course information", "card"], ["content", "Course content", "pages"], ["res", "Resources", "share"], ["cert", "Test & certificate", "star"]];
   return (
     <div className="lms-ed">
       <div className="lms-edh"><button className="lms-back" onClick={onClose}><Icon n="back" s={16} /></button><h1>{c.title || "Create course"}</h1>
@@ -173,6 +175,21 @@ function Editor({ course, onSave, onClose, onPreview }) {
           <p className="mut sm">The certificate shows the learner's name (as they typed it), the course name and the date. They can download it and share a link anyone can check.</p>
         </div>
         <div className={"lx-certwrap" + (c.cert.on ? "" : " off")}><Certificate name="Learner Name" course={c.title || "Course name"} by={c.instructor} /></div>
+        {/* v253: a short test after the last lesson — the certificate comes only after passing it */}
+        <div className="panel lms-card lms-quiz">
+          <label className="chk"><input type="checkbox" checked={!!(c.quiz && c.quiz.on)} onChange={(e) => up({ quiz: { pass: 60, qs: [], ...(c.quiz || {}), on: e.target.checked } })} /><b>Ask a few questions at the end</b></label>
+          <p className="mut sm">After the last lesson the learner answers these. The answers are checked on the server{c.cert.on ? ", and the certificate comes only after they pass" : ""}.</p>
+          {c.quiz && c.quiz.on && <>
+            <div className="lx-need"><span className="mut sm">Pass mark</span>{[50, 60, 70, 80].map((v) => <button key={v} className={(c.quiz.pass || 60) === v ? "on" : ""} onClick={() => up({ quiz: { ...c.quiz, pass: v } })}>{v}%</button>)}</div>
+            {(c.quiz.qs || []).map((q, qi) => { const setQ = (o) => up({ quiz: { ...c.quiz, qs: c.quiz.qs.map((x) => (x.id === q.id ? { ...x, ...o } : x)) } }); return (
+              <div key={q.id} className="lms-q">
+                <div className="lms-qh"><span className="lms-sn">{qi + 1}</span><input value={q.q} onChange={(e) => setQ({ q: e.target.value })} placeholder="Question, e.g. Where do you set the daily budget?" /><button className="lms-ib red" title="Delete question" onClick={() => up({ quiz: { ...c.quiz, qs: c.quiz.qs.filter((x) => x.id !== q.id) } })}><Icon n="trash" s={13} /></button></div>
+                <div className="lms-qo">{q.opts.map((o, oi) => <label key={oi} className={q.a === oi ? "on" : ""} title="Tick the right answer"><input type="radio" name={"qa" + q.id} checked={q.a === oi} onChange={() => setQ({ a: oi })} /><input value={o} onChange={(e) => setQ({ opts: q.opts.map((y, j) => (j === oi ? e.target.value : y)) })} placeholder={"Answer " + "ABCD"[oi]} /></label>)}</div>
+              </div>); })}
+            {(c.quiz.qs || []).length < 30 && <button onClick={() => up({ quiz: { ...c.quiz, qs: [...(c.quiz.qs || []), { id: "q" + uid(), q: "", opts: ["", "", "", ""], a: 0 }] } })}>＋ Add question</button>}
+            <p className="mut sm">Tick the circle next to the right answer. Fill the answers from the top — empty ones at the end are left out.</p>
+          </>}
+        </div>
       </div>}
     </div>
   );
@@ -239,14 +256,15 @@ function Learners({ list, learners, masked, setMasked }) {
         <button className={"ld-act ld-mask fu-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)}><Icon n={masked ? "eyeoff" : "eye"} s={15} /> {masked ? "Masked" : "Visible"}</button>
       </div>
       {!rows.length ? <div className="empty"><b>{q ? "No one matches" : "No learners in this course yet"}</b><p className="mut">Share the course link — learners appear here as soon as they start.</p></div> : (
-        <div className="panel lx-tbl"><table><thead><tr><th>Learner</th><th>Progress</th><th>Watched</th><th>Last active</th><th>Certificate</th></tr></thead>
+        <div className="panel lx-tbl"><table><thead><tr><th>Learner</th><th>Progress</th><th>Watched</th><th>Last active</th><th>Test</th><th>Certificate</th></tr></thead>
           <tbody>{rows.map((r, k) => { const p = lpct(c, r), id = r.contact + k; return [
             <tr key={id} className={open === id ? "on" : ""} onClick={() => setOpen(open === id ? "" : id)}>
               <td><div className="lx-who"><span>{(r.name || "?")[0].toUpperCase()}</span><div><b>{r.name}</b><small>{hide(r.contact)}</small></div></div></td>
               <td><div className="lx-pbar"><i style={{ width: p + "%" }} /></div><small>{p}% · {lessonsOf(c).filter((l) => ((r.lessons || {})[l.id] || {}).done).length}/{lessonsOf(c).length} lessons</small></td>
               <td>{tm(lsecs(r))}</td><td className="mut">{agoS(r.last)}</td>
+              <td>{r.quiz ? <span className={r.quiz.pass ? "lx-ok" : "mut"}>{r.quiz.score}%{r.quiz.pass ? " ✓" : ""}</span> : <span className="mut">—</span>}</td>
               <td>{r.cert ? <span className="lx-ok">🎓 Earned</span> : <span className="mut">—</span>}</td></tr>,
-            open === id && <tr key={id + "x"} className="lx-det"><td colSpan={5}><div className="lx-lessons">{lessonsOf(c).map((l, n) => { const x = (r.lessons || {})[l.id] || {}; return (
+            open === id && <tr key={id + "x"} className="lx-det"><td colSpan={6}><div className="lx-lessons">{lessonsOf(c).map((l, n) => { const x = (r.lessons || {})[l.id] || {}; return (
               <div key={l.id} className={"lx-lrow" + (x.done ? " done" : "")}><span className="lx-n">{n + 1}</span><span className="lx-lt">{l.title}</span><div className="lx-pbar sm"><i style={{ width: (x.pct || 0) + "%" }} /></div><b>{x.pct || 0}%</b><small>{x.secs ? tm(x.secs) + " watched" : "not started"}{x.rate > 1 ? ` · up to ${x.rate}× speed` : ""}</small></div>); })}</div></td></tr>]; })}</tbody></table></div>)}
       <p className="mut sm">“Watched” counts only the seconds that really played — skipping ahead doesn't count. A lesson is complete at the % you chose in the course (Completion tab).</p>
     </div>

@@ -47,16 +47,18 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
           <div key={c.id} className="wbc-row">
             <div className="wbc-r1" onClick={() => setView(c)}>
               <div className="wbc-n"><b title={c.name}>{c.name}</b><small>📋 {c.tpl} · {langName(c.lang)}</small><small>{c.st === "scheduled" ? "Sends " + new Date(c.at * 1000).toLocaleString() : new Date(c.created * 1000).toLocaleDateString()} · by {c.by}</small></div>
-              <span className={"wbz-pill " + cls}>{c.st === "running" && <i className="wbc-dot" />}{lab}</span>
+              {x.failed > 0 && (c.st === "done" || c.st === "paused")
+                ? <CampFix c={c} busy={busy} setBusy={setBusy} setMsg={setMsg} load={load} retry={() => act(c, "retry")} />
+                : <span className={"wbz-pill " + cls}>{c.st === "running" && <i className="wbc-dot" />}{lab}</span>}
             </div>
             <div className="wbc-prog" title={`${done} of ${x.total} processed`}><i style={{ width: pct(done, x.total) + "%" }} /></div>
-            <div className="wbc-mid" onClick={() => setView(c)}>
-            <div className="wbc-stats">
-              <span><small>Contacts</small><b>{x.total || 0}</b></span><span className="g"><small>Sent</small><b>{x.sent || 0}</b></span><span className="p"><small>Delivered</small><b>{x.delivered || 0}<em>{pct(x.delivered, x.sent)}%</em></b></span>
-              <span className="m"><small>Read</small><b>{x.read || 0}<em>{pct(x.read, x.sent)}%</em></b></span><span className="o"><small>Replies</small><b>{x.replies || 0}</b></span><span className="r"><small>Failed</small><b>{x.failed || 0}</b></span>
-            </div></div>
-            {x.failed > 0 && <CampFix c={c} busy={busy} setBusy={setBusy} setMsg={setMsg} load={load} retry={(c.st === "done" || c.st === "paused") ? () => act(c, "retry") : null} />}
-            {(x.sent || 0) + (x.failed || 0) > 0 && <div onClick={() => setView(c)} style={{ cursor: "pointer" }}><CampRings x={x} /></div>}
+            {/* v253: six numbers with their colour dot + ONE ring, in the same row */}
+            <div className="wbc-mid v3" onClick={() => setView(c)}>
+              <div className="wbc-stats">
+                {[["Contacts", x.total, "#94a3b8"], ["Sent", x.sent, "#10b981"], ["Delivered", x.delivered, "#8b5cf6"], ["Read", x.read, "#3b82f6"], ["Replies", x.replies, "#f59e0b"], ["Failed", x.failed, "#ef4444"]].map(([l, v, col]) => <span key={l}><small><i style={{ background: col }} />{l}</small><b>{v || 0}</b></span>)}
+              </div>
+              <CampRings x={x} />
+            </div>
             <div className="wbc-acts">
               {(c.st === "running" || c.st === "scheduled") && <button disabled={!!busy} onClick={() => act(c, "pause")}>⏸ Pause</button>}
               {c.st === "paused" && <button disabled={!!busy} onClick={() => act(c, "resume")}>▶ Resume</button>}
@@ -107,25 +109,20 @@ function CampRings({ x }) {
   const R = 26, L = 2 * Math.PI * R; let off = 0;
   const pr = (x.sent ? Math.round(((x.read || 0) / x.sent) * 100) : 0);
   return <div className="wbc-ringw">
-    <div className="wbc-ring"><svg viewBox="0 0 64 64" width="78" height="78"><circle cx="32" cy="32" r={R} fill="none" stroke="#e8eef0" strokeWidth="7" />
+    <div className="wbc-ring"><svg viewBox="0 0 64 64" width="70" height="70"><circle cx="32" cy="32" r={R} fill="none" stroke="#e8eef0" strokeWidth="7" />
       {parts.map(([v, col], i) => { if (!v) return null; const len = (v / tot) * L, el = <circle key={i} cx="32" cy="32" r={R} fill="none" stroke={col} strokeWidth="7" strokeDasharray={`${Math.max(0, len - 1.5)} ${L}`} strokeDashoffset={-off} transform="rotate(-90 32 32)" />; off += len; return el; })}</svg>
       <span><b>{pr}%</b><small>read</small></span></div>
-    <ul className="wbc-leg">{parts.map(([v, col, l]) => <li key={l}><i style={{ background: col }} />{l}<b>{v}</b></li>)}</ul>
   </div>;
 }
+/* v253: the badge itself becomes "Retry failed" — the reason shows on hover and in a short note when you click */
 function CampFix({ c, busy, setBusy, setMsg, load, retry }) {
-  if (!c.er) return retry ? <div className="wbc-why"><span>Some messages did not go out.</span><button className="wbc-fix" disabled={!!busy} onClick={retry}>↻ Retry failed</button></div> : null;
-  const h = errHuman(c.er) || { t: c.er }, bill = /131042|currency|payment|billing/i.test(c.er), media = /131053|mime type|media upload|unsupported image/i.test(c.er);
+  const h = c.er ? errHuman(c.er) || { t: c.er } : { t: "Some messages did not go out." }, bill = /131042|currency|payment|billing/i.test(c.er || ""), media = /131053|mime type|media upload|unsupported image/i.test(c.er || "");
   const retryWith = async (u) => { setBusy(c.id + "hdr"); try { await wb("camp_hdr", { id: c.id, v: u }); await wb("camp_act", { id: c.id, do: "retry" }); setMsg("New file saved — sending the failed messages again."); await load(); } catch (e) { setMsg(e.message); } setBusy(""); };
-  return (
-    <div className="wbc-why" title={c.er}><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" /></svg>{h.t}</span>
-      <div className="wbc-fixes">
-      {bill && <a className="wbc-fix" href={h.link || "https://business.facebook.com/billing_hub/"} target="_blank" rel="noopener noreferrer">Open Meta Billing ↗</a>}
-      {media && c.hdr && ["image", "video", "document"].includes(c.hdr.type) && (busy === c.id + "hdr" ? <em className="wbc-fix">Sending…</em> : <HdrUpload type={c.hdr.type} label="⬆ Upload the right file & retry" onUrl={retryWith} />)}
-      {retry && !media && <button className="wbc-fix" disabled={!!busy} onClick={retry}>↻ Retry failed</button>}
-      </div>
-    </div>
-  );
+  const stop = (e) => e.stopPropagation();
+  if (media && c.hdr && ["image", "video", "document"].includes(c.hdr.type)) return <span className="wbc-rb" onClick={stop} title={h.t}>{busy === c.id + "hdr" ? <em>Sending…</em> : <HdrUpload type={c.hdr.type} label="⬆ New file & retry" onUrl={retryWith} />}</span>;
+  return <span className="wbc-rb" onClick={stop}>
+    <button disabled={!!busy} title={h.t} onClick={() => { if (bill && !window.confirm("Meta needs a payment method for these messages.\n\nOK = I added it, send again now\nCancel = open Meta Billing first")) { window.open(h.link || "https://business.facebook.com/billing_hub/", "_blank", "noopener"); return; } retry(); }}>↻ Retry failed</button>
+  </span>;
 }
 function HdrUpload({ type, onUrl, label }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");

@@ -392,8 +392,9 @@ function form_file($DATA, $fid) { $d = $DATA . '/forms'; if (!is_dir($d)) @mkdir
 function crs_id($v) { $v = (string)$v; return preg_match('/^[\w-]{3,40}$/', $v) ? $v : ''; }
 function crs_file($DATA, $cid) { return $DATA . '/courses/' . $cid . '.json'; }
 function lrn_file($DATA, $cid) { $d = $DATA . '/learn'; if (!is_dir($d)) @mkdir($d, 0770, true); return $d . '/' . $cid . '.json'; }
-function crs_public($c) { unset($c['owner']); return $c; }
-function lrn_public($r) { return array('name' => $r['name'], 'lessons' => isset($r['lessons']) ? $r['lessons'] : (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '', 't' => $r['t']); }
+function crs_public($c) { unset($c['owner']); if (!empty($c['quiz']['qs'])) foreach ($c['quiz']['qs'] as $i => $q) unset($c['quiz']['qs'][$i]['a']); return $c; }   /* v253: the right answers stay on the server */
+function crs_quiz_on($c) { return !empty($c['quiz']['qs']); }
+function lrn_public($r) { return array('name' => $r['name'], 'lessons' => isset($r['lessons']) ? $r['lessons'] : (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '', 'quiz' => isset($r['quiz']) ? $r['quiz'] : null, 't' => $r['t']); }
 if ($act === 'learn_course') {
   $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $c = $cid ? jread(crs_file($DATA, $cid), null) : null;
   if (!$c) fail('NOT_FOUND');
@@ -434,16 +435,34 @@ if ($act === 'learn_prog') {
   $ids = array(); foreach ($c['sections'] as $sec) foreach ($sec['lessons'] as $ls) $ids[$ls['id']] = 1; if (!isset($ids[$lid])) fail('Bad lesson');
   $pct = max(0, min(100, (int)(isset($d['pct']) ? $d['pct'] : 0))); $rate = max(0.25, min(4, (float)(isset($d['rate']) ? $d['rate'] : 1))); $secs = max(0, min(36000, (int)(isset($d['secs']) ? $d['secs'] : 0))); $dur = max(0, min(36000, (int)(isset($d['dur']) ? $d['dur'] : 0)));
   $need = isset($c['need']) ? (int)$c['need'] : 90; $res = null;
-  jmutate(lrn_file($DATA, $cid), array(), function (&$all) use ($tok, $lid, $pct, $secs, $dur, $rate, $need, $ids, &$res) {
+  $needQuiz = crs_quiz_on($c);
+  jmutate(lrn_file($DATA, $cid), array(), function (&$all) use ($tok, $lid, $pct, $secs, $dur, $rate, $need, $ids, $needQuiz, &$res) {
     if (!isset($all[$tok])) return; $r = &$all[$tok]; $o = isset($r['lessons'][$lid]) ? $r['lessons'][$lid] : array('pct' => 0, 'secs' => 0, 'dur' => 0, 'done' => 0);
     $o['pct'] = max($o['pct'], $pct); $o['secs'] = max($o['secs'], $secs); if ($dur) $o['dur'] = $dur; $o['t'] = time(); $o['rate'] = max(isset($o['rate']) ? $o['rate'] : 1, $rate);
     if (!$o['done'] && $o['pct'] >= $need) $o['done'] = time();
     $r['lessons'][$lid] = $o; $r['last'] = time();
-    if (empty($r['done'])) { $all_done = true; foreach ($ids as $k => $_) if (empty($r['lessons'][$k]['done'])) { $all_done = false; break; } if ($all_done) { $r['done'] = time(); $r['cert'] = bin2hex(random_bytes(6)); } }
+    if (empty($r['done'])) { $all_done = true; foreach ($ids as $k => $_) if (empty($r['lessons'][$k]['done'])) { $all_done = false; break; } if ($all_done) { $r['done'] = time(); if (!$needQuiz || !empty($r['quiz']['pass'])) $r['cert'] = bin2hex(random_bytes(6)); } }
     $res = lrn_public($r);
   });
   if (!$res) fail('NOT_FOUND');
   out(array('ok' => true, 'me' => $res));
+}
+/* v253: the short test at the end — graded on the server; passing (after every lesson) gives the certificate */
+if ($act === 'learn_quiz') {
+  $cid = crs_id(isset($d['cid']) ? $d['cid'] : ''); $tok = preg_replace('/[^a-f0-9]/', '', (string)(isset($d['token']) ? $d['token'] : ''));
+  $c = $cid ? jread(crs_file($DATA, $cid), null) : null; if (!$c || !$tok || !crs_quiz_on($c)) fail('Bad request');
+  $ans = isset($d['ans']) && is_array($d['ans']) ? $d['ans'] : array(); $qs = $c['quiz']['qs']; $ok = 0; $right = array();
+  foreach ($qs as $q) { $y = isset($ans[$q['id']]) && (int)$ans[$q['id']] === (int)$q['a']; $right[$q['id']] = $y; if ($y) $ok++; }   /* only right / wrong per question — never the answer itself */
+  $score = count($qs) ? (int)round($ok * 100 / count($qs)) : 0; $passMark = isset($c['quiz']['pass']) ? (int)$c['quiz']['pass'] : 60; $pass = $score >= $passMark; $res = null;
+  jmutate(lrn_file($DATA, $cid), array(), function (&$all) use ($tok, $score, $pass, $ok, $qs, &$res) {
+    if (!isset($all[$tok])) return; $r = &$all[$tok];
+    $best = isset($r['quiz']) ? $r['quiz'] : array('score' => 0, 'pass' => false, 'tries' => 0);
+    $r['quiz'] = array('score' => max((int)$best['score'], $score), 'last' => $score, 'right' => $ok, 'of' => count($qs), 'pass' => !empty($best['pass']) || $pass, 'tries' => (int)$best['tries'] + 1, 't' => time());
+    if (!empty($r['done']) && $r['quiz']['pass'] && empty($r['cert'])) $r['cert'] = bin2hex(random_bytes(6));
+    $res = lrn_public($r);
+  });
+  if (!$res) fail('NOT_FOUND');
+  out(array('ok' => true, 'me' => $res, 'score' => $score, 'pass' => $pass, 'right' => $right));
 }
 /* anyone can check a certificate with its link */
 if ($act === 'cert_get') {
@@ -908,6 +927,8 @@ function ai_post_models($models, $build, $more = null) {
         if ($more && !$moreUsed) { $moreUsed = true; $queue = array_merge($queue, $more()); }
         break;
       }
+      /* v253: "no credit on this AI account" is not "busy" — say it straight away, no waiting and retrying */
+      if (preg_match('/insufficient_quota|exceeded your current quota|credit balance is too low|purchase credits|billing details/i', $err)) fail('This AI account has no credit left. Add credit / billing on the AI website (OpenAI: platform.openai.com → Settings → Billing), then it works at once.');
       if (!ai_busy($code, $err)) fail('AI service error: ' . $err);
       if ($try === 0) { usleep(1500000); continue; }
       if ($more && !$moreUsed) { $moreUsed = true; $queue = array_merge($queue, $more()); }
@@ -1870,6 +1891,12 @@ if ($act === 'course_pub') {
   $pubc = array('id' => $cid, 'owner' => $ME['uid'], 'by' => clean_str(isset($c['instructor']) && $c['instructor'] !== '' ? $c['instructor'] : ($ME['name'] ?: ''), 80), 'title' => clean_str(isset($c['title']) ? $c['title'] : 'Course', 160), 'desc' => clean_str(isset($c['desc']) ? $c['desc'] : '', 6000),
     'thumb' => preg_match('#^https://#i', (string)(isset($c['thumb']) ? $c['thumb'] : '')) ? clean_str($c['thumb'], 600) : '', 'level' => clean_str(isset($c['level']) ? $c['level'] : '', 40), 'language' => clean_str(isset($c['language']) ? $c['language'] : '', 40),
     'sections' => $secs, 'resources' => $res, 'cert' => !empty($c['cert']['on']), 'need' => max(50, min(100, (int)(isset($c['need']) ? $c['need'] : 90))), 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)(isset($c['color']) ? $c['color'] : '')) ? $c['color'] : '', 't' => time());
+  $qz = array(); if (!empty($c['quiz']['on'])) foreach (array_slice((array)(isset($c['quiz']['qs']) ? $c['quiz']['qs'] : array()), 0, 30) as $q) {
+    $q_t = clean_str(isset($q['q']) ? $q['q'] : '', 400); $ops = array(); foreach (array_slice((array)(isset($q['opts']) ? $q['opts'] : array()), 0, 6) as $o) { $o = clean_str((string)$o, 200); if ($o !== '') $ops[] = $o; }
+    $a = (int)(isset($q['a']) ? $q['a'] : 0); if ($q_t === '' || count($ops) < 2 || $a < 0 || $a >= count($ops)) continue;
+    $qz[] = array('id' => preg_replace('/[^\w-]/', '', (string)(isset($q['id']) ? $q['id'] : 'q' . count($qz))), 'q' => $q_t, 'opts' => $ops, 'a' => $a);
+  }
+  if ($qz) $pubc['quiz'] = array('qs' => $qz, 'pass' => max(30, min(100, (int)(isset($c['quiz']['pass']) ? $c['quiz']['pass'] : 60))));
   if (!is_dir($DATA . '/courses')) @mkdir($DATA . '/courses', 0770, true);
   jwrite($f, $pubc);
   out(array('ok' => true, 'lessons' => $n));
@@ -1911,7 +1938,7 @@ if ($act === 'course_learners') {
   $out = array();
   foreach (array_slice((array)(isset($d['cids']) ? $d['cids'] : array()), 0, 200) as $cid0) {
     $cid = crs_id($cid0); if (!$cid) continue; $c = jread(crs_file($DATA, $cid), null); if (!$c || $c['owner'] !== $ME['uid']) continue;
-    $list = array(); foreach (jread(lrn_file($DATA, $cid), array()) as $r) $list[] = array('name' => $r['name'], 'contact' => $r['contact'], 't' => $r['t'], 'last' => $r['last'], 'lessons' => $r['lessons'] ?: (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '');
+    $list = array(); foreach (jread(lrn_file($DATA, $cid), array()) as $r) $list[] = array('name' => $r['name'], 'contact' => $r['contact'], 't' => $r['t'], 'last' => $r['last'], 'lessons' => $r['lessons'] ?: (object)array(), 'done' => isset($r['done']) ? $r['done'] : 0, 'cert' => isset($r['cert']) ? $r['cert'] : '', 'quiz' => isset($r['quiz']) ? $r['quiz'] : null);
     $out[$cid] = $list;
   }
   out(array('ok' => true, 'learners' => (object)$out));
