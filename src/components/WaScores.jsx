@@ -28,18 +28,26 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
   /* v250: never a raw server error — a short pop-up with the reason in plain words */
   const [tk, setTk] = useState("ok");
   const plain = (m) => { m = String(m || "").replace(/\s*(Stack trace|#0 ).*$/s, ""); return /undefined function|Uncaught|\.php|Server error/i.test(m) ? "The server needs the latest Crecapo update — deploy it, then press “Score again with AI”." : m; };
-  const aiAll = async () => { setBusy(true); try { const r = await wb("score_all"); if (r.convs) setOwn(r.convs);
-      if (r.n) { setTk("ok"); setNote(`AI scored ${r.n} chat${r.n === 1 ? "" : "s"}${r.left ? ` · ${r.left} more next time` : ""}`); }
-      else if (r.why) { setTk("bad"); setNote(plain(r.why)); }
-      else { setTk("ok"); setNote("All scores are already fresh (AI scored them in the last 12 hours)."); } }
-    catch (e) { setTk("bad"); setNote(plain(e.message)); } setBusy(false); };
+  /* v251: score chat by chat (3 at a time) — each row updates as soon as its score is back, so you see progress in seconds */
+  const [prog, setProg] = useState(""), [how, setHow] = useState(false);
+  const aiAll = async () => {
+    const todo = inSpan.filter((x) => x.c.lastIn).slice(0, 40).map((x) => x.c.p);
+    if (!todo.length) { setTk("ok"); setNote(`No customer messages in the ${spanSpan} to read — try “All time”.`); return; }
+    setBusy(true); let done = 0, ok = 0, firstErr = ""; setProg(`0 / ${todo.length}`);
+    const one = async (p) => { try { const r = await wb("score", { p }); ok++; if (r.conv) setOwn((L) => (L || []).map((c) => (c.p === p ? r.conv : c))); } catch (e) { if (!firstErr) firstErr = plain(e.message); } done++; setProg(`${done} / ${todo.length}`); };
+    const q = [...todo]; await Promise.all([0, 1, 2].map(async () => { while (q.length) await one(q.shift()); }));
+    setBusy(false); setProg("");
+    if (ok) { setTk("ok"); setNote(`AI re-read ${ok} chat${ok === 1 ? "" : "s"} — each row shows why it got its score.${firstErr ? " Some failed: " + firstErr : ""}`); }
+    else { setTk("bad"); setNote(firstErr || "The AI could not score these chats."); }
+  };
   const spanSpan = SPANS.find((x) => x[0] === span)[1].toLowerCase();
 
   const body = (
     <div className={"wls" + (modal ? " modal" : "")}>
       <div className="wls-h">
         <div><h3>Lead scores</h3><small>Who is most likely to buy, 1–10 — highest first. Click a person to open the chat.</small></div>
-        {!modal && <button className="wls-ai" disabled={busy} onClick={aiAll} title="AI reads each recent chat again and gives a fresh score">{busy ? "Scoring…" : "✨ Score again with AI"}</button>}
+        {!modal && <button className="wls-hb" onClick={() => setHow(true)}>💡 How it's scored</button>}
+        {!modal && <button className="wls-ai" disabled={busy} onClick={aiAll} title="AI reads each recent chat again and gives a fresh score">{busy ? `Scoring ${prog}…` : "✨ Score again with AI"}</button>}
         {modal && <button className="wls-x" onClick={onClose} aria-label="Close"><XI s={16} /></button>}
       </div>
       <div className="wls-bar">
@@ -49,11 +57,15 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
         <label className="wls-q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number" /></label>
       </div>
       <WaToast text={note} kind={tk} ms={6000} onDone={() => setNote("")} />
-      {!modal && <details className="wls-how"><summary>💡 How the 1–10 score is worked out</summary><div>
-        <div><h5>1 · AI reads the whole chat</h5><ul><li>Up to the last 40 messages, mostly the <b>customer's own words</b>.</li><li>Plus facts: how often they wrote, how long ago, and how many of your messages they left unanswered.</li><li>Runs after every AI reply, and when you press <b>Score again with AI</b>.</li></ul></div>
-        <div><h5>2 · One fixed scale</h5><ul><li><b>9–10</b> ready to buy — asked to pay, book or join</li><li><b>7–8</b> asked price / demo / details with a clear need</li><li><b>5–6</b> interested, still asking</li><li><b>3–4</b> only “hi” or one vague question</li><li><b>1–2</b> said no / too costly / wrong number</li><li>−1 if 2+ of your messages unanswered, −1 more if quiet 7+ days</li></ul></div>
-        <div><h5>3 · Without AI (or until it scores)</h5><ul><li>Starts at 1 · <b>+3</b> wrote today, +2 this week, +1 in 2 weeks</li><li><b>+1</b> wrote 2+ times, +1 more at 5+</li><li><b>+3</b> asked price / demo / booking (English, Hinglish, Hindi)</li><li><b>+1</b> shared name or need, +1 email, +1 asked for a person</li><li><b>−3</b> said “not interested / mehnga”</li><li>If you pick Hot / Warm / Cold yourself in the Inbox, your pick stays for at least 24 hours.</li></ul></div>
-      </div></details>}
+      {how && <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && setHow(false)}><div className="wbz-dlg wls-howd">
+        <div className="wls-h"><div><h3>How the 1–10 score is worked out</h3><small>Every chat gets one number. Higher = more likely to buy soon.</small></div><button className="wls-x" onClick={() => setHow(false)} aria-label="Close"><XI s={16} /></button></div>
+        <div className="wls-scale">{[["9–10", "Ready to buy", "asked to pay, book or join", "hot"], ["7–8", "Strong interest", "asked price / demo with a clear need", "hot2"], ["5–6", "Interested", "still asking questions", "warm"], ["3–4", "Low", "only “hi” or one vague question", "cold"], ["1–2", "Not a lead", "said no, too costly, wrong number", "no"]].map(([n, t, d, c]) => <div key={n} className={"wls-sc2 " + c}><b>{n}</b><span>{t}</span><small>{d}</small></div>)}</div>
+        <div className="wls-how3">
+          <div className="a"><i>🤖</i><h5>With AI</h5><p>Reads the last 40 messages — mostly the <b>customer's own words</b> — plus how often they wrote, how long ago, and how many of your messages are unanswered. −1 if 2+ unanswered, −1 if quiet 7+ days.</p></div>
+          <div className="b"><i>📈</i><h5>Without AI</h5><p>Starts at 1. <b>+3</b> wrote today · <b>+1/+1</b> wrote 2+ / 5+ times · <b>+3</b> asked price, demo or booking (English, Hinglish, Hindi) · <b>+1</b> name, need, email, asked for a person · <b>−3</b> “not interested / mehnga”.</p></div>
+          <div className="c"><i>🔄</i><h5>When it updates</h5><p>After every AI reply, when you press <b>Score again with AI</b>, or when you pick Hot / Warm / Cold in the Inbox (your pick stays at least 24 h).</p></div>
+        </div>
+      </div></div>}
       <div className="wls-l">
         {!given && own === null && <p className="wls-empty">Loading…</p>}
         {(given || own) && !shown.length && <div className="wls-empty"><b>{qq ? "Nobody matches that search" : `No chats in the ${spanSpan}`}</b>{!qq && span !== "all" && <button onClick={() => setSpan(span === "24h" ? "7d" : span === "7d" ? "30d" : "all")}>Show {span === "24h" ? "7 days" : span === "7d" ? "30 days" : "all time"} →</button>}</div>}

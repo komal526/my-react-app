@@ -101,8 +101,7 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
       <div className="fu3-body" key={edit ? "edit" : view}>
         {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
         {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
-        {data && !edit && view === "plans" && <ReminderRow me={me} onOpen={() => setView("reminder")} />}
-        {data && !edit && view === "plans" && <Plans data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
+        {data && !edit && view === "plans" && <Plans onReminder={() => setView("reminder")} data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
         {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
         {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
         {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
@@ -125,7 +124,7 @@ function PlanMenu({ p, busy, act }) {
       : <button className="del" disabled={busy} onClick={() => { if (window.confirm(`Delete “${p.name}”? Messages already sent stay in the chats and Activity.`)) act(p, () => wb("fu_del", { id: p.id }), "Plan deleted"); }}><I n="trash" s={14} />Delete</button>}
   </span>}</span>;
 }
-function Plans({ data, me, onNew, onEdit, onTest, reload, flash }) {
+function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
   const [busy, setBusy] = useState("");
   const act = async (p, fn, msg) => { setBusy(p.id); try { await fn(); await reload(); if (msg) flash(msg); } catch (e) { flash("⚠ " + e.message); } setBusy(""); };
   const okSet = fixedSet(data.log), attn = data.log.filter((e) => needsFix(e, okSet)).length;
@@ -133,16 +132,15 @@ function Plans({ data, me, onNew, onEdit, onTest, reload, flash }) {
   const presets = [
     ["🌱", "30-day lead follow-up", "Day 1, 3, 7, 15, 25 & 30", () => { const p = blankPlan(); p.name = "30 Days Customer Follow-up"; p.steps = SUGGEST[30].map(([d, t, x]) => blankStep(d, t, x)); return p; }],
     ["🏷️", "Weekly offer", "Every Monday, 10 AM", () => { const p = blankPlan(); p.name = "Weekly offer"; p.kind = "cal"; p.rep = "weekly"; p.who = "leads"; p.steps = [{ ...blankStep(1, "Weekly offer", "Hi {{name}}, this week's offer is here 🎁 Reply to know more."), type: "tpl" }]; return p; }],
-    ["🔔", "Monthly reminder", "1st & 15th of every month", () => { const p = blankPlan(); p.name = "Monthly reminder"; p.kind = "cal"; p.rep = "monthly"; p.who = "all"; p.steps = [{ ...blankStep(1, "Month start", ""), type: "tpl" }, { ...blankStep(15, "Mid-month", ""), type: "tpl" }]; return p; }],
   ];
   const dayLbl = (p, x, i) => (p.kind === "seq" ? "Day " + x.d : p.rep === "weekly" ? WEEK[x.d] : p.rep === "monthly" ? "Date " + x.d : p.rep === "once" ? nice(x.d).replace(/ \d{4}$/, "") : "#" + (i + 1));
   return (
     <div className="fu3-page">
       {!me.connected && <div className="fus-note warn"><I n="warn" s={16} /><span>WhatsApp isn't connected yet — build and test plans now, turn them on after connecting.</span></div>}
+      <div className="fu3-quick"><ReminderRow me={me} onOpen={onReminder} />{presets.map(([ic, t, s, mk]) => <button key={t} className="fu3-recipe" onClick={() => onNew(mk())}><span>{ic}</span><b>{t}</b><small>{s}</small><i><I n="plus" s={14} /></i></button>)}</div>
       <div className="fu3-strip">
         <div className="fu3-stats">{[["Active plans", tot.on, "bolt", "g"], ["People in plans", tot.in, "users", "b"], ["Messages sent", tot.sent, "send", "v"], ["Need attention", attn, "warn", attn ? "r" : "m"]].map(([l, v, ic, c]) => <div key={l} className={"fu3-stat " + c}><span><I n={ic} s={15} /></span><b><Count n={v} /></b><small>{l}</small></div>)}</div>
       </div>
-      <div className="fu3-quick"><small>Quick start</small>{presets.map(([ic, t, s, mk]) => <button key={t} className="fu3-recipe" onClick={() => onNew(mk())}><span>{ic}</span><b>{t}</b><small>{s}</small><i><I n="plus" s={14} /></i></button>)}</div>
       {!data.plans.length ? <div className="fu3-empty"><div className="fus-bars" aria-hidden="true">{[30, 55, 40, 80, 60, 95, 70].map((h, i) => <i key={i} style={{ "--h": h + "%", animationDelay: i * 0.08 + "s" }} />)}</div><b>No plans yet</b><p>Use a quick start above, or press <b>New plan</b> and choose your own days.</p></div>
         : <div className="fu3-grid">
           {data.plans.map((p, idx) => { const [sl, sc] = ST[p.st] || ST.draft, s = p.sum; return (
@@ -301,7 +299,7 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
 
         <div className="fus-sched">
           <div className="fus-sched-h"><div><h4>Schedule</h4><small>{p.steps.length} message{p.steps.length === 1 ? "" : "s"}{seq && lastDay ? ` · ends Day ${lastDay}` : ""}</small></div>
-            <div className="fus-test"><input value={testP} onChange={(e) => setTestP(e.target.value)} placeholder="Test number e.g. 9198…" /><small>for the <I n="send" s={12} /> buttons</small></div></div>
+            <div className="fus-test"><input value={testP} onChange={(e) => setTestP(e.target.value)} placeholder="Test number e.g. 9198…" /></div></div>
           {!p.steps.length && <div className="fus-empty sm"><b>No messages yet</b><p>{seq ? "Pick a duration above for a suggested schedule, or add your own days." : "Add the dates your message should go out."}</p></div>}
           <ol className="fus-tl">
             {p.steps.map((s, i) => { const t = s.type === "tpl" ? byKey[s.tpl + "|" + s.lang] : null, fbT = byKey[s.fb.tpl + "|" + s.fb.lang], nv = t ? tinfo(t).vars : 0; const prev = s.type === "tpl" ? (t ? fillVars(tplBody(t), Array.from({ length: nv }, (_, k) => (s.vars[k] || (k === 0 ? "{{name}}" : "")).replace(/\{\{name\}\}/g, "Ritu"))) : "") : s.text.replace(/\{\{name\}\}/g, "Ritu").replace(/\{\{full_name\}\}/g, "Ritu Sharma"); return (
@@ -315,7 +313,6 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
                 </div>
                 <div className="fus-step-c">
                   <div className="fus-step-h"><input className="fus-title" value={s.title} onChange={(e) => upS(i, { title: e.target.value })} placeholder={seq ? "e.g. Welcome" : "Message name"} maxLength={60} />
-                    <div className="fus-seg mini"><button className={s.type === "tpl" ? "on" : ""} onClick={() => upS(i, { type: "tpl" })}>Meta template</button><button className={s.type === "text" ? "on" : ""} onClick={() => upS(i, { type: "text" })}>Custom message</button></div>
                     <button className="fus-ib" title="Send this message to the test number now" disabled={!testP || busy === "t" + i} onClick={() => test(i)}><I n="send" s={15} /></button>
                     <button className="fus-ib" title="Duplicate" onClick={() => setP((x) => ({ ...x, steps: [...x.steps.slice(0, i + 1), { ...s, id: sid(), d: seq ? +s.d + 1 : s.d }, ...x.steps.slice(i + 1)] }))}><I n="copy" s={15} /></button>
                     <button className="fus-ib del" title="Delete" onClick={() => setP((x) => ({ ...x, steps: x.steps.filter((_, j) => j !== i) }))}><I n="trash" s={15} /></button></div>
@@ -324,10 +321,12 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
                       {s.type === "tpl" ? <>
                         <TplSelect tpls={tpls} value={s.tpl ? s.tpl + "|" + s.lang : ""} onChange={(k) => { const [n, l] = k.split("|"); upS(i, { tpl: n || "", lang: l || "en", vars: [] }); }} />
                         {nv > 0 && <div className="fus-vars">{Array.from({ length: nv }, (_, k) => <label key={k}><span>{`{{${k + 1}}}`}</span><input value={s.vars[k] ?? (k === 0 ? "{{name}}" : "")} onChange={(e) => { const v = [...s.vars]; v[k] = e.target.value; upS(i, { vars: v }); }} placeholder={k === 0 ? "{{name}}" : "value"} /></label>)}</div>}
+                        <button className="fus-swap" onClick={() => upS(i, { type: "text" })}>✏️ Write my own text instead</button>
                       </> : <>
                         <textarea value={s.text} onChange={(e) => upS(i, { text: e.target.value })} rows={3} placeholder="Hi {{name}}, …" maxLength={4000} />
                         <div className="fus-ins">{[["{{name}}", "First name"], ["{{full_name}}", "Full name"]].map(([v, l]) => <button key={v} onClick={() => upS(i, { text: (s.text || "") + (s.text && !/\s$/.test(s.text) ? " " : "") + v })}>+ {l}</button>)}</div>
-                        <div className="fus-fb"><span><I n="clock" s={13} />If their 24-hour window is closed, send this approved template instead</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="No backup — skip that day" onChange={(k) => { const [n, l] = k.split("|"); upS(i, { fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
+                        <button className="fus-swap" onClick={() => upS(i, { type: "tpl" })}>📋 Use a Meta template instead (reaches everyone)</button>
+                        <div className="fus-fb"><span><I n="clock" s={13} />Own text only reaches people who wrote in the last 24 h. Backup template for the rest:</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="No backup — skip that day" onChange={(k) => { const [n, l] = k.split("|"); upS(i, { fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
                       </>}
                       {warnings[i] && <div className={"fus-w " + (s.type === "tpl" && t && !tinfo(t).ok ? "warn" : s.type === "text" ? "info" : "bad")}><I n="warn" s={13} />{warnings[i]}</div>}
                       {testMsg && testMsg.i === i && <div className={"fus-w " + (testMsg.ok ? "ok" : "bad")}>{testMsg.t}</div>}

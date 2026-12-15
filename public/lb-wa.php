@@ -1231,10 +1231,37 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     wb_map_set($pid, $wid);
     out(array('ok' => true, 'display' => $c['display'], 'vname' => $c['vname'], 'sub_ok' => $c['sub_ok'], 'sub_err' => $serr));
   }
+  /* v251: read name, quality and daily limit from Meta (the dashboard calls this; at most once every 10 minutes unless forced) */
   if ($act === 'wb_refresh') {
-    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier'); if ($err !== '') fail($err);
-    wb_cfg_mut(function (&$x) use ($j) { foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; });
-    out(array('ok' => true));
+    if (empty($c['phone_id'])) fail('WhatsApp is not connected.');
+    if (empty($d['force']) && !empty($c['synced_at']) && time() - (int)$c['synced_at'] < 600) out(array('ok' => true, 'cached' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'synced_at' => (int)$c['synced_at']));
+    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput'); if ($err !== '') fail($err);
+    $c = wb_cfg_mut(function (&$x) use ($j) { foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
+    out(array('ok' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'synced_at' => time()));
+  }
+  /* v251: change the number — every number in this WhatsApp Business account, and switching to one of them */
+  if ($act === 'wb_phones') {
+    if (empty($c['waba_id'])) fail('WhatsApp is not connected.');
+    list(, $j, $err) = wb_api('GET', $c['waba_id'] . '/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type,status'); if ($err !== '') fail($err);
+    $o = array(); foreach (isset($j['data']) ? $j['data'] : array() as $n) $o[] = array('id' => (string)$n['id'], 'num' => isset($n['display_phone_number']) ? $n['display_phone_number'] : '', 'name' => isset($n['verified_name']) ? $n['verified_name'] : '', 'q' => isset($n['quality_rating']) ? $n['quality_rating'] : '', 'cloud' => isset($n['platform_type']) && $n['platform_type'] === 'CLOUD_API', 'on' => (string)$n['id'] === (string)$c['phone_id']);
+    out(array('ok' => true, 'phones' => $o));
+  }
+  if ($act === 'wb_phone_pick') {
+    if (!$IS_ADMIN) fail('Only the admin can change the number.');
+    $id = preg_replace('/\D/', '', (string)(isset($d['id']) ? $d['id'] : '')); if ($id === '' || empty($c['waba_id'])) fail('Pick a number.');
+    list(, $j, $err) = wb_api('GET', $c['waba_id'] . '/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type'); if ($err !== '') fail($err);
+    $ph = null; foreach (isset($j['data']) ? $j['data'] : array() as $n) if ((string)$n['id'] === $id) $ph = $n; if (!$ph) fail('That number is not in your WhatsApp account.');
+    if (!isset($ph['platform_type']) || $ph['platform_type'] !== 'CLOUD_API') { $pin = isset($c['pin']) ? ai_dec($c['pin'], $DATA) : ''; if ($pin === '') $pin = (string)random_int(100000, 999999); list(, , $rerr) = wb_api('POST', $id . '/register', array('messaging_product' => 'whatsapp', 'pin' => $pin)); if ($rerr !== '') fail('Meta did not switch the number on: ' . $rerr); }
+    $c = wb_cfg_mut(function (&$x) use ($ph, $id) { $x['phone_id'] = $id; $x['display'] = isset($ph['display_phone_number']) ? $ph['display_phone_number'] : ''; $x['vname'] = isset($ph['verified_name']) ? $ph['verified_name'] : ''; $x['quality'] = isset($ph['quality_rating']) ? $ph['quality_rating'] : ''; $x['limit'] = isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : ''; $x['synced_at'] = time(); return $x; });
+    wb_map_set($id, $c['waba_id']);
+    out(array('ok' => true, 'display' => $c['display']));
+  }
+  /* v251: the customer sees "typing…" while someone on your team types a reply (Meta shows it for up to 25 s or until we send) */
+  if ($act === 'wb_typing') {
+    $p = wb_phone(isset($d['p']) ? $d['p'] : '', ''); $mid = '';
+    foreach (array_reverse(array_slice(wb_msgs($p), -30)) as $m) if ($m['d'] === 'in' && !empty($m['w'])) { $mid = $m['w']; if (isset($m['ts']) && wb_ms() - $m['ts'] > 23.5 * 3600e3) $mid = ''; break; }
+    if ($mid !== '' && !empty($c['phone_id'])) wb_api('POST', $c['phone_id'] . '/messages', array('messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $mid, 'typing_indicator' => array('type' => 'text')));
+    out(array('ok' => true, 'sent' => $mid !== ''));
   }
   if ($act === 'wb_cc') { if (!$IS_ADMIN) fail('Only the admin can change this.'); $v = preg_replace('/\D/', '', (string)(isset($d['cc']) ? $d['cc'] : '')); if ($v === '' || strlen($v) > 4) fail('Country code: 1 to 4 digits, e.g. 91'); wb_cfg_mut(function (&$x) use ($v) { $x['cc'] = $v; }); out(array('ok' => true)); }
   if ($act === 'wb_team') {
