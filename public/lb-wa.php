@@ -201,7 +201,7 @@ function wb_ai_system($ai, $cname) {
   $goal = "\n\nRULES: Ask at most ONE question per reply. Don't push a demo in the very first reply — first understand what they need (2-3 messages).";
   if (!empty($ai['demo'])) $goal .= " When they are interested, share this booking / demo link: " . $ai['demo'];
   if (!empty($ai['collect'])) $goal .= "\nCOLLECT DETAILS: naturally, one at a time, learn the customer's name, what they need, and their email. As soon as you know at least their name and need, add ONE extra line at the very end of that reply, exactly: [[LEAD]]{\"name\":\"…\",\"email\":\"…\",\"need\":\"…\"} (empty string if unknown). Never mention this line, never show JSON otherwise.";
-  if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]N — a reason in 3-8 words, where N is a number from 1 to 10 for how likely they are to buy. 8-10 = hot (wants to buy / asked price, demo, booking or payment / ready now); 4-7 = warm (interested, asking questions, not decided); 1-3 = cold (just browsing, not interested, wrong number or no need). Never mention this line.";
+  if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]N — a reason in 3-8 words, where N is a number from 1 to 10 for how likely they are to buy. Judge the WHOLE chat, mostly the customer's own words: 9-10 = ready now (asked for payment / booking / to join, gave a date); 7-8 = strong interest (asked price, demo or details AND has a clear need); 5-6 = interested, still asking questions; 3-4 = only a greeting or one vague question; 1-2 = not interested, said no / too costly, wrong number, spam. Score lower if they stopped replying to our last messages. Never mention this line.";
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji."
     . "\nWRITE LIKE A REAL PERSON FROM THE TEAM typing on WhatsApp: natural, friendly and professional. Mirror the customer's language and style (Hindi, Hinglish or English) and their length. Use their name now and then, not in every message. No robotic phrases (\"I understand your concern\", \"As an AI\", \"I hope this helps\", \"Certainly!\"), no long lists, no over-apologising, no repeating what they said. Answer the actual question first, then one helpful next step. If someone sincerely asks whether they are talking to a bot, be honest that you are the business's assistant and offer a team member."
@@ -220,9 +220,11 @@ function wb_key_prov($k) { $k = trim((string)$k); if (strpos($k, 'AIza') === 0) 
 function wb_ai_reply($c, $ai, $history, $cname) {
   global $DATA;
   $sys = wb_ai_system($ai, $cname);
-  $msgs = array(); foreach ($history as $h) { $r = $h[0] === 'in' ? 'user' : 'assistant'; if ($msgs && $msgs[count($msgs) - 1]['role'] === $r) $msgs[count($msgs) - 1]['content'] .= "\n" . $h[1]; else $msgs[] = array('role' => $r, 'content' => $h[1]); }
+  $msgs = array(); foreach ($history as $h) { $h[1] = trim((string)mb_convert_encoding((string)$h[1], 'UTF-8', 'UTF-8')); if ($h[1] === '') continue; $r = $h[0] === 'in' ? 'user' : 'assistant'; if ($msgs && $msgs[count($msgs) - 1]['role'] === $r) $msgs[count($msgs) - 1]['content'] .= "\n" . $h[1]; else $msgs[] = array('role' => $r, 'content' => $h[1]); }
   while ($msgs && $msgs[0]['role'] !== 'user') array_shift($msgs);
   if (!$msgs) return '';
+  /* v248: the chat ends with OUR message (e.g. "AI reply" pressed after we wrote) → ask for the next message, so every AI accepts it */
+  if ($msgs[count($msgs) - 1]['role'] === 'assistant') $msgs[] = array('role' => 'user', 'content' => '[Note from our team, not the customer: write our next WhatsApp message to this customer, following up on the chat above.]');
   if (getenv('LB_WA_AI_URL')) {   /* testing only: an OpenAI-style mock */
     $ch = curl_init(getenv('LB_WA_AI_URL')); curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => array('Content-Type: application/json'), CURLOPT_POSTFIELDS => json_encode(array('messages' => array_merge(array(array('role' => 'system', 'content' => $sys)), $msgs)))));
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch); return isset($j['choices'][0]['message']['content']) ? trim($j['choices'][0]['message']['content']) : '';
@@ -233,10 +235,14 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }   /* v231: the owner's / admin's connected AI (e.g. Gemini) */
   if ($k === '' || !isset($mods[$prov])) return '';
   /* v244: WhatsApp replies must be quick → Gemini Flash answers without "thinking" first (falls back if the model doesn't allow it) */
-  $GLOBALS['LB_FAST'] = $prov === 'gemini';
-  try { $r = ai_run($prov, $k, $model, $sys, $msgs, 600); }
-  catch (Exception $e) { if (!empty($GLOBALS['LB_FAST']) && stripos($e->getMessage(), 'think') !== false) { $GLOBALS['LB_FAST'] = false; $r = ai_run($prov, $k, $model, $sys, $msgs, 600); } else { $GLOBALS['LB_FAST'] = false; throw $e; } }
-  $GLOBALS['LB_FAST'] = false;
+  /* v248: if the quick mode is refused (some Gemini models answer "invalid argument" to it), ask again the normal way — the person never sees that error */
+  $r = null;
+  if ($prov === 'gemini') {
+    $soft0 = !empty($GLOBALS['LB_SOFT']); $GLOBALS['LB_SOFT'] = true; $GLOBALS['LB_FAST'] = true;
+    try { $r = ai_run($prov, $k, $model, $sys, $msgs, 600); } catch (Exception $e) { $r = null; }
+    $GLOBALS['LB_SOFT'] = $soft0; $GLOBALS['LB_FAST'] = false;
+  }
+  if ($r === null) $r = ai_run($prov, $k, $model, $sys, $msgs, 600);
   return trim((string)$r);
 }
 /* v214: the AI adds a hidden [[LEAD]]{…} line when it has learned the customer's details → saved on the chat, removed from the message */
@@ -264,18 +270,34 @@ function wb_ai_score(&$reply) {
 /* v244: lead score 1-10 → 1-3 cold, 4-7 warm, 8-10 hot */
 function wb_n2t($n) { $n = (int)$n; return $n >= 8 ? 'hot' : ($n >= 4 ? 'warm' : 'cold'); }
 /* the score from activity (used until the AI or your team scores the chat) — the same rule runs in the browser */
+/* v248: what a customer's message means for buying — 'buy' (price, demo, booking, payment …), 'no' (not interested, too costly …) or '' */
+function wb_intent($t) {
+  $t = mb_strtolower((string)$t); if (trim($t) === '') return '';
+  if (preg_match('/not interested|no thanks|no thank you|don\'?t (message|text|call|send)|stop sending|too (costly|expensive)|very expensive|already (bought|purchased|have one|done)|nahi chahiye|nahin chahiye|nhi chahiye|mat bhejo|interest nahi|mehnga|नहीं चाहिए|मत भेजो|महंगा|रुचि नहीं/u', $t)) return 'no';
+  if (preg_match('/\b(price|pricing|prices|cost|costs|rate|rates|fee|fees|charges?|demo|buy|purchase|book|booking|order|register|registration|enrol+|enroll|join|payment|pay|upi|invoice|quotation|quote|discount|offer|package|how much|interested|details|brochure|call me|send link|seats?)\b|kitna|kitne|kitni|kab se|chahiye|lena hai|lena h|le lunga|le lungi|batao|bataiye|bhejo|कितना|कितने|कितनी|कीमत|दाम|फीस|चाहिए|बुक|खरीद|लेना है|जानकारी|डिटेल/u', $t)) return 'buy';
+  return '';
+}
+/* the score from what the customer did (used until the AI or your team scores the chat) — the same rule runs in the browser (waKit.js)
+   1 to start · +3 wrote today / +2 this week / +1 this fortnight · +1 wrote 2+ times, +1 wrote 5+ times ·
+   +3 asked about price / demo / booking in the last 7 days · +1 shared name or need, +1 shared email · +1 asked for a person ·
+   −3 said "not interested / too costly" (newer than any buying question) · result kept between 1 and 10 */
 function wb_score_rule($c, $now = null) {
   if ($now === null) $now = wb_ms(); $D = 864e5;
   if ($c['opt'] === 'out') return array(1, 'Opted out (sent STOP)');
   if (!empty($c['done'])) return array(10, 'Converted — marked Done');
   if (!$c['lastIn']) return array(1, 'Never wrote to you');
-  $n = 2; $why = array(); $age = $now - $c['lastIn'];
-  if ($age < $D) { $n += 3; $why[] = 'wrote today'; } elseif ($age < 3 * $D) { $n += 2; $why[] = 'wrote this week'; } elseif ($age < 7 * $D) $n += 1;
-  if ((int)$c['cnt'] >= 3) $n++; if ((int)$c['cnt'] >= 8) { $n++; $why[] = 'long chat'; }
-  if (preg_match('/price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i', (string)$c['last'])) { $n += 2; $why[] = 'asked about buying'; }
+  $n = 1; $why = array(); $age = $now - $c['lastIn'];
+  if ($age < $D) { $n += 3; $why[] = 'wrote today'; } elseif ($age < 3 * $D) { $n += 2; $why[] = 'wrote this week'; } elseif ($age < 14 * $D) $n += 1; else $why[] = 'quiet for ' . floor($age / $D) . ' days';
+  $inN = isset($c['inN']) ? (int)$c['inN'] : (int)ceil(((int)$c['cnt']) / 2);
+  if ($inN >= 2) $n++; if ($inN >= 5) { $n++; $why[] = 'many messages'; }
+  $intT = isset($c['intT']) ? (int)$c['intT'] : 0; $negT = isset($c['negT']) ? (int)$c['negT'] : 0;
+  if (!$intT && (isset($c['dir']) ? $c['dir'] : '') === 'in' && wb_intent((string)$c['last']) === 'buy') $intT = (int)$c['lastIn'];   /* older chats */
+  if (!$negT && (isset($c['dir']) ? $c['dir'] : '') === 'in' && wb_intent((string)$c['last']) === 'no') $negT = (int)$c['lastIn'];
+  if ($negT && $negT >= $intT && $now - $negT < 14 * $D) { $n -= 3; $why[] = 'said not interested'; }
+  elseif ($intT && $now - $intT < 7 * $D) { $n += 3; $why[] = 'asked about price / buying'; }
   if (!empty($c['lead']['name']) || !empty($c['lead']['need'])) { $n++; $why[] = 'shared details'; }
   if (!empty($c['lead']['email'])) $n++;
-  if (!empty($c['hand'])) $n++;
+  if (!empty($c['hand'])) { $n++; $why[] = 'asked for a person'; }
   $n = max(1, min(10, $n));
   return array($n, $why ? ucfirst(implode(', ', $why)) : 'From activity');
 }
@@ -310,7 +332,7 @@ function wb_score_chat($c, $p, $cname) {
   $ai = wb_ai_cfg($c);
   $ai['prompt'] = "You are a sales manager for {{business_name}}. Read the WhatsApp chat between our team (assistant) and a customer (user) and judge how likely the customer is to buy.";
   $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
-  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]N — a reason in 3-8 words. N = 1 to 10 (8-10 hot: ready to buy; 4-7 warm: interested; 1-3 cold: not interested).");
+  $hist[] = array('in', "[Instruction from the manager, not the customer] Reply with ONE line only, exactly: [[SCORE]]N — a reason in 3-8 words. N = 1 to 10 judged mostly on the customer's own words: 9-10 ready now (asked for payment / booking / to join); 7-8 strong interest (asked price, demo or details with a clear need); 5-6 interested, still asking; 3-4 only a greeting or one vague question; 1-2 not interested, said no / too costly, wrong number. Score lower if they stopped replying.");
   $r = wb_ai_reply($c, $ai, $hist, $cname); $sc = wb_ai_score($r);
   return $sc ? $sc : array('', '');
 }
@@ -451,7 +473,8 @@ function wb_import($p, $v, $dir, $by) {
   wb_wid_put($w, array($p, '', -1, time()));
   $m = wb_parse($v, $dir); if ($dir === 'out') { $m['by'] = $by; $m['st'] = 'sent'; if (isset($v['history_context']['status'])) { $hs = strtolower($v['history_context']['status']); if (in_array($hs, array('delivered', 'read', 'sent'), true)) $m['st'] = $hs; } }
   wb_add_msg($p, $m);
-  wb_conv($p, function (&$cv) use ($m, $dir) { if ($m['ts'] >= $cv['t']) { $cv['t'] = $m['ts']; $cv['last'] = wb_preview($m); $cv['dir'] = $dir; } $cv['cnt']++; if ($dir === 'in' && $m['ts'] > $cv['lastIn']) $cv['lastIn'] = $m['ts']; if ($cv['ai'] === null) $cv['ai'] = false; });
+  wb_conv($p, function (&$cv) use ($m, $dir) { if ($m['ts'] >= $cv['t']) { $cv['t'] = $m['ts']; $cv['last'] = wb_preview($m); $cv['dir'] = $dir; } $cv['cnt']++; if ($dir === 'in' && $m['ts'] > $cv['lastIn']) $cv['lastIn'] = $m['ts']; if ($cv['ai'] === null) $cv['ai'] = false;
+    if ($dir === 'in') { $cv['inN'] = (isset($cv['inN']) ? (int)$cv['inN'] : 0) + 1; $sig = wb_intent(isset($m['tx']) ? $m['tx'] : ''); if ($sig === 'buy' && $m['ts'] > (isset($cv['intT']) ? $cv['intT'] : 0)) $cv['intT'] = $m['ts']; elseif ($sig === 'no' && $m['ts'] > (isset($cv['negT']) ? $cv['negT'] : 0)) $cv['negT'] = $m['ts']; } });
   return true;
 }
 function wb_in_msg($v, $names) {
@@ -470,6 +493,8 @@ function wb_in_msg($v, $names) {
     if ($name !== '' && ($cv['n'] === '' || !empty($cv['nAuto']))) { $cv['n'] = $name; $cv['nAuto'] = true; }
     $isNew = $cv['cnt'] === 0;
     $cv['t'] = $m['ts']; $cv['lastIn'] = wb_ms(); $cv['last'] = wb_preview($m); $cv['dir'] = 'in'; $cv['un']++; $cv['cnt']++;
+    /* v248: remember what the CUSTOMER said (not us) — used by the lead score */
+    $cv['inN'] = (isset($cv['inN']) ? (int)$cv['inN'] : 0) + 1; $sig = wb_intent(isset($m['tx']) ? $m['tx'] : ''); if ($sig === 'buy') $cv['intT'] = wb_ms(); elseif ($sig === 'no') $cv['negT'] = wb_ms();
     /* v219 follow-ups: the days count again from this message (a reply stops the reminders until they go quiet again) */
     $dp = wb_drip_cfg($c); if (!empty($dp['on']) && $dp['who'] !== 'manual' && (empty($cv['fu']) || $cv['fu']['x'] !== 'stopped')) $cv['fu'] = array('a' => wb_ms(), 'i' => 0, 'x' => '', 'n' => isset($cv['fu']['n']) ? (int)$cv['fu']['n'] : 0);
     elseif (!empty($cv['fu']) && $cv['fu']['x'] !== 'stopped') { $cv['fu']['a'] = wb_ms(); $cv['fu']['i'] = 0; $cv['fu']['x'] = ''; }
@@ -1610,7 +1635,9 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $optout = 0; foreach ($convs as $cv) if ($cv['opt'] === 'out') $optout++;
     $aud = array('n' => count($list), 'out' => $optout, 'who' => $pl['who'], 'list' => array());
     foreach (array_slice($list, 0, 8) as $cv) { $sco = wb_score_of($cv, $now); $aud['list'][] = array('p' => $cv['p'], 'n' => $cv['n'], 'sc' => $sco[0], 'open' => $cv['lastIn'] > $now - 864e5); }
-    if (!$list) $warn[] = $pl['who'] === 'new' ? 'Nobody is in it yet — people who message you AFTER you turn it on join by themselves.' : 'No chat matches “' . $pl['who'] . '” right now — nobody would get it today.';
+    /* v248: "new chats" plans start empty on purpose — no warning for that (people join when they write to you) */
+    if (!$list && $pl['who'] !== 'new') $warn[] = 'No chat matches “' . $pl['who'] . '” right now — nobody would get it today.';
+    elseif (!$list) $good[] = 'Everyone who messages you from now on joins this plan by themselves.';
     else $good[] = count($list) . ' ' . (count($list) === 1 ? 'person matches' : 'people match') . ' the audience right now' . ($optout ? ' (' . $optout . ' who sent STOP are left out)' : '') . '.';
     /* what each message becomes for one person */
     /* v245: the message text for the phone preview */

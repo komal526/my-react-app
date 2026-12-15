@@ -869,7 +869,7 @@ function ai_dec($blob, $DATA) { $b = base64_decode((string)$blob); if (strlen($b
 function ai_models() { return array('claude' => 'claude-sonnet-5-5', 'openai' => 'gpt-4o', 'gemini' => 'gemini-flash-latest', 'deepseek' => 'deepseek-chat'); }
 function ai_post_raw($url, $headers, $body) {
   $ch = curl_init($url);
-  curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => array_merge(array('Content-Type: application/json'), $headers), CURLOPT_POSTFIELDS => json_encode($body)));
+  curl_setopt_array($ch, array(CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => array_merge(array('Content-Type: application/json'), $headers), CURLOPT_POSTFIELDS => json_encode($body, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE)));   /* v248: a half-cut Hindi letter no longer breaks the whole request ("invalid argument") */
   $r = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
   if ($r === false) return array(0, array(), 'Could not reach the AI service: ' . $err);
   $j = json_decode($r, true); if (!is_array($j)) $j = array();

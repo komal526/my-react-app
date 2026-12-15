@@ -1,5 +1,6 @@
 // v210 — WhatsApp templates: create, edit, duplicate, delete, submit to Meta, see Approved / Pending / Rejected (+ why)
 import { useMemo, useRef, useState } from "react";
+import { XI } from "./waIcons.jsx";
 import { WaPhone } from "./WaPhone.jsx";
 import { wb, tplBody, tplPart, varCount, fillVars, REASONS, STATUS_PILL, LANGS, langName, fileB64, fmtPhone } from "./waKit.js";
 
@@ -67,7 +68,7 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
         <button className="wbz-btn ghost" disabled={busy === "sync" || !me.connected} onClick={sync}>{busy === "sync" ? "Syncing…" : "⟳ Sync from Meta"}</button>
         <button className="wbz-btn" onClick={() => setEdit(blank())}>＋ New template</button>
       </div>
-      {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}
+      {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}><XI /></button></div>}
       {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> to submit templates to Meta. You can still write drafts now. <button onClick={() => go("connect")}>Connect →</button></div>}
       <div className="wbt-grid">
         {tplsLoaded && tpls.length > 0 && f === "all" && !q.trim() && <button className="wbt-newc" onClick={() => setEdit(blank())}><i>＋</i><b>New template</b><small>Welcome offers, reminders, follow-ups — Meta approves them in minutes</small></button>}
@@ -140,7 +141,7 @@ function Builder({ me, init, onClose, onSaved }) {
               <input value={b.text} maxLength={25} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, text: e.target.value }; up({ buttons: bs }); }} placeholder="Button text" />
               {b.type === "URL" && <input value={b.url} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, url: e.target.value }; up({ buttons: bs }); }} placeholder="https://crecapo.tech/register  (add {{1}} at the end for a personal link)" />}
               {b.type === "PHONE_NUMBER" && <input value={b.phone} onChange={(e) => { const bs = [...t.buttons]; bs[i] = { ...b, phone: e.target.value }; up({ buttons: bs }); }} placeholder="+91 98765 43210" />}
-              <button type="button" className="wbt-x" onClick={() => up({ buttons: t.buttons.filter((_, j) => j !== i) })}>×</button>
+              <button type="button" className="wbt-x" onClick={() => up({ buttons: t.buttons.filter((_, j) => j !== i) })}><XI /></button>
             </div>)}
             <div className="wbt-badd"><button type="button" onClick={() => btnAdd("QUICK_REPLY")}>＋ Quick reply</button><button type="button" onClick={() => btnAdd("URL")}>＋ Website link</button><button type="button" onClick={() => btnAdd("PHONE_NUMBER")}>＋ Call button</button></div>
           </div>

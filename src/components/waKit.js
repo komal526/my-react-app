@@ -95,21 +95,33 @@ export function qrMatrix(text) {
 export function qrSvgPath(text) { const M = qrMatrix(text); let d = ""; M.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x + 4} ${y + 4}h1v1h-1z`; })); return { d, n: M.length + 8 }; }
 
 /* ===== v244: lead score 1–10 (1-3 cold · 4-7 warm · 8-10 hot) — the same rule runs on the server ===== */
-const INTENT = /price|pricing|cost|rate|fee|demo|buy|book|interested|join|register|enrol|payment|pay|kitna|kab|chahiye|details|call me|link|plan|offer|discount/i;
+/* v248: what a CUSTOMER message means for buying (the server uses the same words) */
+const NO_RE = /not interested|no thanks|no thank you|don'?t (message|text|call|send)|stop sending|too (costly|expensive)|very expensive|already (bought|purchased|have one|done)|nahi chahiye|nahin chahiye|nhi chahiye|mat bhejo|interest nahi|mehnga|नहीं चाहिए|मत भेजो|महंगा|रुचि नहीं/i;
+const BUY_RE = /\b(price|pricing|prices|cost|costs|rate|rates|fee|fees|charges?|demo|buy|purchase|book|booking|order|register|registration|enrol+|enroll|join|payment|pay|upi|invoice|quotation|quote|discount|offer|package|how much|interested|details|brochure|call me|send link|seats?)\b|kitna|kitne|kitni|kab se|chahiye|lena hai|lena h|le lunga|le lungi|batao|bataiye|bhejo|कितना|कितने|कितनी|कीमत|दाम|फीस|चाहिए|बुक|खरीद|लेना है|जानकारी|डिटेल/i;
+export const intentOf = (t) => { const x = String(t || "").toLowerCase(); if (!x.trim()) return ""; return NO_RE.test(x) ? "no" : BUY_RE.test(x) ? "buy" : ""; };
 export const n2t = (n) => (n >= 8 ? "hot" : n >= 4 ? "warm" : n >= 1 ? "cold" : "");
+/* lead score 1–10 (1-3 cold · 4-7 warm · 8-10 hot). An AI / team score from the last 14 days wins; otherwise this rule:
+   1 to start · +3 wrote today / +2 this week / +1 in the last 2 weeks · +1 wrote 2+ times, +1 wrote 5+ times ·
+   +3 asked about price / demo / booking (last 7 days) · +1 shared name or need, +1 email · +1 asked for a person ·
+   −3 said "not interested / too costly" (newer than any buying question) */
 export const scoreOf = (c, now = Date.now()) => {
   if (!c) return { n: 0, t: "", why: "", by: "" };
   if (c.opt === "out") return { n: 1, t: "cold", why: "Opted out (sent STOP)", by: "rule" };
   if (c.tempT && c.tempT * 1000 > now - 14 * 864e5 && (c.sc || c.temp)) { const n = c.sc || { hot: 9, warm: 5, cold: 2 }[c.temp] || 0; return { n, t: n2t(n), why: c.tempWhy || "", by: c.tempBy || "ai" }; }
   if (c.done) return { n: 10, t: "hot", why: "Converted — marked Done", by: "rule" };
   if (!c.lastIn) return c.cnt ? { n: 1, t: "cold", why: "Never wrote to you", by: "rule" } : { n: 0, t: "", why: "No messages yet", by: "rule" };
-  let n = 2; const why = []; const age = now - c.lastIn;
-  if (age < 864e5) { n += 3; why.push("wrote today"); } else if (age < 3 * 864e5) { n += 2; why.push("wrote this week"); } else if (age < 7 * 864e5) n += 1;
-  if (c.cnt >= 3) n++; if (c.cnt >= 8) { n++; why.push("long chat"); }
-  if (INTENT.test(c.last || "")) { n += 2; why.push("asked about buying"); }
+  const D = 864e5; let n = 1; const why = []; const age = now - c.lastIn;
+  if (age < D) { n += 3; why.push("wrote today"); } else if (age < 3 * D) { n += 2; why.push("wrote this week"); } else if (age < 14 * D) n += 1; else why.push("quiet for " + Math.floor(age / D) + " days");
+  const inN = c.inN != null ? +c.inN : Math.ceil((+c.cnt || 0) / 2);
+  if (inN >= 2) n++; if (inN >= 5) { n++; why.push("many messages"); }
+  let intT = +c.intT || 0, negT = +c.negT || 0;
+  if (!intT && c.dir === "in" && intentOf(c.last) === "buy") intT = +c.lastIn;
+  if (!negT && c.dir === "in" && intentOf(c.last) === "no") negT = +c.lastIn;
+  if (negT && negT >= intT && now - negT < 14 * D) { n -= 3; why.push("said not interested"); }
+  else if (intT && now - intT < 7 * D) { n += 3; why.push("asked about price / buying"); }
   if (c.lead && (c.lead.name || c.lead.need)) { n++; why.push("shared details"); }
   if (c.lead && c.lead.email) n++;
-  if (c.hand) n++;
+  if (c.hand) { n++; why.push("asked for a person"); }
   n = Math.max(1, Math.min(10, n));
   return { n, t: n2t(n), why: why.length ? why.join(", ").replace(/^./, (x) => x.toUpperCase()) : "From activity", by: "rule" };
 };

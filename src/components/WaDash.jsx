@@ -1,8 +1,8 @@
 // v213 — WhatsApp dashboard (crecapo.tech/whatsapp): account + scan QR, 4 rings, shortcuts, AI chat buddy, lead follow-up funnel.
 // Fits one screen — nothing scrolls.
 import { useEffect, useMemo, useState } from "react";
-import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt, openLeadScores } from "./waKit.js";
-import RedRobot from "./Robot.jsx";   /* v222: the same (red) AI robot as the dashboard, small and animated */
+import { wb, qrSvgPath, QUALITY, LIMITS, k as kfmt } from "./waKit.js";
+import { BotFace } from "./waIcons.jsx";   /* v248: a clean green face instead of the red robot */
 
 const LIMIT_TXT = { TIER_50: ["50", "24 hours"], TIER_250: ["250", "24 hours"], TIER_1K: ["1K", "24 hours"], TIER_10K: ["10K", "24 hours"], TIER_100K: ["100K", "24 hours"], TIER_UNLIMITED: ["Unlimited", ""] };
 const I = ({ n, s = 20 }) => {
@@ -139,14 +139,14 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
       {/* ---- row 3: AI chat buddy + funnel ---- */}
       <div className="wbd-buddy">
-        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} leads scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span><button className="wbd-lsbtn" onClick={() => openLeadScores(go)} title="Every chat ranked by lead score (1–10)">Lead scores →</button></div>
+        <div className="wbd-h"><span className="wbd-hi"><I n="bot" s={18} /></span><div><b>AI Chat Buddy</b><small>{total.toLocaleString("en-IN")} leads scored by AI on intent and engagement</small></div><span className="wbd-chip">{x.ai || 0} chats handled ✓</span><button className="wbd-lsbtn" onClick={() => go("scores")} title="Every chat ranked by lead score (1–10)">Lead scores →</button></div>
         <div className="wbd-bb">
           <div className="wbd-bot">
             <svg className="wbd-bot-ring" viewBox="0 0 140 140">
               <circle cx="70" cy="70" r="63" fill="none" stroke="#f1ede4" strokeWidth="9" />
               {(() => { const C = 2 * Math.PI * 63; let at = 0; return [["hot", "#e5532b"], ["warm", "#e8a317"], ["cold", "#3b82f6"]].map(([key, col]) => { const f = (x[key] || 0) / hw, len = Math.max(0, C * f - (f > 0 && f < 1 ? 8 : 0)); const el = f > 0 ? <circle key={key} cx="70" cy="70" r="63" fill="none" stroke={col} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${len} ${C}`} strokeDashoffset={-C * at} transform="rotate(-90 70 70)" /> : null; at += f; return el; }); })()}
             </svg>
-            <span className="wbd-rb"><RedRobot mood="happy" /></span>
+            <span className="wbd-rb"><BotFace s={92} /></span>
           </div>
           <div className="wbd-heat">
             {[["Hot · 8–10", "hot", "flame", "#e5532b", "Lead score 8–10: ready to buy (asked price, demo, booking)"], ["Warm · 4–7", "warm", "sun", "#e8a317", "Lead score 4–7: interested, still deciding"], ["Cold · 1–3", "cold", "snow", "#3b82f6", "Lead score 1–3: quiet or not interested"]].map(([l, key, ic, col, tip]) => (

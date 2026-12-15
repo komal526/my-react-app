@@ -1,6 +1,7 @@
 // v210 — WhatsApp campaigns: approved template + contacts from Crecapo (leads, WhatsApp chats, pasted list),
 // personalised variables, send now or schedule, pause / resume / cancel, and live Sent · Delivered · Read · Failed · Replies.
 import { useEffect, useMemo, useState } from "react";
+import { XI } from "./waIcons.jsx";
 import { wb, varCount, langName, fmtPhone, k, errHuman, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
 import { loadPipes } from "../lib.js";
 import { WaBubble, toForm, TrashI } from "./WaTemplates.jsx";
@@ -35,7 +36,7 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
         <div className="wbc-sum">{[["Campaigns", (camps || []).length, "b", "M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6"], ["Sent", tot.s, "g", "M4 12 20 4l-6 16-3-7z"], ["Delivered", tot.d, "p", "m3 13 4 4L17 7M11 15l2 2 8-10"], ["Read", tot.r, "m", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"], ["Replies", tot.p, "o", "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"], ["Failed", tot.f, "r", "M12 8v5M12 16h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"]].map(([l, v, c, d], i) => <div key={l} className={"wbc-s " + c} style={{ "--i": i }}><i><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg></i><span><small>{l}</small><b>{k(v)}</b></span></div>)}</div>
         <button className="wbz-btn" onClick={() => setEdit({})}>＋ New campaign</button>
       </div>
-      {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}>×</button></div>}
+      {msg && <div className="wbz-note">{msg}<button onClick={() => setMsg("")}><XI /></button></div>}
       {!me.connected && <div className="wbi-warn"><b>Connect WhatsApp</b> before sending campaigns. <button onClick={() => go("connect")}>Connect →</button></div>}
       <div className="wbc-list">
         {camps && <button className={"wbc-newc" + (camps.length ? "" : " big")} onClick={() => setEdit({})}>
@@ -203,7 +204,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
             {src === "paste" && <div className="wbc-pick"><textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"name,phone,city\nPriya Sharma,9876543210,Shimla\nRahul,+91 98765 11111,Mandi\n\n…or just one number per line"} />
               <div className="wbc-pick-bar"><label className="wbz-btn ghost sm">⬆ Upload CSV<input type="file" hidden accept=".csv,.txt" onChange={(e) => csvFile(e.target.files[0])} /></label><button onClick={parsePaste} disabled={!paste.trim()}>＋ Add these contacts</button></div></div>}
             {src === "picked" && <div className="wbc-pick"><div className="wbc-pick-bar"><span className="wbz-sub">{c.recips.length} contacts</span>{c.recips.length > 0 && <button onClick={() => up({ recips: [] })}>Clear all</button>}</div>
-              <div className="wbc-plist">{c.recips.slice(0, 500).map((r) => <label key={r.p}><b>{r.n || "—"}</b><span>{r.p}</span><button className="wbt-x" onClick={() => remove(r.p)}>×</button></label>)}</div></div>}
+              <div className="wbc-plist">{c.recips.slice(0, 500).map((r) => <label key={r.p}><b>{r.n || "—"}</b><span>{r.p}</span><button className="wbt-x" onClick={() => remove(r.p)}><XI /></button></label>)}</div></div>}
           </div>
           <div className="wbc-st"><h4><i>✓</i>When</h4>
             <div className="wbt-seg">{[["now", "Send now"], ["schedule", "Schedule"]].map(([m, l]) => <button key={m} className={c.mode === m ? "on" : ""} onClick={() => up({ mode: m, at: m === "schedule" && !c.at ? Math.floor(Date.now() / 1000) + 3600 : c.at })}>{l}</button>)}</div>

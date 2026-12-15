@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EmojiPicker, AttachMenu, QuickReplies, ACCEPT } from "./waPick.jsx";
 import { scoreOf, n2t, errHuman, openLeadScores, TEMP_L, wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
 import { TplSend } from "./WaTemplates.jsx";
+import LeadScores from "./WaScores.jsx";
+import { XI, ChartI, BotFace } from "./waIcons.jsx";
 
 const FILTERS = [["all", "All"], ["unread", "Unread"], ["hot", "🔥 Hot"], ["warm", "🌤 Warm"], ["cold", "❄️ Cold"], ["human", "Needs a person"], ["ai", "AI replying"], ["star", "Starred"], ["out", "Opted out"]];
 /* v219: Hot / Warm / Cold — the AI's score, or the same activity rule the dashboard uses */
@@ -114,11 +116,11 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
   const [rank, setRank] = useState(false);
   return (
     <div className="wbi" onPointerDown={ripple}>
-      {rank && <LeadRank convs={convs} onClose={() => setRank(false)} onOpen={(p) => { setOpen(p); setRank(false); }} onAll={() => openLeadScores(go)} />}
+      {rank && <LeadScores modal convs={convs} go={go} onClose={() => setRank(false)} onOpen={(p) => { setOpen(p); setRank(false); }} />}
       <div className={"wbi-grid" + (open ? " has-open" : "") + (info && cur ? "" : " no-info")}>
         {/* ---- chat list ---- */}
         <aside className="wbi-list">
-          <div className="wbi-search"><label className="wbi-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" /></label>{(() => { const hot = Object.values(convs).filter((c) => c.cnt > 0 && c.opt !== "out" && scoreOf(c).t === "hot").length; return <button className="wbi-lsic" onClick={() => setRank(true)} title={"Lead scores — every chat ranked 1–10" + (hot ? ` · ${hot} hot` : "")} aria-label="Lead scores"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M5 20V12M12 20V5M19 20v-5" /></svg>{hot > 0 && <em>{hot > 99 ? "99+" : hot}</em>}</button>; })()}<button className="wbi-new" title="Start a new chat" onClick={() => setNewChat(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button></div>
+          <div className="wbi-search"><label className="wbi-sbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats" /></label>{(() => { const hot = Object.values(convs).filter((c) => c.cnt > 0 && c.opt !== "out" && scoreOf(c).t === "hot").length; return <button className="wbi-lsic" onClick={() => setRank(true)} title={"Lead scores — every chat ranked 1–10" + (hot ? ` · ${hot} hot` : "")} aria-label="Lead scores"><ChartI />{hot > 0 && <em>{hot > 99 ? "99+" : hot}</em>}</button>; })()}<button className="wbi-new" title="Start a new chat" onClick={() => setNewChat(true)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button></div>
           <div className="wbi-flt">{FILTERS.map(([f, l]) => <button key={f} className={flt === f ? "on" : ""} onClick={() => setFlt(f)}>{l}{f === "unread" && unreadAll ? <b>{unreadAll}</b> : null}</button>)}</div>
           <div className="wbi-items">
             {list.map((c, i) => (
@@ -132,7 +134,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             ))}
             {!list.length && <div className="wbi-empty">{Object.keys(convs).length ? "No chats match." : me.connected ? "No chats yet. When a customer writes to your WhatsApp number, the chat appears here." : "Connect WhatsApp to see chats here."}</div>}
           </div>
-          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies to every chat` : "Off — only chats you switch on"}</small>{me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && <small className="wbi-aierr" title={me.ai_err.m}>⚠ {me.ai_err.m}</small>}</div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
+          <div className={"wbi-aibar" + (aiOn ? " on" : "")}><span className="wbi-aibot"><BotFace s={30} live={false} /></span><div><b>AI Chat Buddy</b><small>{aiOn ? `${(me.ai && me.ai.name) || "AI"} replies to every chat` : "Off — only chats you switch on"}</small>{me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && <small className="wbi-aierr" title={me.ai_err.m}>⚠ {me.ai_err.m}</small>}</div><Switch on={aiOn} onClick={toggleGlobalAi} label={aiOn ? "ON" : "OFF"} /></div>
         </aside>
 
         {/* ---- conversation ---- */}
@@ -182,8 +184,8 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <button className="wbi-pill m" disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg></i>Send media</button>
               <button className={"wbi-pill a" + (aiBusy ? " busy" : "")} disabled={aiBusy || !msgs.length} onClick={aiSuggest}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg></i>{aiBusy ? "Writing…" : "AI reply"}</button>
             </div>
-            {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}>×</button></div>}
-            {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}>×</button></div>}
+            {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}><XI /></button></div>}
+            {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}><XI /></button></div>}
             <div className={"wbi-comp" + (left ? "" : " locked")}>
               <div className="wbi-emo"><button className={"wbi-cbtn wbi-attbtn" + (att ? " on" : "")} onClick={() => { setAtt(!att); setEmo(false); }} aria-label="Attach" aria-expanded={att}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button>
                 {att && <AttachMenu left={!!left} onClose={() => setAtt(false)} onTemplate={() => setTplOpen(true)} onQuick={() => setQr(true)} onFile={(k) => { const el = fileIn.current; if (!el) return; el.accept = ACCEPT[k]; el.click(); }} />}</div>
@@ -200,7 +202,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
         {/* ---- contact panel ---- */}
         {cur && info && <aside className="wbi-info">
           <div className="wbi-card wbi-pcard">
-            <div className="wbi-banner"><button className="wbi-bx" onClick={() => setInfo(false)} aria-label="Close details" title="Hide details">×</button></div>
+            <div className="wbi-banner"><button className="wbi-bx" onClick={() => setInfo(false)} aria-label="Close details" title="Hide details"><XI /></button></div>
             <div className="wbi-cbody" key={cur.p}>
               <span className="wbi-avw"><Avatar c={cur} s={68} /><i className={"wbi-stdot" + (left ? " on" : "")} title={left ? "Chat window open — you can reply freely" : "24-hour window closed — send a template"} /></span>
               <b>{cur.n || "No name yet"}</b><small>{fmtPhone(cur.p)}</small>
@@ -209,7 +211,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 <div title={left ? fmtLeft(left) + " left in the 24-hour chat window" : "Chat window closed"}><span className="wbi-ring"><svg viewBox="0 0 56 56"><circle className="bg" cx="28" cy="28" r="22" /><circle className="fg" cx="28" cy="28" r="22" style={{ strokeDashoffset: 138.2 * (1 - Math.min(1, (left || 0) / 864e5)) }} /></svg><em>{left ? fmtLeft(left) : "—"}</em></span><small>Window left</small></div></div>
             </div>
           </div>
-          <div className="wbi-card wbi-aic"><span className="wbi-aibot">🤖</span><div><b>AI Chat Buddy</b><small>{cur.human ? `${cur.agent || "You"} took over — AI is paused` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div>{cur.human ? <button className="wbi-giveback" onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>Give back</button> : <Switch on={curAi} onClick={toggleChatAi} />}</div>
+          <div className="wbi-card wbi-aic"><span className="wbi-aibot"><BotFace s={30} live={false} /></span><div><b>AI Chat Buddy</b><small>{cur.human ? `${cur.agent || "You"} took over — AI is paused` : curAi ? "Replies automatically in this chat" : "Off for this chat — you reply"}</small></div>{cur.human ? <button className="wbi-giveback" onClick={() => setConv({ ai: true }).then(() => flash("AI Chat Buddy is answering this chat again"))}>Give back</button> : <Switch on={curAi} onClick={toggleChatAi} />}</div>
           <div className="wbi-card wbi-fu"><div className="wbi-card-h"><b>⏰ Follow-ups</b>{(() => { const f = fuText(cur, me); return f ? <small className={f[1]}>{f[0]}</small> : <small>{me.drip && me.drip.on ? "Not started" : "Off"}</small>; })()}</div>
             {!(me.drip && me.drip.on && (me.drip.steps || []).length) ? <p className="wbi-why">Set up reminders in <button className="wba-link" onClick={() => go("ai-agent")}>AI Chat Buddy → Follow-up messages</button>.</p>
               : cur.fu && !cur.fu.x ? <button className="wbz-btn ghost sm" onClick={() => setConv({ fu: "stop" }).then(() => flash("Follow-ups stopped for this chat"))}>⏹ Stop follow-ups</button>
@@ -271,7 +273,7 @@ function PlanBox({ cur, tpls, loadTpls, go, onConv, flash }) {
   </div>;
   if (!open) return <button className="wbi-plan-open" disabled={cur.opt === "out"} onClick={() => setOpen(true)}><span>🗓</span><span><b>Plan messages until they come back</b><small>e.g. “I'll meet you in 10 days” → 3 messages on day 3, 5 and 8</small></span></button>;
   return <div className="wbi-plan form">
-    <div className="wbi-plan-h"><b>🗓 Plan messages</b><button className="wbi-plan-c" onClick={() => setOpen(false)} aria-label="Close">×</button></div>
+    <div className="wbi-plan-h"><b>🗓 Plan messages</b><button className="wbi-plan-c" onClick={() => setOpen(false)} aria-label="Close"><XI /></button></div>
     <label className="wbi-plan-lb">They come back in</label>
     <div className="wbi-plan-days">{PLAN_DAYS.map((n) => <button key={n} className={days === n ? "on" : ""} onClick={() => setDays(n)}>{n} days</button>)}<input type="number" min="2" max="90" value={days} onChange={(e) => setDays(Math.max(2, Math.min(90, +e.target.value || 2)))} /></div>
     <label className="wbi-plan-lb">Send these approved templates <em>(up to 4)</em></label>
@@ -327,17 +329,3 @@ function History({ msgs, cur, onClose }) {
 }
 
 /* v246: lead scores inside the Inbox — every chat ranked 1–10; click one to open the chat */
-function LeadRank({ convs, onClose, onOpen, onAll }) {
-  const [f, setF] = useState("all");
-  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const L = Object.values(convs).filter((c) => c.cnt > 0 && c.opt !== "out").map((c) => ({ c, s: scoreOf(c) })).sort((a, b) => b.s.n - a.s.n || b.c.t - a.c.t);
-  const n = (t) => L.filter((x) => x.s.t === t).length, shown = L.filter((x) => f === "all" || x.s.t === f);
-  return <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><div className="wbz-dlg wbi-rank">
-    <div className="wbi-rank-h"><div><h3>Lead scores</h3><small>Who is most likely to buy — ranked 1–10. Click a person to open the chat.</small></div><button className="wbi-rank-x" onClick={onClose}>×</button></div>
-    <div className="wbi-rank-f">{[["all", "All", L.length], ["hot", "Hot · 8–10", n("hot")], ["warm", "Warm · 4–7", n("warm")], ["cold", "Cold · 1–3", n("cold")]].map(([k, l, c]) => <button key={k} className={(f === k ? "on " : "") + k} onClick={() => setF(k)}>{k !== "all" && <i />}{l} <em>{c}</em></button>)}</div>
-    <div className="wbi-rank-l">{!shown.length && <p className="wbz-sub">No chats here yet.</p>}{shown.slice(0, 300).map(({ c, s }, i) => <button key={c.p} onClick={() => onOpen(c.p)} style={{ animationDelay: Math.min(i, 14) * 0.025 + "s" }}>
-      <span className="wbi-rank-n">#{L.indexOf(L.find((x) => x.c.p === c.p)) + 1}</span><Avatar c={c} /><span className="wbi-rank-m"><b>{c.n || fmtPhone(c.p)}</b><small>{s.why || "—"} · {s.by === "ai" ? "AI" : s.by === "team" ? "Team" : "Activity"}</small></span>
-      <span className="wbi-rank-s"><b className={s.t}>{s.n}</b><span className={"wbi-rank-bar " + s.t}><i style={{ width: s.n * 10 + "%" }} /></span><small>{TEMP_L[s.t]}</small></span></button>)}</div>
-    <div className="wbz-row"><button className="wbz-btn ghost" onClick={onAll}>Open full table (add to plans) →</button><button className="wbz-btn" onClick={onClose}>Close</button></div>
-  </div></div>;
-}

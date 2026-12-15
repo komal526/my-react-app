@@ -1,6 +1,7 @@
 // v210 — AI agent for WhatsApp: who it is, what it knows, which AI it uses, memory, and when it hands the chat to a person.
 import { useEffect, useRef, useState } from "react";
-import { wb, tplBody, varCount, langName, openLeadScores, scoreOf } from "./waKit.js";
+import { XI, BotFace } from "./waIcons.jsx";
+import { wb, tplBody, varCount, langName, scoreOf } from "./waKit.js";
 import { browserAi, loadInteg, phpCall, acctSrv } from "../lib.js";
 import { Switch } from "./WaInbox.jsx";
 import { WaPhone } from "./WaPhone.jsx";
@@ -26,7 +27,7 @@ function StepRow({ st, i, tpls, onChange, onDel }) {
         {st.tpl && !t && <option value={st.tpl + "|" + (st.lang || "en")}>{st.tpl} (not approved yet)</option>}
         {tpls.map((x) => <option key={x.id} value={x.name + "|" + x.lang}>{x.name} · {langName(x.lang)}</option>)}
       </select>
-      <button className="wbt-x" onClick={onDel} aria-label="Remove step">×</button>
+      <button className="wbt-x" onClick={onDel} aria-label="Remove step"><XI /></button>
       {t && <p className="wba-step-pv">{tplBody(t).slice(0, 140)}</p>}
       {n > 0 && <div className="wba-step-vars">{Array.from({ length: n }, (_, j) => { const v = vars[j] || { src: j === 0 ? "name" : "text", v: "", fb: "there" }; return (
         <span key={j}><em>{`{{${j + 1}}}`}</em><select value={v.src} onChange={(e) => setVar(j, { src: e.target.value })}><option value="name">Customer's first name</option><option value="fullname">Full name</option><option value="text">Fixed text</option></select>
@@ -46,7 +47,7 @@ function ScoreStrip({ go }) {
     <b>Lead scores</b>
     <span className="wba-lsz"><i className="hot" />{n("hot")} hot</span><span className="wba-lsz"><i className="warm" />{n("warm")} warm</span><span className="wba-lsz"><i className="cold" />{n("cold")} cold</span>
     <span className="wba-lstop">{L.slice(0, 3).map((x, i) => <em key={x.c.p} title={x.s.why}>#{i + 1} {x.c.n || "+" + x.c.p} <b className={x.s.t}>{x.s.n}</b></em>)}</span>
-    {go && <button onClick={() => openLeadScores(go)}>View all scores →</button>}
+    {go && <button onClick={() => go("scores")}>View all scores →</button>}
   </div>;
 }
 export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
@@ -92,7 +93,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
       {/* v236: 3 simple steps — key, switch on, test */}
       {/* v247: one clean row — robot · AI key · reply automatically · test · save */}
       <div className={"wba-bar" + (a.on ? " on" : "")}>
-        <div className="wba-bar-bot"><span>🤖</span><i className={a.on ? "on" : ""} /></div>
+        <div className="wba-bar-bot"><BotFace s={34} live={!!a.on} /><i className={a.on ? "on" : ""} /></div>
         <div className={"wba-bs key" + (hasKey && !editKey ? " ok" : " need")}>
           <em>{hasKey && !editKey ? "✓" : "1"}</em>
           {hasKey && !editKey ? <>
@@ -124,7 +125,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           <div className="wba-faqs">{faqs.map((f, i) => <div key={i} className="wba-faq">
             <input value={f.q} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, q: e.target.value }; setFaqs(l); }} placeholder="Question, e.g. What is the price?" />
             <textarea rows={2} value={f.a} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, a: e.target.value }; setFaqs(l); }} placeholder="Answer, e.g. Plans start at ₹999/month, with a 7-day free trial." />
-            <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove">×</button></div>)}
+            <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
             {!faqs.length && <button className="wba-empty" onClick={() => setFaqs([{ q: "What is the price?", a: "" }, { q: "What are your timings?", a: "" }])}>＋ Add your first questions</button>}</div>
         </div>
         <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
