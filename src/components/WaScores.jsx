@@ -18,7 +18,7 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
   useEffect(() => { if (!modal) return undefined; const k = (e) => e.key === "Escape" && onClose && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [modal, onClose]);
   const list = useMemo(() => { const v = given || own || []; return Array.isArray(v) ? v : Object.values(v); }, [given, own]);
   const now = Date.now();
-  const scored = useMemo(() => list.filter((c) => c.cnt > 0 && c.opt !== "out").map((c) => ({ c, s: scoreOf(c, now), at: c.lastIn || c.t || 0 })).sort((a, b) => b.s.n - a.s.n || b.at - a.at), [list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scored = useMemo(() => list.filter((c) => c.cnt > 0 && c.opt !== "out").map((c) => ({ c, s: scoreOf(c, now), at: c.lastIn || c.t || 0 })).sort((a, b) => (b.c.lastIn ? 1 : 0) - (a.c.lastIn ? 1 : 0) || b.s.n - a.s.n || b.at - a.at)   /* people who wrote to you first */, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   const lim = SPANS.find((x) => x[0] === span)[2];
   const inSpan = scored.filter((x) => now - x.at <= lim);
   const cnt = (t) => inSpan.filter((x) => t === "all" || x.s.t === t).length;
@@ -31,7 +31,10 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
   /* v251: score chat by chat (3 at a time) — each row updates as soon as its score is back, so you see progress in seconds */
   const [prog, setProg] = useState(""), [how, setHow] = useState(false);
   const aiAll = async () => {
-    const todo = inSpan.filter((x) => x.c.lastIn).slice(0, 40).map((x) => x.c.p);
+    /* only chats with something new since the AI last read them — much faster */
+    const fresh = (c) => c.tempBy === "ai" && c.tempT && c.tempT * 1000 >= (c.lastIn || 0);
+    const todo = inSpan.filter((x) => x.c.lastIn && !fresh(x.c)).slice(0, 25).map((x) => x.c.p);
+    if (!todo.length && inSpan.some((x) => x.c.lastIn)) { setTk("ok"); setNote("All scores are up to date — nothing new since the AI last read these chats."); return; }
     if (!todo.length) { setTk("ok"); setNote(`No customer messages in the ${spanSpan} to read — try “All time”.`); return; }
     setBusy(true); let done = 0, ok = 0, firstErr = ""; setProg(`0 / ${todo.length}`);
     const one = async (p) => { try { const r = await wb("score", { p }); ok++; if (r.conv) setOwn((L) => (L || []).map((c) => (c.p === p ? r.conv : c))); } catch (e) { if (!firstErr) firstErr = plain(e.message); } done++; setProg(`${done} / ${todo.length}`); };
@@ -70,7 +73,7 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
         {!given && own === null && <p className="wls-empty">Loading…</p>}
         {(given || own) && !shown.length && <div className="wls-empty"><b>{qq ? "Nobody matches that search" : `No chats in the ${spanSpan}`}</b>{!qq && span !== "all" && <button onClick={() => setSpan(span === "24h" ? "7d" : span === "7d" ? "30d" : "all")}>Show {span === "24h" ? "7 days" : span === "7d" ? "30 days" : "all time"} →</button>}</div>}
         {shown.slice(0, 400).map(({ c, s, at }, i) => (
-          <button key={c.p} className="wls-row" onClick={() => open(c.p)} style={{ animationDelay: Math.min(i, 14) * 0.025 + "s" }}>
+          <button key={c.p} className={"wls-row" + (c.lastIn ? "" : " nw")} onClick={() => open(c.p)} style={{ animationDelay: Math.min(i, 14) * 0.025 + "s" }}>
             <span className="wls-rank">{i + 1}</span>
             <span className="wls-av" style={{ background: colorOf(c.p) }}>{initials(c.n, c.p)}</span>
             <span className="wls-who"><b>{c.n || fmtPhone(c.p)}</b><small title={c.last || ""}>{c.last || "—"}</small></span>
@@ -79,11 +82,7 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
           </button>
         ))}
       </div>
-      <div className="wls-foot">
-        <small>{shown.length} of {scored.length} chats · scores update by themselves after every message</small>
-        {go && <button className="wbz-btn ghost" onClick={() => { if (onClose) onClose(); openLeadScores(go); }}>Add them to a follow-up plan →</button>}
-        {modal && <button className="wbz-btn" onClick={onClose}>Close</button>}
-      </div>
+      {modal && <div className="wls-foot"><span /><button className="wbz-btn" onClick={onClose}>Close</button></div>}
     </div>
   );
   return modal ? <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><div className="wbz-dlg wls-dlg">{body}</div></div> : <div className="wls-page">{body}</div>;

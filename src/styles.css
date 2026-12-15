@@ -11815,6 +11815,73 @@ html[data-mode="dark"] .dash .wbd-phl button{background:#111827!important;border
 html[data-mode="dark"] .dash .wbc-ring b{color:#f1f5f9}
 html[data-mode="dark"] .dash .wls-how3>div{background:#111827;border-color:#263247;color:#cbd5e1}html[data-mode="dark"] .dash .wls-how3 h5{color:#f1f5f9}
 .dash .wbd-cp.wbd-chg{right:38px!important;margin:0!important;color:#0b6b50!important}
+/* ===== v252 ===== */
+/* dashboard tiles: same small gap between all six, and the row lines up with the cards above */
+@media (min-width:1101px){.dash .wbd-cards{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:14px!important;max-width:100%!important;margin:0!important}.dash .wbd-card{max-width:none!important}}
+/* account menu under "Connected" */
+.dash .wbz-acw{position:relative;display:inline-flex}
+.dash .wbz-acm{position:absolute;right:0;top:46px;z-index:60;width:250px;background:#fff;border:1px solid #e3e9e5;border-radius:14px;box-shadow:0 20px 40px -18px rgba(6,40,28,.45);padding:6px;display:flex;flex-direction:column;animation:waToast .2s both}
+.dash .wbz-acm-h{padding:8px 10px 10px;border-bottom:1px solid #eef2f0;margin-bottom:4px;display:flex;flex-direction:column}
+.dash .wbz-acm-h b{font:800 14px Manrope,sans-serif;color:#0f172a}.dash .wbz-acm-h small{font-size:12px;color:#64748b}
+.dash .wbz-acm>button{display:block;width:100%;text-align:left;padding:9px 10px!important;border:0!important;background:none!important;border-radius:9px!important;font:600 13px Manrope,sans-serif!important;color:#1e293b!important;cursor:pointer;box-shadow:none!important}
+.dash .wbz-acm>button:hover{background:#f0fdf4!important;color:#0b6b50!important}
+.dash .wbz .wbz-conn2.bad{background:linear-gradient(135deg,#f59e0b,#d97706)!important;color:#fff!important}
+.dash .wbz .wbz-conn2.bad i{background:rgba(255,255,255,.25);color:#fff;font-style:normal;width:24px;height:24px;border-radius:8px;display:grid;place-items:center}
+.dash .wbz-tokbad{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;font-size:13px}
+.dash .wbz-tokbad button{margin-left:auto;border:0;border-radius:9px;background:#d97706;color:#fff;font:700 12.5px Manrope,sans-serif;padding:7px 12px;cursor:pointer}
+/* campaign card: 6 numbers (2 columns × 3 rows), then one ring with a small legend, then the buttons */
+.dash .wbc-mid{display:block!important}
+.dash .wbc-mid .wbc-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.dash .wbc-ringw{display:flex;align-items:center;gap:14px;padding:6px 4px 2px}
+.dash .wbc-ringw .wbc-ring{width:78px;height:78px}
+.dash .wbc-leg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;flex:1;min-width:0}
+.dash .wbc-leg li{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#475569;white-space:nowrap}
+.dash .wbc-leg i{width:8px;height:8px;border-radius:50%;flex:none}.dash .wbc-leg b{margin-left:auto;color:#0f172a}
+/* lead scores: people who never wrote go last, faded */
+.dash .wls-row.nw{opacity:.6}
+/* follow-ups audience: search + filter + AI in one row, spreadsheet-like table */
+.dash .fu5-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.dash .fu5-bar .fus-search{flex:1;min-width:220px}
+.dash .fu5-pop{position:relative}
+.dash .fu5-fb{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 13px;border:1px solid #e3e9e5;border-radius:11px;background:#fff;font:700 13px Manrope,sans-serif;color:#1e293b;cursor:pointer}
+.dash .fu5-fb.on{border-color:#25d366;background:#f0fdf4;color:#0b6b50}
+.dash .fu5-fb em{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#0b6b50;color:#fff;font-size:11px;display:grid;place-items:center}
+.dash .fu5-menu{position:absolute;top:46px;left:0;z-index:40;width:340px;padding:12px;background:#fff;border:1px solid #e3e9e5;border-radius:14px;box-shadow:0 20px 40px -18px rgba(6,40,28,.45);display:flex;flex-direction:column;gap:6px}
+.dash .fu5-menu>small{font:800 10.5px Manrope,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin-top:4px}
+.dash .fu5-chips{display:flex;flex-wrap:wrap;gap:6px}
+.dash .fu5-chips button{border:1px solid #e3e9e5;background:#fff;border-radius:99px;padding:5px 11px;font:700 12px Manrope,sans-serif;color:#334155;cursor:pointer}
+.dash .fu5-chips button em{font-style:normal;color:#94a3b8;margin-left:3px}
+.dash .fu5-chips button.on{background:#0b6b50;border-color:#0b6b50;color:#fff}.dash .fu5-chips button.on em{color:#bbf7d0}
+.dash .fu5-chips .hot{border-color:#fecaca}.dash .fu5-chips .warm{border-color:#fde68a}.dash .fu5-chips .cold{border-color:#bfdbfe}
+.dash .fu5-avg{font:600 12.5px Manrope,sans-serif;color:#64748b;padding:0 6px}.dash .fu5-avg b{color:#0f172a;font-size:15px}
+.dash .fu5-tbl{border:1px solid #d9e6df!important;border-radius:14px!important;overflow:hidden}
+.dash .fu5-tbl .fu3-tr.h{background:#075e54!important;color:#fff!important}
+.dash .fu5-tbl .fu3-tr.h span,.dash .fu5-tbl .fu3-tr.h{color:#fff!important;font-weight:700}
+.dash .fu5-tbl .fu3-row2:nth-child(even) .fu3-tr{background:#f6fbf8}
+.dash .fu5-tbl .fu3-row2 .fu3-tr:hover{background:#ecfdf3}
+.dash .fu5-tbl .fu3-tr{padding-top:8px!important;padding-bottom:8px!important}
+/* 24-hour rule card: the ring keeps filling, a soft light sweeps across */
+.dash .fu4-ring,.dash .fu4-ring svg{width:44px!important;height:44px!important}.dash .fu4-ring>b{font-size:11px!important}
+.dash .fu4-ring .ring{animation:fu4Ring 8s linear infinite!important}
+.dash .fu4-ring::after{content:"";position:absolute;inset:-4px;border-radius:50%;animation:fu4Glow 2.4s ease-out infinite}
+@keyframes fu4Glow{0%{box-shadow:0 0 0 0 rgba(37,211,102,.5)}70%{box-shadow:0 0 0 10px rgba(37,211,102,0)}100%{box-shadow:0 0 0 0 rgba(37,211,102,0)}}
+.dash .fu4-rule::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.12) 50%,transparent 65%);background-size:250% 100%;animation:fu4Sweep 4.5s linear infinite;pointer-events:none}
+@keyframes fu4Sweep{0%{background-position:150% 0}100%{background-position:-100% 0}}
+/* follow-up reports: one ring + coloured numbers, refresh as an icon */
+.dash .fu5-rep{display:flex;align-items:center;gap:14px;margin-bottom:12px;padding:12px 14px;border:1px solid #e3e9e5;border-radius:18px;background:linear-gradient(135deg,#f6fdf9,#fff)}
+.dash .fu5-ring{position:relative;width:92px;height:92px;flex:none}
+.dash .fu5-ring>span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}.dash .fu5-ring b{font:800 16px Manrope,sans-serif}.dash .fu5-ring small{font-size:10px;color:#64748b;margin-top:2px}
+.dash .fu5-tiles{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.dash .fu5-tile{border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center}
+.dash .fu5-tile span{grid-row:1/3;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.7)}
+.dash .fu5-tile b{font:800 18px Manrope,sans-serif;line-height:1.1}.dash .fu5-tile small{font-size:11.5px;color:#475569}
+.dash .fu5-tile.g{background:#dcfce7;color:#15803d}.dash .fu5-tile.a{background:#fef3c7;color:#b45309}.dash .fu5-tile.r{background:#fee2e2;color:#b91c1c}.dash .fu5-tile.b{background:#dbeafe;color:#1d4ed8}.dash .fu5-tile.m{background:#f1f5f9;color:#475569}
+.dash .fu5-ref{flex:none;width:38px;height:38px;padding:0!important;border:1px solid #e3e9e5!important;border-radius:11px!important;background:#fff!important;display:grid!important;place-items:center;cursor:pointer;color:#0b6b50}
+@media (max-width:1100px){.dash .fu5-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.dash .fu3-help.sm{font-size:12px;color:#64748b;margin-top:2px}
+html[data-mode="dark"] .dash :is(.wbz-acm,.fu5-menu,.fu5-fb,.fu5-chips button,.fu5-ref){background:#111827!important;border-color:#263247!important;color:#e5e9f0!important}
+html[data-mode="dark"] .dash .fu5-rep{background:#0f172a;border-color:#263247}
+html[data-mode="dark"] .dash .fu5-tbl .fu3-row2:nth-child(even) .fu3-tr{background:#0f172a}
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}

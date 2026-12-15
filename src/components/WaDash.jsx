@@ -75,7 +75,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
   /* v251: quality, daily limit and number come fresh from Meta (synced on open, at most every 10 min; ↻ forces it) */
   const [sy, setSy] = useState(null), [syBusy, setSyBusy] = useState(false), [phones, setPhones] = useState(null), [phErr, setPhErr] = useState("");
   const sync = (force) => { if (!me.connected) return; setSyBusy(true); wb("refresh", force ? { force: 1 } : {}).then((r) => setSy(r)).catch(() => {}).finally(() => setSyBusy(false)); };
-  useEffect(() => { sync(false); }, [me.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sync(false); const t = setInterval(() => { if (!document.hidden) sync(false); }, 600000); return () => clearInterval(t); }, [me.connected]); // eslint-disable-line react-hooks/exhaustive-deps
   const openPhones = () => { setPhErr(""); setPhones([]); wb("phones").then((r) => setPhones(r.phones || [])).catch((e) => { setPhErr(e.message); }); };
   const pickPhone = async (id) => { setPhErr(""); try { await wb("phone_pick", { id }); window.location.reload(); } catch (e) { setPhErr(e.message); } };
   me = { ...me, ...(sy && sy.quality !== undefined ? { quality: sy.quality, limit: sy.limit } : {}), ...(sy && sy.display ? { display: sy.display } : {}) };
@@ -101,13 +101,6 @@ export default function WaDash({ me, go, leads = [], onNav }) {
 
   return (
     <div className="wbd">
-      {phones && <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && setPhones(null)}><div className="wbz-dlg wbd-phd">
-        <h3>Your WhatsApp numbers</h3><p className="wbz-sub">Pick the number this inbox uses. To add a brand-new number, open <b>Manage</b> → Connect again and add it in Meta's pop-up.</p>
-        {phErr && <div className="wbi-err">{phErr}</div>}
-        {!phErr && !phones.length && <p className="wbz-sub">Loading from Meta…</p>}
-        <div className="wbd-phl">{phones.map((p) => <button key={p.id} className={p.on ? "on" : ""} disabled={p.on} onClick={() => pickPhone(p.id)}><b>{p.num}</b><small>{p.name || "—"}{p.q ? " · quality " + ((QUALITY[p.q] || [p.q])[0]) : ""}</small><em>{p.on ? "In use" : "Use this"}</em></button>)}</div>
-        <div className="wbz-row"><button className="wbz-btn ghost" onClick={() => setPhones(null)}>Close</button></div>
-      </div></div>}
       {/* ---- row 1: account + rings ---- */}
       <div className="wbd-acc">
         <div className="wbd-qrside">
@@ -128,7 +121,7 @@ export default function WaDash({ me, go, leads = [], onNav }) {
           <div className="wbd-acch"><span className="wbd-wa"><I n="chat" s={22} />{me.connected && <em>✓</em>}</span><div><b>WhatsApp Account</b><small>{me.connected ? (me.vname || "Business") + " · Business API" : "Not connected yet"}</small></div>
             <span className={"wbd-pill " + (me.connected ? "ok" : "off")}>{me.connected ? "Connected" : "Not connected"}</span></div>
           <div className="wbd-tiles">
-            <div><small>Phone number</small><b>{me.display || "—"}</b>{me.connected && <button className="wbd-cp wbd-chg" title="Use another number from your WhatsApp account" onClick={openPhones}><I n="edit" s={13} /></button>}{me.connected && <button className="wbd-cp" title="Copy" onClick={() => navigator.clipboard.writeText(me.display).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>{copied ? "✓" : <I n="copy" s={14} />}</button>}</div>
+            <div><small>Phone number</small><b>{me.display || "—"}</b>{me.connected && <button className="wbd-cp" title="Copy" onClick={() => navigator.clipboard.writeText(me.display).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>{copied ? "✓" : <I n="copy" s={14} />}</button>}</div>
             <div title="From Meta: High = customers rarely block or report you. Medium / Low = more blocks or reports — send fewer, more wanted messages."><small>Quality rating</small><b className={"q-" + qc}>{me.connected ? ql : "—"}{me.connected && <span className="wbd-bars"><i /><i /><i /></span>}</b></div>
             <div title="How many NEW people you can start chats with in 24 hours. Meta raises it step by step (250 → 1K → 10K → 100K → unlimited) when you message many people and quality stays High. Replies to people who wrote to you are never limited."><small>Messaging limit</small><b>{me.connected ? <>{lim[0]}{lim[1] && <em> / {lim[1]}</em>}</> : "—"}</b></div>
             <div><small>Last synced</small><b>{me.connected ? <>{ago((sy && sy.synced_at) || x.synced || me.last_hook)}<button className={"wbd-sync" + (syBusy ? " spin" : "")} title="Sync with Meta now" onClick={() => sync(true)}>↻</button></> : "—"}</b></div>

@@ -217,7 +217,7 @@ function wb_key_bad($k) {
 }
 function wb_has_ai($c) { global $DATA; return (!empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '') || ai_platform() || lb_ai_shared(wb_t()) || getenv('LB_WA_AI_URL'); }
 function wb_key_prov($k) { $k = trim((string)$k); if (strpos($k, 'AIza') === 0) return 'gemini'; if (strpos($k, 'sk-ant-') === 0) return 'claude'; if (strpos($k, 'sk-') === 0 && strlen($k) < 45) return 'deepseek'; return 'openai'; }
-function wb_ai_reply($c, $ai, $history, $cname) {
+function wb_ai_reply($c, $ai, $history, $cname, $max = 600) {
   global $DATA;
   $sys = wb_ai_system($ai, $cname);
   $msgs = array(); foreach ($history as $h) { $h[1] = trim((string)mb_convert_encoding((string)$h[1], 'UTF-8', 'UTF-8')); if ($h[1] === '') continue; $r = $h[0] === 'in' ? 'user' : 'assistant'; if ($msgs && $msgs[count($msgs) - 1]['role'] === $r) $msgs[count($msgs) - 1]['content'] .= "\n" . $h[1]; else $msgs[] = array('role' => $r, 'content' => $h[1]); }
@@ -239,10 +239,10 @@ function wb_ai_reply($c, $ai, $history, $cname) {
   $r = null;
   if ($prov === 'gemini') {
     $soft0 = !empty($GLOBALS['LB_SOFT']); $GLOBALS['LB_SOFT'] = true; $GLOBALS['LB_FAST'] = true;
-    try { $r = ai_run($prov, $k, $model, $sys, $msgs, 600); } catch (Exception $e) { $r = null; }
+    try { $r = ai_run($prov, $k, $model, $sys, $msgs, $max); } catch (Exception $e) { $r = null; }
     $GLOBALS['LB_SOFT'] = $soft0; $GLOBALS['LB_FAST'] = false;
   }
-  if ($r === null) $r = ai_run($prov, $k, $model, $sys, $msgs, 600);
+  if ($r === null) $r = ai_run($prov, $k, $model, $sys, $msgs, $max);
   return trim((string)$r);
 }
 /* v214: the AI adds a hidden [[LEAD]]{…} line when it has learned the customer's details → saved on the chat, removed from the message */
@@ -348,7 +348,7 @@ function wb_score_chat($c, $p, $cv) {
   $ai['prompt'] = "You are an experienced sales manager for {{business_name}}. Read the whole WhatsApp chat between our team (assistant) and one customer (user) and judge how likely this customer is to buy soon.";
   $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
   $hist[] = array('in', "[Instruction from the manager, not the customer] " . $facts . "\nScore 1-10 on this scale, judging mostly the CUSTOMER's own words:\n9-10 ready to buy: asked to pay / book / join, gave a date, said yes.\n7-8 strong interest: asked price, demo or details AND has a clear need.\n5-6 interested: asking questions or comparing, no clear need yet.\n3-4 low: only a greeting or one vague question.\n1-2 not a lead: said no / too costly / not interested, wrong number, spam.\nThen lower it by 1 if 2 or more of our messages are unanswered, and by 1 more if they have been quiet for over 7 days (never below 1).\nReply with ONE line only, exactly: [[SCORE]]N — a reason in 4-9 words.");
-  $r = wb_ai_reply($c, $ai, $hist, isset($cv['n']) ? $cv['n'] : ''); $sc = wb_ai_score($r);
+  $r = wb_ai_reply($c, $ai, $hist, isset($cv['n']) ? $cv['n'] : '', 220); $sc = wb_ai_score($r);   /* v252: a short answer = a faster score */
   return $sc ? $sc : array('', '');
 }
 
@@ -965,6 +965,14 @@ function wb_fu_test_tick($end) {
   }
   return $sent;
 }
+/* v252: campaigns, follow-ups and test runs keep going even if the server's every-minute job (cron) is missing —
+   whenever someone has Crecapo open, at most once every 45 s, the due messages are sent AFTER the page got its answer */
+function wb_tick_later() {
+  static $done = false; if ($done) return; $done = true;
+  $f = wb_dir() . '/tick.at'; if (file_exists($f) && time() - (int)@filemtime($f) < 45) return;
+  @touch($f); $t = wb_t();
+  register_shutdown_function(function () use ($t) { if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(40); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(10); } catch (Throwable $e) { /* the next call tries again */ } } });
+}
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
   $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
@@ -1113,6 +1121,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   global $DATA, $BASE;
   /* v228: a workspace account uses its workspace's own WhatsApp; the workspace owner manages it there */
   wb_t(wb_space($ME, $IS_SUPER));
+  wb_tick_later();
   $OWN = strpos(wb_t(), 'u-') === 0;   /* v238: this person's own WhatsApp */
   $IS_ADMIN = wb_t() === '' ? $IS_SUPER : ($OWN || $IS_SUPER || (isset($ME['role']) && $ME['role'] === 'owner'));
   if (!wb_is_team($ME, $IS_ADMIN)) {
@@ -1134,7 +1143,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $o = array('ok' => true, 'team' => true, 'admin' => $IS_ADMIN, 'tenant' => wb_t() !== '' && !$OWN, 'own' => $OWN, 'me' => $who,
       'connected' => !empty($c['tok']) && !empty($c['phone_id']), 'phone_id' => isset($c['phone_id']) ? $c['phone_id'] : '', 'waba_id' => isset($c['waba_id']) ? $c['waba_id'] : '', 'app_id' => isset($c['app_id']) ? $c['app_id'] : '', 'config_id' => isset($c['config_id']) ? $c['config_id'] : '', 'mode' => isset($c['mode']) ? $c['mode'] : '',
       'tpl_count' => count(jread(wb_dir() . '/tpls.json', array())), 'conv_count' => count(wb_convs()), 'unread' => count(array_filter(wb_convs(), function ($x) { return $x['un'] > 0; })),
-      'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
+      'tok_bad' => !empty($c['tok_bad']), 'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '',
       'tok_tail' => isset($c['tok_tail']) ? $c['tok_tail'] : '', 'has_secret' => !empty($c['app_secret']), 'sub_ok' => !empty($c['sub_ok']), 'cc' => $cc,
       'hook' => $hook, 'verify' => $c['verify'], 'verified_at' => isset($c['verified_at']) ? $c['verified_at'] : 0, 'last_hook' => isset($hl['t']) ? $hl['t'] : 0,
       'ai' => $ai, 'ai_key' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) === '', 'ai_key_bad' => !empty($c['ai_key']) && wb_key_bad(ai_dec($c['ai_key'], $DATA)) !== '', 'ai_err' => isset($c['ai_err']) ? $c['ai_err'] : null, 'flow_err' => isset($c['flow_err']) ? $c['flow_err'] : null, 'ai_platform' => (bool)$shp, 'ai_shared_prov' => $shp && isset($shp['provider']) ? $shp['provider'] : '', 'drip' => wb_drip_cfg($c), 'alert' => wb_alert_cfg($c), 'alert_last' => isset($c['alert_last']) ? $c['alert_last'] : null);
@@ -1235,8 +1244,10 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_refresh') {
     if (empty($c['phone_id'])) fail('WhatsApp is not connected.');
     if (empty($d['force']) && !empty($c['synced_at']) && time() - (int)$c['synced_at'] < 600) out(array('ok' => true, 'cached' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'synced_at' => (int)$c['synced_at']));
-    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput'); if ($err !== '') fail($err);
-    $c = wb_cfg_mut(function (&$x) use ($j) { foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
+    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput');
+    /* v252: Meta access was removed / changed (new key, password change, app removed) → the app asks you to connect again */
+    if ($err !== '') { if (preg_match('/\(#?190\)|OAuth|expired|invalidated|Invalid OAuth|session has been|not authorized/i', $err)) wb_cfg_mut(function (&$x) { $x['tok_bad'] = time(); }); fail($err); }
+    $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
     out(array('ok' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'synced_at' => time()));
   }
   /* v251: change the number — every number in this WhatsApp Business account, and switching to one of them */

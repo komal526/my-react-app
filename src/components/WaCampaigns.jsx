@@ -50,12 +50,13 @@ export default function WaCampaigns({ me, tpls, loadTpls, leads, draft, clearDra
               <span className={"wbz-pill " + cls}>{c.st === "running" && <i className="wbc-dot" />}{lab}</span>
             </div>
             <div className="wbc-prog" title={`${done} of ${x.total} processed`}><i style={{ width: pct(done, x.total) + "%" }} /></div>
-            <div className="wbc-mid" onClick={() => setView(c)}><CampRings x={x} />
+            <div className="wbc-mid" onClick={() => setView(c)}>
             <div className="wbc-stats">
               <span><small>Contacts</small><b>{x.total || 0}</b></span><span className="g"><small>Sent</small><b>{x.sent || 0}</b></span><span className="p"><small>Delivered</small><b>{x.delivered || 0}<em>{pct(x.delivered, x.sent)}%</em></b></span>
               <span className="m"><small>Read</small><b>{x.read || 0}<em>{pct(x.read, x.sent)}%</em></b></span><span className="o"><small>Replies</small><b>{x.replies || 0}</b></span><span className="r"><small>Failed</small><b>{x.failed || 0}</b></span>
             </div></div>
             {x.failed > 0 && <CampFix c={c} busy={busy} setBusy={setBusy} setMsg={setMsg} load={load} retry={(c.st === "done" || c.st === "paused") ? () => act(c, "retry") : null} />}
+            {(x.sent || 0) + (x.failed || 0) > 0 && <div onClick={() => setView(c)} style={{ cursor: "pointer" }}><CampRings x={x} /></div>}
             <div className="wbc-acts">
               {(c.st === "running" || c.st === "scheduled") && <button disabled={!!busy} onClick={() => act(c, "pause")}>⏸ Pause</button>}
               {c.st === "paused" && <button disabled={!!busy} onClick={() => act(c, "resume")}>▶ Resume</button>}
@@ -99,13 +100,17 @@ function Report({ c, onClose }) {
 
 /* v246: upload the header picture / video / PDF to your server → a real file link Meta accepts */
 /* v247: the latest error on a campaign card — in plain words, with the fix right there */
-/* v251: delivered / read / replied as three rings, % read in the middle */
+/* v252: ONE ring split into parts (like the AI Chat Buddy ring) — replied · read · delivered · failed — with % read in the middle */
 function CampRings({ x }) {
-  const s = x.sent || 0, P = (v) => (s ? Math.min(100, Math.round(((v || 0) / s) * 100)) : 0);
-  const R = [[P(x.delivered), 26, "#8b5cf6"], [P(x.read), 19, "#3b82f6"], [P(x.replies), 12, "#f59e0b"]];
-  return <div className="wbc-ring" title={`Delivered ${P(x.delivered)}% · Read ${P(x.read)}% · Replied ${P(x.replies)}%`}>
-    <svg viewBox="0 0 64 64" width="74" height="74">{R.map(([v, r, col], i) => { const L = 2 * Math.PI * r; return <g key={i}><circle cx="32" cy="32" r={r} fill="none" stroke={col} strokeOpacity=".15" strokeWidth="5.5" />{v > 0 && <circle cx="32" cy="32" r={r} fill="none" stroke={col} strokeWidth="5.5" strokeLinecap="round" strokeDasharray={`${(v / 100) * L} ${L}`} transform="rotate(-90 32 32)" />}</g>; })}</svg>
-    <span><b>{P(x.read)}%</b><small>read</small></span>
+  const tot = Math.max(1, x.total || (x.sent || 0) + (x.failed || 0)), rep = x.replies || 0, rd = Math.max(0, (x.read || 0) - rep), dl = Math.max(0, (x.delivered || 0) - (x.read || 0)), fl = x.failed || 0;
+  const parts = [[rep, "#f59e0b", "Replied"], [rd, "#3b82f6", "Read"], [dl, "#8b5cf6", "Delivered"], [fl, "#ef4444", "Failed"]];
+  const R = 26, L = 2 * Math.PI * R; let off = 0;
+  const pr = (x.sent ? Math.round(((x.read || 0) / x.sent) * 100) : 0);
+  return <div className="wbc-ringw">
+    <div className="wbc-ring"><svg viewBox="0 0 64 64" width="78" height="78"><circle cx="32" cy="32" r={R} fill="none" stroke="#e8eef0" strokeWidth="7" />
+      {parts.map(([v, col], i) => { if (!v) return null; const len = (v / tot) * L, el = <circle key={i} cx="32" cy="32" r={R} fill="none" stroke={col} strokeWidth="7" strokeDasharray={`${Math.max(0, len - 1.5)} ${L}`} strokeDashoffset={-off} transform="rotate(-90 32 32)" />; off += len; return el; })}</svg>
+      <span><b>{pr}%</b><small>read</small></span></div>
+    <ul className="wbc-leg">{parts.map(([v, col, l]) => <li key={l}><i style={{ background: col }} />{l}<b>{v}</b></li>)}</ul>
   </div>;
 }
 function CampFix({ c, busy, setBusy, setMsg, load, retry }) {

@@ -1,7 +1,7 @@
 // v243/v244 — WhatsApp Follow-up Studio (crecapo.tech/whatsapp/follow-ups). Separate from the Forms follow-ups.
 // Plans (day-wise lead sequences or calendar dates), Templates (Meta status), Audience (who is in which plan), Reports (every message).
 // Custom messages go out as normal text only inside the 24-hour window; outside it a Meta-approved backup template is used.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WaPhone } from "./WaPhone.jsx";
 import { wb, fmtPhone, initials, colorOf, listTime, windowLeft, fmtLeft, tplBody, tplPart, varCount, fillVars, langName, STATUS_PILL, scoreOf, TEMP_L } from "./waKit.js";
 
@@ -159,7 +159,6 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
                 <PlanMenu p={p} busy={busy === p.id} act={act} />
               </div>
             </div>); })}
-          <button className="fu3-add" onClick={() => onNew()}><span><I n="plus" s={20} /></span><b>New plan</b><small>Your own days & messages</small></button>
         </div>}
     </div>
   );
@@ -174,7 +173,8 @@ function TestLab({ plans, init, me, onEdit, onNew, flash }) {
   const [num, setNum] = useState(() => { try { return localStorage.getItem("lb_fu_testnum") || ""; } catch { return ""; } }), [every, setEvery] = useState(5);
   const [tests, setTests] = useState(null);
   const loadTests = useCallback((stop) => wb("fu_tests", stop ? { stop } : {}).then((r) => setTests(r.tests)).catch(() => setTests([])), []);
-  useEffect(() => { loadTests(); const t = setInterval(() => { if (!document.hidden) loadTests(); }, 10000); return () => clearInterval(t); }, [loadTests]);
+  const runRef = useRef(false); runRef.current = !!(tests || []).some((x) => x.st === "run");
+  useEffect(() => { loadTests(); const t = setInterval(() => { if (document.hidden) return; if (runRef.current) wb("tick").catch(() => {}).finally(() => loadTests()); else loadTests(); }, 10000); return () => clearInterval(t); }, [loadTests]);
   const body = (p) => { const b = { ...p }; delete b.sum; delete b.dur; return b; };
   const dry = async () => { if (!plan) return; setBusy("dry"); setErr(""); try { setSim(await wb("fu_sim", { plan: body(plan) })); setReplay((x) => x + 1); } catch (e) { setErr(e.message); setSim(null); } setBusy(""); };
   useEffect(() => { if (plan) dry(); }, [pid, init]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -199,7 +199,8 @@ function TestLab({ plans, init, me, onEdit, onNew, flash }) {
             <label className="fus-f"><span>One message every</span><select value={every} onChange={(e) => setEvery(+e.target.value)}>{[[2, "2 minutes"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [180, "3 hours"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
           <div className="fu3-tip"><span>1</span><p>From that phone, send <b>“Hi”</b> to your business number first — it opens the 24-hour window, so custom messages go as normal text.</p></div>
           <div className="fu3-tip"><span>2</span><p>Press Start. Message 1 goes now, the rest follow on the time you picked.</p></div>
-          <div className="fu3-row"><button className="fus-b2 main" disabled={!num.trim() || busy === "real" || !me.connected} onClick={real}><I n="send" s={14} />{busy === "real" ? "Starting…" : `Start real test (${plan.steps.length})`}</button>{t0 && t0.st === "run" && <button className="fus-b2" onClick={() => loadTests(t0.id)}><I n="stop" s={12} />Stop test</button>}</div>
+          <div className="fu3-row"><button className="fus-b2 main" disabled={!num.trim() || busy === "real" || !me.connected} onClick={real}><I n="send" s={14} />{busy === "real" ? "Starting…" : `Start real test (${plan.steps.length})`}</button>{t0 && t0.st === "run" && <button className="fus-b2" onClick={() => loadTests(t0.id)}><I n="stop" s={12} />Stop test</button>}<button className="fus-b2" onClick={() => onEdit(plan)}><I n="edit" s={13} />Edit the messages</button></div>
+          <p className="fu3-help sm">The messages come from this plan — press <b>Edit the messages</b> to change their text, then start the test again.</p>
           {!me.connected && <small className="fus-hint">Connect WhatsApp to run a real test.</small>}
         </>}
         {err && <div className="fus-w bad"><I n="warn" s={13} />{err}</div>}
@@ -261,7 +262,7 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   return (
     <div className="fus-page fus-ed">
       <div className="fus-head"><div><button className="fus-back" onClick={onClose}><I n="back" s={16} />All plans</button></div>
-        <div className="fus-hacts">{p.id && <span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span>}<button className="fus-btn test" disabled={!p.steps.length} title="Dry run (nothing is sent) or a fast real test to your own number" onClick={() => onTest({ ...p, name: p.name || "New plan" })}>🧪 Test plan</button><button className="fus-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : p.st === "active" ? "Save changes" : "Save draft"}</button>{p.st !== "active" && <button className="fus-btn go" disabled={!!busy} onClick={() => save(true)}><I n="play" s={14} />{busy === "on" ? "Turning on…" : "Save & turn on"}</button>}</div></div>
+        <div className="fus-hacts">{p.id && <span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span>}<button className="fus-btn test" disabled={!p.steps.length} title="Dry run (nothing is sent) or a fast real test to your own number" onClick={() => onTest({ ...p, name: p.name || "New plan" })}>Test plan</button><button className="fus-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : p.st === "active" ? "Save changes" : "Save draft"}</button>{p.st !== "active" && <button className="fus-btn go" disabled={!!busy} onClick={() => save(true)}><I n="play" s={14} />{busy === "on" ? "Turning on…" : "Save & turn on"}</button>}</div></div>
       {err && <div className="fus-err"><I n="warn" s={16} />{err}</div>}
       <div className="fus-ed-grid">
         <div className="fus-set">
@@ -363,19 +364,27 @@ function Audience({ convs, data, setConvs, reload, flash }) {
   const tot = Math.max(1, list0.filter((x) => x.c.opt !== "out").length);
   const avg = list0.length ? (list0.filter((x) => x.c.opt !== "out").reduce((a, x) => a + x.s.n, 0) / tot).toFixed(1) : "–";
   const doPeople = async (d) => { if (!to) { flash("Choose a plan first"); return; } setBusy(true); try { const r = await wb("fu_people", { id: to, do: d, ps: [...sel] }); flash(d === "remove" ? `Removed ${r.n} from “${pname[to]}”` : `Added ${r.n} to “${pname[to]}”${r.skip ? ` · ${r.skip} skipped (opted out)` : ""}`); setSel(new Set()); reload(); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
-  const aiAll = async () => { setBusy(true); flash("AI is reading your recent chats…"); try { const r = await wb("score_all"); setConvs(r.convs); flash(`✓ AI scored ${r.n} chat${r.n === 1 ? "" : "s"}${r.left ? ` · ${r.left} more — press again` : ""}`); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
+  /* v252: score chat by chat (3 at a time), rows update as they finish */
+  const [prog, setProg] = useState(""), [fo, setFo] = useState(false);
+  const aiAll = async () => { const todo = list0.filter((x) => x.c.lastIn && x.c.opt !== "out").sort((a, b) => b.c.lastIn - a.c.lastIn).slice(0, 30).map((x) => x.c.p); if (!todo.length) { flash("No customer messages to read yet"); return; }
+    setBusy(true); let done = 0, ok = 0, er = ""; setProg(`0/${todo.length}`);
+    const one = async (p) => { try { const r = await wb("score", { p }); ok++; if (r.conv) setConvs((L) => (L || []).map((c) => (c.p === p ? r.conv : c))); } catch (e) { if (!er) er = String(e.message || "").replace(/\s*(Stack trace|#0 ).*$/s, ""); } done++; setProg(`${done}/${todo.length}`); };
+    const qq = [...todo]; await Promise.all([0, 1, 2].map(async () => { while (qq.length) await one(qq.shift()); }));
+    setBusy(false); setProg(""); flash(ok ? `✓ AI re-read ${ok} chat${ok === 1 ? "" : "s"}` : "⚠ " + (er || "The AI could not score these chats")); };
   return (
     <div className="fu3-page">
-      <div className="fu3-scsum">
-        {[["hot", "Hot", "8–10 · ready to buy"], ["warm", "Warm", "4–7 · interested"], ["cold", "Cold", "1–3 · not yet"]].map(([k, l, s]) => { const n = cnt(k); return <button key={k} className={"fu3-zone " + k + (f === k ? " on" : "")} onClick={() => setF(f === k ? "all" : k)}><span className="fu3-zd" /><span className="fu3-zt"><b>{l}</b><small>{s}</small></span><strong><Count n={n} /></strong><span className="fu3-zbar"><i style={{ width: Math.round((n / tot) * 100) + "%" }} /></span></button>; })}
-        <div className="fu3-zone avg"><span className="fu3-zt"><b>Average score</b><small>{tot} active chats</small></span><strong>{avg}</strong></div>
-        <button className="fus-b2 fu3-ai" disabled={busy} onClick={aiAll} title="The AI reads each recent chat and gives a score 1–10 with a reason">✨ {busy ? "Scoring…" : "Score with AI"}</button>
+      <div className="fu5-bar">
+        <div className="fus-search"><I n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number…" /></div>
+        <div className="fu5-pop"><button className={"fu5-fb" + (f !== "all" ? " on" : "")} onClick={() => setFo(!fo)}><I n="filter" s={14} />{f === "all" ? "Filter" : FIL.find((x) => x[0] === f)[1]}<em>{list.length}</em></button>
+          {fo && <div className="fu5-menu" onMouseLeave={() => setFo(false)}>
+            <small>Show</small><div className="fu5-chips">{FIL.map(([k, l]) => <button key={k} className={(f === k ? "on " : "") + k} onClick={() => { setF(k); setFo(false); }}>{l} <em>{cnt(k)}</em></button>)}</div>
+            <small>Order</small><div className="fu5-chips">{[["score", "Rank by score"], ["recent", "Most recent"]].map(([k, l]) => <button key={k} className={sort === k ? "on" : ""} onClick={() => { setSort(k); setFo(false); }}>{l}</button>)}</div>
+          </div>}</div>
+        <span className="fu5-avg" title="Average score of active chats">Avg <b>{avg}</b></span>
+        <button className="fus-b2 fu3-ai" disabled={busy} onClick={aiAll} title="The AI reads each recent chat and gives a score 1–10 with a reason">✨ {busy ? `Scoring ${prog}…` : "Score with AI"}</button>
       </div>
-      <div className="fus-bar2"><div className="fus-search"><I n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number…" /></div>
-        <div className="fu3-filt">{FIL.map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l} <em>{cnt(k)}</em></button>)}</div>
-        <select className="fus-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="score">Rank by score</option><option value="recent">Most recent</option></select></div>
       {sel.size > 0 && <div className="fus-selbar"><b>{sel.size} selected</b><select value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a plan…</option>{data.plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({(ST[p.st] || ST.draft)[0]})</option>)}</select><button className="fus-btn sm go" disabled={busy} onClick={() => doPeople("add")}><I n="plus" s={14} />Add to plan</button><button className="fus-btn sm" disabled={busy} onClick={() => doPeople("remove")}>Remove</button><button className="fus-ib" title="Clear" onClick={() => setSel(new Set())}><I n="x" s={15} /></button></div>}
-      <div className="fu3-tbl">
+      <div className="fu3-tbl fu5-tbl">
         <div className="fu3-tr h"><span>Rank</span><span>Contact</span><span>Score</span><span>Why</span><span>24h window</span><span>Plans</span><label className="fus-cb"><input type="checkbox" checked={list.length > 0 && list.every((x) => sel.has(x.c.p))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((x) => x.c.p)) : new Set())} /></label></div>
         {!list.length && <div className="fu3-empty sm"><b>Nobody here</b><p>Try another filter.</p></div>}
         {list.slice(0, 400).map(({ c, s }, i) => { const left = windowLeft(c.lastIn), mem = (data.mem[c.p] || []).filter((m) => pname[m[0]]), hist = open === c.p ? data.log.filter((e) => e.p === c.p) : []; return (
@@ -405,8 +414,14 @@ function Reports({ data, reload, flash }) {
   const retry = async (e) => { setBusy(e.id); try { await wb("fu_retry", { log: e.id }); flash("Sent ✓"); reload(); } catch (x) { flash("⚠ " + x.message); } setBusy(""); };
   return (
     <div className="fus-page">
-      <div className="fus-head"><div /><button className="fus-btn" onClick={reload}><I n="sync" s={15} />Refresh</button></div>
-      <div className="fus-stats five">{[["Sent", c("sent"), "send", "g"], ["Skipped", c("skipped"), "clock", "a"], ["Failed", c("failed"), "warn", "r"], ["Stopped (reply / done)", c("stopped") - optOut, "stop", "b"], ["Opted out", optOut, "x", "m"]].map(([l, v, ic, cl]) => <div key={l} className={"fus-stat " + cl}><span><I n={ic} s={17} /></span><div><b>{v}</b><small>{l}</small></div></div>)}</div>
+      {/* v252: one ring + colourful numbers in a single row, refresh as a small icon */}
+      {(() => { const parts = [["Sent", c("sent"), "send", "g", "#22c55e"], ["Skipped", c("skipped"), "clock", "a", "#f59e0b"], ["Failed", c("failed"), "warn", "r", "#ef4444"], ["Stopped", c("stopped") - optOut, "stop", "b", "#3b82f6"], ["Opted out", optOut, "x", "m", "#94a3b8"]];
+        const tot = parts.reduce((a2, x) => a2 + Math.max(0, x[1]), 0), Rr = 26, Lr = 2 * Math.PI * Rr; let off = 0;
+        return <div className="fu5-rep">
+          <div className="fu5-ring"><svg viewBox="0 0 64 64" width="92" height="92"><circle cx="32" cy="32" r={Rr} fill="none" stroke="#e8eef0" strokeWidth="8" />{tot > 0 && parts.map(([l, v, , , col]) => { if (v <= 0) return null; const len = (v / tot) * Lr, el = <circle key={l} cx="32" cy="32" r={Rr} fill="none" stroke={col} strokeWidth="8" strokeDasharray={`${Math.max(0, len - 1.5)} ${Lr}`} strokeDashoffset={-off} transform="rotate(-90 32 32)" />; off += len; return el; })}</svg><span><b>{tot ? Math.round((c("sent") / tot) * 100) : 0}%</b><small>sent</small></span></div>
+          <div className="fu5-tiles">{parts.map(([l, v, ic, cl]) => <div key={l} className={"fu5-tile " + cl}><span><I n={ic} s={15} /></span><b>{Math.max(0, v)}</b><small>{l}</small></div>)}</div>
+          <button className="fu5-ref" title="Refresh" onClick={reload}><I n="sync" s={16} /></button>
+        </div>; })()}
       {data.plans.length > 0 && <div className="fus-table"><div className="fus-tr h"><span>Plan</span><span>Status</span><span>In plan</span><span>Sent</span><span>Skipped</span><span>Failed</span><span>Stopped</span><span>Finished</span></div>
         {data.plans.map((p) => <div key={p.id} className="fus-tr"><span><b>{p.name}</b><small>{planLine(p)}</small></span><span><span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span></span><span>{p.sum.live}</span><span>{p.sum.sent}</span><span>{p.sum.skip}</span><span className={p.sum.fail ? "bad" : ""}>{p.sum.fail}</span><span title={Object.entries(p.sum.why).map(([k, v]) => k + ": " + v).join(", ")}>{p.sum.stop}</span><span>{p.sum.fin}</span></div>)}</div>}
       <div className="fus-logh"><h4>Message history</h4><div className="fus-chips">{[["all", "All"], ["sent", "Sent"], ["attn", "Failed & skipped"], ["stopped", "Stopped"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l}</button>)}</div></div>
@@ -422,6 +437,7 @@ function Reports({ data, reload, flash }) {
 function TplView({ tpls, loadTpls, go, plans, flash }) {
   const [busy, setBusy] = useState(false);
   const used = useMemo(() => { const m = {}; plans.forEach((p) => p.steps.forEach((s) => { [s.type === "tpl" ? s.tpl : "", s.fb && s.fb.tpl].filter(Boolean).forEach((k) => { (m[k] = m[k] || new Set()).add(p.name); }); })); return m; }, [plans]);
+  useEffect(() => { loadTpls && Promise.resolve(loadTpls(true)).catch(() => {}); const t = setInterval(() => { if (!document.hidden && loadTpls) Promise.resolve(loadTpls(true)).catch(() => {}); }, 60000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sync = async () => { setBusy(true); try { await loadTpls(true); flash("Synced with Meta ✓"); } catch (e) { flash("⚠ " + e.message); } setBusy(false); };
   const st = (t) => String(t.status).toUpperCase();
   return <div className="fu3-page">
