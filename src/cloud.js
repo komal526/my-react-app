@@ -300,6 +300,28 @@ function queue(k, v) {
   pending.set(ck, v); setLW(ck); status("saving");
   clearTimeout(timer); timer = setTimeout(flush, 1200);
 }
+/* v260: what the server already has of each big list, item by item: { v: server version, h: { id: fingerprint } } */
+const PATCHABLE = ["lb_pages_", "lb_drafts_", "lb_mytpl_", "lb_lms_"];
+const IMK = (k) => "lb_im_" + k + email;
+function splitList(v) { const a = parse(v); if (!Array.isArray(a) || !a.length) return null; const ids = [], strs = []; for (const x of a) { const id = idOf(x); if (!id || typeof id !== "string" && typeof id !== "number") return null; ids.push(String(id)); strs.push(JSON.stringify(x)); } if (new Set(ids).size !== ids.length) return null; return { ids, strs }; }
+function rememberParts(k, v, ver) {
+  if (!PATCHABLE.includes(k)) return;
+  const sp = v != null && "[" + (splitList(v)?.strs || []).join(",") + "]" === v ? splitList(v) : null;
+  try { if (!sp) { _rem.call(localStorage, IMK(k)); return; } const h = {}; sp.ids.forEach((id, i) => { h[id] = hash(sp.strs[i]); }); _set.call(localStorage, IMK(k), JSON.stringify({ v: String(ver), h })); } catch { /* full — next save sends the whole list */ }
+}
+async function patchSend(items, t) {
+  const rest = [], done = [];
+  for (const it of items) {
+    const [k, v] = it; let m = null; try { m = JSON.parse(_get.call(localStorage, IMK(k)) || "null"); } catch { m = null; }
+    const sp = PATCHABLE.includes(k) && v != null && m && m.v ? splitList(v) : null;
+    if (!sp || "[" + sp.strs.join(",") + "]" !== v) { rest.push(it); continue; }
+    const up = {}; sp.ids.forEach((id, i) => { if (m.h[id] !== hash(sp.strs[i])) up[id] = sp.strs[i]; });
+    let j; try { j = await srv({ action: "kv_patch", key: k, base: m.v, ids: sp.ids, up }, t, Math.min(180000, 30000 + Math.round(Object.values(up).reduce((n, x) => n + x.length, 0) / 40))); } catch { rest.push(it); continue; }
+    if (!j.t) { rest.push(it); continue; }   /* the server asks for the full list once (another device saved) */
+    sstamps[k] = j.t; rememberParts(k, v, j.t); done.push(k);
+  }
+  return { rest, done };
+}
 export async function flush() {
   clearTimeout(timer); if (!pending.size || !uid) return;
   const items = [...pending.entries()]; pending.clear();
@@ -321,7 +343,12 @@ export async function flush() {
     for (const k of del) await tfetch(BASE + `/rest/v1/lb_user_data?user_id=eq.${uid}&key=eq.${encodeURIComponent(k)}`, { method: "DELETE", headers: H(t) });
     okS = true; up.forEach((x) => { stamps[x.key] = x.updated_at; });
   } catch (e) { err = e.message; }
-  try { const j = await srv({ action: "kv_put", items: items.map(([key, value]) => ({ key, value })) }, t, Math.min(180000, 60000 + Math.round(items.reduce((n, [, v]) => n + (v ? v.length : 0), 0) / 40))); Object.entries(j.saved || {}).forEach(([k, v]) => { sstamps[k] = v; }); okV = true; } catch { /* server copy failed — Supabase still has it */ }
+  /* v260: projects / drafts / templates / courses → send ONLY the items that changed (was: the whole list on every save) */
+  let rest = items, patched = [];
+  try { const r = await patchSend(items, t); rest = r.rest; patched = r.done; } catch { rest = items; patched = []; }
+  try {
+    if (rest.length) { const j = await srv({ action: "kv_put", items: rest.map(([key, value]) => ({ key, value })) }, t, Math.min(180000, 60000 + Math.round(rest.reduce((n, [, v]) => n + (v ? v.length : 0), 0) / 40))); Object.entries(j.saved || {}).forEach(([k, v]) => { sstamps[k] = v; rememberParts(k, rest.find((x) => x[0] === k)?.[1], v); }); }
+    okV = true; } catch { okV = patched.length === items.length; /* server copy failed — Supabase still has it */ }
   /* v200: server-only lists count as saved only when YOUR server confirmed them — otherwise they are sent again */
   const srvLeft = okV ? [] : items.filter(([k]) => SRV_ONLY.includes(k));
   if ((okS || okV) && !srvLeft.length) { up.forEach((x) => _set.call(localStorage, SYNCED(x.key), hash(x.value))); if (okV) items.forEach(([k, v]) => { if (v != null && SRV_ONLY.includes(k)) _set.call(localStorage, SYNCED(k), hash(v)); }); status("saved"); return; }

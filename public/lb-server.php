@@ -1662,6 +1662,32 @@ if ($act === 'ref_fetch') {
 }
 /* v151: safety copies — before a list gets SHORTER (something removed), or at most every 3 hours, the old copy is kept (last 40 per item) */
 function kv_count($v) { $j = json_decode($v, true); return is_array($j) && array_keys($j) === range(0, count($j) - 1) ? count($j) : -1; }
+/* v260: big lists (projects, drafts, templates, courses) are also kept item by item, so a save sends ONLY the changed
+   project instead of all of them (was: every save uploaded every project — slow "Saving…", busy server) */
+function kv_splittable($k) { return (bool)preg_match('/^lb_(pages|drafts|mytpl|lms)_$/', $k); }
+function kv_parts($v) {   /* raw top-level items of a JSON array, exactly as written (no re-encoding) */
+  $n = strlen($v); $i = 0; while ($i < $n && ctype_space($v[$i])) $i++; if ($i >= $n || $v[$i] !== '[') return null;
+  $out = array(); $d = 0; $st = -1; $q = false;
+  for ($i = $i + 1; $i < $n; $i++) { $c = $v[$i];
+    if ($q) { if ($c === '\\') { $i++; continue; } if ($c === '"') $q = false; continue; }
+    if ($c === '"') { $q = true; if ($d === 0 && $st < 0) $st = $i; continue; }
+    if ($c === '{' || $c === '[') { if ($d === 0 && $st < 0) $st = $i; $d++; continue; }
+    if ($c === '}' || $c === ']') { if ($d === 0) { if ($st >= 0) $out[] = trim(substr($v, $st, $i - $st)); return $out; } $d--; continue; }
+    if ($d === 0) { if ($c === ',') { if ($st < 0) return null; $out[] = trim(substr($v, $st, $i - $st)); $st = -1; } elseif (!ctype_space($c) && $st < 0) $st = $i; }
+  }
+  return null;
+}
+function kv_item_id($raw) { $j = json_decode($raw, true); if (!is_array($j)) return ''; $id = isset($j['id']) ? $j['id'] : (isset($j['lid']) ? $j['lid'] : ''); return is_scalar($id) ? (string)$id : ''; }
+function kv_idf($dd, $id) { return $dd . '/' . substr(hash('sha256', $id), 0, 32) . '.json'; }
+function kv_split($dir, $k, $v, $ver) {
+  $dd = $dir . '/' . $k . 'd'; $parts = kv_parts($v);
+  if (!is_dir($dd)) @mkdir($dd, 0700, true);
+  if ($parts === null) { @file_put_contents($dd . '/_v', 'x'); return false; }
+  $keep = array();
+  foreach ($parts as $raw) { $id = kv_item_id($raw); if ($id === '') { @file_put_contents($dd . '/_v', 'x'); return false; } $f = kv_idf($dd, $id); $keep[basename($f)] = 1; if (!is_file($f) || (string)@file_get_contents($f) !== $raw) @file_put_contents($f, $raw); }
+  foreach (glob($dd . '/*.json') ?: array() as $f) if (!isset($keep[basename($f)])) @unlink($f);
+  @file_put_contents($dd . '/_v', (string)$ver); return true;
+}
 function kv_backup($dir, $k, $new) {
   if (!preg_match('/^lb_(pages|drafts|forms|leads|cal|mytpl|lms|pipes|integrations)_$/', $k)) return;
   $f = $dir . '/' . $k . '.txt'; if (!is_file($f)) return; $old = (string)@file_get_contents($f); if ($old === '' || $old === $new) return;
@@ -1698,10 +1724,33 @@ if ($act === 'kv_put') {
     $v = (string)$it['value']; if (strlen($v) > 40000000) continue;
     kv_backup($dir, $k, $v);
     $tmp = $dir . '/' . $k . '.tmp' . bin2hex(random_bytes(3)); if (@file_put_contents($tmp, $v) === false) continue; @rename($tmp, $dir . '/' . $k . '.txt'); @touch($dir . '/' . $k . '.txt');
-    $res[$k] = $now;
+    $res[$k] = $now; if (kv_splittable($k)) kv_split($dir, $k, $v, $now);
   }
   if ($res) jmutate($dir . '/_t.json', array(), function (&$t) use ($res) { foreach ($res as $k => $v) { if ($v) $t[$k] = $v; else unset($t[$k]); } });
   out(array('ok' => true, 'saved' => $res));
+}
+/* v260: save only what changed — "ids" is the full order, "up" has the changed items as they are written */
+if ($act === 'kv_patch') {
+  $dir = kv_dir($DATA, $ME['uid']); $k = isset($d['key']) ? (string)$d['key'] : ''; if (!kv_ok($k) || !kv_splittable($k)) fail('Bad key');
+  $dd = $dir . '/' . $k . 'd'; $ver = is_file($dd . '/_v') ? trim((string)@file_get_contents($dd . '/_v')) : '';
+  $ts = jread($dir . '/_t.json', array()); $cur = isset($ts[$k]) ? (string)$ts[$k] : '';
+  if ($ver === '' || $ver === 'x' || $ver !== $cur || (string)(isset($d['base']) ? $d['base'] : '') !== $cur) out(array('ok' => true, 'full' => true));   /* another device saved in between → send everything once */
+  $ids = isset($d['ids']) && is_array($d['ids']) ? $d['ids'] : array(); $up = isset($d['up']) && is_array($d['up']) ? $d['up'] : array();
+  if (count($ids) > 5000) out(array('ok' => true, 'full' => true));
+  $parts = array(); $seen = array();
+  foreach ($ids as $id) { $id = (string)$id; if ($id === '' || isset($seen[$id])) out(array('ok' => true, 'full' => true)); $seen[$id] = 1;
+    if (isset($up[$id]) && is_string($up[$id])) { $raw = $up[$id]; if (kv_item_id($raw) !== $id) out(array('ok' => true, 'full' => true)); }
+    else { $f = kv_idf($dd, $id); if (!is_file($f)) out(array('ok' => true, 'full' => true)); $raw = (string)@file_get_contents($f); }
+    $parts[$id] = $raw; }
+  $v = '[' . implode(',', $parts) . ']'; if (strlen($v) > 40000000) fail('Too big');
+  kv_backup($dir, $k, $v);
+  foreach ($up as $id => $raw) if (isset($parts[(string)$id])) @file_put_contents(kv_idf($dd, (string)$id), $parts[(string)$id]);
+  $keep = array(); foreach (array_keys($parts) as $id) $keep[basename(kv_idf($dd, $id))] = 1;
+  foreach (glob($dd . '/*.json') ?: array() as $f) if (!isset($keep[basename($f)])) @unlink($f);
+  $tmp = $dir . '/' . $k . '.tmp' . bin2hex(random_bytes(3)); if (@file_put_contents($tmp, $v) === false) fail('Could not save'); @rename($tmp, $dir . '/' . $k . '.txt');
+  $now = round(microtime(true) * 1000); @file_put_contents($dd . '/_v', (string)$now);
+  jmutate($dir . '/_t.json', array(), function (&$t) use ($k, $now) { $t[$k] = $now; });
+  out(array('ok' => true, 't' => $now));
 }
 if ($act === 'kv_get') {
   $dir = kv_dir($DATA, $ME['uid']); $want = isset($d['keys']) && is_array($d['keys']) ? $d['keys'] : null; $rows = array(); clearstatcache(); $ts = jread($dir . '/_t.json', array());
@@ -2021,7 +2070,9 @@ if ($act === 'adm_users') {
     /* v199: Supabase's account list is kept for 2 minutes — the Admin page and "Share with users" open much faster */
     $sbc = $DATA . '/sb-users-cache.json';
     if (empty($d['fresh']) && is_file($sbc) && filemtime($sbc) > time() - 120) { $code = 200; $b = (string)@file_get_contents($sbc); }
-    else { list($code, $b) = lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?page=1&per_page=1000', $h, 12); if ($code === 200) { @file_put_contents($sbc . '.tmp', $b); @chmod($sbc . '.tmp', 0600); @rename($sbc . '.tmp', $sbc); } }
+    else { $hasC = is_file($sbc); list($code, $b) = $hasC ? lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?page=1&per_page=1000', $h, 6, 1) : lb_http(rtrim($S['supabase_url'], '/') . '/auth/v1/admin/users?page=1&per_page=1000', $h, 12);
+      if ($code === 200) { @file_put_contents($sbc . '.tmp', $b); @chmod($sbc . '.tmp', 0600); @rename($sbc . '.tmp', $sbc); }
+      elseif ($hasC) { $code = 200; $b = (string)@file_get_contents($sbc); $sbErr = 'Supabase is slow right now — showing the account list from ' . date('H:i', filemtime($sbc)) . '.'; } }   /* v260: slow Supabase → last list, no endless loading */
     $j = json_decode($b, true);
     if ($code === 200 && isset($j['users'])) foreach ($j['users'] as $su) {
       $id = $su['id']; $em = strtolower(isset($su['email']) ? $su['email'] : '');

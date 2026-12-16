@@ -1,5 +1,5 @@
 // LaunchBuilder v42 — Templates.jsx (fast: image previews, live page only on hover)
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { promptPdf } from "./promptPdf.js";
 import { FILE_TEMPLATES, asTemplate, tplUrl, siteTemplates, loadSiteTemplates, siteTplSave, siteTplDel, siteTplHide, shownFileTemplates, hiddenTemplates } from "../lib.js";
 import { RailView, RI, tplTabUrl } from "./Rail.jsx";
@@ -52,6 +52,22 @@ const catLook = (c, i) => {
   return m ? [m[1], m[2]] : ["tag", TONES[i % TONES.length]];
 };
 /* v193: templates with no preview picture: the live page inside the card scrolls slowly by itself (like the picture reels) */
+/* v260: live previews of imported templates load ONE BY ONE from the top (max 2 at a time) instead of all at once,
+   so the first row shows quickly and the page stays smooth */
+const FQ = { busy: 0, wait: [] };
+const fqNext = () => { while (FQ.busy < 2 && FQ.wait.length) { const go = FQ.wait.shift(); FQ.busy++; go(); } };
+const fqDone = () => { FQ.busy = Math.max(0, FQ.busy - 1); fqNext(); };
+function QFrame({ src, title, onLoad }) {
+  const box = useRef(null), [on, setOn] = useState(false), done = useRef(false);
+  useEffect(() => {
+    const el = box.current; if (!el) return undefined; let queued = false, gone = false;
+    const start = () => { if (gone) { fqDone(); return; } setOn(true); setTimeout(() => { if (!done.current) { done.current = true; fqDone(); } }, 12000); };
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !queued) { queued = true; io.disconnect(); FQ.wait.push(start); fqNext(); } }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => { gone = true; io.disconnect(); const i = FQ.wait.indexOf(start); if (i >= 0) FQ.wait.splice(i, 1); if (on && !done.current) { done.current = true; fqDone(); } };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{!on && <span ref={box} className="tg-qload" aria-hidden="true" />}{on && <iframe title={title} src={src} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" data-auto="1" onLoad={(e) => { if (!done.current) { done.current = true; fqDone(); } onLoad(e); }} />}</>;
+}
 function autoReel(f) {
   let w; try { w = f.contentWindow; if (!w || !w.document) return; } catch { return; }
   let y = 0, wait = 90; cancelAnimationFrame(f.__raf);
@@ -138,7 +154,7 @@ export default function Templates({ onUse, onAi, onSave = onUse, mine = [], onDe
         <div key={t.key || t.name} className="tg-card" onMouseEnter={(e) => { setLive(t.key); const c = e.currentTarget; requestAnimationFrame(() => glide(c, true)); }} onMouseLeave={(e) => glide(e.currentTarget, false)}>
           <a className="tg-shot" href={t.file ? tplTabUrl(t) : undefined} target="_blank" rel="noopener" onClick={(e) => { e.preventDefault(); openTab(t, pages); }}>
             <div className="tg-chrome"><i /><i /><i /><span>{t.file ? (t.type === "website" ? "Website" : "Landing page") : pages.length > 1 ? `${pages.length} pages` : "1 page"}</span></div>
-            <div className="tg-frame">{t.file && !t.thumb && t.site ? <iframe title={t.name} src={tplUrl(t)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" loading="lazy" data-auto="1" onLoad={(e) => { const fr = e.currentTarget; fr.classList.add("on"); autoReel(fr); }} /> : t.file ? <>{t.thumb && <div className="tg-reel" style={{ "--i": i }}><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.parentNode.classList.add("short"); e.currentTarget.src = tplUrl({ file: t.thumb }); }} /><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" /></div>}{live === t.key && <iframe title={t.name} src={tplUrl(t)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</> : <iframe title={t.name} srcDoc={thumbHtml(pages[0].html)} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</div>
+            <div className="tg-frame">{t.file && !t.thumb && t.site ? <QFrame title={t.name} src={tplUrl(t)} onLoad={(e) => { const fr = e.currentTarget; fr.classList.add("on"); autoReel(fr); }} /> : t.file ? <>{t.thumb && <div className="tg-reel" style={{ "--i": i }}><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.parentNode.classList.add("short"); e.currentTarget.src = tplUrl({ file: t.thumb }); }} /><img src={tplUrl({ file: t.thumb.replace("/thumbs/", "/long/") })} alt="" loading="lazy" decoding="async" /></div>}{live === t.key && <iframe title={t.name} src={tplUrl(t)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</> : <iframe title={t.name} srcDoc={thumbHtml(pages[0].html)} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" onLoad={(e) => { const f = e.currentTarget, c = f.closest(".tg-card"); f.classList.add("on"); f.dataset.ready = "1"; if (c && c.matches(":hover")) glide(c, true); }} />}</div>
             <div className="tg-hover"><button className="tg-tab" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openTab(t, pages); }} title="Opens in a new tab">👁 Preview</button><button className="pri" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onUse(t); }} title="Open it in the editor">✏️ Use</button></div>
           </a>
           <div className="tg-info">

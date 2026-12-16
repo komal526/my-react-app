@@ -88,11 +88,11 @@ function lb_tenant_public($id, $t) {
 
 /* ---------- who is calling: check the Supabase login token with Supabase itself (cached 10 min) ---------- */
 /* v200: if Supabase doesn't answer at all (shown as "HTTP 0"), try once more, and remember the real reason for the admin message */
-function lb_http($url, $headers, $timeout = 8) {
+function lb_http($url, $headers, $timeout = 8, $tries = 2) {
   $GLOBALS['LB_HTTP_ERR'] = '';
-  for ($try = 0; $try < 2; $try++) {
+  for ($try = 0; $try < $tries; $try++) {
     $c = curl_init($url);
-    curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout + $try * 10, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => $headers));
+    curl_setopt_array($c, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout + $try * 10, CURLOPT_CONNECTTIMEOUT => min(8, $timeout), CURLOPT_HTTPHEADER => $headers));
     $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); $er = curl_error($c); curl_close($c);
     if ($code !== 0) return array($code, $b === false ? '' : (string)$b);
     $GLOBALS['LB_HTTP_ERR'] = $er !== '' ? $er : 'no answer';
@@ -123,8 +123,13 @@ function lb_token_user($tok, $DATA) {
   $s = lb_saas(); if (!$s || !is_string($tok) || strlen($tok) < 10) return null;
   $dir = $DATA . '/tok'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
   $cf = $dir . '/' . substr(hash('sha256', $tok), 0, 40) . '.json';
-  if (file_exists($cf) && filemtime($cf) > time() - 600) { $u = lb_j($cf, null); if ($u && !empty($u['id'])) return $u; }
-  list($code, $b) = lb_http(rtrim($s['supabase_url'], '/') . '/auth/v1/user', array('apikey: ' . $s['anon_key'], 'Authorization: Bearer ' . $tok));
+  /* v260: a known login is trusted for 30 min without asking Supabase. After that we ask with a SHORT wait (4 s, once);
+     if Supabase is slow or down, the last answer (up to 3 days) is used — so a slow Supabase never freezes the whole app */
+  $old = file_exists($cf) ? lb_j($cf, null) : null; $have = $old && !empty($old['id']) && filemtime($cf) > time() - 3 * 86400;
+  if ($have && filemtime($cf) > time() - 1800) return $old;
+  list($code, $b) = $have ? lb_http(rtrim($s['supabase_url'], '/') . '/auth/v1/user', array('apikey: ' . $s['anon_key'], 'Authorization: Bearer ' . $tok), 4, 1)
+    : lb_http(rtrim($s['supabase_url'], '/') . '/auth/v1/user', array('apikey: ' . $s['anon_key'], 'Authorization: Bearer ' . $tok));
+  if ($have && ($code === 0 || $code >= 500)) { @touch($cf, time() - 1500); return $old; }   /* ask again in ~5 min, not on every click */
   if ($code === 0) { if (file_exists($cf)) { $u = lb_j($cf, null); if ($u && !empty($u['id'])) return $u; } $GLOBALS['LB_SB_DOWN'] = true; return null; }   /* Supabase not reachable: use the last answer */
   $j = json_decode($b, true);
   if ($code !== 200 || !is_array($j) || empty($j['id'])) return false;
@@ -132,7 +137,7 @@ function lb_token_user($tok, $DATA) {
     'name' => isset($j['user_metadata']['name']) ? (string)$j['user_metadata']['name'] : (isset($j['user_metadata']['full_name']) ? (string)$j['user_metadata']['full_name'] : ''),   /* full_name = Google sign-in */
     'created' => isset($j['created_at']) ? (int)strtotime($j['created_at']) : 0, 'last_login' => isset($j['last_sign_in_at']) ? (int)strtotime($j['last_sign_in_at']) : 0);
   @file_put_contents($cf, json_encode($u)); @chmod($cf, 0600);
-  if (mt_rand(1, 200) === 1) foreach (glob($dir . '/*.json') as $o) if (filemtime($o) < time() - 7200) @unlink($o);
+  if (mt_rand(1, 200) === 1) foreach (glob($dir . '/*.json') as $o) if (filemtime($o) < time() - 3 * 86400) @unlink($o);
   return $u;
 }
 function lb_is_admin_email($e) { $s = lb_saas(); foreach ((isset($s['admins']) ? $s['admins'] : array()) as $a) if (strtolower(trim($a)) === strtolower($e) && $e !== '') return true; return false; }

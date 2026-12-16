@@ -11960,6 +11960,9 @@ html[data-mode="dark"] .lms-qh input,html[data-mode="dark"] .lms-qo label input:
 html[data-mode="dark"] .lx-quiz,html[data-mode="dark"] .lx-qops button{background:#111827;color:#f1f5f9;border-color:#263247}
 html[data-mode="dark"] .lms-q{background:#0f172a}
 .wbz-errd{display:block;margin-top:6px;font-size:11.5px;opacity:.75;word-break:break-word}
+.tg-qload{position:absolute;inset:0;background:linear-gradient(100deg,#eef2f7 20%,#f8fafc 40%,#eef2f7 60%);background-size:200% 100%;animation:tgQ 1.2s linear infinite}
+@keyframes tgQ{to{background-position:-200% 0}}
+html[data-mode="dark"] .tg-qload{background:linear-gradient(100deg,#1e293b 20%,#273449 40%,#1e293b 60%);background-size:200% 100%}
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}

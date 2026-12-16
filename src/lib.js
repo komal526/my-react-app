@@ -648,8 +648,10 @@ export async function phpCall(srv, body) {
   /* v259: a busy moment (server restarting during lb-deploy, 502/503/504) → wait a little and try again, up to 2 times */
   const payload = JSON.stringify({ ...body, key: (srv && srv.key) || "", ...(tok ? { tok } : {}) });
   for (let i = 0; i < 3; i++) {
-    try { r = await fetch(url, { method: "POST", body: payload }); if (![502, 503, 504].includes(r.status) || i === 2) break; }
-    catch { if (i === 2) throw new Error("Couldn't reach lb-server.php — the server may be restarting. Wait a few seconds and try again."); }
+    /* v260: never wait forever — a request that hangs 40 s is stopped and tried again, then a clear message instead of an endless spinner */
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null, tm = ac && !body.long && !/ai|gen|clone|score|publish|upload|import|crawl|scrape|deploy|ssl|zip|backup/i.test(String(body.action || "")) ? setTimeout(() => ac.abort(), 40000) : null;
+    try { r = await fetch(url, { method: "POST", body: payload, ...(ac ? { signal: ac.signal } : {}) }); if (tm) clearTimeout(tm); if (![502, 503, 504].includes(r.status) || i === 2) break; }
+    catch (e) { if (tm) clearTimeout(tm); if (i === 2 || (e && e.name === "AbortError" && i >= 1)) throw new Error(e && e.name === "AbortError" ? "The server is very slow right now (no answer in 40 s). Try again in a minute." : "Couldn't reach lb-server.php — the server may be restarting. Wait a few seconds and try again."); }
     await new Promise((ok) => setTimeout(ok, 1200 * (i + 1)));
   }
   if (r.status === 404) throw new Error("lb-server.php was not found at " + url + ". Upload it to the same folder as the builder.");
