@@ -2093,6 +2093,9 @@ if ($act === 'adm_users') {
       'ip' => $OWN_T === null && isset($u['ip']) ? $u['ip'] : '', 'dev' => isset($u['dev']) ? $u['dev'] : '', 'disabled' => !empty($u['disabled']), 'never' => !empty($u['never']) || !empty($u['pre']), 'confirmed' => isset($u['confirmed']) ? $u['confirmed'] : null,
       'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : ''),
       'wsOwner' => $t !== '' && isset($tn[$t]['owner_email']) && $tn[$t]['owner_email'] === (isset($u['email']) ? $u['email'] : '')) + $k;
+    /* v261: the ceiling for a workspace user = the owner's limits (shown as the default and the maximum in the boxes) */
+    $li = count($list) - 1;
+    if ($t !== '' && !$list[$li]['wsOwner'] && lb_owner_rec($t, $DATA)) { $sc = lb_owner_cap($t, $DATA, 'sub_limit'); $list[$li]['caps'] = array('site_limit' => lb_owner_cap($t, $DATA, 'site_limit'), 'dom_limit' => lb_owner_cap($t, $DATA, 'dom_limit'), 'sub_limit' => $sc >= 1000 ? 0 : $sc); }
   }
   usort($list, function ($a, $b) { return max($b['last_seen'], $b['last_login']) - max($a['last_seen'], $a['last_login']); });
   $tot = array('users' => count($list), 'active7' => $act7, 'sites' => array_sum(array_column($list, 'sites')), 'subs' => array_sum(array_column($list, 'subs')), 'domains' => array_sum(array_column($list, 'domains')), 'tenants' => $OWN_T === null ? count($tn) : 1);
@@ -2119,6 +2122,11 @@ if ($act === 'adm_user') {
     $tn0 = lb_tenants($DATA); $oem = isset($tn0[$OWN_T]['owner_email']) ? strtolower($tn0[$OWN_T]['owner_email']) : '';
     if ($id === $ME['uid'] || ($oem !== '' && strtolower(isset($users[$id]['email']) ? $users[$id]['email'] : '') === $oem)) { lb_unlock($LK); fail('Your own limits are set by the main admin.'); }
     foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (array_key_exists($lk, $d) && $d[$lk] !== null && $d[$lk] !== '') { $cap = lb_limit($ME, $DATA, $lk); if ($cap > 0 && ((int)$d[$lk] === 0 || (int)$d[$lk] > $cap)) { lb_unlock($LK); fail('You can give at most ' . $cap . ' (your own limit).'); } }
+  }
+  /* v261: inside a client workspace nobody (not even the super admin) gives a user more than the workspace owner has — raise the owner first */
+  $utid = isset($users[$id]['tenant']) ? (string)$users[$id]['tenant'] : ''; $uo = lb_owner_rec($utid, $DATA);
+  if ($isLim && $utid !== '' && $uo && strtolower(isset($users[$id]['email']) ? $users[$id]['email'] : '') !== $uo['email']) {
+    foreach (array('sub_limit' => 'free subdomains', 'site_limit' => 'websites', 'dom_limit' => 'own domains') as $lk => $lt) if (array_key_exists($lk, $d) && $d[$lk] !== null && $d[$lk] !== '') { $cap = lb_owner_cap($utid, $DATA, $lk); if ($lk === 'sub_limit' && $cap >= 1000) $cap = 0; if ($cap > 0 && ((int)$d[$lk] === 0 || (int)$d[$lk] > $cap)) { lb_unlock($LK); fail('At most ' . $cap . ' ' . $lt . ' — that is the workspace owner\'s limit. Raise the owner\'s limit first.'); } }
   }
   if (isset($d['disabled'])) $users[$id]['disabled'] = (bool)$d['disabled'];
   if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) { $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); $users[$id]['access'][] = '_wa2'; } }
@@ -2328,6 +2336,8 @@ if ($act === 'adm_create_user') { @unlink($DATA . '/sb-users-cache.json');
   foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) if (isset($d[$lk]) && $d[$lk] !== '' && $d[$lk] !== null) $r[$lk] = max(0, min(1000, (int)$d[$lk]));
   /* v242: a workspace owner's new client never gets more than the owner's own limit (only the super admin decides that) */
   if ($OWN_T !== null) foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) { $cap = lb_limit($ME, $DATA, $lk); if ($cap > 0 && (!isset($r[$lk]) || $r[$lk] === 0 || $r[$lk] > $cap)) $r[$lk] = $cap; }
+  /* v261: a new user inside a client workspace never gets more than that workspace's owner */
+  if ($tid !== '' && lb_owner_rec($tid, $DATA) && strtolower($em) !== lb_owner_rec($tid, $DATA)['email']) foreach (array('sub_limit', 'site_limit', 'dom_limit') as $lk) { $cap = lb_owner_cap($tid, $DATA, $lk); if ($lk === 'sub_limit' && $cap >= 1000) $cap = 0; if ($cap > 0 && isset($r[$lk]) && ($r[$lk] === 0 || $r[$lk] > $cap)) $r[$lk] = $cap; }
   $LK = lb_lock($DATA . '/users.json'); $users = jread($DATA . '/users.json', array()); $users[$j['id']] = $r; lb_w($DATA . '/users.json', $users); lb_unlock($LK);
   $where = $tid !== '' && !empty($tn[$tid]['app_domain']) ? $tn[$tid]['app_domain'] : lb_main_domain($DATA);
   out(array('ok' => true, 'uid' => $j['id'], 'login' => 'https://' . $where));

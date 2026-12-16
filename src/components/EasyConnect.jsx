@@ -3,6 +3,7 @@
 // RobotSetup: the admin adds that robot once (a Google service-account JSON key, stored encrypted on the server).
 // EmailEasy: connect your mailbox with email + password (Gmail needs an App password) — emails go out from your own address.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { gsStatus, gsSetup, gsCheck, hooksSave, hooksTest, mailGet, mailSave, mailOff, ago, phpCall, gsRows, loadForms, acctSrv } from "../lib.js";
 
 /* ---------------- admin: add the Google robot once ---------------- */
@@ -260,15 +261,16 @@ export function SheetBtn({ rows, tab, label = "▦ Save to Google Sheet", cls = 
   const [st, setSt] = useState(null), [link, setLink] = useState(() => { try { return localStorage.getItem(LK) || ""; } catch { return ""; } });
   const go = async () => {
     setSt(["wait", "Saving " + rows.length + " rows…"]);
-    try { const r = await gsRows(tab, rows); if (r.sheet) { setLink(r.sheet); try { localStorage.setItem(LK, r.sheet); } catch { /* private */ } } setSt(["ok", <>✓ {r.n} rows saved{r.tab ? <> in the tab “{r.tab}”</> : ""}</>]); }
+    try { const r = await gsRows(tab, rows); if (r.sheet) { setLink(r.sheet); try { localStorage.setItem(LK, r.sheet); } catch { /* private */ } } setSt(["ok", <><b>{r.n} rows saved</b>{r.tab ? <> in the tab “{r.tab}”</> : ""}</>]); }
     catch (e) { setSt(["bad", e.message === "NO_SHEET" ? <>Connect your Google Sheet first: <a href="#/integrations" onClick={(ev) => { ev.preventDefault(); window.dispatchEvent(new CustomEvent("lb-go", { detail: "integrations" })); }}>Integrations → Google Sheets</a></> : e.message]); }
   };
   useEffect(() => { if (!st || st[0] === "wait") return; const t = setTimeout(() => setSt(null), 5000); return () => clearTimeout(t); }, [st]);
   const waiting = st && st[0] === "wait";
   return <span className="lf-sheetw">
-    {link ? <><a className={cls + " lf-open"} href={link} target="_blank" rel="noopener noreferrer">▦ Open the sheet ↗</a><button className={cls + " lf-again"} disabled={!rows.length || waiting} onClick={go} title={"Save " + rows.length + " rows to the sheet again"} aria-label="Save to the sheet again">{waiting ? "…" : "↻"}</button></>
+    {/* v261: one button only — "Open the sheet" opens it and quietly saves the latest rows there at the same time */}
+    {link ? <a className={cls + " lf-open"} href={link} target="_blank" rel="noopener noreferrer" title={"Opens your Google Sheet and saves the latest " + rows.length + " rows in it"} onClick={() => { if (rows.length && !waiting) go(); }}>{waiting ? "Saving…" : "Open the sheet ↗"}</a>
       : <button className={cls} disabled={!rows.length || waiting} onClick={go}>{waiting ? "Saving…" : label}</button>}
-    {st && st[0] !== "wait" && <span className={"lf-sheetmsg toast " + st[0]} role="status" onClick={() => setSt(null)}>{st[1]}</span>}
+    {st && st[0] !== "wait" && createPortal(<div className={"lf-sheetmsg toast " + st[0]} role="status" onClick={() => setSt(null)}><i>{st[0] === "ok" ? "✓" : "!"}</i><span>{st[1]}</span></div>, document.body)}
   </span>;
 }
 

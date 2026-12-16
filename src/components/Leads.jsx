@@ -74,15 +74,14 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
         const topActs = <>{leads.length > 0 && <SheetBtn cls="ld-act ld-sheet" label={"Google Sheet" + (shown.length !== leads.length ? ` (${shown.length})` : "")} tab="Leads (from LaunchBuilder)" rows={shown.map((l) => ({ Date: new Date(l.ts).toLocaleString("en-IN"), Status: l.status || "", Form: l.form || "", Source: l.projectName || "", Page: l.page || "", ...Object.fromEntries(cols.map((c) => [c, String((l.data || {})[c] ?? "")])), Note: l.note || "" }))} />}</>;
         const expBtn = leads.length > 0 ? <button className="pl-exp" onClick={exportCsv} title="Download these leads as a CSV file"><Icon n="download" s={14} /> Export</button> : null;
         return view === "board" ? <Pipeline user={user} leads={leads} update={update} forms={forms} onOpen={setOpen} onBack={() => setView("table")} toolbar={<div className="ld-tools">{topActs}</div>} views={views} exportBtn={expBtn} /> : <>
-      {/* v162: one row — title, then every action in a single capsule bar */}
-      <div className="ld-head">
-        <div className="ld-title"><i><Icon n="users" s={22} /></i><div><h1>Leads</h1><small>Your form CRM</small></div></div>
+      {/* v261: no big title — the actions start right under the breadcrumb (left) and the 3 numbers sit on the right, all in one row */}
+      <div className="ld-top2">
         <div className="ld-bar"><WaButton /><span className="ld-sep" />{views}{acts}<span className="ld-sep" /><button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={16} /> {masked ? "Masked" : "Visible"}</button></div>
-      </div>
-      <div className="ld-stats">
-        <div className="ld-st s1"><i><Icon n="users" s={24} /></i><div><span>Total leads</span><b>{leads.length}</b></div><svg className="ld-deco" viewBox="0 0 120 60"><rect x="10" y="38" width="14" height="18" rx="3" /><rect x="32" y="28" width="14" height="28" rx="3" /><rect x="54" y="18" width="14" height="38" rx="3" /><rect x="76" y="8" width="14" height="48" rx="3" /></svg></div>
-        <div className="ld-st s2"><i><Icon n="clock" s={24} /></i><div><span>Last 24 hours</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div><svg className="ld-deco" viewBox="0 0 120 60"><path d="M6 52 L32 34 L52 38 L74 22 L92 30 L114 8" fill="none" strokeWidth="3" /><circle cx="114" cy="8" r="4" /><circle cx="74" cy="22" r="3.5" /><circle cx="32" cy="34" r="3.5" /></svg></div>
-        <div className="ld-st s3"><i><Icon n="star" s={24} /></i><div><span>Won</span><b>{won}</b><em>{leads.length ? Math.round((won / leads.length) * 100) : 0}% win rate</em></div><svg className="ld-deco" viewBox="0 0 120 60"><path d="M40 6h40v14a20 20 0 01-40 0z" /><path d="M54 40h12v8H54zM46 50h28v6H46z" /></svg></div>
+        <div className="ld-mini">
+          <div className="ld-mi s1"><i><Icon n="users" s={17} /></i><span>Total leads</span><b>{leads.length}</b></div>
+          <div className="ld-mi s2"><i><Icon n="clock" s={17} /></i><span>Last 24 h</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div>
+          <div className="ld-mi s3"><i><Icon n="star" s={17} /></i><span>Won</span><b>{won}</b><em>{leads.length ? Math.round((won / leads.length) * 100) : 0}%</em></div>
+        </div>
       </div>
       {!leads.length ? (
         <div className="empty"><b>No leads yet</b>

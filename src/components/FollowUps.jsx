@@ -6,7 +6,8 @@ import { fuState, fuLabel, FU_QUICK, toLocalInput, ago, voiceSave, voiceUrl, voi
 
 const pickK = (d, re) => { const k = Object.keys(d || {}).find((x) => re.test(x)); return k ? d[k] : ""; };
 export const nameOf = (l) => pickK(l.data, /name/i) || Object.values(l.data || {})[0] || "—";
-export const phoneOf = (l) => pickK(l.data, /phone|tel|mobile|whats/i);
+/* v261: find the number even when the form field has another name ("Number", "Contact", "Mob") or none that says phone */
+export const phoneOf = (l) => { const d = l.data || {}; const v = pickK(d, /phone|tel\b|mobile|mob\b|whats|number|contact|cell/i); if (v && /\d{7,}/.test(String(v).replace(/[\s()+-]/g, ""))) return v; const any = Object.values(d).find((x) => typeof x === "string" && /^\+?[\d\s()-]{8,18}$/.test(x.trim()) && x.replace(/\D/g, "").length >= 8); return any || v || l.phone || ""; };
 const waLink = (p, msg) => { let d = String(p || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") d = d.slice(1); if (d.length === 10) d = "91" + d; return d.length >= 11 ? "https://wa.me/" + d + (msg ? "?text=" + encodeURIComponent(msg) : "") : ""; };
 
 /* set / change a follow-up — used here and on pipeline cards */
@@ -121,7 +122,6 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
       <div className="fu-who"><b>{nameOf(l)}</b><small>{l.form || "Lead"}{ph ? " · " + hideP(ph) : ""} · added {ago(l.ts)}</small></div>
       <div className="fu-acts">
         {waLink(ph) && <a className="fu-wa" href={waLink(ph, `Hi ${String(nameOf(l)).split(" ")[0]}, `)} data-name={String(nameOf(l))} target="_blank" rel="noopener" title="Chat on WhatsApp (opens here)"><Icon n="whatsapp" s={16} /></a>}
-        {waLink(ph) && <AutoBtn ph={ph} n={nameOf(l)} />}
         {ph && <a className="fu-ib" href={"tel:" + String(ph).replace(/\s/g, "")} title="Call"><Icon n="phone" s={15} /></a>}
         <button className={"fu-ib fu-mic" + ((l.voice || []).length ? " on" : "")} title="Voice notes" onClick={() => setVn(l)}><Icon n="mic" s={15} />{(l.voice || []).length ? <em>{l.voice.length}</em> : null}</button>
         <button className="fu-done" onClick={() => setMd(l)}><Icon n="clock" s={15} /> Set date</button>
@@ -134,7 +134,6 @@ export default function FollowUps({ leads, setLeads, onPipeline }) {
         <div className="fu-who"><b>{nameOf(l)}</b><small>{l.form || "Lead"}{ph ? " · " + hideP(ph) : ""} · added {ago(l.ts)}</small>{l.fu.note && <p>{l.fu.note}</p>}</div>
         <div className="fu-acts">
           {waLink(ph) && <a className="fu-wa" href={waLink(ph, msg)} data-name={String(nameOf(l))} target="_blank" rel="noopener" title="Chat on WhatsApp (opens here)"><Icon n="whatsapp" s={16} /></a>}
-          {waLink(ph) && <AutoBtn ph={ph} n={nameOf(l)} />}
           {ph && <a className="fu-ib" href={"tel:" + String(ph).replace(/\s/g, "")} title="Call"><Icon n="phone" s={15} /></a>}
           <div className="fu-snz"><button className="fu-ib" title="Later">+1 day</button>
             <div className="fu-snm">{[["+1 hour", 36e5], ["+1 day", 864e5], ["+3 days", 3 * 864e5], ["+1 week", 7 * 864e5]].map(([l2, ms]) => <button key={l2} onClick={() => snooze(l, ms)}>{l2}</button>)}</div></div>

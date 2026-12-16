@@ -205,7 +205,24 @@ function lb_sub_base($ME, $DATA) {
   return lb_main_domain($DATA);
 }
 /* limits per account: websites (published), custom domains — 0 = unlimited. Account setting → workspace default → server default */
+/* v261: the workspace OWNER of a white-label workspace (the "Client owner" account) — their limits are the ceiling for every user in it */
+function lb_owner_rec($tid, $DATA) {
+  static $cache = array(); if ($tid === '' || $tid === null) return null; if (array_key_exists($tid, $cache)) return $cache[$tid];
+  $t = lb_tenants($DATA); $oe = strtolower(isset($t[$tid]['owner_email']) ? (string)$t[$tid]['owner_email'] : ''); $rec = null;
+  if ($oe !== '') foreach (lb_j($DATA . '/users.json', array()) as $uid => $u) if (strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) { $rec = array_merge(array('sub_limit' => null), $u, array('uid' => $uid, 'email' => $oe, 'role' => 'user', 'tenant' => $tid)); break; }
+  if (!$rec && $oe !== '') $rec = array('uid' => '', 'email' => $oe, 'role' => 'user', 'tenant' => $tid, 'sub_limit' => null);
+  return $cache[$tid] = $rec;
+}
+function lb_is_owner($ME, $DATA) { $o = lb_owner_rec(isset($ME['tenant']) ? $ME['tenant'] : '', $DATA); return $o && strtolower(isset($ME['email']) ? (string)$ME['email'] : '') === $o['email']; }
+/* the most a user of this workspace may have (0 = no ceiling) */
+function lb_owner_cap($tid, $DATA, $k) { $o = lb_owner_rec($tid, $DATA); if (!$o) return 0; return $k === 'sub_limit' ? lb_sub_limit($o, $DATA) : lb_limit($o, $DATA, $k); }
 function lb_limit($ME, $DATA, $k) {
+  /* v261: a user inside a client workspace: starts with the owner's limit and can never go above it */
+  if (isset($ME['tenant']) && $ME['tenant'] !== '' && $ME['role'] !== 'admin' && !lb_is_owner($ME, $DATA) && lb_owner_rec($ME['tenant'], $DATA)) {
+    $cap = lb_owner_cap($ME['tenant'], $DATA, $k);
+    if (isset($ME[$k]) && $ME[$k] !== null && $ME[$k] !== '') { $v = (int)$ME[$k]; return $cap > 0 && ($v === 0 || $v > $cap) ? $cap : $v; }
+    return $cap;
+  }
   if (isset($ME[$k]) && $ME[$k] !== null && $ME[$k] !== '') return (int)$ME[$k];   /* v241: a limit the super admin set wins (admins too) */
   if ($ME['role'] === 'admin') return 0;
   if ($ME['tenant'] !== '') { $t = lb_tenants($DATA); if (isset($t[$ME['tenant']][$k]) && $t[$ME['tenant']][$k] !== '') return (int)$t[$ME['tenant']][$k]; }
@@ -216,6 +233,11 @@ function lb_count_owned($ME, $DATA, $kind) {
   $n = 0; foreach (lb_downers($DATA) as $o) if ($o['uid'] === $ME['uid'] && $o['kind'] === $kind) $n++; return $n;
 }
 function lb_sub_limit($ME, $DATA) {
+  if (isset($ME['tenant']) && $ME['tenant'] !== '' && $ME['role'] !== 'admin' && !lb_is_owner($ME, $DATA) && lb_owner_rec($ME['tenant'], $DATA)) {   /* v261: never above the workspace owner */
+    $cap = lb_owner_cap($ME['tenant'], $DATA, 'sub_limit');
+    if (isset($ME['sub_limit']) && $ME['sub_limit'] !== null && $ME['sub_limit'] !== '') { $v = (int)$ME['sub_limit'] === 0 ? 1000 : (int)$ME['sub_limit']; return min($v, $cap); }
+    return $cap;
+  }
   if ($ME['sub_limit'] !== null && $ME['sub_limit'] !== '') return (int)$ME['sub_limit'] === 0 ? 1000 : (int)$ME['sub_limit'];
   if ($ME['role'] === 'admin') return 1000;
   if ($ME['tenant'] !== '') { $t = lb_tenants($DATA); if (isset($t[$ME['tenant']]['sub_limit']) && $t[$ME['tenant']]['sub_limit'] !== '') return (int)$t[$ME['tenant']]['sub_limit']; }
