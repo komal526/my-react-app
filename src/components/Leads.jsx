@@ -78,9 +78,9 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
       <div className="ld-top2">
         <div className="ld-bar"><WaButton /><span className="ld-sep" />{views}{acts}<span className="ld-sep" /><button className={"ld-act ld-mask" + (masked ? " on" : "")} onClick={() => setMasked(!masked)} title={masked ? "Show contact details" : "Hide contact details"}><Icon n={masked ? "eyeoff" : "eye"} s={16} /> {masked ? "Masked" : "Visible"}</button></div>
         <div className="ld-mini">
-          <div className="ld-mi s1"><i><Icon n="users" s={17} /></i><span>Total leads</span><b>{leads.length}</b></div>
-          <div className="ld-mi s2"><i><Icon n="clock" s={17} /></i><span>Last 24 h</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></div>
-          <div className="ld-mi s3"><i><Icon n="star" s={17} /></i><span>Won</span><b>{won}</b><em>{leads.length ? Math.round((won / leads.length) * 100) : 0}%</em></div>
+          <div className="ld-mi s1"><i><Icon n="users" s={16} /></i><p><span>Total leads</span><b>{leads.length}</b></p></div>
+          <div className="ld-mi s2"><i><Icon n="clock" s={16} /></i><p><span>Last 24 h</span><b>{leads.filter((l) => Date.now() - l.ts < 864e5).length}</b></p></div>
+          <div className="ld-mi s3"><i><Icon n="star" s={16} /></i><p><span>Won</span><b>{won}<em>{leads.length ? Math.round((won / leads.length) * 100) : 0}%</em></b></p></div>
         </div>
       </div>
       {!leads.length ? (
