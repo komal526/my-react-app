@@ -128,7 +128,18 @@ function wb_is_team($ME, $IS_ADMIN) {
 /* v238: which WhatsApp an account uses — a workspace account: its workspace's; the main admins + the team emails added in Team access: the main one;
    anyone else on the main site: their OWN WhatsApp (own number, inbox, flows), so nobody sees another person's chats */
 function wb_space($ME, $IS_SUPER) {
-  $t = isset($ME['tenant']) ? (string)$ME['tenant'] : ''; if ($t !== '') return $t;
+  $t = isset($ME['tenant']) ? (string)$ME['tenant'] : '';
+  /* v257: inside a white-label workspace only the workspace OWNER (and the team they add) use the workspace number.
+     Every other client account gets its own WhatsApp — own number, inbox, templates, campaigns. */
+  if ($t !== '') {
+    global $DATA; $em = strtolower(isset($ME['email']) ? (string)$ME['email'] : '');
+    $tn = function_exists('lb_tenants') ? lb_tenants($DATA) : array(); $oe = strtolower(isset($tn[$t]['owner_email']) ? (string)$tn[$t]['owner_email'] : '');
+    if ($em !== '' && $em === $oe) return $t;
+    $tc = jread($DATA . '/wab-t/' . preg_replace('/[^a-z0-9-]/', '', strtolower($t)) . '/cfg.json', array());
+    if ($em !== '' && isset($tc['team']) && is_array($tc['team']) && in_array($em, $tc['team'], true)) return $t;
+    if ($em !== '' && isset($tc['by']) && $tc['by'] === $em) return $t;   /* the person who connected the workspace number keeps it */
+    return $t . '-u-' . substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$ME['uid'])), 0, 30);
+  }
   if ($IS_SUPER) return '';
   global $DATA; $m = jread($DATA . '/wab/cfg.json', array()); $em = strtolower(isset($ME['email']) ? (string)$ME['email'] : '');
   if ($em !== '' && isset($m['team']) && is_array($m['team']) && in_array($em, $m['team'], true)) return '';
@@ -977,8 +988,9 @@ function wb_fu_test_tick($end) {
 function wb_tick_later() {
   static $done = false; if ($done) return; $done = true;
   $f = wb_dir() . '/tick.at'; if (file_exists($f) && time() - (int)@filemtime($f) < 45) return;
+  if (!function_exists('fastcgi_finish_request')) return;   /* v257: never make the page wait — without PHP-FPM the cron / the open page does the sending */
   @touch($f); $t = wb_t();
-  register_shutdown_function(function () use ($t) { if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(40); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(10); } catch (Throwable $e) { /* the next call tries again */ } } });
+  register_shutdown_function(function () use ($t) { @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(40); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(10); } catch (Throwable $e) { /* the next call tries again */ } } });
 }
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
@@ -1115,6 +1127,7 @@ function wb_embed_do($code, $waba, $pid, $redir = '') {
     if ($serr !== '') { list(, , $serr) = wb_api('POST', $waba . '/subscribed_apps', array(), $tok); if ($serr === '') $notes[] = 'Messages come to the app webhook (set the Callback URL in Meta once).'; }
     if ($coex) { wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'smb_app_state_sync'), $tok); wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'history'), $tok); }
     $c = wb_cfg_mut(function (&$x) use ($pid, $waba, $tok, $ph, $serr, $coex, $pin, $DATA) {
+      $x['by'] = strtolower(isset($GLOBALS['ME']['email']) ? (string)$GLOBALS['ME']['email'] : '');   /* v257: who connected this number */
       $x['phone_id'] = $pid; $x['waba_id'] = $waba; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4); $x['pin'] = ai_enc($pin, $DATA);
       $x['display'] = isset($ph['display_phone_number']) ? $ph['display_phone_number'] : ''; $x['vname'] = isset($ph['verified_name']) ? $ph['verified_name'] : '';
       $x['quality'] = isset($ph['quality_rating']) ? $ph['quality_rating'] : ''; $x['limit'] = isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : '';
@@ -1130,7 +1143,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   /* v228: a workspace account uses its workspace's own WhatsApp; the workspace owner manages it there */
   wb_t(wb_space($ME, $IS_SUPER));
   wb_tick_later();
-  $OWN = strpos(wb_t(), 'u-') === 0;   /* v238: this person's own WhatsApp */
+  $OWN = strpos(wb_t(), 'u-') === 0 || strpos(wb_t(), '-u-') !== false;   /* v238: this person's own WhatsApp (v257: also a client inside a workspace) */
   $IS_ADMIN = wb_t() === '' ? $IS_SUPER : ($OWN || $IS_SUPER || (isset($ME['role']) && $ME['role'] === 'owner'));
   if (!wb_is_team($ME, $IS_ADMIN)) {
     if ($act === 'wb_me') out(array('ok' => true, 'team' => false, 'tenant' => wb_t() !== '', 'noaccess' => true));
@@ -1238,6 +1251,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $j['messaging_limit_tier'] = wb_limit($pid, isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '', $tok);
     list(, , $serr) = wb_api('POST', $wid . '/subscribed_apps', array(), $tok);   /* without this Meta never sends incoming messages */
     $c = wb_cfg_mut(function (&$x) use ($pid, $wid, $aid, $tok, $sec, $j, $serr, $DATA, $d) {
+      $x['by'] = strtolower(isset($GLOBALS['ME']['email']) ? (string)$GLOBALS['ME']['email'] : '');   /* v257: who connected this number */
       $x['phone_id'] = $pid; $x['waba_id'] = $wid; $x['app_id'] = $aid; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4);
       if ($sec !== '') $x['app_secret'] = ai_enc($sec, $DATA);
       $x['display'] = isset($j['display_phone_number']) ? $j['display_phone_number'] : ''; $x['vname'] = isset($j['verified_name']) ? $j['verified_name'] : '';

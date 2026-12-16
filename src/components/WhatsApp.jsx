@@ -32,7 +32,8 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
   const [draft, setDraft] = useState(null);
   /* v252: the "Connected" button opens a small menu — number, change number, sync with Meta, account */
   /* a contact handed from the Inbox to a new campaign */
-  const load = useCallback(() => wb("me").then((r) => { setMe(r); setErr(""); return r; }).catch((e) => { setErr(e.message); setMe({ team: false, failed: true }); }), []);
+  /* v257: one quiet retry — a single slow answer from the server should not show an error */
+  const load = useCallback(() => wb("me").catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => wb("me"))).then((r) => { setMe(r); setErr(""); return r; }).catch((e) => { setErr(e.message); setMe({ team: false, failed: true }); }), []);
   const loadTpls = useCallback((sync) => wb("tpls", sync ? { sync: 1 } : {}).then((r) => { setTpls(r.tpls); return r.tpls; }), []);
   useEffect(() => { load().then((r) => { if (r && r.team) loadTpls(false).then((t) => { if (r.connected && !t.length) loadTpls(true).catch(() => {}); }).catch(() => setTpls([])); }); }, [load, loadTpls]);
   const urlOf = (t) => urlForView("whatsapp").replace(/\/$/, "") + (t === "dashboard" ? "" : "/" + t);
@@ -63,7 +64,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
     /* v211: say exactly why WhatsApp Business couldn't open (old server file on the VPS, or no PHP on localhost) */
     const why = !me.failed || /NO_ACCESS|only for the Crecapo team/i.test(err) ? null
       : /unknown action/i.test(err) ? <><b>The server on {location.host} is still running the OLD lb-server.php.</b> The new server files (<code>public/lb-server.php</code> and <code>public/lb-wa.php</code>) haven't reached it yet. Replace both files in your project, then <code>git add -A</code> → commit → <code>git push</code> → <code>lb-deploy</code>, and press Ctrl+Shift+R.</>
-      : /didn't answer correctly|lb-server\.php was not found|Couldn't reach/i.test(err) ? <><b>{/^(localhost|127\.)/.test(location.hostname) ? "localhost has no PHP server" : "The PHP server didn't answer"}.</b> WhatsApp Business runs on your server (lb-server.php). {/^(localhost|127\.)/.test(location.hostname) ? "Test it on crecapo.tech/whatsapp after lb-deploy — on npm run dev the PHP files are not run." : "Run lb-deploy again; if it stays, send this message."}</>
+      : /didn't answer correctly|lb-server\.php was not found|Couldn't reach/i.test(err) ? <><b>{/^(localhost|127\.)/.test(location.hostname) ? "localhost has no PHP server" : "The PHP server didn't answer"}.</b> WhatsApp Business runs on your server (lb-server.php). {/^(localhost|127\.)/.test(location.hostname) ? "Test it on crecapo.tech/whatsapp after lb-deploy — on npm run dev the PHP files are not run." : "Run lb-deploy again; if it stays, send this message."}<small className="wbz-errd">{err}</small></>
       : <><b>WhatsApp Business couldn't open:</b> {err}</>;
     return <div className="wbz">{why ? <div className="wbz-err wbz-why"><span>{why}</span><button onClick={() => { setMe(null); load(); }}>Try again</button></div>
       : <div className="wbz-card wbz-only"><WaLogo s={48} /><h3>WhatsApp Business</h3><p className="wbz-sub">WhatsApp isn't switched on for your account. Ask your admin to tick <b>WhatsApp</b> in “What can they use?”.</p></div>}</div>;

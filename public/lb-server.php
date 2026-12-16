@@ -961,7 +961,11 @@ $AIF = $DATA . '/ai-' . $KID . '.json';
    Workspace accounts use their owner's key; WhatsApp (no one logged in) uses the super admin's / owner's key. Never sent to the browser. */
 function lb_ai_shared($tenant) {
   global $DATA; $users = jread($DATA . '/users.json', array()); $cands = array();
-  if (strpos($tenant, 'u-') === 0) { foreach ($users as $uid => $u) if (substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$uid)), 0, 40) === substr($tenant, 2)) $cands[] = $uid; }   /* v238: a person's own WhatsApp → their own AI key */
+  if (preg_match('/^(.+)-u-([a-z0-9]+)$/', $tenant, $mm)) {   /* v257: a client inside a workspace → their own key, then the workspace owner's */
+    foreach ($users as $uid => $u) if (substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$uid)), 0, 30) === $mm[2]) $cands[] = $uid;
+    $tn = lb_tenants($DATA); $oe = strtolower(isset($tn[$mm[1]]['owner_email']) ? (string)$tn[$mm[1]]['owner_email'] : '');
+    if ($oe !== '') foreach ($users as $uid => $u) if (isset($u['tenant']) && $u['tenant'] === $mm[1] && strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) $cands[] = $uid; }
+  elseif (strpos($tenant, 'u-') === 0) { foreach ($users as $uid => $u) if (substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)$uid)), 0, 40) === substr($tenant, 2)) $cands[] = $uid; }   /* v238: a person's own WhatsApp → their own AI key */
   elseif ($tenant !== '') { $tn = lb_tenants($DATA); $oe = strtolower(isset($tn[$tenant]['owner_email']) ? (string)$tn[$tenant]['owner_email'] : '');
     foreach ($users as $uid => $u) if (isset($u['tenant']) && $u['tenant'] === $tenant && strtolower(isset($u['email']) ? (string)$u['email'] : '') === $oe) $cands[] = $uid; }
   else { foreach ($users as $uid => $u) if (lb_is_admin_email(isset($u['email']) ? (string)$u['email'] : '')) $cands[] = $uid; $cands[] = 'owner'; }
