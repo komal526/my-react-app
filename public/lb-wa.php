@@ -679,7 +679,7 @@ function wb_hook_run($entries) {
       if ($names) { jmutate(wb_dir() . '/contacts.json', array(), function (&$a) use ($names) { foreach ($names as $k2 => $v2) $a[$k2] = $v2; });
         jmutate(wb_dir() . '/convs.json', array(), function (&$all) use ($names) { $now = wb_ms(); foreach ($names as $k2 => $v2) if (isset($all[$k2]) && ($all[$k2]['n'] === '' || !empty($all[$k2]['nAuto']))) { $all[$k2]['n'] = $v2; $all[$k2]['nAuto'] = false; $all[$k2]['u'] = $now; } }); }
     } elseif ($f === 'message_template_status_update') wb_in_tpl($v);
-    elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; });
+    elseif ($f === 'phone_number_quality_update') wb_cfg_mut(function (&$x) use ($v) { if (isset($v['current_limit'])) $x['limit'] = $v['current_limit']; if (isset($v['event'])) $x['quality_event'] = $v['event']; $x['synced_at'] = 0; });   /* v258: Meta changed the rating → read it fresh on the next look */
   }
   /* v227: a chat flow answers first, otherwise the AI Chat Buddy. v237: an error in one never stops the other — it is saved and shown in the app
      v244: the customer is answered FIRST — campaigns / follow-ups (wb_tick) run after the reply, so the reply is not delayed */
@@ -992,9 +992,20 @@ function wb_tick_later() {
   @touch($f); $t = wb_t();
   register_shutdown_function(function () use ($t) { @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(40); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(10); } catch (Throwable $e) { /* the next call tries again */ } } });
 }
+/* v258: read number, name, quality and daily limit from Meta into THIS account's WhatsApp (each account syncs its own number) */
+function wb_sync_meta($c) {
+  if (empty($c['phone_id']) || empty($c['tok'])) return array($c, 'WhatsApp is not connected.');
+  list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput');
+  /* v252: Meta access was removed / changed (new key, password change, app removed) → the app asks you to connect again */
+  if ($err !== '') { if (preg_match('/\(#?190\)|OAuth|expired|invalidated|Invalid OAuth|session has been|not authorized/i', $err)) wb_cfg_mut(function (&$x) { $x['tok_bad'] = time(); }); else wb_cfg_mut(function (&$x) { $x['synced_at'] = time() - 300; }); return array($c, $err); }
+  $j['messaging_limit_tier'] = wb_limit($c['phone_id'], isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '');
+  $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
+  return array($c, '');
+}
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
   $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
+  if (!empty($c['tok']) && !empty($c['phone_id']) && empty($c['tok_bad']) && $now - (int)(isset($c['synced_at']) ? $c['synced_at'] : 0) > 1800) { try { list($c) = wb_sync_meta($c); } catch (Throwable $e) { /* next time */ } }   /* v258: quality & limit stay synced by themselves */
   foreach (jread(wb_dir() . '/camps.json', array()) as $meta) {
     if (microtime(true) > $end) break;
     if (!in_array($meta['st'], array('running', 'scheduled'), true)) continue;
@@ -1127,7 +1138,7 @@ function wb_embed_do($code, $waba, $pid, $redir = '') {
     if ($serr !== '') { list(, , $serr) = wb_api('POST', $waba . '/subscribed_apps', array(), $tok); if ($serr === '') $notes[] = 'Messages come to the app webhook (set the Callback URL in Meta once).'; }
     if ($coex) { wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'smb_app_state_sync'), $tok); wb_api('POST', $pid . '/smb_app_data', array('messaging_product' => 'whatsapp', 'sync_type' => 'history'), $tok); }
     $c = wb_cfg_mut(function (&$x) use ($pid, $waba, $tok, $ph, $serr, $coex, $pin, $DATA) {
-      $x['by'] = strtolower(isset($GLOBALS['ME']['email']) ? (string)$GLOBALS['ME']['email'] : '');   /* v257: who connected this number */
+      if (!empty($GLOBALS['ME']['email'])) $x['by'] = strtolower((string)$GLOBALS['ME']['email']);   /* v257: who connected this number */
       $x['phone_id'] = $pid; $x['waba_id'] = $waba; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4); $x['pin'] = ai_enc($pin, $DATA);
       $x['display'] = isset($ph['display_phone_number']) ? $ph['display_phone_number'] : ''; $x['vname'] = isset($ph['verified_name']) ? $ph['verified_name'] : '';
       $x['quality'] = isset($ph['quality_rating']) ? $ph['quality_rating'] : ''; $x['limit'] = isset($ph['messaging_limit_tier']) ? $ph['messaging_limit_tier'] : '';
@@ -1251,7 +1262,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $j['messaging_limit_tier'] = wb_limit($pid, isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '', $tok);
     list(, , $serr) = wb_api('POST', $wid . '/subscribed_apps', array(), $tok);   /* without this Meta never sends incoming messages */
     $c = wb_cfg_mut(function (&$x) use ($pid, $wid, $aid, $tok, $sec, $j, $serr, $DATA, $d) {
-      $x['by'] = strtolower(isset($GLOBALS['ME']['email']) ? (string)$GLOBALS['ME']['email'] : '');   /* v257: who connected this number */
+      if (!empty($GLOBALS['ME']['email'])) $x['by'] = strtolower((string)$GLOBALS['ME']['email']);   /* v257: who connected this number */
       $x['phone_id'] = $pid; $x['waba_id'] = $wid; $x['app_id'] = $aid; $x['tok'] = ai_enc($tok, $DATA); $x['tok_tail'] = substr($tok, -4);
       if ($sec !== '') $x['app_secret'] = ai_enc($sec, $DATA);
       $x['display'] = isset($j['display_phone_number']) ? $j['display_phone_number'] : ''; $x['vname'] = isset($j['verified_name']) ? $j['verified_name'] : '';
@@ -1267,11 +1278,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   if ($act === 'wb_refresh') {
     if (empty($c['phone_id'])) fail('WhatsApp is not connected.');
     if (empty($d['force']) && !empty($c['synced_at']) && time() - (int)$c['synced_at'] < 600) out(array('ok' => true, 'cached' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'synced_at' => (int)$c['synced_at']));
-    list(, $j, $err) = wb_api('GET', $c['phone_id'] . '?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,throughput');
-    /* v252: Meta access was removed / changed (new key, password change, app removed) → the app asks you to connect again */
-    if ($err !== '') { if (preg_match('/\(#?190\)|OAuth|expired|invalidated|Invalid OAuth|session has been|not authorized/i', $err)) wb_cfg_mut(function (&$x) { $x['tok_bad'] = time(); }); fail($err); }
-    $j['messaging_limit_tier'] = wb_limit($c['phone_id'], isset($j['messaging_limit_tier']) ? $j['messaging_limit_tier'] : '');
-    $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
+    list($c, $err) = wb_sync_meta($c); if ($err !== '') fail($err);
     out(array('ok' => true, 'quality' => isset($c['quality']) ? $c['quality'] : '', 'limit' => isset($c['limit']) ? $c['limit'] : '', 'display' => isset($c['display']) ? $c['display'] : '', 'vname' => isset($c['vname']) ? $c['vname'] : '', 'synced_at' => time()));
   }
   /* v251: change the number — every number in this WhatsApp Business account, and switching to one of them */

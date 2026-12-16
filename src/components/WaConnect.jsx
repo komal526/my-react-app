@@ -178,8 +178,8 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
               <li><i>3</i><span>Type the <b>SMS code</b> Meta sends. Done ✓</span></li>
             </>}</ol>
             <button className="wbn-fb" disabled={flow && flow.st === "work"} onClick={() => { if (!appReady && me.tenant) { setFlow({ st: "x", t: "WhatsApp connecting isn't switched on on this server yet — please ask support." }); return; } if (!appReady) { setOpen("app"); setFlow({ st: "x", t: "First the one-time Meta app setup: paste your App ID, Configuration ID and App Secret below and click Save & check. Then this button opens Facebook and the QR." }); setTimeout(() => { const el = document.querySelector(".wbn-sec.on"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); return; } connectFb(); }}><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>{flow && flow.st === "work" ? "Waiting for Facebook…" : me.connected ? "Connect again / change number" : "Connect with Facebook"}</button>
-            {!appReady && <p className="wbz-sub warn">⚠ One-time step first: open <b>Meta app setup</b> below.</p>}
-            {appReady && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
+            {!appReady && <p className="wbz-sub warn">{me.own || me.tenant ? "⚠ WhatsApp connecting isn't switched on on this server yet — please ask the admin." : <>⚠ One-time step first: open <b>Meta app setup</b> below.</>}</p>}
+            {appReady && onMain && !fbOk && <p className="wbz-sub">Loading Facebook login…</p>}
             {appReady && <p className="wbz-sub wbn-alt">Facebook opens in a small window. {me.fb_redirect && <button className="wba-link" onClick={() => setTabHelp(!tabHelp)}>{me.fb_direct ? "One-step Facebook is on ✓" : "Open it in a new tab / one step for every account"}</button>}</p>}
             {tabHelp && me.fb_redirect && <div className="wbn-tabhelp">
               <b>New-tab way — one-time setting in Meta first</b>
@@ -202,7 +202,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
 
       {/* ---- everything else, folded ---- */}
       <div className="wbn-secs">
-        {me.admin && !me.tenant && <Sec open={open} set={setOpen} id="app" icon="⚙️" title="Meta app setup (one time)" badge={appReady ? <span className="wbz-pill ok">✓ Ready</span> : <span className="wbz-pill warn">Needed once</span>}>
+        {me.admin && !me.tenant && !me.own && <Sec open={open} set={setOpen} id="app" icon="⚙️" title="Meta app setup (one time)" badge={appReady ? <span className="wbz-pill ok">✓ Ready</span> : <span className="wbz-pill warn">Needed once</span>}>
           <div className="wbn-two">
             <div>
               <div className="wbz-cols2">
@@ -228,11 +228,11 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
           {testMsg && <div className={testMsg.ok ? "wbz-ok" : "wbi-err"} style={{ marginTop: 10 }}>{testMsg.t}</div>}
           <p className="wbz-sub">Reply to it from your phone — it should appear in the <button className="wba-link" onClick={() => go("inbox")}>Inbox</button> within seconds.</p>
         </Sec>}
-        <Sec open={open} set={setOpen} id="hook" icon="🔗" title="Webhook" badge={<span className={"wbz-pill " + (me.last_hook ? "ok" : "mut")}>{me.last_hook ? "Receiving ✓" : "No events yet"}</span>}>
+        {me.admin && !me.tenant && !me.own && <Sec open={open} set={setOpen} id="hook" icon="🔗" title="Webhook" badge={<span className={"wbz-pill " + (me.last_hook ? "ok" : "mut")}>{me.last_hook ? "Receiving ✓" : "No events yet"}</span>}>
           <label className="wbz-f"><span>Callback URL</span><div className="wbn-cp"><code>{me.hook}</code><Copy v={me.hook} /></div></label>
           <label className="wbz-f"><span>Verify token</span><div className="wbn-cp"><code>{me.verify}</code><Copy v={me.verify} /></div></label>
           {me.admin && me.cron && <label className="wbz-f"><span>Campaign timer — add once on the VPS with <code>crontab -e</code></span><div className="wbn-cp"><code>{`* * * * * curl -s "${me.cron}" >/dev/null 2>&1`}</code><Copy v={`* * * * * curl -s "${me.cron}" >/dev/null 2>&1`} /></div></label>}
-        </Sec>
+        </Sec>}
         {me.admin && !me.tenant && <Sec open={open} set={setOpen} id="manual" icon="🛠" title="Manual connection (advanced)">
           <div className="wbz-cols2">
             <label className="wbz-f"><span>Phone number ID</span><input value={f.phone_id} onChange={(e) => setF({ ...f, phone_id: e.target.value })} placeholder="1234567890123" /></label>
@@ -244,8 +244,8 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
             {me.connected && <button className="wbz-btn ghost" onClick={async () => { if (!window.confirm("Disconnect WhatsApp? Chats, templates and campaigns stay saved.")) return; await wb("connect", { remove: 1 }); reloadMe(); }}>Disconnect</button>}</div>
           <label className="wbz-f sm" style={{ marginTop: 12 }}><span>Default country code</span><input value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value.replace(/\D/g, "") })} onBlur={() => f.cc && f.cc !== me.cc && wb("cc", { cc: f.cc }).then(reloadMe).catch(() => {})} placeholder="91" /></label>
         </Sec>}
-        {me.admin && !me.tenant && !me.own && <Sec open={open} set={setOpen} id="team" icon="👥" title="Team access">
-          <p className="wbz-sub">Accounts on this site whose emails are here share <b>this</b> WhatsApp number and inbox (one per line). Every other account gets its own WhatsApp to connect. Workspace accounts always share their workspace's WhatsApp.</p>
+        {me.admin && !me.own && <Sec open={open} set={setOpen} id="team" icon="👥" title="Team access">
+          <p className="wbz-sub">Accounts whose emails are here share <b>this</b> WhatsApp number and inbox (one per line). Every other account has its own WhatsApp and connects its own number.</p>
           <textarea rows={3} value={team} onChange={(e) => setTeam(e.target.value)} placeholder={"sales@crecapo.tech\nsupport@crecapo.tech"} />
           <div className="wbz-row left"><button className="wbz-btn sm" disabled={busy === "team"} onClick={async () => { setBusy("team"); try { const r = await wb("team", { emails: team.split(/[\s,;]+/).filter(Boolean) }); setTeam(r.team_list.join("\n")); setMsg({ ok: true, t: "Team saved." }); } catch (e) { setMsg({ ok: false, t: e.message }); } setBusy(""); }}>Save team</button></div>
         </Sec>}
