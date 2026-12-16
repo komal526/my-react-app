@@ -7,11 +7,18 @@ import { initTheme } from "./theme.js";   /* v219: the app colour theme (picked 
 initTheme();
 import App from "./App.jsx";
 
+/* v259: after an update (lb-deploy) an open tab still asks for the OLD screen files, which are gone →
+   "Failed to fetch dynamically imported module". Load the new version by itself (once per minute at most) instead of showing an error. */
+const isOldFiles = (e) => /dynamically imported module|Importing a module script failed|error loading dynamically imported|ChunkLoadError|Unable to preload/i.test(String((e && e.message) || e || ""));
+const freshReload = () => { try { const t = +sessionStorage.getItem("lb_fresh") || 0; if (Date.now() - t < 60000) return false; sessionStorage.setItem("lb_fresh", String(Date.now())); } catch { /* private window */ } location.reload(); return true; };
+window.addEventListener("vite:preloadError", (ev) => { if (freshReload()) ev.preventDefault(); });
+window.addEventListener("unhandledrejection", (ev) => { if (isOldFiles(ev.reason)) freshReload(); });
+
 /* if something on the screen crashes, show the reason and a way out — never an endless "Loading…" */
 class Guard extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
-  componentDidCatch(err, info) { console.error("LaunchBuilder crashed:", err, info && info.componentStack); }
+  componentDidCatch(err, info) { if (isOldFiles(err) && freshReload()) return; console.error("LaunchBuilder crashed:", err, info && info.componentStack); }
   render() {
     const e = this.state.err; if (!e) return this.props.children;
     const reset = () => { try { ["lb_pk_fold", "lb_studio_go", "lb_tpl_go", "lb_tpl_ai", "lb_ai_go"].forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ } location.hash = ""; location.reload(); };

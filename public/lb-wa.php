@@ -574,8 +574,9 @@ function wb_public($what, $raw) {
   if ($what === 'tick') {   /* cron: every minute → scheduled & running campaigns go out even when nobody has Crecapo open */
     header('Content-Type: application/json');
     if (empty($c['tick']) || !hash_equals((string)$c['tick'], isset($_GET['t']) ? (string)$_GET['t'] : '')) { http_response_code(403); echo '{"ok":false}'; exit; }
-    @set_time_limit(70); $n = wb_tick(50);
-    foreach (wb_tenant_dirs() as $tt) { wb_t($tt); $tc = wb_cfg(); if (!empty($tc['tok'])) $n += wb_tick(20); } wb_t('');   /* v228: the workspaces' campaigns, follow-ups and flow delays too */
+    @set_time_limit(70); $t0 = microtime(true); $n = wb_tick(20);
+    $dirs = wb_tenant_dirs(); shuffle($dirs);   /* v259: every account gets its turn, the whole run stays under a minute */
+    foreach ($dirs as $tt) { if (microtime(true) - $t0 > 50) break; wb_t($tt); $tc = wb_cfg(); if (!empty($tc['tok'])) $n += wb_tick(min(10, max(1, (int)(52 - (microtime(true) - $t0))))); } wb_t('');   /* v228: the workspaces' campaigns, follow-ups and flow delays too */
     echo json_encode(array('ok' => true, 'sent' => $n)); exit;
   }
   /* v241: Connect with Facebook for EVERY domain. Facebook's login script only works on domains listed in the Meta app
@@ -989,8 +990,10 @@ function wb_tick_later() {
   static $done = false; if ($done) return; $done = true;
   $f = wb_dir() . '/tick.at'; if (file_exists($f) && time() - (int)@filemtime($f) < 45) return;
   if (!function_exists('fastcgi_finish_request')) return;   /* v257: never make the page wait — without PHP-FPM the cron / the open page does the sending */
-  @touch($f); $t = wb_t();
-  register_shutdown_function(function () use ($t) { @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(40); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(10); } catch (Throwable $e) { /* the next call tries again */ } } });
+  /* v259: keep the server free for pages — at most ONE background send every 20 s for the whole server, max 4 s each */
+  global $DATA; $g = $DATA . '/wab-tick.at'; if (file_exists($g) && time() - (int)@filemtime($g) < 20) return;
+  @touch($g); @touch($f); $t = wb_t();
+  register_shutdown_function(function () use ($t) { @fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(15); wb_t($t); $c = wb_cfg(); if (!empty($c['tok'])) { try { wb_tick(4); } catch (Throwable $e) { /* the next call tries again */ } } });
 }
 /* v258: read number, name, quality and daily limit from Meta into THIS account's WhatsApp (each account syncs its own number) */
 function wb_sync_meta($c) {

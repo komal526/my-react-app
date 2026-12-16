@@ -645,8 +645,13 @@ export async function phpCall(srv, body) {
   let r;
   /* tok = your login: the server uses it to know which account is calling (each account sees only its own sites, leads and domains) */
   let tok = null; try { tok = await cloudToken(); } catch { tok = null; }
-  try { r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, key: (srv && srv.key) || "", ...(tok ? { tok } : {}) }) }); }
-  catch { throw new Error("Couldn't reach lb-server.php. Make sure it's uploaded next to your builder (public_html)."); }
+  /* v259: a busy moment (server restarting during lb-deploy, 502/503/504) → wait a little and try again, up to 2 times */
+  const payload = JSON.stringify({ ...body, key: (srv && srv.key) || "", ...(tok ? { tok } : {}) });
+  for (let i = 0; i < 3; i++) {
+    try { r = await fetch(url, { method: "POST", body: payload }); if (![502, 503, 504].includes(r.status) || i === 2) break; }
+    catch { if (i === 2) throw new Error("Couldn't reach lb-server.php — the server may be restarting. Wait a few seconds and try again."); }
+    await new Promise((ok) => setTimeout(ok, 1200 * (i + 1)));
+  }
   if (r.status === 404) throw new Error("lb-server.php was not found at " + url + ". Upload it to the same folder as the builder.");
   /* show what the server really sent, so the cause is visible (e.g. a PHP error or an nginx 502) */
   let j, raw = ""; try { raw = await r.text(); j = JSON.parse(raw); } catch { const t = raw.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 220); throw new Error(`The server didn't answer correctly (HTTP ${r.status}${t ? ": " + t : ", empty answer"}). On the VPS run lb-deploy again; if it stays, send this message.`); }
