@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
 import JourneyTest from "./JourneyTest.jsx";
 import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI, phpCall, acctSrv } from "../lib.js";
-import { pageBgCss, TY_JS, tyCfg } from "./tools.js";
+import { pageBgCss, TY_JS, tyCfg, mailTpl } from "./tools.js";
 import { imgPut } from "../lib.js";
 import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
@@ -77,9 +77,34 @@ function PicField({ label, value, onChange }) {
     <input className="fb2-picurl" value={/^data:/.test(value || "") ? "" : value || ""} placeholder="…or paste a picture link (https://…)" onChange={(e) => onChange(e.target.value.trim())} /></div>;
 }
 const GTYPES = [["solid", "Solid"], ["linear", "Gradient"], ["radial", "Radial"]];
+/* v264: email builder — banner picture, heading, button, PDF downloads, colour — with a live preview */
+function MailDesign({ em, setE, color }) {
+  const d = em.design || {}, up = (o) => setE({ design: { ...d, ...o } }), files = d.files || [];
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [open, setOpen] = useState(!!(d.img || d.title || d.btnT || files.length));
+  const addPdf = (f) => { if (!f) return; if (f.type !== "application/pdf") { setErr("Choose a PDF file."); return; } setBusy(true); setErr(""); const r = new FileReader(); r.onload = async () => { try { const x = await phpCall(acctSrv(), { action: "pdf_put", data: String(r.result) }); up({ files: [...files, { n: f.name.replace(/\.pdf$/i, ""), u: x.url }] }); } catch (e) { setErr(e.message); } setBusy(false); }; r.readAsDataURL(f); };
+  const body = String(em.body || "Hi {{name}},\n\nThank you! We received your details.").replace(/&/g, "&amp;").replace(/</g, "&lt;").split("\n").join("<br>");
+  const tpl = mailTpl(d, color), prev = (tpl || `<div style="font-family:Arial;padding:20px;font-size:15px;line-height:1.6">%%BODY%%</div>`).split("%%BODY%%").join(body);
+  if (!open) return <button className="fb2-mdo" onClick={() => setOpen(true)}>🎨 Design this email <small>picture · heading · button · PDF</small></button>;
+  return <div className="fb2-md">
+    <div className="fb2-md-h"><b>🎨 Email design</b><button onClick={() => setOpen(false)}>Hide</button></div>
+    <div className="fb2-mdpv"><iframe title="Email preview" sandbox="allow-scripts" srcDoc={`<!DOCTYPE html><html><head><style>html,body{margin:0}body{width:640px;transform:scale(var(--k));transform-origin:0 0}</style></head><body><script>document.documentElement.style.setProperty("--k",Math.min(1,innerWidth/640))<\/script>${prev}</body></html>`} /></div>
+    <PicField label="Banner picture (optional)" value={d.img} onChange={(v) => up({ img: /^data:/.test(v) ? "" : v })} />
+    <label>Heading <small>(optional)</small><input value={d.title || ""} placeholder="Welcome, {{name}}! 🎉" onChange={(e) => up({ title: e.target.value })} /></label>
+    <div className="fb2-row2"><label>Button text<input value={d.btnT || ""} placeholder="Join the WhatsApp group" onChange={(e) => up({ btnT: e.target.value })} /></label><label>Button link<input value={d.btnL || ""} placeholder="https://…" onChange={(e) => up({ btnL: e.target.value.trim() })} /></label></div>
+    <span className="fb2-lab">PDF files <small>(brochure, price list… — sent as download buttons)</small></span>
+    <div className="fb2-mdf">{files.map((f, i) => <div key={i}><span>📎</span><input value={f.n} onChange={(e) => up({ files: files.map((x, j) => (j === i ? { ...x, n: e.target.value } : x)) })} /><a href={f.u} target="_blank" rel="noopener">Open</a><button onClick={() => up({ files: files.filter((_, j) => j !== i) })}>✕</button></div>)}
+      {files.length < 5 && <label className="fb2-btn sm">{busy ? "Uploading…" : "⬆ Add a PDF"}<input hidden type="file" accept="application/pdf" onChange={(e) => { addPdf(e.target.files[0]); e.target.value = ""; }} /></label>}
+      {err && <p className="fb2-warn">{err}</p>}</div>
+    <div className="fb2-row2"><Color label="Colour" value={d.color || color} def={color} onChange={(v) => up({ color: v })} /><label>Footer <small>(optional)</small><input value={d.foot || ""} placeholder="Your brand · city · phone" onChange={(e) => up({ foot: e.target.value })} /></label></div>
+    <p className="fb2-help">Pictures and PDFs are sent as links, so the email stays small and lands in the inbox (not spam).</p>
+  </div>;
+}
+
 /* v197: design the thank-you pop-up / page — with a live preview */
 function TyDesign({ s, setS, mode }) {
   const ty = s.ty || {}, up = (o) => setS({ ty: { ...ty, ...o } });
+  const bts = Array.isArray(ty.btns) ? ty.btns : ty.btn ? [{ t: ty.btn, l: ty.link || "", k: "" }] : [];
+  const setBs = (list) => up({ btns: list, btn: "", link: "" }), setB = (i, o) => setBs(bts.map((b, j) => (j === i ? { ...b, ...o } : b)));
   const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;min-height:100vh;background:#eef0f7;font-family:system-ui,sans-serif"><div style="padding:28px 22px;opacity:.35"><div style="height:24px;width:60%;background:#c9cde0;border-radius:6px;margin-bottom:14px"></div><div style="height:12px;background:#d6d9e8;border-radius:6px;margin-bottom:8px"></div><div style="height:12px;width:80%;background:#d6d9e8;border-radius:6px;margin-bottom:22px"></div><div style="height:160px;background:#d6d9e8;border-radius:14px"></div></div><script>(function(){var d=document,W=window;${TY_JS};W.lbTy(${JSON.stringify(tyCfg(s)).replace(/</g, "\\u003c")},${JSON.stringify(mode)},{name:"Priya",email:"priya@example.com"})})()<\/script></body></html>`;
   return <div className="fb2-ty">
     <div className="fb2-typv"><iframe title="Thank-you preview" srcDoc={html} sandbox="allow-scripts" /></div>
@@ -88,7 +113,14 @@ function TyDesign({ s, setS, mode }) {
     <label>Title<input value={ty.title ?? ""} placeholder="Thank you, {{name}}!" onChange={(e) => up({ title: e.target.value })} /></label>
     <label>Message<textarea rows={3} value={ty.text ?? ""} placeholder={s.success || "We will be in touch soon."} onChange={(e) => up({ text: e.target.value })} /></label>
     <p className="fb2-help">Use <b>{"{{name}}"}</b> or any field name to show what the visitor typed.</p>
-    <div className="fb2-row2"><label>Button text <small>(optional)</small><input value={ty.btn || ""} placeholder="Join our WhatsApp group" onChange={(e) => up({ btn: e.target.value })} /></label><label>Button link<input value={ty.link || ""} placeholder="https://… (empty = close)" onChange={(e) => up({ link: e.target.value.trim() })} /></label></div>
+    <span className="fb2-lab">Buttons <small>(up to 4)</small></span>
+    <div className="fb2-tybs">{bts.map((b, i) => <div key={i} className="fb2-tyb">
+      <input value={b.t} placeholder="Button text" onChange={(e) => setB(i, { t: e.target.value })} />
+      <input value={b.l} placeholder="https://… · tel:… · empty = close" onChange={(e) => setB(i, { l: e.target.value.trim() })} />
+      <div className="fb2-seg fb2-tyk">{[["", "Filled"], ["outline", "Outline"]].map(([k, l]) => <button key={k} className={(b.k || "") === k ? "on" : ""} onClick={() => setB(i, { k })}>{l}</button>)}</div>
+      <button className="fb2-tyx" title="Remove" onClick={() => setBs(bts.filter((_, j) => j !== i))}>✕</button></div>)}
+      {bts.length < 4 && <div className="fb2-tyadd"><span>Add:</span>{[["💬 Join WhatsApp group", "https://chat.whatsapp.com/"], ["📞 Call us", "tel:+91"], ["🌐 Visit website", "https://"], ["📄 Download PDF", "https://"], ["＋ Button", ""]].map(([t, l]) => <button key={t} onClick={() => setBs([...bts, { t: t.startsWith("＋") ? "Click here" : t, l, k: bts.length ? "outline" : "" }])}>{t}</button>)}</div>}</div>
+    <label>Small note under the buttons <small>(optional)</small><input value={ty.note || ""} placeholder="Check your WhatsApp — we sent you the details." onChange={(e) => up({ note: e.target.value })} /></label>
     <span className="fb2-lab">Background</span>
     <Color label={ty.bg2 ? "From" : "Colour"} value={ty.bg || "#ffffff"} def="#ffffff" onChange={(v) => up({ bg: v })} />
     <ColorOpt label="Gradient to (optional)" value={ty.bg2} onChange={(v) => up({ bg2: v })} />
@@ -406,7 +438,7 @@ Rules: keep the id and name of every existing field you keep (they are data colu
   const advanced = <div className="fb2-pane fb2-styles">
     <Sec title="After submit">
       <span className="fb2-lab">What the visitor sees</span>
-      <div className="fb2-after">{[["message", "💬", "Message", "Under the form"], ["popup", "🪟", "Pop-up", "A designed box"], ["page", "🎉", "Thank-you page", "Full screen"], ["link", "↗", "Go to a link", "A page or URL"]].map(([k, ic, l, d]) => <button key={k} className={(s.after || (s.redirect ? "link" : "popup")) === k ? "on" : ""} onClick={() => setS({ after: k })}><i>{ic}</i><b>{l}</b><small>{d}</small></button>)}</div>
+      <div className="fb2-after v264">{[["message", "💬", "Message", "Text under the form"], ["popup", "🪟", "Pop-up", "Designed box with buttons"], ["page", "🎉", "Thank-you page", "Full screen, your design"], ["link", "↗", "Go to a link", "Open a page or URL"]].map(([k, ic, l, d]) => <button key={k} className={(s.after || (s.redirect ? "link" : "popup")) === k ? "on" : ""} onClick={() => setS({ after: k })}><i>{ic}</i><b>{l}</b><small>{d}</small></button>)}</div>
       {(s.after || (s.redirect ? "link" : "popup")) === "message" && <label>Thank-you message<textarea rows={2} value={s.success} onChange={(e) => setS({ success: e.target.value })} /></label>}
       {(s.after || (s.redirect ? "link" : "popup")) === "link" && <><label>Go to <small>(a page of your site like thank-you.html, or any link https://…)</small><input value={s.redirect} placeholder="https://… or thank-you.html" onChange={(e) => setS({ redirect: e.target.value.trim() })} /></label><p className="fb2-help">Tip: make a thank-you page in your project and put its file name here.</p></>}
       {(s.after === "popup" || s.after === "page" || (!s.after && !s.redirect)) && <TyDesign s={s} setS={setS} mode={s.after || "popup"} />}
@@ -441,6 +473,7 @@ Rules: keep the id and name of every existing field you keep (they are data colu
           <label>Subject<input value={em.subject ?? ""} placeholder="Thanks for registering, {{name}}!" onChange={(e) => setE({ subject: e.target.value })} /></label>
           <label>Message<textarea rows={6} value={em.body ?? ""} placeholder={"Hi {{name}},\n\nThank you! We received your details."} onChange={(e) => setE({ body: e.target.value })} /></label>
           <div className="fb2-vars">{VARS.map((v) => <button key={v} onClick={() => setE({ body: (em.body || "") + `{{${v}}}` })}>{`{{${v}}}`}</button>)}</div>
+          <MailDesign em={em} setE={setE} color={s.color} />
         </>}
         <label className="fb2-tog"><input type="checkbox" checked={!!em.notify} onChange={(e) => setE({ notify: e.target.checked })} /><i />Email me every new submission</label>
         {em.notify && <label>Send to<input value={em.ownerEmail ?? ""} placeholder={gem.ownerEmail || "you@yourbrand.com"} onChange={(e) => setE({ ownerEmail: e.target.value.trim() })} /></label>}

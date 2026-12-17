@@ -144,6 +144,34 @@ export const pipeLeads = (pipes, pipe, leads) => {
 export const openLeadScores = (go) => { try { sessionStorage.setItem("lb_fu_tab", "scores"); } catch { /* */ } go("follow-ups"); };
 
 /* v246: Meta's error codes in plain words (+ what to do). The original text stays in the tooltip. */
+/* v264: a failed message → short reason + what to do about it (campaign report) */
+export const errWhyFix = (er) => {
+  const e = String(er || ""); if (!e) return null;
+  const link = (e.match(/https:\/\/business\.facebook\.com\/[^\s)]+/) || [])[0] || "";
+  const R = [
+    [/131042|currency is not configured|payment (method|issue)|billing/i, "Meta has no payment method for your account", "Add a card and currency in Meta Business → Billing, then press Retry failed.", link || "https://business.facebook.com/billing_hub/accounts"],
+    [/131053|mime type|media upload error|unsupported image/i, "WhatsApp could not open the header picture / video / PDF", "Upload the file again as JPG or PNG (picture), MP4 (video) or PDF, then press Retry failed."],
+    [/131047|re-engagement|more than 24 hours/i, "More than 24 hours since this person last wrote", "Send an approved template instead of a normal message."],
+    [/131026|undeliverable|unable to deliver/i, "The number is not on WhatsApp or uses a very old app", "Check the number (with country code). If it is right, contact them another way."],
+    [/131049|healthy ecosystem|not delivered to maintain/i, "Meta held it — this person got many marketing messages lately", "Wait 1–2 days and press Retry failed. Utility templates are not held like this."],
+    [/131050|stopped marketing/i, "This person turned off marketing messages", "Nothing to fix — don't send them marketing again."],
+    [/132001|template name does not exist|does not exist in the translation/i, "This template (in this language) is not on Meta", "Open Templates → Sync, then make a new campaign with an approved template."],
+    [/132000|132012|parameter (format|count)|number of parameters/i, "The {{variables}} do not match the template", "Fill every {{n}} in step Personalise (and the header if the template has one)."],
+    [/132015|template is paused/i, "Meta paused this template (low quality)", "Use another template, or wait until Meta un-pauses it."],
+    [/132016|template is disabled/i, "Meta disabled this template", "Create a new template with different wording."],
+    [/131056|pair rate/i, "Too many messages to this person in a short time", "Wait a few minutes, then press Retry failed."],
+    [/131048|spam rate/i, "Meta slowed sending — people blocked or reported messages", "Send to fewer, interested people for a few days."],
+    [/130429|rate limit hit|throughput/i, "Sending too fast for your limit", "Press Retry failed a little later — it sends slower."],
+    [/131031|account (has been )?locked|business account (is )?restricted/i, "Your WhatsApp Business account is restricted", "Open Meta Business Support and check the account status."],
+    [/\b368\b|temporarily blocked/i, "Meta blocked your account for a while (policy)", "Check Meta Business Support; wait for the block to end."],
+    [/\b190\b|access token|session has expired|OAuthException/i, "The WhatsApp connection expired", "Open WhatsApp → Connect and reconnect, then press Retry failed."],
+    [/131021|recipient (cannot|can't) be sender/i, "This is your own business number", "Remove it from the list."],
+    [/opted|STOP/i, "This person sent STOP", "Nothing to fix — they don't get messages any more."],
+    [/131000|something went wrong|unknown error/i, "Meta had a temporary problem", "Press Retry failed in a few minutes."],
+  ];
+  for (const [re, why, fix, l] of R) if (re.test(e)) return { why, fix, link: l || "", raw: e };
+  return { why: e.replace(/^Meta:\s*/, "").slice(0, 160), fix: "Press Retry failed. If it fails again, check the number and the template.", link: "", raw: e };
+};
 export const errHuman = (er) => {
   const e = String(er || ""); if (!e) return null;
   const link = (e.match(/https:\/\/business\.facebook\.com\/[^\s)]+/) || [])[0] || "";

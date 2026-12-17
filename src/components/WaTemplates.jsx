@@ -2,7 +2,8 @@
 import { useMemo, useRef, useState } from "react";
 import { XI } from "./waIcons.jsx";
 import { WaPhone } from "./WaPhone.jsx";
-import { wb, tplBody, tplPart, varCount, fillVars, REASONS, STATUS_PILL, LANGS, langName, fileB64, fmtPhone } from "./waKit.js";
+import { wb, tplBody, tplPart, varCount, fillVars, REASONS, STATUS_PILL, LANGS, langName, fileB64, fmtPhone, myEmail } from "./waKit.js";
+import { loadForms, saveForms, phpCall, acctSrv } from "../lib.js";
 
 const CATS = [["MARKETING", "Marketing", "Offers, launches, webinars, reminders to buy"], ["UTILITY", "Utility", "Order / booking updates, receipts, account alerts"], ["AUTHENTICATION", "Authentication", "One-time passwords (OTP) only"]];
 const blank = () => ({ name: "", lang: "en", cat: "MARKETING", header: { type: "none", text: "", ex: "" }, body: "", ex: [], footer: "", buttons: [], expiry: 10 });
@@ -32,7 +33,7 @@ function toForm(t) { return normForm(toForm0(t), t); }
 export const TrashI = ({ s = 14 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>;
 
 /* the WhatsApp-style message bubble used in previews */
-export function WaBubble({ t, vals = [], hdrVal = "", compact, onPick, active }) {
+export function WaBubble({ t, vals = [], hdrVal = "", hdrUrl = "", compact, onPick, active }) {
   if (!t) return null;
   const isAuth = t.cat === "AUTHENTICATION";
   /* v247: in the editor, every part of the message can be clicked to jump to its field */
@@ -42,7 +43,7 @@ export function WaBubble({ t, vals = [], hdrVal = "", compact, onPick, active })
   return (
     <div className={"wbt-bub" + (compact ? " sm" : "")}>
       {h.type === "text" && (h.text || onPick) && <b className={pc("header", "wbt-h")} {...P("header")}>{h.text ? fillVars(h.text, [hdrVal || h.ex || "{{1}}"]) : <i className="mut">Header text…</i>}</b>}
-      {["image", "video", "document"].includes(h.type) && <div className={pc("header", "wbt-media " + h.type)} {...P("header")}>{h.prev && h.type === "image" ? <img src={h.prev} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}<span>{h.type === "image" ? "🖼 Picture" : h.type === "video" ? "🎬 Video" : "📄 PDF"}</span></div>}
+      {["image", "video", "document"].includes(h.type) && <div className={pc("header", "wbt-media " + h.type + ((hdrUrl || h.prev) && h.type === "image" ? " has" : ""))} {...P("header")}>{(hdrUrl || h.prev) && h.type === "image" ? <img src={hdrUrl || h.prev} alt="" onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.parentNode.classList.remove("has"); }} /> : null}<span>{h.type === "image" ? "🖼 Picture" : h.type === "video" ? "🎬 Video" : "📄 PDF"}</span></div>}
       <p className={pc("body")} {...P("body")}>{body || <i className="mut">Your message text…</i>}</p>
       {!isAuth && (t.footer || onPick) && <small className={pc("footer", "wbt-f")} {...P("footer")}>{t.footer || (onPick ? <i className="mut">Footer (optional)</i> : null)}</small>}
       {isAuth && <small className="wbt-f">This code expires in {t.expiry || 10} minutes.</small>}
@@ -59,6 +60,7 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
   const del = async (t) => { if (!window.confirm(`Delete template "${t.name}"${t.local ? "" : " from Meta too"}? This can't be undone.`)) return; setBusy(t.id); try { await wb("tpl_del", { id: t.id }); await loadTpls(false); } catch (e) { setMsg(e.message); } setBusy(""); };
   const shown = useMemo(() => tpls.filter((t) => (f === "all" || (f === "DRAFT" ? t.local : t.status === f)) && (!q || t.name.includes(q.toLowerCase().replace(/\s+/g, "_")))), [tpls, f, q]);
   const count = (s) => tpls.filter((t) => (s === "DRAFT" ? t.local : t.status === s)).length;
+  const [prev, setPrev] = useState(null);
   if (edit) return <Builder me={me} init={edit} onClose={() => setEdit(null)} onSaved={async () => { await loadTpls(false); setEdit(null); }} />;
   return (
     <div className="wbt">
@@ -76,17 +78,56 @@ export default function WaTemplates({ me, tpls, tplsLoaded, loadTpls, go }) {
             <div className="wbt-card-h"><div><b>{t.name}</b><small>{(CATS.find((c) => c[0] === t.cat) || [0, t.cat])[1]} · {langName(t.lang)}</small></div><span className={"wbz-pill " + cls}>{lab}</span></div>
             <div className="wbt-chatbg"><WaBubble t={fm} compact /></div>
             {t.status === "REJECTED" && <div className="wbt-why"><b>Why rejected:</b> {REASONS[t.reason] || t.reason || "Meta didn't give a reason — check the text and sample values, then submit again."}</div>}
-            {t.status === "PENDING" && <div className="wbt-why warn">Meta usually reviews within minutes. This page checks Meta every 45 seconds and updates by itself.</div>}
+            {t.status === "PENDING" && <div className="wbt-why warn">⏳ Waiting for Meta's review — most templates are checked within a few minutes, some take up to 24 hours. This updates by itself.</div>}
             <div className="wbt-acts">
+              <button onClick={() => setPrev(t)}>👁 Preview</button>
               <button onClick={() => setEdit(fm)}>✏️ Edit</button>
-              <button onClick={() => setEdit({ ...fm, id: undefined, name: t.name + "_copy" })}>⧉ Duplicate</button>
-              <button className="bad" disabled={busy === t.id} onClick={() => del(t)}><TrashI />Delete</button>
+              <button title="Duplicate" onClick={() => setEdit({ ...fm, id: undefined, name: t.name + "_copy" })}>⧉ Copy</button>
+              <button className="bad wbt-delb" title="Delete" aria-label="Delete" disabled={busy === t.id} onClick={() => del(t)}><TrashI /></button>
             </div>
           </div>); })}
+        {prev && <TplPreview me={me} t={prev} onClose={() => setPrev(null)} onEdit={() => { setEdit(fromSaved(prev)); setPrev(null); }} />}
         {!shown.length && <div className="wbt-empty">{!tplsLoaded ? "Loading templates…" : tpls.length ? "No templates match." : <><b>No templates yet.</b><span>Templates are pre-approved messages. WhatsApp needs them to start a chat or send campaigns.</span><button className="wbz-btn" onClick={() => setEdit(blank())}>＋ Create your first template</button></>}</div>}
       </div>
     </div>
   );
+}
+
+/* v264: full preview of a template (picture in its own shape, buttons) + which forms send it automatically */
+function TplPreview({ me, t, onClose, onEdit }) {
+  const fm = fromSaved(t), ok = t.status === "APPROVED" && !t.local, E = myEmail();
+  const [forms, setForms] = useState(() => loadForms(E).filter((f) => f && f.id && !f.deleted)), [busy, setBusy] = useState(""), [msg, setMsg] = useState("");
+  const nv = varCount(fm.body || "");
+  const on = (f) => { const w = (f.settings && f.settings.wa) || {}; return !!w.enabled && w.mode !== "hook" && w.tpl === t.name && w.lang === t.lang; };
+  const other = (f) => { const w = (f.settings && f.settings.wa) || {}; return w.enabled && w.mode !== "hook" && w.tpl && !(w.tpl === t.name && w.lang === t.lang) ? w.tpl : ""; };
+  const toggle = async (f) => {
+    const yes = !on(f), old = (f.settings && f.settings.wa) || {};
+    const wa = yes ? { ...old, enabled: true, mode: "biz", tpl: t.name, lang: t.lang, vars: old.tpl === t.name && Array.isArray(old.vars) ? old.vars : Array.from({ length: nv }, (_, i) => (i === 0 ? "{{name}}" : "")) } : { ...old, enabled: false };
+    setBusy(f.id); setMsg("");
+    try {
+      await phpCall(acctSrv(), { action: "form_wa", fid: f.id, wa });
+      const all = loadForms(E).map((x) => (x.id === f.id ? { ...x, settings: { ...(x.settings || {}), wa } } : x));
+      saveForms(E, all); window.dispatchEvent(new CustomEvent("lb-cloud-pull", { detail: ["lb_forms_"] }));
+      setForms(all.filter((x) => x && x.id && !x.deleted));
+      setMsg(yes ? `“${f.name || "Form"}” now sends this template to every new sign-up.` + (nv > 1 ? " Fill the other {{variables}} in the form's WhatsApp settings." : "") : `“${f.name || "Form"}” stopped sending it.`);
+    } catch (e) { setMsg(e.message); }
+    setBusy("");
+  };
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg wide wbt-pv" onClick={(e) => e.stopPropagation()}>
+    <div className="wbt-pv-h"><div><b>{t.name}</b><small>{(CATS.find((c) => c[0] === t.cat) || [0, t.cat])[1]} · {langName(t.lang)}</small></div><button className="wbz-x" onClick={onClose} aria-label="Close"><XI /></button></div>
+    <div className="wbt-pv-g">
+      <div className="wbt-pv-ph"><WaPhone name={me.vname || "Crecapo"}><WaBubble t={fm} /></WaPhone></div>
+      <div className="wbt-pv-side">
+        <h4>Send automatically when a form is filled</h4>
+        {!ok ? <p className="wbz-sub">Meta must approve this template first — then you can pick forms here.</p>
+          : !forms.length ? <p className="wbz-sub">No forms yet. Make one in <b>Forms</b>, then come back.</p>
+          : <div className="wbt-pv-fl">{forms.map((f) => <label key={f.id} className={on(f) ? "on" : ""}><input type="checkbox" checked={on(f)} disabled={busy === f.id} onChange={() => toggle(f)} /><span><b>{f.name || "Untitled form"} <em className="wbt-pv-fm">{(f.fields || []).length} fields{f.updated ? " · edited " + new Date(f.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""}</em></b>{other(f) && !on(f) && <small>Now sends “{other(f)}” — ticking switches it to this one</small>}{on(f) && <small>✓ Sends this template to every new sign-up</small>}</span></label>)}</div>}
+        {msg && <p className="wbt-pv-msg">{msg}</p>}
+        <p className="wbz-sub">The person's name goes into {"{{1}}"}. The sign-up also appears in Inbox as a lead.</p>
+        <div className="wbt-pv-a"><button className="wbz-btn ghost" onClick={onEdit}>✏️ Edit template</button><button className="wbz-btn" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
+  </div></div>;
 }
 
 function Builder({ me, init, onClose, onSaved }) {

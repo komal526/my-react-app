@@ -504,10 +504,15 @@ export default function Dashboard({ user, onLogout }) {
   /* v202: Delete on a saved project → it goes to Drafts first (safe). Deleting it from Drafts removes it for good. */
   const remove = (p) => {
     if (p.unsaved) { if (!window.confirm(`Delete "${p.name}" for good? This can't be undone.`)) return; const nf = purgeDrafts([p.id]); setToast(`🗑 “${p.name}” deleted for good${nf ? ` with ${nf} form${nf === 1 ? "" : "s"} only it used` : ""}`); return; }
-    if (!window.confirm(`Move "${p.name}" to Drafts?${p.status === "published" ? " The live website stays online — unpublish it first if you want it offline." : ""}\n\nYou can bring it back from Drafts any time, or delete it for good there.`)) return;
+    setDelAsk(p);
+  };
+  /* v264: our own dialog (browsers can silently block window.confirm) — a live project says so clearly */
+  const [delAsk, setDelAsk] = useState(null);
+  const toDrafts = (p, unpub) => {
+    setDelAsk(null); if (unpub && p.status === "published") patch(p.id, { status: "draft" });
     window.lbDeleted && window.lbDeleted(p.id);
     const now = Date.now(); setProjects((ps) => ps.map((x) => (x.id === p.id ? { ...x, unsaved: true, kept: true, orig: pagesHash(x.pages), updated: now, drafted: now } : x)));
-    setToast("🗑 “" + p.name + "” moved to Drafts — delete it for good from Drafts if you don't need it");
+    setToast("🗑 “" + p.name + "” moved to Drafts" + (unpub ? " and taken offline" : "") + " — delete it for good from Drafts if you don't need it");
   };
   /* v240: select many → Delete. Saved projects go to Drafts (one question for all); drafts are deleted for good. */
   const removeMany = (list) => {
@@ -720,6 +725,13 @@ export default function Dashboard({ user, onLogout }) {
         acts={aiEdit.kind === "project" ? [["save", "💾", "Save changes", "aip-save"], ["editor", "✏️", "Open in editor", "aip-edit"], ["copy", "📄", "Save as a new copy", "aip-draft"]] : undefined} /></Suspense>}
       {shareOpen && <ShareModal meEmail={me ? me.email : ""} pre={typeof shareOpen === "string" ? shareOpen : ""} projects={[...projects].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0))} onClose={() => setShareOpen(false)} onToast={setToast} />}
       {toast && <div className="dash-toast">{toast}</div>}
+      {delAsk && <div className="uv-ov" onClick={() => setDelAsk(null)}><div className="uv-box" onClick={(e) => e.stopPropagation()}>
+        <span className="uv-ic">{delAsk.status === "published" ? "🟢" : "🗑"}</span>
+        <h3>{delAsk.status === "published" ? `“${delAsk.name}” is live` : `Move “${delAsk.name}” to Drafts?`}</h3>
+        <p>{delAsk.status === "published" ? "This website is online right now. Unpublish it first so visitors can't open it, then it goes to Drafts. You can bring it back from Drafts any time." : "It goes to Drafts. You can bring it back any time, or delete it for good from there."}</p>
+        <div className="uv-row">{delAsk.status === "published" ? <><button className="uv-no" onClick={() => toDrafts(delAsk, true)}>Unpublish & move to Drafts</button><button className="uv-keep" onClick={() => toDrafts(delAsk, false)}>Keep it live, move to Drafts</button></>
+          : <button className="uv-no" onClick={() => toDrafts(delAsk, false)}>🗑 Move to Drafts</button>}
+          <button className="uv-keep" onClick={() => setDelAsk(null)}>Cancel</button></div></div></div>}
       <WaMini leads={leads} onNav={navWa} />
       {studio && <Suspense fallback={null}><AiStudio {...studio} integ={integ} onClose={closeStudio} onSetupAI={() => { closeStudio(); setView("integrations"); setIgTile("ai"); }} onCreate={studioDone} onCanvas={(r) => studioDone(r.name, r.pages, r.type, "canvas")} /></Suspense>}
     </div>

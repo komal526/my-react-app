@@ -155,14 +155,55 @@ function wb_send_raw($c, $p, $payload) {
   return array($w, $err);
 }
 /* builds the template payload: body {{1}} {{2}} …, a header (text variable or picture/video/PDF link), a URL-button variable */
+/* v264: the header picture / video / PDF is uploaded to Meta once and sent by its media id
+   (Meta no longer has to download it from our site — that download was the usual reason for "media upload error" #131053) */
+function wb_media_id($url, $type) {
+  global $SITES, $BASE; $f = wb_dir() . '/media-ids.json'; $c = wb_cfg(); $k = sha1((isset($c['phone_id']) ? $c['phone_id'] : '') . '|' . $url);
+  $all = jread($f, array()); if (isset($all[$k]) && time() - (int)$all[$k]['t'] < 25 * 86400) return $all[$k]['id'];
+  $bin = ''; $loc = '';
+  if (isset($SITES) && preg_match('#/sites/(_u/[a-f0-9]{16}/[a-f0-9]{24}\.[a-z0-9]{2,4})$#', $url, $m) && is_file($SITES . '/' . $m[1])) $loc = $SITES . '/' . $m[1];
+  if ($loc === '') { if (!function_exists('curl_init')) return ''; $ch = curl_init($url); curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_TIMEOUT => 25, CURLOPT_USERAGENT => 'Mozilla/5.0')); $bin = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); if ($code >= 400 || $bin === '' || strlen($bin) > 16 * 1048576) return '';
+    $loc = tempnam(sys_get_temp_dir(), 'wbm'); @file_put_contents($loc, $bin); }
+  $mime = function_exists('mime_content_type') ? (string)@mime_content_type($loc) : ''; if ($mime === '' || $mime === 'application/octet-stream') $mime = $type === 'image' ? 'image/jpeg' : ($type === 'video' ? 'video/mp4' : 'application/pdf');
+  if ($mime === 'image/webp' && function_exists('imagecreatefromwebp')) { $im = @imagecreatefromwebp($loc); if ($im) { $j = tempnam(sys_get_temp_dir(), 'wbj'); imagejpeg($im, $j, 90); imagedestroy($im); $loc = $j; $mime = 'image/jpeg'; } }
+  if (!class_exists('CURLFile') || empty($c['phone_id'])) return '';
+  list(, $j, $err) = wb_api('POST', $c['phone_id'] . '/media', array('__multipart' => 1, 'messaging_product' => 'whatsapp', 'type' => $mime, 'file' => new CURLFile($loc, $mime, 'header' . ($mime === 'application/pdf' ? '.pdf' : ($mime === 'video/mp4' ? '.mp4' : ($mime === 'image/png' ? '.png' : '.jpg'))))));
+  if (strpos($loc, sys_get_temp_dir()) === 0) @unlink($loc); if (isset($j0) && $j0 !== $loc) @unlink($j0);
+  if ($err !== '' || empty($j['id'])) return '';
+  $all[$k] = array('id' => (string)$j['id'], 't' => time()); if (count($all) > 400) $all = array_slice($all, -300, null, true); @file_put_contents($f, json_encode($all));
+  return (string)$j['id'];
+}
+/* the picture saved with the template (used when a send has none of its own) */
+function wb_tpl_hdr($name, $lang) {
+  foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) foreach ($t['components'] as $cmp) if (strtoupper($cmp['type']) === 'HEADER' && isset($cmp['format']) && in_array(strtoupper($cmp['format']), array('IMAGE', 'VIDEO', 'DOCUMENT'), true)) {
+    $tm = jread(wb_dir() . '/tpl-media.json', array()); $v = isset($tm[$name . '|' . $lang]) ? (string)$tm[$name . '|' . $lang] : '';
+    if ($v === '' && isset($cmp['example']['header_handle'][0]) && preg_match('#^https://#', (string)$cmp['example']['header_handle'][0])) $v = (string)$cmp['example']['header_handle'][0];   /* made in Meta: its sample picture */
+    return array('type' => strtolower($cmp['format']), 'v' => $v); }
+  return null;
+}
+/* a website button with {{1}} in its link needs a value — use the sample saved with the template when none was given */
+function wb_tpl_btn_ex($name, $lang, $want = 'v') {
+  foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) foreach ($t['components'] as $cmp) if (strtoupper($cmp['type']) === 'BUTTONS' && !empty($cmp['buttons'])) foreach (array_values($cmp['buttons']) as $bi => $b) {
+    if (strtoupper(isset($b['type']) ? $b['type'] : '') !== 'URL' || strpos(isset($b['url']) ? $b['url'] : '', '{{') === false) continue;
+    if ($want === 'i') return (string)$bi;   /* Meta wants the button's own position (a quick reply before it counts) */
+    $ex = isset($b['example'][0]) ? (string)$b['example'][0] : ''; $pre = substr($b['url'], 0, strpos($b['url'], '{{'));
+    $v = $ex !== '' && strpos($ex, $pre) === 0 ? substr($ex, strlen($pre)) : $ex; return $v !== '' ? $v : '-';
+  }
+  return $want === 'i' ? '' : '';
+}
 function wb_tpl_payload($name, $lang, $body, $hdr = null, $btn = null) {
   $cs = array();
+  if (!is_array($hdr) || empty($hdr['type']) || (in_array($hdr['type'], array('image', 'video', 'document'), true) && empty($hdr['v']))) { $th = wb_tpl_hdr($name, $lang); if ($th && $th['v'] !== '') $hdr = $th; }
+  if (is_array($hdr) && in_array(isset($hdr['type']) ? $hdr['type'] : '', array('image', 'video', 'document'), true) && !empty($hdr['v']) && empty($hdr['id']) && !getenv('LB_WA_HTTP')) { $mid = wb_media_id((string)$hdr['v'], $hdr['type']); if ($mid !== '') $hdr['id'] = $mid; }
   if (is_array($hdr) && !empty($hdr['type'])) {
     if ($hdr['type'] === 'text' && isset($hdr['v']) && $hdr['v'] !== '') $cs[] = array('type' => 'header', 'parameters' => array(array('type' => 'text', 'text' => (string)$hdr['v'])));
-    elseif (in_array($hdr['type'], array('image', 'video', 'document'), true) && !empty($hdr['v'])) $cs[] = array('type' => 'header', 'parameters' => array(array('type' => $hdr['type'], $hdr['type'] => array('link' => (string)$hdr['v']))));
+    elseif (in_array($hdr['type'], array('image', 'video', 'document'), true) && !empty($hdr['v'])) $cs[] = array('type' => 'header', 'parameters' => array(array('type' => $hdr['type'], $hdr['type'] => !empty($hdr['id']) ? array('id' => (string)$hdr['id']) + ($hdr['type'] === 'document' ? array('filename' => 'file.pdf') : array()) : array('link' => (string)$hdr['v']))));
   }
   if ($body) { $ps = array(); foreach ($body as $v) $ps[] = array('type' => 'text', 'text' => (string)$v === '' ? '-' : (string)$v); $cs[] = array('type' => 'body', 'parameters' => $ps); }
-  if (is_string($btn) && $btn !== '') $cs[] = array('type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => array(array('type' => 'text', 'text' => $btn)));
+  $bix = wb_tpl_btn_ex($name, $lang, 'i');
+  $known = false; foreach (jread(wb_dir() . '/tpls.json', array()) as $t0) if ($t0['name'] === $name && $t0['lang'] === $lang) $known = true;
+  if ($bix === '') { if ($known) $btn = null; else $bix = '0'; } elseif (!is_string($btn) || $btn === '') $btn = wb_tpl_btn_ex($name, $lang);   /* no {{1}} link button → nothing to fill (an extra one makes Meta refuse the message) */
+  if (is_string($btn) && $btn !== '') $cs[] = array('type' => 'button', 'sub_type' => 'url', 'index' => $bix, 'parameters' => array(array('type' => 'text', 'text' => $btn)));
   $t = array('name' => $name, 'language' => array('code' => $lang));
   if ($cs) $t['components'] = $cs;
   return array('type' => 'template', 'template' => $t);
@@ -193,7 +234,7 @@ function wb_send_one($c, $p, $kind, $data, $by) {
   if ($kind === 'text') { $payload = array('type' => 'text', 'text' => array('body' => $data['text'], 'preview_url' => true)); $m['ty'] = 'text'; $m['tx'] = $data['text']; }
   elseif ($kind === 'media') { $t = $data['type']; $o = array('id' => $data['mid']); if ($data['cap'] !== '' && $t !== 'audio') $o['caption'] = $data['cap']; if ($t === 'document') $o['filename'] = $data['name']; $payload = array('type' => $t, $t => $o); $m['ty'] = $t; $m['tx'] = $data['cap']; $m['md'] = array('id' => $data['mid'], 'mime' => $data['mime'], 'name' => $data['name'], 'local' => $data['local']); }
   elseif ($kind === 'ia') { $payload = $data['payload']; $m['ty'] = 'text'; $m['tx'] = $data['tx']; if (!empty($data['btns'])) $m['btns'] = $data['btns']; }   /* v227: buttons, lists, link buttons, media by link (flows) */
-  else { $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], isset($data['hdr']) ? $data['hdr'] : null, isset($data['btn']) ? $data['btn'] : null); $m['ty'] = 'template'; $m['tpl'] = $data['name']; $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']); }
+  else { $payload = wb_tpl_payload($data['name'], $data['lang'], $data['body'], isset($data['hdr']) ? $data['hdr'] : null, isset($data['btn']) ? $data['btn'] : null); $m['ty'] = 'template'; $m['tpl'] = $data['name']; if (empty($data['hdr']['v'])) { $th0 = wb_tpl_hdr($data['name'], $data['lang']); if ($th0 && $th0['v'] !== '') $data['hdr'] = $th0; } if (isset($data['hdr']['v']) && in_array(isset($data['hdr']['type']) ? $data['hdr']['type'] : '', array('image', 'video', 'document'), true)) { $m['hu'] = (string)$data['hdr']['v']; $m['hty'] = $data['hdr']['type']; } $m['tx'] = wb_tpl_text($data['name'], $data['lang'], $data['body']); }
   list($w, $err) = wb_send_raw($c, $p, $payload);
   if ($err === '') { $m['st'] = 'sent'; $m['w'] = $w; } else { $m['st'] = 'failed'; $m['er'] = $err; }
   return $m;
@@ -802,7 +843,7 @@ function wb_fu_send($pl, $st, $p, $cv) {
   $info = wb_tpl_vars($useTpl['tpl'], $useTpl['lang'] ?: 'en');
   if (!$info) return array('skipped', 'Template “' . $useTpl['tpl'] . '” was not found — sync Templates', '', 'tpl');
   if (!$info['ok']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” is not approved by Meta yet', '', 'tpl');
-  if ($info['media']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” needs a picture/video header — pick a text template', '', 'tpl');
+  if ($info['media']) { $th = wb_tpl_hdr($useTpl['tpl'], $useTpl['lang'] ?: 'en'); if (!$th || $th['v'] === '') return array('skipped', 'Template “' . $useTpl['tpl'] . '” has a picture/video header but no file saved with it — open Templates → Edit, upload the picture once and save', '', 'tpl'); }   /* v264: its saved picture is used */
   $body = array(); for ($k = 0; $k < $info['vars']; $k++) { $v = trim(wb_fu_fill(isset($useTpl['vars'][$k]) && $useTpl['vars'][$k] !== '' ? $useTpl['vars'][$k] : ($k === 0 ? '{{name}}' : '-'), $cv, $p)); $body[] = $v !== '' ? $v : '-'; }
   list($w, $err) = wb_deliver($p, 'template', array('name' => $useTpl['tpl'], 'lang' => $useTpl['lang'] ?: 'en', 'body' => $body), 'follow-up');
   return $err === '' ? array('sent', '', $w, 'tpl') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'tpl');
@@ -1252,7 +1293,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     foreach (array_slice(isset($d['steps']) && is_array($d['steps']) ? $d['steps'] : array(), 0, 6) as $s2) {
       $tn = preg_replace('/[^a-z0-9_]/', '', strtolower((string)(isset($s2['tpl']) ? $s2['tpl'] : ''))); $lg = preg_replace('/[^A-Za-z_]/', '', (string)(isset($s2['lang']) ? $s2['lang'] : 'en')) ?: 'en';
       $dd = (float)(isset($s2['d']) ? $s2['d'] : 0); if ($tn === '' || $dd <= 0 || $dd > $days) fail('Each message needs a template and a day inside the plan.');
-      $info = wb_tpl_vars($tn, $lg); if (!$info) fail('Template “' . $tn . '” was not found — refresh Templates.'); if (!$info['ok']) fail('Template “' . $tn . '” is not approved by Meta yet.'); if ($info['media'] || $info['vars'] > 1) fail('Template “' . $tn . '” needs extra details (picture / more variables) — pick a simpler one.');
+      $info = wb_tpl_vars($tn, $lg); if (!$info) fail('Template “' . $tn . '” was not found — refresh Templates.'); if (!$info['ok']) fail('Template “' . $tn . '” is not approved by Meta yet.'); if (($info['media'] && !(($th1 = wb_tpl_hdr($tn, $lg)) && $th1['v'] !== '')) || $info['vars'] > 1) fail('Template “' . $tn . '” needs extra details (picture / more variables) — pick a simpler one.');
       $steps[] = array('d' => round($dd, 2), 'at' => $now + (int)round($dd * 864e5), 'tpl' => $tn, 'lang' => $lg, 'v' => $info['vars']);
     }
     if (!$steps) fail('Pick at least one approved template.');
@@ -1393,6 +1434,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $max = strpos($m[1], 'image/') === 0 ? 5 : 16; if (strlen($bin) > $max * 1048576) fail('WhatsApp allows up to ' . $max . ' MB for this kind of file.');
     if (strpos($m[1], 'image/') === 0 && function_exists('getimagesizefromstring') && @getimagesizefromstring($bin) === false) fail('This is not a picture.');
     $sub = substr(hash('sha256', 'img:' . $ME['uid']), 0, 16); $dir = $SITES . '/_u/' . $sub; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    if (strtolower($m[1]) === 'image/webp' && function_exists('imagecreatefromstring')) { $im = @imagecreatefromstring($bin); if ($im) { ob_start(); imagejpeg($im, null, 90); $bin = (string)ob_get_clean(); imagedestroy($im); $m[1] = 'image/jpeg'; } }   /* v264: WhatsApp takes JPG / PNG only */
     $name = substr(sha1($bin), 0, 24) . '.' . $okT[strtolower($m[1])];
     if (!file_exists($dir . '/' . $name) && @file_put_contents($dir . '/' . $name, $bin) === false) fail('Could not save the file on the server.');
     out(array('ok' => true, 'url' => $BASE . '/sites/_u/' . $sub . '/' . $name));
@@ -1478,7 +1520,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     }
     /* v247: templates with a picture / video / PDF header carry the sample's https link (hurl) — campaigns use it by default */
     $tl = jread(wb_dir() . '/tpls.json', array()); $tm = jread(wb_dir() . '/tpl-media.json', array());
-    foreach ($tl as $i => $t) { $k = (isset($t['name']) ? $t['name'] : '') . '|' . (isset($t['lang']) ? $t['lang'] : ''); if (isset($tm[$k])) $tl[$i]['hurl'] = $tm[$k]; }
+    foreach ($tl as $i => $t) { $k = (isset($t['name']) ? $t['name'] : '') . '|' . (isset($t['lang']) ? $t['lang'] : ''); if (isset($tm[$k])) $tl[$i]['hurl'] = $tm[$k]; elseif (empty($t['local']) && !empty($t['components'])) foreach ($t['components'] as $cmp) if (strtoupper($cmp['type']) === 'HEADER' && isset($cmp['example']['header_handle'][0]) && preg_match('#^https://#', (string)$cmp['example']['header_handle'][0])) $tl[$i]['hurl'] = (string)$cmp['example']['header_handle'][0]; }
     out(array('ok' => true, 'tpls' => $tl));
   }
   if ($act === 'wb_tpl_save') {
@@ -1792,7 +1834,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       $i = wb_tpl_vars($st['tpl'], $st['lang'] ?: 'en');
       if (!$i) return array('skip', 'Template “' . $st['tpl'] . '” not found — sync Templates');
       if (!$i['ok']) return array('skip', 'Template “' . $st['tpl'] . '” is waiting for Meta approval — skipped until approved');
-      if ($i['media']) return array('skip', 'Template has a picture/video header — not supported in follow-ups');
+      if ($i['media']) { $th = wb_tpl_hdr($st['tpl'], $st['lang'] ?: 'en'); if (!$th || $th['v'] === '') return array('skip', 'Template has a picture header but no saved picture — upload it in Templates → Edit'); }
       return array('tpl', 'Sends approved template “' . $st['tpl'] . '”');
     };
     $people = array();

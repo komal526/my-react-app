@@ -2,7 +2,7 @@
 // personalised variables, send now or schedule, pause / resume / cancel, and live Sent · Delivered · Read · Failed · Replies.
 import { useEffect, useMemo, useState } from "react";
 import { XI } from "./waIcons.jsx";
-import { wb, varCount, langName, fmtPhone, k, errHuman, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
+import { wb, varCount, langName, fmtPhone, k, errHuman, errWhyFix, scoreOf, lfGroups, lfMobile, pipeLeads, myEmail } from "./waKit.js";
 import { loadPipes } from "../lib.js";
 import { WaBubble, toForm, TrashI } from "./WaTemplates.jsx";
 import { WaPhone } from "./WaPhone.jsx";
@@ -93,7 +93,7 @@ function Report({ c, onClose }) {
     {err && <div className="wbi-err">{err}</div>}
     <div className="wbc-rep">
       <div><div className="wbt-fl">{[["all", "All"], ["read", "Read"], ["delivered", "Delivered"], ["sent", "Sent only"], ["replied", "Replied"], ["failed", "Failed"], ["skip", "Skipped"]].map(([key, l]) => <button key={key} className={f === key ? "on" : ""} onClick={() => setF(key)}>{l}</button>)}</div>
-        <div className="wbc-tbl">{!d ? <p className="wbz-sub">Loading…</p> : rows.slice(0, 500).map((r) => <div key={r.p}><b>{r.n || "—"}</b><span>{fmtPhone(r.p)}</span><em className={r.s}>{S[r.s] || r.s}{r.rep ? " · replied" : ""}</em>{r.er && <small title={r.er}>{errHuman(r.er).t}{errHuman(r.er).link && <> <a href={errHuman(r.er).link} target="_blank" rel="noopener">Open →</a></>}</small>}</div>)}{d && rows.length > 500 && <p className="wbz-sub">Showing 500 of {rows.length} — download the CSV for everyone.</p>}</div></div>
+        <div className="wbc-tbl">{!d ? <p className="wbz-sub">Loading…</p> : rows.slice(0, 500).map((r) => <div key={r.p}><b>{r.n || "—"}</b><span>{fmtPhone(r.p)}</span><em className={r.s}>{S[r.s] || r.s}{r.rep ? " · replied" : ""}</em>{r.er && (() => { const f = errWhyFix(r.er); return <small className="wbc-wf" title={r.er}><span><i>Why:</i> {f.why}</span><span><i>Fix:</i> {f.fix}{f.link && <> <a href={f.link} target="_blank" rel="noopener">Open →</a></>}</span></small>; })()}</div>)}{d && rows.length > 500 && <p className="wbz-sub">Showing 500 of {rows.length} — download the CSV for everyone.</p>}</div></div>
       <div className="wbc-log"><b>Activity</b>{d && !(d.log || []).length && <p><small>Nothing here yet.</small></p>}{d && (d.log || []).slice().reverse().map((l, i) => <p key={i}><small>{new Date(l[0] * 1000).toLocaleString()}</small>{l[1]}</p>)}</div>
     </div>
     <div className="wbz-row"><button className="wbz-btn ghost" disabled={!d} onClick={csv}>⬇ Download CSV</button></div>
@@ -103,15 +103,18 @@ function Report({ c, onClose }) {
 /* v246: upload the header picture / video / PDF to your server → a real file link Meta accepts */
 /* v247: the latest error on a campaign card — in plain words, with the fix right there */
 /* v252: ONE ring split into parts (like the AI Chat Buddy ring) — replied · read · delivered · failed — with % read in the middle */
+/* v264: ONE ring for every contact — each colour = one status (same colours as the dots on the numbers); the middle = how many it reached */
 function CampRings({ x }) {
-  const tot = Math.max(1, x.total || (x.sent || 0) + (x.failed || 0)), rep = x.replies || 0, rd = Math.max(0, (x.read || 0) - rep), dl = Math.max(0, (x.delivered || 0) - (x.read || 0)), fl = x.failed || 0;
-  const parts = [[rep, "#f59e0b", "Replied"], [rd, "#3b82f6", "Read"], [dl, "#8b5cf6", "Delivered"], [fl, "#ef4444", "Failed"]];
+  const tot = Math.max(1, x.total || (x.sent || 0) + (x.failed || 0)), rep = x.replies || 0, rd = Math.max(0, (x.read || 0) - rep), dl = Math.max(0, (x.delivered || 0) - (x.read || 0)), sn = Math.max(0, (x.sent || 0) - (x.delivered || 0)), fl = x.failed || 0;
+  const wait = Math.max(0, tot - rep - rd - dl - sn - fl);
+  const parts = [[rep, "#f59e0b", "Replied"], [rd, "#3b82f6", "Read"], [dl, "#8b5cf6", "Delivered"], [sn, "#10b981", "Sent"], [fl, "#ef4444", "Failed"], [wait, "#cbd5e1", "Waiting"]];
   const R = 26, L = 2 * Math.PI * R; let off = 0;
-  const pr = (x.sent ? Math.round(((x.read || 0) / x.sent) * 100) : 0);
-  return <div className="wbc-ringw">
-    <div className="wbc-ring"><svg viewBox="0 0 64 64" width="70" height="70"><circle cx="32" cy="32" r={R} fill="none" stroke="#e8eef0" strokeWidth="7" />
-      {parts.map(([v, col], i) => { if (!v) return null; const len = (v / tot) * L, el = <circle key={i} cx="32" cy="32" r={R} fill="none" stroke={col} strokeWidth="7" strokeDasharray={`${Math.max(0, len - 1.5)} ${L}`} strokeDashoffset={-off} transform="rotate(-90 32 32)" />; off += len; return el; })}</svg>
-      <span><b>{pr}%</b><small>read</small></span></div>
+  const reached = Math.round(((x.delivered || 0) / tot) * 100);
+  const tip = parts.filter(([v]) => v).map(([v, , l]) => `${l}: ${v} (${Math.round((v / tot) * 100)}%)`).join("\n");
+  return <div className="wbc-ringw" title={tip}>
+    <div className="wbc-ring"><svg viewBox="0 0 64 64" width="70" height="70"><circle cx="32" cy="32" r={R} fill="none" stroke="#eef2f4" strokeWidth="7" />
+      {parts.map(([v, col, l], i) => { if (!v) return null; const len = (v / tot) * L, el = <circle key={i} cx="32" cy="32" r={R} fill="none" stroke={col} strokeWidth="7" strokeDasharray={`${Math.max(0.5, len - (v === tot ? 0 : 1.5))} ${L}`} strokeDashoffset={-off} transform="rotate(-90 32 32)"><title>{`${l}: ${v} (${Math.round((v / tot) * 100)}%)`}</title></circle>; off += len; return el; })}</svg>
+      <span><b>{reached}%</b><small>reached</small></span></div>
   </div>;
 }
 /* v253: the badge itself becomes "Retry failed" — the reason shows on hover and in a short note when you click */
@@ -126,7 +129,7 @@ function CampFix({ c, busy, setBusy, setMsg, load, retry }) {
 }
 function HdrUpload({ type, onUrl, label }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const acc = type === "image" ? "image/jpeg,image/png" : type === "video" ? "video/mp4" : "application/pdf";
+  const acc = type === "image" ? "image/jpeg,image/png,image/webp" : type === "video" ? "video/mp4" : "application/pdf";
   const pick = async (file) => { if (!file) return; setBusy(true); setErr(""); try { const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); }); const r = await wb("file_put", { data }); onUrl(r.url); } catch (e) { setErr(e.message); } setBusy(false); };
   return <span className="wbc-up"><label className="wbc-upb">{busy ? "Uploading…" : label || "⬆ Upload"}<input type="file" hidden accept={acc} onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>{err && <em>{err}</em>}</span>;
 }
@@ -201,7 +204,11 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
           {t && (nv > 0 || hdrNeeds || urlBtn) && <div className="wbc-st"><h4><i>3</i>Personalise</h4>
             {c.vars.map((s, i) => varPick(s, (n) => { const vs = [...c.vars]; vs[i] = n; up({ vars: vs }); }, `{{${i + 1}}}`, i))}
             {hdrNeeds && (fm.header.type === "text" ? varPick(c.hdr || { src: "text" }, (n) => up({ hdr: { ...n, type: "text" } }), "Header {{1}}", "h")
-              : <label className="wbz-f"><span>Header {fm.header.type} — <HdrUpload type={fm.header.type} onUrl={(u) => up({ hdr: { type: fm.header.type, src: "text", v: u } })} /> or paste a direct link</span><input value={(c.hdr && c.hdr.v) || ""} onChange={(e) => up({ hdr: { type: fm.header.type, src: "text", v: e.target.value } })} placeholder="https://crecapo.tech/banner.jpg" /></label>)}
+              : <div className="wbc-hdrp"><span className="wbc-hdrl">{fm.header.type === "image" ? "🖼 Picture on top of the message" : fm.header.type === "video" ? "🎬 Video on top of the message" : "📄 PDF on top of the message"}</span>
+                <div className="wbc-hdrb">{c.hdr && c.hdr.v ? (fm.header.type === "image" ? <img src={c.hdr.v} alt="" onError={(e) => { e.currentTarget.style.opacity = ".25"; }} /> : <a href={c.hdr.v} target="_blank" rel="noopener">{fm.header.type === "video" ? "🎬 Open video" : "📄 Open PDF"}</a>) : <em>No file yet — {t.hurl ? "use the template's own one" : "upload one"}</em>}
+                  <div>{t.hurl && (c.hdr && c.hdr.v) !== t.hurl && <button type="button" className="wbc-upb" onClick={() => up({ hdr: { type: fm.header.type, src: "text", v: t.hurl } })}>↺ Use template's {fm.header.type === "document" ? "PDF" : fm.header.type}</button>}{t.hurl && (c.hdr && c.hdr.v) === t.hurl && <small className="wbc-hdrok">✓ Template's own {fm.header.type === "document" ? "PDF" : fm.header.type}</small>}
+                    <HdrUpload type={fm.header.type} label={"⬆ Upload another"} onUrl={(u) => up({ hdr: { type: fm.header.type, src: "text", v: u } })} /></div></div>
+                <input value={(c.hdr && c.hdr.v) || ""} onChange={(e) => up({ hdr: { type: fm.header.type, src: "text", v: e.target.value } })} placeholder="…or paste a direct https:// link to the file" /></div>)}
             {urlBtn && varPick(c.btn || { src: "text" }, (n) => up({ btn: n }), `Link ending for "${urlBtn.text}"`, "b")}
           </div>}
           <div className="wbc-st"><h4><i>{t && (nv > 0 || hdrNeeds || urlBtn) ? 4 : 3}</i>Contacts <span className="wbc-cnt">{c.recips.length} selected</span></h4>
@@ -234,7 +241,7 @@ function Wizard({ me, init, tpls, loadTpls, leads, go, onClose, onSaved }) {
           <div className="wbt-b-save"><button className="wbz-btn ghost" disabled={!!busy} onClick={() => save("draft")}>{busy === "draft" ? "Saving…" : "Save draft"}</button>
             <button className="wbz-btn wa" disabled={!!busy || !t || !c.recips.length || !c.consent || !me.connected} onClick={() => save(c.mode === "schedule" ? "schedule" : "now")}>{busy && busy !== "draft" ? "Starting…" : c.mode === "schedule" ? `Schedule for ${c.recips.length} contacts` : `Send to ${c.recips.length} contacts`}</button></div>
         </div>
-        <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}>{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} /> : <p className="wba-hint">Pick a template to see the preview</p>}</WaPhone>
+        <div className="wbt-b-prev"><b className="wbt-prev-h">Preview</b><WaPhone name={me.vname || "Crecapo"}>{fm ? <WaBubble t={fm} vals={c.vars.map((s) => val(s, sample))} hdrVal={c.hdr && c.hdr.type === "text" ? val(c.hdr, sample) : ""} hdrUrl={c.hdr && c.hdr.type !== "text" ? c.hdr.v : ""} /> : <p className="wba-hint">Pick a template to see the preview</p>}</WaPhone>
           <small className="wbz-sub">Preview for {sample.n || fmtPhone(sample.p)}{c.recips.length ? "" : " (sample)"}</small></div>
       </div>
     </div>

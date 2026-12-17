@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
 import { ago, uid, loadPipes, savePipes, PIPE_COLORS, LEAD_STATUS, fuState, fuLabel, voiceSave, voiceUrl, voiceDelete } from "../lib.js";
 import { FuModal, VoiceModal } from "./FollowUps.jsx";
+import { openWaChat } from "./WaMini.jsx";
 
 const pickK = (d, re) => { const k = Object.keys(d || {}).find((x) => re.test(x)); return k ? d[k] : ""; };
 const nameOf = (l) => pickK(l.data, /name/i) || Object.values(l.data || {})[0] || "—";
@@ -113,7 +114,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
       <div className="pl-cf">
         <span className="pl-ago">{ago(l.updated || l.ts)}</span>
         <div className="pl-acts" onClick={(e) => e.stopPropagation()}>
-          {waLink(phoneOf(l)) && <a className="pl-wa" href={waLink(phoneOf(l))} target="_blank" rel="noopener" title="Chat on WhatsApp"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9s-.5-.1-.7.1-.8.9-.9 1.1-.3.2-.6.1a8 8 0 0 1-2.4-1.5 9 9 0 0 1-1.6-2c-.2-.3 0-.5.1-.6l.4-.5.3-.5v-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.8.4 3.5 3.5 0 0 0-1.1 2.6 6 6 0 0 0 1.3 3.2 13.6 13.6 0 0 0 5.2 4.6c3.2 1.3 3.2.9 3.8.8a3.2 3.2 0 0 0 2.1-1.5 2.6 2.6 0 0 0 .2-1.5c-.1-.2-.3-.2-.6-.4zM12 21.8a9.8 9.8 0 0 1-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A9.8 9.8 0 1 1 12 21.8zM12 0a12 12 0 0 0-10.3 18.1L0 24l6.1-1.6A12 12 0 1 0 12 0z" /></svg></a>}
+          {waLink(phoneOf(l)) && <a className="pl-wa" href={waLink(phoneOf(l))} target="_blank" rel="noopener" title="Open this chat in your WhatsApp inbox" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openWaChat({ p: phoneOf(l), n: nameOf(l) }); }}><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9s-.5-.1-.7.1-.8.9-.9 1.1-.3.2-.6.1a8 8 0 0 1-2.4-1.5 9 9 0 0 1-1.6-2c-.2-.3 0-.5.1-.6l.4-.5.3-.5v-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.8.4 3.5 3.5 0 0 0-1.1 2.6 6 6 0 0 0 1.3 3.2 13.6 13.6 0 0 0 5.2 4.6c3.2 1.3 3.2.9 3.8.8a3.2 3.2 0 0 0 2.1-1.5 2.6 2.6 0 0 0 .2-1.5c-.1-.2-.3-.2-.6-.4zM12 21.8a9.8 9.8 0 0 1-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A9.8 9.8 0 1 1 12 21.8zM12 0a12 12 0 0 0-10.3 18.1L0 24l6.1-1.6A12 12 0 1 0 12 0z" /></svg></a>}
           <button className={"pl-ed pl-mic" + ((l.voice || []).length ? " on" : "")} title="Voice notes" onClick={() => setVnLead(l)}><Icon n="mic" s={14} />{(l.voice || []).length ? <em>{l.voice.length}</em> : null}</button>
           <button className={"pl-ed" + (l.fu ? " on" : "")} title={l.fu ? "Change follow-up" : "Set a follow-up"} onClick={() => setFuLead(l)}><Icon n="clock" s={14} /></button>
           <button className="pl-ed" title="Edit lead" onClick={() => editLead(l)}><Icon n="pen" s={14} /></button>
@@ -177,7 +178,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
           <thead><tr><th>Lead</th><th>Phone</th><th>Stage</th><th>Priority</th><th>Source</th><th>Updated</th><th /></tr></thead>
           <tbody>{list.map((l) => <tr key={l.id} onClick={() => onOpen(l.id)}>
             <td><b>{nameOf(l)}</b>{noteOf(l) && <div className="mut sm">{String(noteOf(l)).slice(0, 50)}</div>}</td>
-            <td><code>{masked ? mask(phoneOf(l)) : phoneOf(l)}</code>{waLink(phoneOf(l)) && <a className="pl-wa sm" href={waLink(phoneOf(l))} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} title="WhatsApp"> 💬</a>}</td>
+            <td><code>{masked ? mask(phoneOf(l)) : phoneOf(l)}</code>{waLink(phoneOf(l)) && <a className="pl-wa sm" href={waLink(phoneOf(l))} target="_blank" rel="noopener" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openWaChat({ p: phoneOf(l), n: nameOf(l) }); }} title="Open this chat in your WhatsApp inbox"> 💬</a>}</td>
             <td onClick={(e) => e.stopPropagation()}><select value={stageOf(l)} onChange={(e) => moveTo(l.id, e.target.value)}>{pipe.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
             <td onClick={(e) => e.stopPropagation()}><select className={"pl-pri p-" + (l.priority || "Medium")} value={l.priority || "Medium"} onChange={(e) => patchLead(l.id, { priority: e.target.value })}>{PRI.map((p) => <option key={p}>{p}</option>)}</select></td>
             <td>{l.form}</td><td className="mut">{ago(l.updated || l.ts)}</td>

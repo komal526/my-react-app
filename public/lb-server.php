@@ -1476,6 +1476,17 @@ if ($act === 'img_put') {
   if (!file_exists($dir . '/' . $name) && @file_put_contents($dir . '/' . $name, $bin) === false) fail('Could not save the picture on the server');
   out(array('ok' => true, 'url' => $BASE . '/sites/_u/' . $sub . '/' . $name));
 }
+/* v264 — a PDF for emails (brochure, price list…) — saved like pictures, linked from the email */
+if ($act === 'pdf_put') {
+  $u = isset($d['data']) ? (string)$d['data'] : '';
+  if (!preg_match('#^data:application/pdf;base64,([A-Za-z0-9+/=]+)$#', $u, $m)) fail('Only PDF files');
+  $bin = base64_decode($m[1], true); if ($bin === false || strlen($bin) > 15000000) fail('PDF is too big (max 15 MB)');
+  if (substr($bin, 0, 5) !== '%PDF-') fail('This is not a PDF');
+  $sub = substr(hash('sha256', 'img:' . $ME['uid']), 0, 16); $dir = $SITES . '/_u/' . $sub; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+  $name = substr(sha1($bin), 0, 24) . '.pdf';
+  if (!file_exists($dir . '/' . $name) && @file_put_contents($dir . '/' . $name, $bin) === false) fail('Could not save the PDF on the server');
+  out(array('ok' => true, 'url' => $BASE . '/sites/_u/' . $sub . '/' . $name));
+}
 /* v122 — read a reference website the user pasted in AI Studio (its HTML + CSS go to the AI as a design / content reference) */
 function ref_public_url($u) {
   $p = @parse_url($u); if (!$p || !in_array(strtolower(isset($p['scheme']) ? $p['scheme'] : ''), array('http', 'https'), true) || empty($p['host'])) return false;

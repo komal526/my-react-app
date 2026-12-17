@@ -286,18 +286,37 @@ export const COUNTRIES = [["91", "🇮🇳", "India", [10]], ["1", "🇺🇸", "
   ["49", "🇩🇪", "Germany", [10, 11]], ["33", "🇫🇷", "France", [9]], ["39", "🇮🇹", "Italy", [9, 10]], ["34", "🇪🇸", "Spain", [9]], ["31", "🇳🇱", "Netherlands", [9]], ["353", "🇮🇪", "Ireland", [9]], ["27", "🇿🇦", "South Africa", [9]], ["234", "🇳🇬", "Nigeria", [10]], ["254", "🇰🇪", "Kenya", [9]],
   ["62", "🇮🇩", "Indonesia", [9, 10, 11, 12]], ["63", "🇵🇭", "Philippines", [10]], ["66", "🇹🇭", "Thailand", [9]], ["84", "🇻🇳", "Vietnam", [9, 10]], ["86", "🇨🇳", "China", [11]], ["81", "🇯🇵", "Japan", [10]], ["82", "🇰🇷", "South Korea", [9, 10]], ["55", "🇧🇷", "Brazil", [10, 11]], ["52", "🇲🇽", "Mexico", [10]]];
 const CC_LEN = JSON.stringify(Object.fromEntries(COUNTRIES.map((c) => [c[0], c[3]])));
+/* v264: the designed email (banner picture, heading, the message, a button, PDF downloads) — %%BODY%% is filled with the message */
+export const mailTpl = (d, fallbackColor) => {
+  if (!d || !(d.img || d.title || d.btnT || (d.files && d.files.length))) return "";
+  const e = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const u = (v) => (/^(https?:|mailto:|tel:)/i.test(String(v || "").trim()) ? e(String(v).trim()) : "#");
+  const c = /^#[0-9a-f]{3,8}$/i.test(d.color || "") ? d.color : fallbackColor || "#4f46e5";
+  const files = (d.files || []).filter((f) => f && f.u).slice(0, 5).map((f) => `<tr><td style="padding:4px 0"><a href="${u(f.u)}" style="display:block;padding:12px 14px;border:1px solid #e4e7ef;border-radius:10px;color:#16142b;text-decoration:none;font-weight:600">📎 ${e(f.n || "Download PDF")} <span style="color:${c};float:right">Download ↓</span></a></td></tr>`).join("");
+  return `<div style="background:#f3f4f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden">`
+    + (d.img ? `<tr><td><img src="${u(d.img)}" alt="" width="600" style="display:block;width:100%;height:auto;border:0"></td></tr>` : `<tr><td style="height:6px;background:${c}"></td></tr>`)
+    + `<tr><td style="padding:28px 28px 8px;color:#16142b;font-size:15.5px;line-height:1.65">`
+    + (d.title ? `<h1 style="margin:0 0 14px;font-size:24px;line-height:1.25;color:#16142b">${e(d.title)}</h1>` : "")
+    + `%%BODY%%</td></tr>`
+    + (d.btnT ? `<tr><td style="padding:14px 28px 6px"><a href="${u(d.btnL)}" style="display:inline-block;background:${c};color:#ffffff;padding:14px 26px;border-radius:999px;font-weight:700;text-decoration:none">${e(d.btnT)}</a></td></tr>` : "")
+    + (files ? `<tr><td style="padding:14px 28px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${files}</table></td></tr>` : "")
+    + `<tr><td style="padding:22px 28px 26px;color:#8a8fa3;font-size:12px">${e(d.foot || "")}</td></tr></table></div>`;
+};
 /* v197: the designed thank-you (pop-up or full page) shown after a form is sent */
-export const tyCfg = (s) => { const t = s.ty || {}; return { e: t.emoji ?? "🎉", t: t.title || "Thank you!", x: t.text || s.success || "We will be in touch soon.", b: t.btn || "", l: t.link || "", bg: t.bg || "#ffffff", bg2: t.bg2 || "", c: t.color || "#16142b", a: t.accent || s.color || "#4f46e5", ac: t.btnColor || "#ffffff", img: t.img || "", r: t.radius ?? 22, f: s.font || "" }; };
+export const tyCfg = (s) => { const t = s.ty || {}; return { e: t.emoji ?? "🎉", t: t.title || "Thank you!", x: t.text || s.success || "We will be in touch soon.", b: t.btn || "", l: t.link || "", bg: t.bg || "#ffffff", bg2: t.bg2 || "", c: t.color || "#16142b", a: t.accent || s.color || "#4f46e5", ac: t.btnColor || "#ffffff", img: t.img || "", r: t.radius ?? 22, f: s.font || "", n: t.note || "",
+  bs: (Array.isArray(t.btns) && t.btns.length ? t.btns : t.btn ? [{ t: t.btn, l: t.link }] : []).filter((b) => b && b.t).slice(0, 4).map((b) => ({ t: String(b.t), l: String(b.l || ""), o: b.k === "outline" ? 1 : 0 })) }; };
 export const TY_JS = "W.lbTy=function(c,mode,data){c=c||{};var fill=function(t){return String(t||'').replace(/\\{\\{\\s*(\\w+)\\s*\\}\\}/g,function(_,k){return data&&data[k]!=null?data[k]:''})};"
  + "var bg=c.bg2?'linear-gradient(140deg,'+c.bg+','+c.bg2+')':c.bg;var page=mode==='page';var o=d.createElement('div');o.className='lbw-ty '+(page?'page':'pop');"
  + "o.setAttribute('style','position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;font-family:'+(c.f?\"'\"+c.f+\"',\":'')+'system-ui,-apple-system,Segoe UI,sans-serif;'+(page?'background:'+bg+';':'background:rgba(10,12,30,.55);backdrop-filter:blur(4px)'));"
  + "var k=d.createElement('div');k.setAttribute('style','position:relative;max-width:'+(page?560:420)+'px;width:100%;text-align:center;color:'+c.c+';'+(page?'':'background:'+bg+';border-radius:'+c.r+'px;padding:34px 28px 28px;box-shadow:0 30px 80px rgba(0,0,0,.35);')+'animation:lbTyIn .35s cubic-bezier(.2,.9,.3,1.2)');"
- + "var h='';if(c.img)h+='<img src=\"'+c.img+'\" alt=\"\" style=\"max-width:100%;max-height:'+(page?260:170)+'px;border-radius:14px;margin:0 auto 16px;display:block;object-fit:cover\">';else if(c.e)h+='<div style=\"font-size:'+(page?72:54)+'px;line-height:1;margin-bottom:14px\">'+c.e+'</div>';"
+ + "var h='';if(c.img)h+='<img src=\"'+c.img+'\" alt=\"\" style=\"max-width:100%;max-height:'+(page?300:200)+'px;border-radius:14px;margin:0 auto 16px;display:block;object-fit:contain\">';else if(c.e)h+='<div style=\"font-size:'+(page?72:54)+'px;line-height:1;margin-bottom:14px\">'+c.e+'</div>';"
  + "var esc=function(t){return String(t).replace(/[&<>]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[m]})};"
  + "h+='<div style=\"font-size:'+(page?38:26)+'px;font-weight:800;line-height:1.15;margin-bottom:10px\">'+esc(fill(c.t))+'</div><div style=\"font-size:'+(page?18:15.5)+'px;line-height:1.6;opacity:.85;white-space:pre-line\">'+esc(fill(c.x))+'</div>';"
- + "if(c.b)h+='<a href=\"'+(c.l||'#')+'\" data-lbty-btn style=\"display:inline-block;margin-top:22px;padding:14px 26px;border-radius:999px;background:'+c.a+';color:'+c.ac+';font-weight:800;text-decoration:none\">'+esc(c.b)+'</a>';"
+ + "var bs=c.bs&&c.bs.length?c.bs:(c.b?[{t:c.b,l:c.l}]:[]);var ha=function(u){return String(u||'#').replace(/\"/g,'%22').replace(/^\\s*javascript:/i,'#')};"
+ + "if(bs.length){h+='<div style=\"display:flex;flex-direction:column;gap:10px;align-items:stretch;max-width:340px;margin:22px auto 0\">';for(var bi=0;bi<bs.length;bi++){var bb=bs[bi];h+='<a href=\"'+ha(bb.l)+'\" data-lbty-btn'+(/^https?:/i.test(bb.l||'')?' target=\"_blank\" rel=\"noopener\"':'')+' style=\"display:block;padding:14px 22px;border-radius:999px;'+(bb.o?'background:transparent;border:2px solid '+c.a+';color:'+c.a:'background:'+c.a+';border:2px solid '+c.a+';color:'+c.ac)+';font-weight:800;text-decoration:none;transition:transform .15s\">'+esc(bb.t)+'</a>'}h+='</div>'}"
+ + "if(c.n)h+='<div style=\"margin-top:16px;font-size:13px;opacity:.7;white-space:pre-line\">'+esc(fill(c.n))+'</div>';"
  + "if(!page)h+='<button type=\"button\" data-lbty-x aria-label=\"Close\" style=\"position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(127,127,127,.15);color:inherit;font-size:16px;cursor:pointer\">✕</button>';else h+='<div><button type=\"button\" data-lbty-x style=\"margin-top:26px;border:0;background:none;color:inherit;opacity:.7;font-size:14px;cursor:pointer;text-decoration:underline\">← Back to the page</button></div>';"
- + "k.innerHTML=h;o.appendChild(k);if(!d.getElementById('lbty-css')){var st=d.createElement('style');st.id='lbty-css';st.textContent='@keyframes lbTyIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}';d.head.appendChild(st)}"
+ + "k.innerHTML=h;o.appendChild(k);if(!d.getElementById('lbty-css')){var st=d.createElement('style');st.id='lbty-css';st.textContent='@keyframes lbTyIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}[data-lbty-btn]:hover{transform:translateY(-2px)}';d.head.appendChild(st)}"
  + "var close=function(){o.remove()};o.addEventListener('click',function(e){if(e.target===o&&!page)close();if(e.target.closest&&e.target.closest('[data-lbty-x]'))close();var b=e.target.closest&&e.target.closest('[data-lbty-btn]');if(b&&(b.getAttribute('href')==='#'||!b.getAttribute('href'))){e.preventDefault();close()}else if(b&&W.LB_PREVIEW&&!/^(https?:)?\\/\\//i.test(b.getAttribute('href'))){e.preventDefault();parent.postMessage({lb:'nav',href:b.getAttribute('href')},'*')}});d.body.appendChild(o);return o};";
 const RUNTIME = `(function(){
 var d=document,W=window;d.documentElement.classList.add('lb-run');
@@ -416,7 +435,7 @@ function lbSubmit(e,f){
   var vars={};for(var k2 in dt)vars[k2]=esc(dt[k2]);vars.form=esc(lead.form);vars.page=esc(lead.page);vars.all_fields='<table style="border-collapse:collapse">'+rows+'</table>';
   vars.amount=lead.payment?lead.payment.amount:'';vars.payment_id=lead.payment?(lead.payment.id||lead.payment.ref||''):'';
   var nl=String.fromCharCode(10),html=function(t){return fillT(t,vars).split(nl).join('<br>')};
-  var send=function(toAddr,subj,body,kind){if(!toAddr)return;var msg={to_email:toAddr,subject:fillT(subj,vars),message:html(body),from_name:mail.from||'',reply_to:mail.reply||''};
+  var send=function(toAddr,subj,body,kind){if(!toAddr)return;var msg={to_email:toAddr,subject:fillT(subj,vars),message:kind==='auto'&&mail.tpl?fillT(mail.tpl,vars).split('%%BODY%%').join(html(body)):html(body),from_name:mail.from||'',reply_to:mail.reply||''};
    if(mail.p==='smtp'){if(W.LB_LEAD_URL&&(!W.LB_PREVIEW||W.LB_LIVE))(f.__lp||Promise.resolve()).then(function(){post(W.LB_LEAD_URL,{action:'leadmail',lid:lead.lid,kind:kind,subject:msg.subject,html:msg.message})});return}
    if(mail.p==='emailjs'&&mail.s&&mail.t&&mail.k&&W.fetch)fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:mail.s,template_id:mail.t,user_id:mail.k,template_params:msg})}).catch(function(){});
    else if(mail.hook)post(mail.hook,{event:'email.send',to:msg.to_email,subject:msg.subject,html:msg.message,from:msg.from_name,replyTo:msg.reply_to,lead:lead})};
@@ -818,7 +837,7 @@ export const formHtml = (form, integ) => {
   const mailOk = ge.provider === "smtp" ? !!ge.smtpOk : ge.provider === "emailjs" ? !!(ge.serviceId && ge.templateId && ge.publicKey) : !!ge.webhook;
   const mailCfg = em.enabled && mailOk && (em.auto !== false || em.notify) ? { p: ge.provider, s: ge.serviceId, t: ge.templateId, k: ge.publicKey, hook: ge.webhook, from: ge.fromName || form.name, reply: ge.ownerEmail || "",
     auto: em.auto !== false, subj: em.subject || "Thanks for registering, {{name}}!", body: em.body || "Hi {{name}},\n\nThank you! We received your details and will contact you soon.\n\nTeam " + (ge.fromName || form.name),
-    owner: em.notify ? em.ownerEmail || ge.ownerEmail || "" : "", osubj: em.ownerSubject || "" } : null;
+    owner: em.notify ? em.ownerEmail || ge.ownerEmail || "" : "", osubj: em.ownerSubject || "", tpl: mailTpl(em.design, s.color) } : null;
   const bt = { full: true, align: "center", size: "md", bg: "", fg: "#ffffff", note: true, extra: false, extraText: "Chat on WhatsApp", extraUrl: "", grad: "", ...(s.btn || {}) };
   const pad = { sm: "10px 18px", md: "15px 22px", lg: "19px 28px" }[bt.size] || "15px 22px", fs = { sm: 14, md: 16, lg: 18 }[bt.size] || 16;
   const price = `₹${amt.toLocaleString("en-IN")}`, btnText = !payOn ? s.submit || "Submit" : !s.submit || s.submit === "Submit" ? `Register for ${price}` : s.submit.includes("₹") ? s.submit : `${s.submit} · ${price}`;

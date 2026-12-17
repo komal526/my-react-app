@@ -30,7 +30,7 @@ const addDays = (ymd, n) => { const d = new Date(ymd + "T12:00:00"); d.setDate(d
 const nice = (ymd) => (ymd ? new Date(ymd + "T12:00:00").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "");
 const when = (ms) => (ms ? new Date(ms).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—");
 const sid = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "x").padEnd(8, "x");
-const tinfo = (t) => { const h = tplPart(t, "HEADER"), f = h ? String(h.format || "TEXT").toUpperCase() : ""; return { ok: String(t.status).toUpperCase() === "APPROVED", vars: varCount(tplBody(t)), media: ["IMAGE", "VIDEO", "DOCUMENT"].includes(f), hdr: f }; };
+const tinfo = (t) => { const h = tplPart(t, "HEADER"), f = h ? String(h.format || "TEXT").toUpperCase() : ""; return { ok: String(t.status).toUpperCase() === "APPROVED", vars: varCount(tplBody(t)), media: ["IMAGE", "VIDEO", "DOCUMENT"].includes(f) && !t.hurl, hdr: f }; };   /* v264: a picture template works when its picture is saved with it */
 const tplKey = (t) => t.name + "|" + t.lang;
 /* a failed / skipped message that was later sent (retry) no longer needs attention */
 const fixedSet = (log) => { const ok = new Set(); log.forEach((e) => { if (e.st === "sent" && e.k) ok.add(e.plan + "|" + e.p + "|" + e.k); }); return ok; };
@@ -343,7 +343,7 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   );
 }
 function TplSelect({ tpls, value, onChange, none = "Choose a template…" }) {
-  const groups = [["Approved", tpls.filter((t) => tinfo(t).ok && !tinfo(t).media)], ["Needs a picture (not supported here)", tpls.filter((t) => tinfo(t).ok && tinfo(t).media)], ["Not approved yet", tpls.filter((t) => !tinfo(t).ok)]];
+  const groups = [["Approved", tpls.filter((t) => tinfo(t).ok && !tinfo(t).media)], ["Picture not saved — open Templates → Edit and upload it", tpls.filter((t) => tinfo(t).ok && tinfo(t).media)], ["Not approved yet", tpls.filter((t) => !tinfo(t).ok)]];
   return <select className="fus-tsel" value={value} onChange={(e) => onChange(e.target.value)}><option value="">{none}</option>
     {groups.map(([g, l]) => l.length > 0 && <optgroup key={g} label={g}>{l.map((t) => <option key={tplKey(t)} value={tplKey(t)} disabled={!tinfo(t).ok || tinfo(t).media}>{t.name} · {langName(t.lang)}{tinfo(t).ok ? "" : " — " + (STATUS_PILL[String(t.status).toUpperCase()] || [t.status])[0]}</option>)}</optgroup>)}</select>;
 }
