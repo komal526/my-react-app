@@ -3,11 +3,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormSheet } from "./EasyConnect.jsx";
 import JourneyTest from "./JourneyTest.jsx";
-import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI } from "../lib.js";
+import { FIELD_TYPES, newField, uid, formUrl, ago, mailReady as mailIsReady, formPublish, askAI, phpCall, acctSrv } from "../lib.js";
 import { pageBgCss, TY_JS, tyCfg } from "./tools.js";
 import { imgPut } from "../lib.js";
 import { formHtml, formPageHtml, FORM_STYLE_DEF, FORM_FONTS, COUNTRIES, FORM_HOVERS } from "./tools.js";
 import { Icon } from "./icons.jsx";
+import { wb } from "./waKit.js";
 
 const copy = async (t, done) => { try { await navigator.clipboard.writeText(t); done && done(); } catch { window.prompt("Copy this:", t); } };
 const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman & Nicobar", "Chandigarh", "Dadra & Nagar Haveli and Daman & Diu", "Delhi", "Jammu & Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
@@ -100,6 +101,29 @@ function TyDesign({ s, setS, mode }) {
 const Seg = ({ value, opts, onChange }) => <div className="fb2-seg">{opts.map(([v, l]) => <button key={String(v)} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l}</button>)}</div>;
 const Range = ({ label, value, min, max, step = 1, unit = "px", onChange }) => <label className="fb2-range"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} /></label>;
 
+/* v263: the form's WhatsApp message through YOUR WhatsApp Business (Meta) — an approved template, its {{1}} {{2}} filled from the form */
+function WaBizPick({ wa, form, set }) {
+  const [tpls, setTpls] = useState(null), [err, setErr] = useState("");
+  useEffect(() => { wb("tpls").then((r) => setTpls((r.tpls || []).filter((t) => !t.local))).catch((e) => { setErr(e.message); setTpls([]); }); }, []);
+  const ok = (tpls || []).filter((t) => t.status === "APPROVED"), cur = ok.find((t) => t.name === wa.tpl && t.lang === wa.lang);
+  const body = cur ? ((cur.components || []).find((c) => String(c.type).toUpperCase() === "BODY") || {}).text || "" : "";
+  const nv = Math.max(0, ...[...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => +m[1]));
+  const vars = Array.from({ length: nv }, (_, i) => (wa.vars || [])[i] ?? (i === 0 ? "{{name}}" : ""));
+  const fields = form.fields.filter((x) => !/heading|utm|consent/.test(x.type));
+  return <div className="fb2-wab">
+    {tpls === null ? <p className="fb2-help">Loading your WhatsApp templates…</p>
+      : err ? <p className="fb2-warn">{/connect/i.test(err) ? "Connect WhatsApp first: open WhatsApp → Connect." : err}</p>
+      : !ok.length ? <p className="fb2-warn">No approved template yet. Make one in <b>WhatsApp → Templates</b> (Meta approves it in minutes to a few hours), then pick it here.</p>
+      : <>
+        <label>Template<select value={cur ? cur.name + "|" + cur.lang : ""} onChange={(e) => { const [n, l] = e.target.value.split("|"); set({ tpl: n || "", lang: l || "", vars: [] }); }}>
+          <option value="">— choose an approved template —</option>{ok.map((t) => <option key={t.name + t.lang} value={t.name + "|" + t.lang}>{t.name} · {t.lang}{t.cat ? " · " + String(t.cat).toLowerCase() : ""}</option>)}</select></label>
+        {cur && <div className="fb2-wabp"><small>Message</small><p>{body.replace(/\{\{(\d+)\}\}/g, (m, n) => { const v = vars[n - 1]; return v === "{{name}}" ? "[first name]" : v === "{{form}}" ? "[form name]" : v ? "[" + v + "]" : m; })}</p></div>}
+        {vars.map((v, i) => <label key={i} className="fb2-wabv"><span>{`{{${i + 1}}}`} =</span><select value={v} onChange={(e) => { const nx = [...vars]; nx[i] = e.target.value; set({ vars: nx }); }}>
+          <option value="{{name}}">First name</option><option value="{{form}}">Form name</option>{fields.map((x) => <option key={x.id} value={x.name}>{x.label || x.name}</option>)}</select></label>)}
+      </>}
+    <p className="fb2-help">Sent at once from your own WhatsApp number to the phone typed in the form. The person is also added to <b>WhatsApp → Inbox</b> as a lead, so a <b>Follow-up plan</b> for "Leads" or "New chats" continues with them on day 1, 3, 7…</p>
+  </div>;
+}
 export default function Builder({ form, onChange, onBack, projects, onAddToPage, usedOn, leads = [], integ, onIntegrations, onLeads, onLive, onUsePage }) {
   const [jt, setJt] = useState(false);
   const [sel, setSel] = useState(null), [side, setSide] = useState("customize"), [main, setMain] = useState("build"), [dev, setDev] = useState("desktop");
@@ -108,7 +132,7 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
   const drag = useRef(null), cv = useRef(null), fb = useRef(null), hist = useRef({ past: [], future: [], t: 0 });
   const s = { ...FORM_STYLE_DEF, ...form.settings }, f = form.fields.find((x) => x.id === sel);
   const bt = { full: true, align: "center", size: "md", bg: "", fg: "#ffffff", note: true, extra: false, extraText: "Chat on WhatsApp", extraUrl: "", grad: "", ...(s.btn || {}) };
-  const em = s.email || {}, gem = (integ && integ.email) || {}, pay = s.pay || {}, wa = s.wa || {}, gpay = (integ && integ.pay) || {}, gwa = (integ && integ.wa) || {};
+  const em = s.email || {}, gem = (integ && integ.email) || {}, pay = s.pay || {}, wa = s.wa || {}, wmode = (s.wa && s.wa.mode) || (s.wa && (s.wa.hook || (integ && integ.wa && integ.wa.webhook)) ? "hook" : "biz"), gpay = (integ && integ.pay) || {}, gwa = (integ && integ.wa) || {};
   const mailReady = mailIsReady(gem);
   const VARS = ["name", ...form.fields.filter((x) => !/heading|utm/.test(x.type) && x.name !== "name").map((x) => x.name), "form", "all_fields", ...(pay.enabled ? ["amount", "payment_id"] : [])];
   const flash = (t) => { setNote(t); setTimeout(() => setNote(""), 2200); };
@@ -149,6 +173,9 @@ export default function Builder({ form, onChange, onBack, projects, onAddToPage,
   const embed = formHtml(form, integ), proj = projects.find((p) => p.id === target.pid);
   /* a form that was never put live gets its share link once (so Copy link works); after that only "Save & update live" changes it */
   useEffect(() => { if (!form.live && !onLive) formPublish(form, formPageHtml(form, integ)).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v263: the WhatsApp choice (template + its variables) is read by the server when a lead arrives — keep the server copy up to date */
+  const waKey = JSON.stringify((form.settings && form.settings.wa) || {}), waFirst = useRef(true);
+  useEffect(() => { if (waFirst.current) { waFirst.current = false; return undefined; } const t = setTimeout(() => phpCall(acctSrv(), { action: "form_wa", fid: form.id, wa: (form.settings && form.settings.wa) || {} }).catch(() => {}), 1200); return () => clearTimeout(t); }, [waKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const formLeads = leads.filter((l) => l.formId === form.id);
 
   /* canvas: highlight the selected field, make fields draggable, place the toolbar */
@@ -395,7 +422,9 @@ Rules: keep the id and name of every existing field you keep (they are data colu
     </Sec>
     <Sec title="💬 WhatsApp message" open={!!wa.enabled}>
       <label className="fb2-tog"><input type="checkbox" checked={!!wa.enabled} onChange={(e) => setS({ wa: { ...wa, enabled: e.target.checked } })} /><i />Send an automatic WhatsApp</label>
-      {wa.enabled && <>
+      {wa.enabled && <div className="fb2-seg2"><button className={wmode === "biz" ? "on" : ""} onClick={() => setS({ wa: { ...wa, mode: "biz" } })}>My WhatsApp Business</button><button className={wmode === "hook" ? "on" : ""} onClick={() => setS({ wa: { ...wa, mode: "hook" } })}>Other provider (webhook)</button></div>}
+      {wa.enabled && wmode === "biz" && <WaBizPick wa={wa} form={form} set={(o) => setS({ wa: { ...wa, mode: "biz", ...o } })} />}
+      {wa.enabled && wmode === "hook" && <>
         {!wa.hook && !gwa.webhook && <p className="fb2-warn">Add your WhatsApp webhook in <a href="#" onClick={(e) => { e.preventDefault(); onIntegrations(); }}>Integrations</a> first.</p>}
         <label>Message<textarea rows={3} value={wa.msg ?? ""} placeholder={gwa.template} onChange={(e) => setS({ wa: { ...wa, msg: e.target.value } })} /></label>
         <div className="fb2-vars">{form.fields.filter((x) => !/heading|utm/.test(x.type)).map((x) => <button key={x.id} onClick={() => setS({ wa: { ...wa, msg: (wa.msg ?? gwa.template ?? "") + ` {{${x.name}}}` } })}>{`{{${x.name}}}`}</button>)}</div>

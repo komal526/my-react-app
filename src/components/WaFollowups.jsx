@@ -22,7 +22,7 @@ const I = ({ n, s = 18 }) => {
 };
 
 const TZS = [["Asia/Kolkata", "India (IST)"], ["Asia/Dubai", "Dubai"], ["Asia/Singapore", "Singapore"], ["Europe/London", "London"], ["America/New_York", "New York"], ["America/Los_Angeles", "Los Angeles"], ["Australia/Sydney", "Sydney"]];
-const WHO = [["new", "New chats from now", "Everyone who messages you after you turn it on"], ["all", "All chats", "Everyone in your Inbox + new ones"], ["leads", "Leads", "Hot & warm chats and saved leads"], ["hot", "Hot only", ""], ["warm", "Warm only", ""], ["pick", "Pick chats", "Only the chats you choose"]];
+const WHO = [["new", "New chats from now", "Everyone who messages you after you turn it on"], ["form", "Form sign-ups", "Everyone who fills one of your forms (forms with WhatsApp → My WhatsApp Business)"], ["all", "All chats", "Everyone in your Inbox + new ones"], ["leads", "Leads", "Hot & warm chats and saved leads"], ["hot", "Hot only", ""], ["warm", "Warm only", ""], ["pick", "Pick chats", "Only the chats you choose"]];
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ST = { draft: ["Draft", "mut"], active: ["Active", "ok"], paused: ["Paused", "warn"], stopped: ["Stopped", "bad"], ended: ["Ended", "mut"] };
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -80,7 +80,6 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
     <div className="fu3 fu4">
       <div className="fu4-side">
         <div className="fu4-brand"><span className="fu4-logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg></span><div><b>Follow-up Studio</b><small><i />WhatsApp automations</small></div></div>
-        <div className="fu4-prog"><div><b>Setup progress</b><span>Step {at + 1} of {TABS.length}</span></div><span className="fu4-bar"><i style={{ width: ((at + 1) / TABS.length) * 100 + "%" }} /></span></div>
         <div className="fu4-nav" role="list" aria-label="Follow-up steps">{TABS.map(([k, l, sub], i) => { const on = i === at; return (
           <div key={k} className="fu4-st">
             {i < TABS.length - 1 && <><span className={"fu4-line " + (i <= at ? "flowOn" : "flowOff")} aria-hidden="true" /><svg className="fu4-bob" width="16" height="11" viewBox="0 0 12 9" aria-hidden="true"><path d="M1.5 1.5 6 6.5l4.5-5" fill="none" stroke={i <= at ? "#128C7E" : "#7ccfb0"} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg></>}
@@ -139,7 +138,6 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
       {!me.connected && <div className="fus-note warn"><I n="warn" s={16} /><span>WhatsApp isn't connected yet — build and test plans now, turn them on after connecting.</span></div>}
       <div className="fu3-quick"><ReminderRow me={me} onOpen={onReminder} />{presets.map(([ic, t, s, mk]) => <button key={t} className="fu3-recipe" onClick={() => onNew(mk())}><span>{ic}</span><b>{t}</b><small>{s}</small><i><I n="plus" s={14} /></i></button>)}</div>
       <div className="fu3-strip">
-        <div className="fu3-stats">{[["Active plans", tot.on, "bolt", "g"], ["People in plans", tot.in, "users", "b"], ["Messages sent", tot.sent, "send", "v"], ["Need attention", attn, "warn", attn ? "r" : "m"]].map(([l, v, ic, c]) => <div key={l} className={"fu3-stat " + c}><span><I n={ic} s={15} /></span><b><Count n={v} /></b><small>{l}</small></div>)}</div>
       </div>
       {!data.plans.length ? <div className="fu3-empty"><div className="fus-bars" aria-hidden="true">{[30, 55, 40, 80, 60, 95, 70].map((h, i) => <i key={i} style={{ "--h": h + "%", animationDelay: i * 0.08 + "s" }} />)}</div><b>No plans yet</b><p>Use a quick start above, or press <b>New plan</b> and choose your own days.</p></div>
         : <div className="fu3-grid">

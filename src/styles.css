@@ -11988,6 +11988,24 @@ html[data-mode="dark"] .tg-qload{background:linear-gradient(100deg,#1e293b 20%,#
 .ld-mi em{font-style:normal;font-size:11.5px;font-weight:800;color:#059669;background:#ecfdf5;border-radius:99px;padding:2px 7px}
 html[data-mode="dark"] .ld-mi{background:#111827;border-color:#263247}html[data-mode="dark"] .ld-mi b{color:#f1f5f9}
 @media (max-width:760px){.ld-mini{margin-left:0;width:100%}.ld-mi{flex:1;justify-content:center}}
+/* v263 Forms: which project each form is on */
+.fm-show{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.fm-show button{border:1px solid var(--line,#e5e7eb);background:#fff;border-radius:99px;padding:6px 12px;font:700 13px inherit;cursor:pointer;color:#334155}
+.fm-show button em{font-style:normal;background:#f1f5f9;border-radius:99px;padding:0 7px;margin-left:4px;font-size:11.5px}
+.fm-show button.on{background:#0f172a;color:#fff;border-color:#0f172a}.fm-show button.on em{background:rgba(255,255,255,.2)}
+.fm-on{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 4px}
+.fm-on span{font-size:11.5px;font-weight:700;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:3px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-on span.d{background:#fff7ed;color:#c2410c}.fm-on span.n{background:#f1f5f9;color:#64748b}
+.fm-recl{margin:18px 0 0;font-size:13px;color:#64748b;text-align:center}.fm-recl button{border:0;background:none;color:#2563eb;font-weight:700;cursor:pointer;padding:0 4px}
+html[data-mode="dark"] .fm-show button{background:#111827;color:#e2e8f0;border-color:#263247}
+/* v263 form → my WhatsApp Business */
+.fb2-seg2{display:flex;gap:4px;background:#f1f5f9;border-radius:12px;padding:4px;margin:8px 0}
+.fb2-seg2 button{flex:1;border:0;background:none;border-radius:9px;padding:8px 6px;font:700 12.5px inherit;color:#475569;cursor:pointer}
+.fb2-seg2 button.on{background:#fff;color:#0b6b50;box-shadow:0 2px 8px -4px rgba(15,23,42,.35)}
+.fb2-wab{display:grid;gap:8px}
+.fb2-wabp{background:#effaf5;border:1px solid #c7eedb;border-radius:12px;padding:10px 12px}.fb2-wabp small{font-weight:800;color:#0b6b50;font-size:11px;text-transform:uppercase}.fb2-wabp p{margin:4px 0 0;white-space:pre-wrap;font-size:13px;line-height:1.45}
+.fb2-wabv{display:flex!important;align-items:center;gap:8px}.fb2-wabv span{font:800 12.5px ui-monospace,monospace;color:#0b6b50;flex:none}.fb2-wabv select{flex:1}
+html[data-mode="dark"] .fb2-seg2{background:#1e293b}html[data-mode="dark"] .fb2-seg2 button.on{background:#0f172a;color:#6ee7b7}html[data-mode="dark"] .fb2-wabp{background:#0f2a20;border-color:#1f4d36}
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}

@@ -811,7 +811,7 @@ export const formHtml = (form, integ) => {
   /* payment step + WhatsApp automation (form setting first, then global Integrations) */
   const p = s.pay || {}, amt = +p.amount || 0, payOn = p.enabled && amt > 0;
   const payCfg = payOn ? { amount: amt, mode: p.mode || "razorpay", key: p.key || gpay.razorpayKey || "", upi: p.upi || gpay.upiId || "", payee: p.payee || gpay.payee || form.name, link: p.link || "", desc: p.desc || form.name, color: C } : null;
-  const w = s.wa || {}, waHook = w.enabled ? w.hook || gwa.webhook || "" : "";
+  const w = s.wa || {}, waHook = w.enabled && w.mode !== "biz" ? w.hook || gwa.webhook || "" : "";   /* v263: "biz" = sent by the server through your own WhatsApp Business */
   const nh = (u) => String(u || "").trim().replace(/\/+$/, "");   /* same webhook (ignoring spaces / last "/") → send through the server, which adds the secret */
   const waCfg = waHook ? { hook: nh(waHook), msg: w.msg || gwa.template || "", cc: gwa.country || "91", ...(gwa.srvKey && nh(waHook) === nh(gwa.webhook) ? { srv: 1 } : {}) } : null;
   const ge = ig.email || {}, em = s.email || {};

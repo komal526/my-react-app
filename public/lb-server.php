@@ -381,6 +381,12 @@ if ($act === 'lead') {
   if ($geo) { $lead['geo'] = $geo; $lid0 = $lead['lid']; jmutate($DATA . '/leads.json', array(), function (&$all) use ($lid0, $geo) { for ($i = count($all) - 1; $i >= 0 && $i >= count($all) - 200; $i--) if (isset($all[$i]['lid']) && $all[$i]['lid'] === $lid0) { $all[$i]['geo'] = $geo; break; } }); }
   if (empty($lead['payment'])) lb_ai_call($DATA, $lead);   /* v124: the AI agent calls the lead (paid forms: after payment) */
   lb_forward_lead($lead, $DATA);
+  /* v263: the form owner's WhatsApp Business: add the lead to the inbox and send the form's approved template */
+  if ($lead['formId'] !== '' && file_exists(__DIR__ . '/lb-wa.php')) { try {
+    $ff = jread(form_file($DATA, $lead['formId']), array()); $wz = isset($ff['def']['settings']['wa']) && is_array($ff['def']['settings']['wa']) ? $ff['def']['settings']['wa'] : array();
+    $own = isset($ff['uid']) ? (string)$ff['uid'] : ''; if ($own === '') { $fo = jread($DATA . '/formowners.json', array()); $own = isset($fo[$lead['formId']]) ? (string)$fo[$lead['formId']] : ''; }
+    if ($own !== '' && !empty($wz['enabled']) && (isset($wz['mode']) ? $wz['mode'] : '') !== 'hook' && empty($wz['hook'])) { if (!defined('LB_WA')) define('LB_WA', 1); require_once __DIR__ . '/lb-wa.php'; wb_form_lead($own, $lead, $wz); }
+  } catch (Throwable $e) { /* the lead is saved either way */ } }
   exit;
 }
 
@@ -1433,6 +1439,17 @@ if ($act === 'gtpl_del') {
   $list = array_values(array_filter(jread($dir . '/index.json', array()), function ($t) use ($k) { return $t['key'] !== $k; }));
   jwrite($dir . '/index.json', $list); foreach (array('.html', '.img', '.meta.json') as $x) @unlink($dir . '/' . $k . $x);
   out(array('ok' => true, 'list' => $list));
+}
+/* v263: only the form's WhatsApp choice (template + variables) — saved at once, without publishing other unsaved edits */
+if ($act === 'form_wa') {
+  $fid = isset($d['fid']) ? (string)$d['fid'] : ''; if (!preg_match('/^[\w-]{3,40}$/', $fid)) fail('Bad form');
+  $fo = jread($DATA . '/formowners.json', array()); if (isset($fo[$fid]) && $fo[$fid] !== $ME['uid'] && !($IS_ADMIN && $fo[$fid] === 'admin')) fail('This form belongs to another account.');
+  lb_remember_forms($ME, $DATA, array($fid));
+  $w = isset($d['wa']) && is_array($d['wa']) ? $d['wa'] : array(); $vars = array();
+  foreach (array_slice(isset($w['vars']) && is_array($w['vars']) ? $w['vars'] : array(), 0, 20) as $v) $vars[] = clean_str((string)$v, 120);
+  $wa = array('enabled' => !empty($w['enabled']), 'mode' => isset($w['mode']) && $w['mode'] === 'hook' ? 'hook' : 'biz', 'tpl' => preg_replace('/[^a-z0-9_]/', '', strtolower(isset($w['tpl']) ? (string)$w['tpl'] : '')), 'lang' => preg_replace('/[^A-Za-z_]/', '', isset($w['lang']) ? (string)$w['lang'] : ''), 'vars' => $vars, 'hook' => clean_str(isset($w['hook']) ? (string)$w['hook'] : '', 400));
+  jmutate(form_file($DATA, $fid), array(), function (&$f) use ($wa, $ME, $d) { if (!isset($f['def']) || !is_array($f['def'])) $f['def'] = array('id' => isset($d['fid']) ? $d['fid'] : '', 'settings' => array()); if (!isset($f['def']['settings']) || !is_array($f['def']['settings'])) $f['def']['settings'] = array(); $f['def']['settings']['wa'] = $wa; if (empty($f['uid'])) $f['uid'] = $ME['uid']; });
+  out(array('ok' => true));
 }
 if ($act === 'form_pub') {
   $fid = isset($d['fid']) ? (string)$d['fid'] : ''; if (!preg_match('/^[\w-]{3,40}$/', $fid)) fail('Bad form');

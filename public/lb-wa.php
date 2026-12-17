@@ -770,6 +770,7 @@ function wb_fu_who($pl, $p, $cv, $now) {
   if ($w === 'pick') return in_array((string)$p, isset($pl['picks']) ? $pl['picks'] : array(), true);
   if ($w === 'new') return isset($cv['c0']) && $cv['c0'] >= (isset($pl['act']) ? $pl['act'] : 0);
   if ($w === 'hot' || $w === 'warm' || $w === 'cold') return wb_fu_temp($cv, $now) === $w;
+  if ($w === 'form') return (float)(isset($cv['fT']) ? $cv['fT'] : 0) >= (float)(isset($pl['act']) ? $pl['act'] : 0) && !empty($cv['fT']);   /* v263: people who filled a form (from the moment the plan is on) */
   if ($w === 'leads') return !empty($cv['lead']) || !empty($cv['leadSaved']) || in_array(wb_fu_temp($cv, $now), array('hot', 'warm'), true);
   return true;   /* all */
 }
@@ -1149,6 +1150,36 @@ function wb_embed_do($code, $waba, $pid, $redir = '') {
     });
     wb_map_set($pid, $waba);
     return array('ok' => true, 'display' => $c['display'], 'vname' => $c['vname'], 'coex' => $coex, 'sub_ok' => $c['sub_ok'], 'notes' => $notes);
+}
+
+/* v263: a form submission → the form owner's OWN WhatsApp Business:
+   the person is added to the inbox as a lead (so Follow-up plans for "Leads" / "New chats" pick them up)
+   and, if the form chose one, an approved template is sent at once. Template + variables come from the form saved on the server,
+   never from the visitor's browser. */
+function wb_form_lead($owner, $lead, $wz) {
+  global $DATA;
+  $u = jread($DATA . '/users.json', array()); $r = isset($u[$owner]) ? $u[$owner] : null; if (!$r) return;
+  $em = strtolower(isset($r['email']) ? (string)$r['email'] : ''); $tn = isset($r['tenant']) ? (string)$r['tenant'] : '';
+  $adm = $tn === '' && function_exists('lb_is_admin_email') && lb_is_admin_email($em);   /* same rule as the login: the super admin uses the main WhatsApp */
+  $ME = array('uid' => $owner, 'email' => $em, 'role' => $adm ? 'admin' : 'user', 'tenant' => $tn);
+  wb_t(wb_space($ME, $adm)); $c = wb_cfg(); if (empty($c['phone_id']) || empty($c['tok'])) return;
+  $d = isset($lead['data']) && is_array($lead['data']) ? $lead['data'] : array(); $ph = ''; $nm = '';
+  foreach ($d as $k => $v) { if ($ph === '' && preg_match('/phone|mobile|whats|number|contact|tel/i', $k) && strlen(preg_replace('/\D/', '', (string)$v)) >= 8) $ph = (string)$v; if ($nm === '' && preg_match('/name|नाम/iu', $k) && !preg_match('/business|company/i', $k)) $nm = trim((string)$v); }
+  if ($ph === '') foreach ($d as $v) if (is_string($v) && preg_match('/^\+?[\d\s()-]{8,18}$/', trim($v))) { $ph = $v; break; }
+  $p = wb_phone($ph, isset($c['cc']) ? $c['cc'] : '91'); if ($p === '' || strlen($p) < 10) return;
+  $form = isset($lead['form']) ? (string)$lead['form'] : 'Form';
+  wb_conv($p, function (&$cv) use ($nm, $form, $lead) { if ($cv['n'] === '' && $nm !== '') $cv['n'] = mb_substr($nm, 0, 60); $cv['lead'] = 1; $cv['src'] = 'form'; $cv['form'] = mb_substr($form, 0, 80); $cv['lid'] = isset($lead['lid']) ? $lead['lid'] : ''; $cv['fT'] = wb_ms(); if (empty($cv['c0'])) $cv['c0'] = wb_ms(); if (empty($cv['t'])) $cv['t'] = wb_ms(); });
+  if (empty($wz['tpl'])) return;
+  $name = (string)$wz['tpl']; $lang = isset($wz['lang']) ? (string)$wz['lang'] : 'en'; $ok = false; $nv = 0; $hdr = null;
+  foreach (jread(wb_dir() . '/tpls.json', array()) as $t) if ($t['name'] === $name && $t['lang'] === $lang) { $ok = $t['status'] === 'APPROVED';
+    foreach ($t['components'] as $cmp) { if (strtoupper($cmp['type']) === 'BODY' && isset($cmp['text']) && preg_match_all('/\{\{(\d+)\}\}/', $cmp['text'], $mm)) $nv = max(array_map('intval', $mm[1]));
+      if (strtoupper($cmp['type']) === 'HEADER' && isset($cmp['format']) && strtoupper($cmp['format']) !== 'TEXT') { $tm = jread(wb_dir() . '/tpl-media.json', array()); $hv = !empty($wz['hdr']) ? (string)$wz['hdr'] : (isset($tm[$name . '|' . $lang]) ? (string)$tm[$name . '|' . $lang] : ''); if ($hv !== '') $hdr = array('type' => strtolower($cmp['format']), 'v' => $hv); } } }
+  if (!$ok) { wb_conv($p, function (&$cv) use ($name) { $cv['note'] = 'Form message not sent: template "' . $name . '" is not approved yet.'; }); return; }
+  $first = trim(preg_replace('/\s.*/u', '', $nm)); $vars = array(); $map = isset($wz['vars']) && is_array($wz['vars']) ? $wz['vars'] : array();
+  for ($i = 0; $i < $nv; $i++) { $k = isset($map[$i]) ? (string)$map[$i] : ($i === 0 ? '{{name}}' : ''); $v = '';
+    if ($k === '{{name}}') $v = $first !== '' ? $first : 'there'; elseif ($k === '{{form}}') $v = $form; elseif ($k !== '' && isset($d[$k])) $v = (string)$d[$k]; elseif ($k !== '' && strpos($k, '{{') === false) $v = $k;
+    $vars[] = $v !== '' ? mb_substr($v, 0, 200) : '-'; }
+  wb_deliver($p, 'template', array('name' => $name, 'lang' => $lang, 'body' => $vars, 'hdr' => $hdr), 'system');
 }
 
 /* ---------- logged-in actions (wb_*) ---------- */

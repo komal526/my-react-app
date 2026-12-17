@@ -255,7 +255,7 @@ export default function Dashboard({ user, onLogout }) {
   /* my account on the server: role (admin / workspace owner / user), free-subdomain limit, paused accounts */
   /* v242: the account details are remembered, so the Admin menu, limits and access are the same on every load and every device
      (they used to be missing when the first check was slow) — and checked again in the background */
-  const [me, setMe] = useState(() => { try { const c = JSON.parse(localStorage.getItem("lb_me_" + E) || "null"); return c && c.email === E ? c : null; } catch { return null; } }), [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
+  const [me, setMe] = useState(() => { let c = null; try { c = JSON.parse(localStorage.getItem("lb_me_" + E) || "null"); c = c && c.email === E ? c : null; } catch { c = null; } setProjLimit(c || { role: "admin" }); return c; })   /* v263: the right project limit from the first second (admin = unlimited) — the account check refines it */, [blocked, setBlocked] = useState(null), [domFocus, setDomFocus] = useState(null);
   /* v158: designs an admin shared with me (and the admin's Share with users window) */
   const [shared, setShared] = useState([]), [shBusy, setShBusy] = useState(""), [shareOpen, setShareOpen] = useState(false);
   useEffect(() => { const f = () => shareList().then(setShared).catch(() => {}); f(); const t = setInterval(() => { if (!document.hidden) f(); }, 120000); return () => clearInterval(t); }, []);

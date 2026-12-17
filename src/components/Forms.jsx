@@ -135,30 +135,34 @@ export default function Forms({ forms, onSave, projects, draftProjects = [], lea
     return () => { dead = true; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = forms.find((x) => x.id === open);
   const countLeads = (f) => leads.filter((l) => l.formId === f.id).length;
-  /* v211: a form used ONLY by projects in Drafts is hidden here (it comes back when you save the project; it's deleted with the draft) */
-  const draftOnly = useMemo(() => { const ids = (list) => { const o = new Set(); list.forEach((p) => p.pages.forEach((pg) => { const re = /data-lb-form-id="([\w-]+)"/g; let x; while ((x = re.exec(pg.html || ""))) o.add(x[1]); })); return o; }; const inD = ids(draftProjects), inS = ids(projects); return new Set([...inD].filter((id) => !inS.has(id))); }, [draftProjects, projects]);
-  const mine = forms.filter((f) => !draftOnly.has(f.id)), parked = forms.length - mine.length;
+  /* v263: every form shows here — with the project(s) it is on. Forms of projects in Drafts are no longer hidden, they carry a "Draft" tag */
+  const where = useMemo(() => { const m = new Map(); const add = (list, draft) => list.forEach((p) => p.pages.forEach((pg) => { const re = /data-lb-form-id="([\w-]+)"/g; let x; while ((x = re.exec(pg.html || ""))) { const a = m.get(x[1]) || []; if (!a.some((y) => y.id === p.id)) a.push({ id: p.id, name: p.name || "Untitled project", draft }); m.set(x[1], a); } })); add(projects, false); add(draftProjects, true); return m; }, [draftProjects, projects]);
+  const kindOf = (f) => { const w = where.get(f.id) || []; return !w.length ? "free" : w.some((y) => !y.draft) ? "live" : "draft"; };
+  const [show, setShow] = useState("all");
+  const counts = { all: forms.length, live: forms.filter((f) => kindOf(f) === "live").length, draft: forms.filter((f) => kindOf(f) === "draft").length, free: forms.filter((f) => kindOf(f) === "free").length };
+  const mine = forms.filter((f) => show === "all" || kindOf(f) === show);
   const usedOn = (f) => projects.reduce((n, p) => n + p.pages.filter((pg) => pg.html.includes(`data-lb-form-id="${f.id}"`)).length, 0);
   const put = (f) => onSave(forms.some((x) => x.id === f.id) ? forms.map((x) => (x.id === f.id ? f : x)) : [f, ...forms]);
   if (cur) return <Builder form={cur} onUsePage={onUsePage} onChange={put} onBack={() => setOpen(null)} projects={projects} onAddToPage={onAddToPage} usedOn={usedOn(cur)} leads={leads} integ={integ} onIntegrations={onIntegrations} onLeads={onLeads} onLive={onLive} />;
   return (
     <div onClick={() => setMenu(null)}>
-      <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><div className="fm-tabs" role="tablist"><button role="tab" className={tab === "mine" ? "on" : ""} onClick={() => setTabS("mine")}>📋 My forms <em>{mine.length}</em></button><button role="tab" className={tab === "new" ? "on" : ""} onClick={() => setTabS("new")}>✨ Scratch &amp; templates</button></div><button className="fm-recb" onClick={() => setRec(true)} title="Bring back forms that went missing">↺ Recover forms</button><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
+      <div className="top"><div><h1>Forms</h1><p className="mut">Build forms once, use them on any page, and collect every entry in Leads.</p></div><div className="fm-topb"><div className="fm-tabs" role="tablist"><button role="tab" className={tab === "mine" ? "on" : ""} onClick={() => setTabS("mine")}>📋 My forms <em>{forms.length}</em></button><button role="tab" className={tab === "new" ? "on" : ""} onClick={() => setTabS("new")}>✨ Scratch &amp; templates</button></div><button className="pri big" onClick={() => setGal(true)}>＋ New form</button></div></div>
       {jt && <JourneyTest html={formPageHtml(jt, integ)} form={jt} title={jt.name} onClose={() => setJt(null)} />}
       {healed > 0 && <p className="fm-healed">✓ {healed} form{healed === 1 ? " was" : "s were"} missing from this list and {healed === 1 ? "has" : "have"} been put back automatically.<button onClick={() => setHealed(0)}>✕</button></p>}
       {rec && <Recover forms={forms} projects={projects} onClose={() => setRec(false)} onAdd={(list) => { onSave([...list, ...forms.filter((f) => !list.some((x) => x.id === f.id))]); setRec(false); window.alert(list.length + " form" + (list.length === 1 ? "" : "s") + " brought back."); }} />}
       {tab === "new" ? (
         <InlineTemplates integ={integ} title="Start from scratch or a template" onPreview={(k) => setGal(k)} onPick={(t) => { const f = newForm(t); onSave([f, ...forms]); setOpen(f.id); }} />
-      ) : !mine.length && !parked ? (
+      ) : !forms.length ? (
         <div className="fm-empty"><span>📋</span><b>No saved forms yet</b><p className="mut">Make one from scratch or a template — it will show here.</p><button className="pri" onClick={() => setTabS("new")}>✨ Start a form</button></div>
       ) : (
-        <>{parked > 0 && <p className="fm-parked">📝 {parked} form{parked === 1 ? " is" : "s are"} used only by projects in Drafts, so {parked === 1 ? "it is" : "they are"} hidden here. Save the project again and {parked === 1 ? "it comes" : "they come"} back; delete the draft and {parked === 1 ? "it is" : "they are"} deleted too (leads stay in Leads CRM).</p>}
+        <><div className="fm-show">{[["all", "All"], ["live", "On projects"], ["draft", "In Drafts"], ["free", "Not on a page"]].map(([k, l]) => <button key={k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l} <em>{counts[k]}</em></button>)}</div>
         <div className="grid">{[...mine].sort((a, b) => (b.created || b.updated || 0) - (a.created || a.updated || 0)).map((f) => (
           <div key={f.id} className="card fm-card" onClick={() => setOpen(f.id)}>
             <div className="fm-thumb"><iframe title={f.name} srcDoc={formPageHtml(f, integ)} sandbox="" tabIndex={-1} /></div>
             <div className="cb">
               <div className="ct"><b>{f.name}</b><span className="tag">{f.settings.pay && f.settings.pay.enabled ? `₹${f.settings.pay.amount} · ` : ""}{f.fields.length} fields</span></div>
-              <div className="mut sm"><span onClick={(e) => { e.stopPropagation(); onLeads(); }} className="fm-leads">{countLeads(f)} leads</span> · used on {usedOn(f)} page{usedOn(f) === 1 ? "" : "s"} · edited {ago(f.updated)}</div>
+              <div className="fm-on">{(where.get(f.id) || []).slice(0, 2).map((y) => <span key={y.id} className={y.draft ? "d" : ""} title={y.draft ? "This project is in Drafts" : "Project"}>{y.draft ? "📝 " : "📄 "}{y.name}{y.draft ? " · Draft" : ""}</span>)}{(where.get(f.id) || []).length > 2 && <span>+{(where.get(f.id) || []).length - 2} more</span>}{!(where.get(f.id) || []).length && <span className="n">Not on a page yet</span>}</div>
+              <div className="mut sm"><span onClick={(e) => { e.stopPropagation(); onLeads(); }} className="fm-leads">{countLeads(f)} leads</span> · edited {ago(f.updated)}</div>
             </div>
             <button className="dots" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu(menu && menu.id === f.id ? null : { id: f.id, top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right), up: window.innerHeight - r.bottom < 360 ? window.innerHeight - r.top + 6 : 0 }); }}>⋯</button>
             {menu && menu.id === f.id && createPortal(<div className="fm-pop" style={menu.up ? { bottom: menu.up, right: menu.right } : { top: menu.top, right: menu.right }} onClick={(e) => e.stopPropagation()}>
@@ -169,7 +173,8 @@ export default function Forms({ forms, onSave, projects, draftProjects = [], lea
               <div onClick={() => { put({ ...f, id: "f" + uid(), name: f.name + " copy", created: Date.now(), updated: Date.now() }); setMenu(null); }}>⧉ Duplicate</div>
               <div className="red" onClick={() => { if (window.confirm(`Delete "${f.name}"? Pages that use it keep a copy of the form.`)) { window.lbDeleted && window.lbDeleted(f.id); onSave(forms.filter((x) => x.id !== f.id)); } setMenu(null); }}>🗑 Delete</div>
             </div>, document.body)}
-          </div>))}</div></>
+          </div>))}</div>
+        <p className="fm-recl">Missing a form? <button onClick={() => setRec(true)}>Find & bring it back</button></p></>
       )}
       {gal && <Gallery integ={integ} initial={typeof gal === "string" ? gal : null} onClose={() => setGal(false)} onPick={(t) => { const f = newForm(t); f.name = f.name === "Untitled form" ? "Untitled form" : f.name; onSave([f, ...forms]); setGal(false); setOpen(f.id); }} />}
     </div>
