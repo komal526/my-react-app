@@ -6,7 +6,7 @@ import { Icon } from "./icons.jsx";
 import { WaButton } from "./FollowUps.jsx";
 import { placeOf } from "./LeadMap.jsx";
 import { SheetBtn } from "./EasyConnect.jsx";
-import { saveLeads, LEAD_STATUS, ago, serverOn, phpCall, syncServerLeads, loadLeads } from "../lib.js";
+import { saveLeads, LEAD_STATUS, ago, serverOn, phpCall, syncServerLeads, loadLeads, leadNo } from "../lib.js";
 /* v199: the exact date and time an entry arrived ("8 Dec 2026 · 11:52 AM"; today → "Today · 11:52 AM") */
 const whenTxt = (ts) => { const d = new Date(ts), now = new Date(), t = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
   const y = new Date(now); y.setDate(now.getDate() - 1);
@@ -106,11 +106,11 @@ export default function Leads({ user, projects = [], forms = [], leads, setLeads
         {sel.size > 0 && <div className="lt-bulk"><b>{sel.size} selected</b><select value="" onChange={(e) => bulkStatus(e.target.value)}><option value="">Change status…</option>{LEAD_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><button onClick={bulkDel}>Delete</button><button onClick={() => setSel(new Set())}>Clear</button></div>}
         {view === "table" ? (
           <div className="ltable lt2"><table>
-            <thead><tr><th className="lt-c"><input type="checkbox" checked={allOn} onChange={() => setSel((x) => { const n = new Set(x); rowsP.forEach((l) => (allOn ? n.delete(l.id) : n.add(l.id))); return n; })} aria-label="Select all" /></th><th className="lt-i">#</th><Th k="name">Name</Th><Th k="status">Status</Th><Th k="email">Email</Th><th>Phone</th><Th k="form">Form</Th><th className="lt-locw">Location</th>{hasPay && <th className="lt-payw">Payment</th>}<Th k="ts">Received</Th></tr></thead>
+            <thead><tr><th className="lt-c"><input type="checkbox" checked={allOn} onChange={() => setSel((x) => { const n = new Set(x); rowsP.forEach((l) => (allOn ? n.delete(l.id) : n.add(l.id))); return n; })} aria-label="Select all" /></th><th className="lt-i" title="Lead number — stays the same for this person">Lead #</th><Th k="name">Name</Th><Th k="status">Status</Th><Th k="email">Email</Th><th>Phone</th><Th k="form">Form</Th><th className="lt-locw">Location</th>{hasPay && <th className="lt-payw">Payment</th>}<Th k="ts">Received</Th></tr></thead>
             <tbody>{rowsP.map((l, i) => (
               <tr key={l.id} className={(open === l.id ? "on" : "") + (sel.has(l.id) ? " sel" : "")} onClick={() => setOpen(l.id)}>
                 <td className="lt-c" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(l.id)} onChange={() => togSel(l.id)} aria-label="Select" /></td>
-                <td className="lt-i">{page * PER + i + 1}</td>
+                <td className="lt-i">{l.no ? <b className="lno0">{leadNo(l)}</b> : <span className="mut">{page * PER + i + 1}</span>}</td>
                 <td><div className="lname"><div className="lav">{String(nameOf(l))[0].toUpperCase()}</div><b>{nameOf(l)}</b></div></td>
                 <td onClick={(e) => e.stopPropagation()}><select className={"lst " + l.status} value={l.status} onChange={(e) => patch(l.id, { status: e.target.value })}>{LEAD_STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></td>
                 <td className="lt-mail">{hide(mailOf(l)) || <span className="mut">—</span>}</td>

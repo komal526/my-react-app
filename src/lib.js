@@ -499,26 +499,54 @@ ALWAYS (all looks): an eyebrow pill with a pulsing dot; one highlighted phrase i
    Website Studio single-page (one long page with anchor menu) and multi-page (AI plans the sitemap) */
 const LANDING_RULES = (today) => `
 
-LANDING PAGE STUDIO RULES (v264) — these WIN over anything above (section count, layout, looks):
-1. ONE short, focused page for ads traffic — NEVER a website. No multi-link menu: the header is the logo + ONE button to the form (plus an optional slim top bar with date / countdown). Every button goes to the form (href="#register") or to WhatsApp / checkout.
-2. ONLY 2 OR 3 MAIN SECTIONS (plus the small header and a tiny footer) — quality over quantity:
-   • Section 1 — HERO + FORM (id="hero"): left column = eyebrow pill, a strong 2-line headline with ONE highlighted phrase, a 1-2 line sub-headline, 3-4 short benefit points with icons, a trust line (rating / students / years), and one relevant photo or visual; right column = the FORM CARD (id="register") visible above the fold on desktop. On phones the form comes right after the headline and points.
-   • Section 2 — VALUE (id="details"): what they get / learn / why choose us in 3-4 rich cards with images or icons, plus the host / expert / proof row (photo, 2-3 stats or one testimonial) — all in this ONE section.
-   • Section 3 (optional) — CLOSE (id="final"): 3-5 FAQs as <details> + a final call-to-action band with the button. Skip it if the brief is very small.
-3. CENTRED, AIRY LAYOUT: every section's content sits in a centred container (max-width:1120px; margin:0 auto; padding-left/right:clamp(20px,5vw,48px)) so there is clear empty space on the left and right on laptops and desktops; the page background colour/gradient runs full width behind it. Generous vertical spacing (section padding clamp(56px,8vw,96px)). Laptop (1366-1536px) and desktop (1920px) must look the same — only the side space grows. Phones: one column, 16-20px side padding, no sideways scroll.
-4. COLOUR THEME FROM THE NICHE (decide silently, then use it everywhere — background, accents, buttons, icons, form card): e.g. astrology / spiritual → deep midnight indigo #0E0B2B + gold #E8C26A + soft violet glow, stars/zodiac line art; yoga / wellness → sage #7FA88B + cream #F7F3EA + terracotta; finance / insurance → navy #0B2545 + gold; fitness → black + electric lime/orange; education / coaching → deep blue + warm yellow; beauty / salon → blush #F6D9D5 + rose gold + charcoal; food → warm cream + tomato red; real estate → charcoal + champagne; kids → bright playful primaries; medical → white + teal. Never the same palette for different niches.
-5. MOTION (no <script>): hero entrance @keyframes (fade-up / zoom) on headline, text, form card and image with staggered animation-delay; data-lb-anim="fade-up|fade-left|fade-right|zoom" + data-lb-delay on every heading, card and image in sections 2-3; hover lift + shadow on buttons and cards (transition .25s); one signature effect that fits the niche (twinkling stars for astrology, floating leaf for wellness, shine sweep on the main button…); a soft pulsing glow on the submit button; @media (prefers-reduced-motion:reduce) turns it off.
-6. IMAGES: a relevant hero photo (the host / product / niche scene — the user's attached photos first), plus 3-4 more in section 2 (card images, host photo). Use the loremflickr rule above with precise niche keywords (e.g. astrology,stars · tarot,cards · zodiac,night). Rounded corners, object-fit:cover, width/height set, loading="lazy" except the hero.
-7. FORM (the heart of the page): <form data-lb-form="Registration" data-lb-success="You're in! Check your WhatsApp for the details."> with name, email and phone (WhatsApp, +91) inputs and a big submit button that repeats the main promise ("Reserve my free seat →"). Put it in a raised card with the theme colours, a short title above it ("Book your free session") and a micro-line under it (🔒 100% private · no spam).
-8. COPY — better than generic: speak to THIS audience's real desire and fear, concrete outcomes and numbers, short sentences, no filler words, no lorem ipsum. Use every detail the user gave (dates, prices, names, links) exactly. Sample testimonials/stats must be realistic and editable — never fake guarantees, awards or fake scarcity.
-9. COUNTDOWN only when there is a date or a limited offer — the builder's live timer, no script: <div data-lb-countdown="YYYY-MM-DDTHH:MM"> with <b data-lb-cd="d">00</b> <b data-lb-cd="h">00</b> <b data-lb-cd="m">00</b> <b data-lb-cd="s">00</b> + labels. No date given → 7 days after TODAY (${today}) at 19:00. Put it in the hero or the top bar, not as its own section.
-10. A sticky bottom button bar on phones (position:fixed;bottom:0 inside @media (max-width:767px)) that scrolls to #register.`;
+LANDING PAGE STUDIO RULES (v266) — these WIN over anything above (section count, layout, looks). Built from 12 high-converting Crecapo landing pages.
+
+STEP 0 — BRIEF (silently, before writing code; never ask the user questions): from the user's words decide NICHE, AUDIENCE (who exactly, where, age), OFFER (what they get, price or FREE, date/time if any), TONE, PALETTE (rule 4), LAYOUT (rule 3: A, B or C), SECTIONS (2-4), MAIN CTA text, IMAGE KEYWORDS. Fill every missing detail with a sensible, realistic assumption for India unless told otherwise. Write the brief as ONE HTML comment right after <head>: <!--BRIEF niche=… | audience=… | offer=… | tone=… | palette=#…,#…,#… | layout=A/B/C | sections=… | cta=… | images=…--> then build exactly that.
+
+1. ONE focused page for ads traffic — never a website. No multi-link menu: the header is the logo/brand + ONE button to the form. Every button goes to the form (href="#register") or WhatsApp / checkout.
+2. COMPACT: 2 to 4 main sections (plus a slim top bar, header and tiny footer). Choose by the offer — never pad with 8-10 sections:
+   • HERO (id="hero") — always.
+   • VALUE (id="details") — what they get / learn / why us: 3-6 cards OR a numbered list; the expert/brand proof sits inside this section.
+   • REGISTER (id="register") — the form card (unless the form is already in the hero in layout C).
+   • FAQ (id="faq", optional) — 3-5 "Quick answers" as <details> or 3 small cards.
+3. LAYOUT — pick ONE per page:
+   A) SPLIT HERO + SPLIT REGISTER CARD (default for webinars, courses, coaching): hero = left text column (55-60%) + right visual (expert/product photo inside a rounded frame, slightly tilted or with a stacked shadow card behind, a round rotated "FREE / LIVE" sticker badge on its corner, and a name-tag card overlapping its bottom edge). Register = ONE big rounded card (radius 24-32px, soft shadow or tinted background) split in two: left = small trainer chip + a headline like "Build your first … — live, with {name}" + 1-2 lines; right = a white form card.
+   B) CENTRED CARD: a big central rounded card (max-width 1080px) with text on one side and image on the other, everything else centred with a 680-760px text column — calm, premium niches (real estate, beauty, wellness, finance, hotels).
+   C) BENTO: hero text + image on top, then a bento grid of 3 tiles (live countdown tile · date tile · "₹0 · 0 coding · 0 tech" stats tile) and the form card in the hero's right column — energetic offers, challenges, launches.
+4. COLOURS — one bold palette that fits the niche (examples from the references): dark plum #120a1c + yellow #facc15 + cream #f3ead8 · forest #0b1f17 + lime #bef264 · royal purple #2e1065 + orange #f97316 · warm cream #f3f1ea + ink #14131a + pastel tiles (lilac #c4b5fd, peach #fdba8c, mint) · brutalist yellow #facc15 + black · navy #070913 + neon cyan #00f0ff + red #ef1c24. Niche hints: astrology → midnight indigo + gold, zodiac line art; yoga/wellness → sage + cream + terracotta; finance/insurance → navy + gold; gym → black + orange/lime; education → deep blue + warm yellow; beauty → blush + rose gold + charcoal; food → warm cream + tomato red; real estate → charcoal + champagne. Strong contrast (text vs background ≥ 4.5:1). Different niches must never look the same.
+5. TYPOGRAPHY — a premium pair from Google Fonts (one <link>): a display serif or bold grotesk for headings + a clean sans for text: Fraunces + Manrope · Playfair Display + Plus Jakarta Sans · Instrument Serif + Manrope · Bricolage Grotesque + Inter · Anton (all-caps, brutalist) + Inter. Hero headline clamp(38px,6vw,72px), 2-3 lines, tight line-height 1.02-1.1, letter-spacing -0.02em. Highlight ONE phrase in the headline: a marker box behind it, italic serif in the accent colour, a gradient text fill or a hand-drawn underline swash (SVG). Eyebrow labels: 11-12px, uppercase, letter-spacing .14em, with a small dot or line ("● LIVE FREE WEBINAR").
+6. HERO DETAILS that convert: under the sub-headline a 4-cell info strip in one bordered row (DATE · TIME · PLATFORM · LANGUAGE, tiny uppercase labels over bold values) when there's an event; the main CTA as a pill button with an arrow (→) and next to it a micro-line ("Live · Q&A · Practical demo"); optional trust line (★ 4.9 · 2,000+ students).
+7. SIGNATURE ELEMENTS (use 2-3, never all): a slim top announcement bar with live countdown chips (02d 09h 34m 12s); a slanted marquee ribbon (LEARN ✦ CREATE ✦ LAUNCH ✦ …) between hero and the next section; a floating pill bar that repeats "Free webinar with {name} · date · Register free →"; module cards with an icon tile + "MODULE 01" label + title + one line; an editorial numbered list (big italic serif numbers 01-06 with thin dividers); a "Without vs With" comparison table (red ✕ vs green ✓ rows); stat counters.
+8. CENTRED, AIRY LAYOUT: every section's content sits in a centred container (max-width 1120-1240px; margin:0 auto; padding-inline clamp(20px,5vw,48px)) with clear space left and right on laptops; backgrounds run full width. Section padding clamp(56px,8vw,96px) — balanced, never huge empty gaps. Laptop (1366-1536px) and desktop (1920px) look the same — only the side space grows. Phones: one column, 16-20px padding, the photo after the headline, no sideways scroll.
+9. FORM (the heart of the page): <form data-lb-form="Registration" data-lb-success="You're in! Check your WhatsApp for the details."> in a white card (radius 18-22px): small title ("Reserve your free seat"), labels ABOVE inputs (Full name, Email address, WhatsApp number with a "+91" prefix box), inputs 48px tall with soft borders, one full-width submit button that repeats the promise ("Register now — it's free →"), and a micro-line of ticks under it (✓ Live session ✓ Q&A ✓ Zoom link on WhatsApp). Every input has a name attribute.
+10. MOTION (no <script>): hero entrance @keyframes (fade-up / slight zoom) on eyebrow, headline, text, CTA and photo with staggered animation-delay; data-lb-anim="fade-up|fade-left|fade-right|zoom" + data-lb-delay on every heading, card and image below the hero; hover lift + shadow on cards and buttons (transition .25s); the sticker badge slowly rotates; the marquee scrolls; a soft pulsing glow on the main button; @media (prefers-reduced-motion:reduce) turns animation off. Light, never busy.
+11. IMAGES: a relevant hero photo (the user's attached photos first — the expert's photo goes in the hero frame), plus 2-4 more in the value section, all from the loremflickr rule above with precise niche keywords (e.g. astrology,stars · gym,workout · interior,living-room · skincare,serum · indian,food). Rounded corners, object-fit:cover, explicit width/height or aspect-ratio, loading="lazy" except the hero. No broken, random or repeated pictures.
+12. COPY — specific, not generic: speak to THIS audience's real desire and fear, concrete outcomes and numbers, short sentences, no filler, no lorem ipsum. Use every detail the user gave (names, dates, prices, links) exactly. Testimonials/stats must be realistic and editable — no fake guarantees, awards or fake scarcity.
+13. COUNTDOWN only when there is a date or a limited offer — the builder's live timer, no script: <div data-lb-countdown="YYYY-MM-DDTHH:MM"> with <b data-lb-cd="d">00</b> <b data-lb-cd="h">00</b> <b data-lb-cd="m">00</b> <b data-lb-cd="s">00</b> + labels. No date given → 7 days after TODAY (${today}) at 19:00.
+14. On phones a sticky bottom button bar (position:fixed;bottom:0 inside @media (max-width:767px)) that scrolls to #register.
+15. BEFORE YOU FINISH, check your own page: one <h1>; the form exists with name/email/WhatsApp; every button has a real href; every <img> has a real src + alt; no text wider than the screen at 360px; no section without content; contrast is readable. Fix anything that fails.`;
 const SITE1_RULES = `
 
 WEBSITE STUDIO — SINGLE-PAGE WEBSITE: build ONE long page that works as a complete business website: a sticky header whose menu links scroll to the sections on this page (href="#about", "#services" …), then hero, about, services, why us, gallery or work, testimonials, pricing (if it fits), FAQ, contact (form + map/address + WhatsApp) and a rich footer — 8 to 11 sections, each with id matching the menu.`;
 const MULTI_RULES = `
 
 WEBSITE STUDIO — MULTI-PAGE WEBSITE: first decide the SITEMAP for THIS business (silently): 4 to 7 pages that a real business like this needs — e.g. an agency: Home, About, Services, Portfolio, Contact; a school: Home, About, Academics, Admissions, Gallery, Contact; a clinic: Home, About, Treatments, Doctors, Contact; a course creator: Home, Courses, About, Testimonials, Contact. Don't use the same pages for every business. Home is a rich overview (8-10 sections) that links to the other pages; every other page has 4-7 sections of real depth. Same header, footer and design system on every page.`;
+/* v266: automatic quality check of a generated landing page — fixes what can be fixed safely, lists the rest */
+export function lpQuality(html) {
+  let h = String(html || ""); const fixed = [], left = [];
+  if (!/<meta[^>]+name=["']viewport/i.test(h)) { h = h.replace(/<head([^>]*)>/i, '<head$1><meta name="viewport" content="width=device-width, initial-scale=1">'); fixed.push("Added the mobile viewport"); }
+  const nImg0 = (h.match(/<img\b/gi) || []).length;
+  h = h.replace(/<img\b(?![^>]*\bsrc=["']\s*(?:https?:|data:|\/))[^>]*>/gi, ""); const gone = nImg0 - (h.match(/<img\b/gi) || []).length; if (gone) fixed.push(`Removed ${gone} picture${gone > 1 ? "s" : ""} without a real link`);
+  h = h.replace(/<img\b(?![^>]*\balt=)/gi, '<img alt=""');
+  let lazy = 0; h = h.replace(/<img\b(?![^>]*\bloading=)([^>]*)>/gi, (m, a, off) => (off > h.search(/id=["']hero/i) + 4000 ? (lazy++, `<img loading="lazy"${a}>`) : m)); if (lazy) fixed.push(`${lazy} pictures load lazily`);
+  h = h.replace(/<a\b([^>]*?)href=["']\s*["']/gi, '<a$1href="#register"').replace(/<a\b([^>]*?)href=["']#["']/gi, '<a$1href="#register"');
+  if (!/<form\b/i.test(h)) left.push("No form on the page");
+  else if (!/data-lb-form=/i.test(h)) { h = h.replace(/<form\b/i, '<form data-lb-form="Registration"'); fixed.push("Connected the form to Leads"); }
+  h = h.replace(/<script\b(?![^>]*application\/ld\+json)[\s\S]*?<\/script>/gi, () => { fixed.push("Removed a script"); return ""; });
+  if ((h.match(/<h1\b/gi) || []).length !== 1) left.push("The page should have exactly one main headline");
+  if (!/id=["']register["']/i.test(h) && /<form\b(?![^>]*\bid=)/i.test(h)) { h = h.replace(/<form\b(?![^>]*\bid=)/i, '<form id="register"'); fixed.push("Buttons now scroll to the form"); }
+  return { html: h, fixed, left };
+}
 export async function aiWebsite(ai, brief, multi, files = [], kind = "") {
   const today = new Date().toISOString().slice(0, 10);
   const extra = kind === "landing" || (!kind && !multi) ? LANDING_RULES(today) : kind === "site1" ? SITE1_RULES : multi ? MULTI_RULES : "";
@@ -528,7 +556,7 @@ export async function aiWebsite(ai, brief, multi, files = [], kind = "") {
       ? `You are a world-class web designer and copywriter. Create ONE complete, stunning, fully responsive and animated single-page business website. Output ONLY one complete HTML document (<!DOCTYPE html>…</html>), nothing else — no markdown, no explanation. ${AI_RULES}${extra}`
       : `You are a world-class performance-marketing designer and conversion copywriter (the kind who builds webinar, masterclass and launch funnels for paid Meta and Google ads). Create ONE stunning, high-converting, fully responsive and animated landing page. Output ONLY one complete HTML document (<!DOCTYPE html>…</html>), nothing else — no markdown, no explanation. ${AI_RULES}${extra}`;
   const out = await callAI(ai, sys, brief, 30000, files);
-  if (!multi) { const h = strip(out), k = h.search(/<!doctype|<html/i); return [{ name: "Home", file: "index.html", html: k > 0 ? h.slice(k) : h }]; }
+  if (!multi) { const h = strip(out), k = h.search(/<!doctype|<html/i), html = k > 0 ? h.slice(k) : h; return [{ name: "Home", file: "index.html", html: kind === "landing" || !kind ? lpQuality(html).html : html }]; }
   const parts = out.split(/^===PAGE\s+(.+?)\|(.+?)===\s*$/m), pages = [];
   for (let i = 1; i < parts.length; i += 3) pages.push({ name: parts[i].trim(), file: parts[i + 1].trim().replace(/[^\w.-]/g, "-"), html: strip(parts[i + 2]) });
   if (!pages.length) return [{ name: "Home", file: "index.html", html: strip(out) }];
@@ -732,6 +760,8 @@ const bytes64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000
 export const filesForServer = (files) => files.map((f) => ({ name: f.name, b64: bytes64(typeof f.data === "string" ? new TextEncoder().encode(f.data) : f.data) }));
 /* pull leads collected by live sites into the CRM (merged by lead id) */
 const SK = (email) => "lb_leads_sync_" + email;
+/* v265: "Lead #007" */
+export const leadNo = (l) => (l && l.no ? "#" + String(l.no).padStart(3, "0") : "");
 export async function syncServerLeads(email, integ, projects = []) {
   if (!serverOn(integ)) return 0;
   const since = +(localStorage.getItem(SK(email)) || 0);
@@ -742,10 +772,13 @@ export async function syncServerLeads(email, integ, projects = []) {
   let added = 0;
   (r.leads || []).forEach((l) => {
     const proj = projects.find((p) => p.host && p.host.slug === l.site), old = byLid.get(l.lid);
-    if (old) { if (l.payment) old.payment = { ...(old.payment || {}), ...l.payment }; if (l.geo && !old.geo) old.geo = l.geo; return; }
+    if (old) { if (l.payment) old.payment = { ...(old.payment || {}), ...l.payment }; if (l.geo && !old.geo) old.geo = l.geo; if (l.no && !old.no) old.no = l.no; return; }
     const n = { id: uid(), status: "new", note: "", ...l, projectId: proj ? proj.id : "", projectName: proj ? proj.name : l.site || "Live site" };
     list.unshift(n); byLid.set(l.lid, n); added++;
   });
+  /* v265: older leads get their Lead # too (oldest first, same person = same number) */
+  const miss = list.filter((l) => !l.no && l.id).slice(0, 3000);
+  if (miss.length) { try { const r2 = await phpCall(integ.server, { action: "lead_nos", leads: miss.map((l) => ({ id: l.id, ts: l.ts || 0, data: l.data || {} })) }); const m = (r2 && r2.nos) || {}; miss.forEach((l) => { if (m[l.id]) l.no = m[l.id]; }); } catch { /* numbers come next time */ } }
   saveLeads(email, list.sort((a, b) => b.ts - a.ts));
   localStorage.setItem(SK(email), String(r.now || Date.now()));
   return added;

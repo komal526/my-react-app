@@ -199,6 +199,29 @@ if ($act === 'info') out(array('ok' => true, 'app' => 'launchbuilder', 'version'
 
 /* ---------- Google Sheets + email alerts (one Apps Script web app per account) ---------- */
 function lb_hook_file($DATA, $uid) { $d = $DATA . '/hooks'; if (!is_dir($d)) @mkdir($d, 0700, true); return $d . '/' . substr(hash('sha256', 'u:' . $uid), 0, 24) . '.json'; }
+/* v265: Lead #001, #002… — one counter per account; the same person (same phone or email) always keeps their first number */
+function lb_lead_no($key, $ids) {
+  global $DATA; $ids = array_values(array_unique(array_filter($ids, function ($x) { return is_string($x) && strlen($x) > 4; }))); if (!$ids) return 0;
+  $dir = $DATA . '/lead-no'; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+  return (int)jmutate($dir . '/' . (preg_replace('/[^a-z0-9-]/', '', strtolower((string)$key)) ?: 'root') . '.json', array('n' => 0, 'm' => array()), function (&$a) use ($ids) {
+    if (!isset($a['m']) || !is_array($a['m'])) $a['m'] = array();
+    foreach ($ids as $i) if (isset($a['m'][$i])) { $no = (int)$a['m'][$i]; foreach ($ids as $j) $a['m'][$j] = $no; return $no; }
+    $a['n'] = (int)(isset($a['n']) ? $a['n'] : 0) + 1; foreach ($ids as $j) $a['m'][$j] = $a['n']; return $a['n'];
+  });
+}
+/* who the lead is: last 10 digits of the phone + the email */
+function lb_lead_ids($data) {
+  $o = array(); foreach ((array)$data as $k => $v) { $v = trim((string)$v);
+    if (strpos($v, '@') !== false && filter_var($v, FILTER_VALIDATE_EMAIL)) $o[] = 'e:' . strtolower($v);
+    elseif (preg_match('/phone|mobile|whats|number|contact|tel|फ़ोन|फोन/iu', $k) && strlen($dg = preg_replace('/\D/', '', $v)) >= 8) $o[] = 'p:' . substr($dg, -10); }
+  return $o;
+}
+/* the account key for a lead's owner (same key the WhatsApp inbox uses) */
+function lb_lead_key($owner) {
+  if ($owner === '' || !file_exists(__DIR__ . '/lb-wa.php')) return $owner === '' ? '' : 'u-' . $owner;
+  if (!defined('LB_WA')) define('LB_WA', 1); require_once __DIR__ . '/lb-wa.php';
+  $sp = wb_space_of($owner); return $sp === null ? 'u-' . $owner : ($sp === '' ? 'root' : $sp);
+}
 function lb_lead_owner($lead, $DATA) {
   $own = jread($DATA . '/owners.json', array()); $fo = jread($DATA . '/formowners.json', array()); $u = '';
   if (!empty($lead['site'])) $u = isset($own[$lead['site']]) ? $own[$lead['site']] : 'owner';   /* a site made before accounts → the admin */
@@ -367,6 +390,7 @@ if ($act === 'lead') {
     'data' => $data, 'ts' => round(microtime(true) * 1000), 'source' => 'live-site',
   );
   if (isset($l['payment']) && is_array($l['payment'])) $lead['payment'] = array('status' => 'pending', 'amount' => (float)(isset($l['payment']['amount']) ? $l['payment']['amount'] : 0), 'mode' => clean_str(isset($l['payment']['mode']) ? $l['payment']['mode'] : '', 20));
+  $lk0 = lb_lead_key(lb_lead_owner($lead, $DATA)); if ($lk0 !== '') { $no = lb_lead_no($lk0, lb_lead_ids($data)); if ($no) $lead['no'] = $no; }   /* v265 */
   jmutate($DATA . '/leads.json', array(), function (&$all) use ($lead) { $all[] = $lead; if (count($all) > 20000) $all = array_slice($all, -20000); });
   /* answer the visitor first, then (v159) add roughly where they are — state / city from their internet address — to the saved lead */
   header('Content-Type: application/json'); echo json_encode(array('ok' => true));
@@ -849,6 +873,18 @@ if ($act === 'sites') {
   out(array('ok' => true, 'sites' => $list));
 }
 
+/* v265: numbers for older leads (oldest first) — the browser sends the leads it has, gets back lid → number */
+if ($act === 'lead_nos') {
+  if (!$ME) fail('Please sign in.');
+  if (!defined('LB_WA')) define('LB_WA', 1); require_once __DIR__ . '/lb-wa.php';
+  $sp = wb_space($ME, $IS_ADMIN); $key = $sp === '' ? 'root' : $sp; $o = array();
+  $list = isset($d['leads']) && is_array($d['leads']) ? array_slice($d['leads'], 0, 5000) : array();
+  usort($list, function ($a, $b) { return (isset($a['ts']) ? $a['ts'] : 0) <=> (isset($b['ts']) ? $b['ts'] : 0); });
+  foreach ($list as $l) { $id = isset($l['id']) ? preg_replace('/[^A-Za-z0-9_-]/', '', (string)$l['id']) : ''; if ($id === '') continue;
+    $ids = lb_lead_ids(isset($l['data']) && is_array($l['data']) ? $l['data'] : array()); if (!$ids) $ids = array('i:' . $id);
+    $o[$id] = lb_lead_no($key, $ids); }
+  out(array('ok' => true, 'nos' => $o));
+}
 if ($act === 'leads') {
   $since = isset($d['since']) ? (float)$d['since'] : 0;
   $all = jread($DATA . '/leads.json', array());

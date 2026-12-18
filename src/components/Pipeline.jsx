@@ -1,7 +1,7 @@
 // LaunchBuilder v50 — Pipeline.jsx (several lead pipelines · custom stages · manual leads · drag & drop)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./icons.jsx";
-import { ago, uid, loadPipes, savePipes, PIPE_COLORS, LEAD_STATUS, fuState, fuLabel, voiceSave, voiceUrl, voiceDelete } from "../lib.js";
+import { ago, uid, loadPipes, savePipes, PIPE_COLORS, LEAD_STATUS, fuState, fuLabel, voiceSave, voiceUrl, voiceDelete, leadNo } from "../lib.js";
 import { FuModal, VoiceModal } from "./FollowUps.jsx";
 import { openWaChat } from "./WaMini.jsx";
 
@@ -105,7 +105,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
 
   const card = (l) => (
     <div key={l.id} className={"pl-card" + (drag === l.id ? " dragging" : "")} draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", l.id); e.dataTransfer.effectAllowed = "move"; setDrag(l.id); }} onDragEnd={() => { setDrag(null); setOver(""); }} onClick={() => onOpen(l.id)}>
-      <div className="pl-ch"><span className="pl-grip">⠿</span><b title={String(nameOf(l))}>{nameOf(l)}</b>
+      <div className="pl-ch"><span className="pl-grip">⠿</span><b title={String(nameOf(l))}>{nameOf(l)}</b>{l.no ? <em className="lno">{leadNo(l)}</em> : null}
         <select className={"pl-pri p-" + (l.priority || "Medium")} value={l.priority || "Medium"} onClick={(e) => e.stopPropagation()} onChange={(e) => patchLead(l.id, { priority: e.target.value })}>{PRI.map((p) => <option key={p}>{p}</option>)}</select></div>
       {noteOf(l) && <p className="pl-note">{String(noteOf(l)).slice(0, 70)}</p>}
       <div className="pl-tags">{l.form && <span>{l.form}</span>}{l.payment && <span className={"pay " + l.payment.status}>{l.payment.status === "paid" ? "Paid" : "Payment " + l.payment.status}</span>}</div>
@@ -177,7 +177,7 @@ export default function Pipeline({ user, leads, update, forms = [], onOpen, tool
         <div className="ltable pl-list"><table>
           <thead><tr><th>Lead</th><th>Phone</th><th>Stage</th><th>Priority</th><th>Source</th><th>Updated</th><th /></tr></thead>
           <tbody>{list.map((l) => <tr key={l.id} onClick={() => onOpen(l.id)}>
-            <td><b>{nameOf(l)}</b>{noteOf(l) && <div className="mut sm">{String(noteOf(l)).slice(0, 50)}</div>}</td>
+            <td><b>{nameOf(l)}</b>{l.no ? <em className="lno">{leadNo(l)}</em> : null}{noteOf(l) && <div className="mut sm">{String(noteOf(l)).slice(0, 50)}</div>}</td>
             <td><code>{masked ? mask(phoneOf(l)) : phoneOf(l)}</code>{waLink(phoneOf(l)) && <a className="pl-wa sm" href={waLink(phoneOf(l))} target="_blank" rel="noopener" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openWaChat({ p: phoneOf(l), n: nameOf(l) }); }} title="Open this chat in your WhatsApp inbox"> 💬</a>}</td>
             <td onClick={(e) => e.stopPropagation()}><select value={stageOf(l)} onChange={(e) => moveTo(l.id, e.target.value)}>{pipe.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
             <td onClick={(e) => e.stopPropagation()}><select className={"pl-pri p-" + (l.priority || "Medium")} value={l.priority || "Medium"} onChange={(e) => patchLead(l.id, { priority: e.target.value })}>{PRI.map((p) => <option key={p}>{p}</option>)}</select></td>

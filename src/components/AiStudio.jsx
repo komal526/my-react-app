@@ -9,7 +9,21 @@ import { WIDGETS_JS } from "./widgets-js.js";
 const withWidgets = (h) => { const js = "<script>" + WIDGETS_JS + "</" + "script>"; return /<\/body>/i.test(h) ? h.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => js + "</body>") : h + js; };
 import Robot from "./Robot.jsx";
 
-const IDEAS_LP = ["Free live webinar on AI automation for business owners in India — 14 Dec, 8 PM IST, on Zoom, register with name, email and WhatsApp", "₹99 3-day Instagram growth challenge for coaches — starts 20 Dec, 7 PM, bonuses worth ₹4,999, pay by UPI", "1:1 business coaching program for clinic owners — book a free 30-min strategy call", "Free masterclass: how to get 100 leads a month from Meta ads — Hindi + English, this Sunday 11 AM"];
+/* v266: prompt library — a short, editable prompt per niche (the system prompt fills in everything else) */
+const LP_LIB = [
+  ["🎓 Webinar", "Free live webinar on AI automation for business owners in India — Sunday 8 PM IST on Zoom, in Hindi. Host: (your name). Register with name, email and WhatsApp."],
+  ["🏋️ Gym", "Premium gym in (city) — 7-day free trial pass for people who want to get fit. Bold black and orange, strong fitness photos, membership benefits and a free-trial form."],
+  ["🏠 Real estate", "Luxury 3 BHK apartments in (city) for families and NRI buyers — starting ₹1.2 Cr. Elegant neutral colours, property photos, key features and a site-visit inquiry form."],
+  ["🔮 Astrology", "Free astrology webinar for women 25–45 in India — free birth-chart reading. Dark mystical look with gold, date and time, FAQs and a WhatsApp registration form."],
+  ["📚 Course", "Online course for students and working professionals — (course name), 6 weeks, live + recorded. Clean blue and white, learning outcomes, instructor, enrolment form."],
+  ["✨ Skincare", "Premium skincare brand — (product) for glowing skin. Soft beige and pastel colours, product photos, benefits, 3 customer reviews and an order / inquiry form."],
+  ["🍽 Restaurant", "Premium restaurant in (city) — signature dishes, ambience photos, warm colours and a table-booking form for this weekend."],
+  ["💻 SaaS", "SaaS tool for small businesses — (what it does). Free 14-day trial, 3 key features, short demo section, sign-up form."],
+  ["🛍 E-commerce", "Launch offer for (product) — 30% off this week, free delivery in India. Product photos, 3 benefits, reviews, order form with UPI / COD."],
+  ["◻ Minimal", "Minimal, professional landing page for (offer). Clean centred layout, only 2–3 sections, strong typography, one main button and a short form."],
+  ["🎯 High conversion", "High-converting landing page for (business / offer) for (audience). Main offer: (offer). Strong headline, clear benefits, trust elements and a prominent lead form."],
+];
+const IDEAS_LP = LP_LIB.map((x) => x[1]);
 const IDEAS_WS = ["Website for my dental clinic in Mohali — services, doctors, timings, gallery and appointment booking", "Digital marketing agency website — services, case studies, pricing, team and contact", "School website — academics, admissions, facilities, gallery, events and contact", "Yoga studio website — classes, batch timings, teachers, pricing and trial booking"];
 const IDEAS = [
   "A landing page for my ₹499 astrology workshop on Sunday, with booking form and WhatsApp button",
@@ -687,7 +701,7 @@ export default function AiStudio({ mode = "new", studio: studio0 = "", type: typ
         {err && <div className="ais-err">{err}{!ready && <button onClick={onSetupAI}>Connect an AI</button>}</div>}
         {!ready && srv === false && !err && <div className="ais-err soft">Connect an AI first — paste a free Gemini key in Integrations → AI builders. <button onClick={onSetupAI}>Connect an AI</button></div>}
 
-        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{(studio === "landing" ? IDEAS_LP : studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{!studio && x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
+        {mode === "new" && !busy && tab === "prompt" && <div className="ais-ideas">{studio === "landing" ? <>{LP_LIB.map(([l, x]) => <button key={l} className="ais-lib" title={x} onClick={() => setPrompt(x)}>{l}</button>)}<small className="ais-tip">Tip: write <b>what</b> · <b>for whom</b> · <b>offer</b> · <b>date / price</b> · <b>style</b> — even one line works, the AI fills in the rest.</small></> : (studio === "website" ? IDEAS_WS : IDEAS).map((x) => <button key={x} onClick={() => setPrompt(x)}><span>✦</span>{!studio && x.length > 50 ? x.slice(0, 48) + "…" : x}</button>)}</div>}
         </div></div>
         {pickBox}
         {talk && <VoiceChat ai={ai} integ={integ} lang={lang} onLang={setLang} voiceOn={voiceOn} setVoice={setVoice} onClose={() => setTalk(false)} onBrief={(b) => { setTalk(false); setPrompt(b); go(b); }} />}

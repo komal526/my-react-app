@@ -12091,6 +12091,29 @@ html[data-mode="dark"] .fb2-seg2{background:#1e293b}html[data-mode="dark"] .fb2-
 .dash .uv-row .uv-keep{background:#f1f3f8!important;color:#3a4361!important}.dash .uv-row .uv-keep:hover{background:#e6e9f2!important}
 .dash .uv-row .uv-save{background:#0d1324!important;color:var(--lb-y)!important}
 @media (max-width:640px){.dash .wbc-sum{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}.dash .wbc-sum>*{min-width:0}.dash .wbc-top{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px}.dash .wbc-top>.wbz-btn{align-self:flex-start}}
+/* v265 follow-ups: "Inside 24h" free messages */
+.dash .fus-seg.three{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dash .fus-when label select{width:100%;margin-top:4px;font-size:11.5px;padding:3px 4px!important;border-radius:7px}
+.dash .fus-wt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.dash .fus-wt button{border:1px solid #d5e6dc;background:#fff;border-radius:999px;padding:5px 11px!important;font-size:12px;font-weight:700;cursor:pointer;color:#3d5a4d}
+.dash .fus-wt button.on{background:#0f3d2e;border-color:#0f3d2e;color:#fff}
+.dash .fus-wf{display:grid;gap:6px;margin-bottom:8px}
+.dash .fus-up{display:flex;gap:8px;align-items:center}.dash .fus-up label{display:inline-block;border:1.5px dashed #9cc9b0;border-radius:10px;padding:7px 12px;font-size:12.5px;font-weight:700;cursor:pointer;color:#0f3d2e;background:#f3faf6}
+.dash .fus-up em{color:#b42318;font-size:12px;font-style:normal}
+.dash .fus-wb{display:grid;gap:6px;margin-top:8px}
+.dash .fus-bimg{display:block;width:100%;max-height:150px;object-fit:contain;border-radius:8px;margin-bottom:6px;background:#00000008}
+.dash .fus-bdoc{display:block;background:#f1f5f2;border-radius:8px;padding:8px;font-size:12px;font-weight:700;margin-bottom:6px}
+.dash .fus-bbtn{display:grid;gap:4px;margin-top:4px}.dash .fus-bbtn span{background:#fff;border-radius:8px;text-align:center;padding:6px;font-size:12px;font-weight:700;color:#0b7cc1;box-shadow:0 1px 2px #0000000f}
+.dash .fus-winstop{display:block;background:#f3faf6;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+@media (max-width:640px){.dash .fus-seg.three{grid-template-columns:1fr}}
+/* v265 lead number chip */
+.lno{display:inline-block;margin-left:6px;font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.02em;color:#3730a3;background:#eef2ff;border-radius:999px;padding:1px 7px;vertical-align:middle;white-space:nowrap}
+html[data-mode="dark"] .lno{background:#312e81;color:#e0e7ff}
+/* v266 landing prompt library */
+.ais-ideas .ais-lib{border-radius:999px!important;padding:7px 13px!important;font-weight:700;white-space:nowrap}
+.ais-ideas .ais-tip{flex-basis:100%;display:block;font-size:12px;color:#667085;margin-top:4px;line-height:1.5}
+.lno0{font-size:12px;font-weight:800;color:#3730a3}
+html[data-mode="dark"] .lno0{color:#c7d2fe}
 /* v223 DARK (generated) start */
 html[data-mode="dark"]{color-scheme:dark}
 html[data-mode="dark"] body,html[data-mode="dark"] .dash,html[data-mode="dark"] .dash>section{background:#0b1120!important;color:#e5e9f0}

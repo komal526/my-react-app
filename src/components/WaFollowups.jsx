@@ -43,9 +43,12 @@ const SUGGEST = {
   30: [[1, "Welcome", "Hi {{name}} 👋 Welcome! Thanks for contacting us."], [3, "Introduction", "Hi {{name}}, here's a short intro to our business and how we help."], [7, "Reminder", "Hi {{name}}, just checking — are you still interested?"], [15, "Offer", "Hi {{name}}, we have an offer for you this month 🎁"], [25, "Final reminder", "Hi {{name}}, would you like to go ahead? Reply and we'll set it up."], [30, "Last follow-up", "Hi {{name}}, this is our last message. We're here whenever you're ready."]],
   60: [[1, "Welcome", "Hi {{name}} 👋 Thanks for reaching out!"], [5, "Introduction", "Hi {{name}}, here's how we can help."], [10, "Reminder", "Hi {{name}}, still interested?"], [20, "Offer", "Hi {{name}}, a special offer for you."], [35, "Check-in", "Hi {{name}}, how are things? Can we help?"], [50, "Final reminder", "Hi {{name}}, shall we go ahead?"], [60, "Last follow-up", "Hi {{name}}, last message from us — reply anytime."]],
 };
-const blankStep = (d, title = "", text = "") => ({ id: sid(), d, title, type: "text", tpl: "", lang: "en", vars: [], text, fb: { tpl: "", lang: "en" } });
+const blankStep = (d, title = "", text = "") => ({ id: sid(), d, title, type: "text", tpl: "", lang: "en", vars: [], text, fb: { tpl: "", lang: "en" }, mt: "image", url: "", fname: "", btns: [] });
+/* v265: "Inside 24h" — free messages timed from the customer's last message (d = minutes) */
+const WIN_SUGGEST = [[10, "Thanks", "Hi {{name}} 👋 Thanks for your message! Here's a quick overview of how we can help you."], [60, "Details", "Hi {{name}}, sharing the details here. Any question? Just reply 🙂"], [180, "Check-in", "Hi {{name}}, did you get a chance to look? Shall I book it for you?"], [1200, "Last reminder", "Hi {{name}}, a quick reminder before this chat closes — reply YES and we'll take it forward."]];
+const minLbl = (m) => (m >= 60 ? (Math.round((m / 60) * 10) / 10) + " h" : m + " min");
 const blankPlan = () => ({ id: "", name: "", kind: "seq", rep: "monthly", who: "new", picks: [], start: today(), end: "", at: "10:00", tz: "Asia/Kolkata", stopReply: true, stopConv: true, cap: 0, steps: [], dur: 30 });
-const planLine = (p) => p.kind === "seq"
+const planLine = (p) => p.kind === "win" ? `Inside 24h · ${p.steps.length} free message${p.steps.length === 1 ? "" : "s"} · ${p.steps.map((s) => minLbl(+s.d)).join(", ")} after their last message` : p.kind === "seq"
   ? `Lead sequence · ${p.steps.length} message${p.steps.length === 1 ? "" : "s"} over ${Math.max(...p.steps.map((s) => +s.d || 1), 1)} days`
   : p.rep === "monthly" ? `Every month on ${p.steps.map((s) => s.d).join(", ")}` : p.rep === "weekly" ? `Every ${p.steps.map((s) => WEEK[s.d]).join(", ")}` : p.rep === "daily" ? `Every day · ${p.steps.length} rotating message${p.steps.length === 1 ? "" : "s"}` : `On ${p.steps.map((s) => nice(s.d)).join(", ")}`;
 const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked chats` : (WHO.find((w) => w[0] === p.who) || WHO[0])[1]);
@@ -130,9 +133,10 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
   const tot = data.plans.reduce((a, p) => ({ on: a.on + (p.st === "active" ? 1 : 0), in: a.in + p.sum.live, sent: a.sent + p.sum.sent }), { on: 0, in: 0, sent: 0 });
   const presets = [
     ["🌱", "30-day lead follow-up", "Day 1, 3, 7, 15, 25 & 30", () => { const p = blankPlan(); p.name = "30 Days Customer Follow-up"; p.steps = SUGGEST[30].map(([d, t, x]) => blankStep(d, t, x)); return p; }],
+    ["⚡", "Inside 24h (free)", "10 min, 1 h, 3 h, 20 h after they write", () => { const p = blankPlan(); p.name = "24h free follow-up"; p.kind = "win"; p.stopReply = false; p.steps = WIN_SUGGEST.map(([d, t, x]) => blankStep(d, t, x)); return p; }],
     ["🏷️", "Weekly offer", "Every Monday, 10 AM", () => { const p = blankPlan(); p.name = "Weekly offer"; p.kind = "cal"; p.rep = "weekly"; p.who = "leads"; p.steps = [{ ...blankStep(1, "Weekly offer", "Hi {{name}}, this week's offer is here 🎁 Reply to know more."), type: "tpl" }]; return p; }],
   ];
-  const dayLbl = (p, x, i) => (p.kind === "seq" ? "Day " + x.d : p.rep === "weekly" ? WEEK[x.d] : p.rep === "monthly" ? "Date " + x.d : p.rep === "once" ? nice(x.d).replace(/ \d{4}$/, "") : "#" + (i + 1));
+  const dayLbl = (p, x, i) => (p.kind === "win" ? "+" + minLbl(+x.d) : p.kind === "seq" ? "Day " + x.d : p.rep === "weekly" ? WEEK[x.d] : p.rep === "monthly" ? "Date " + x.d : p.rep === "once" ? nice(x.d).replace(/ \d{4}$/, "") : "#" + (i + 1));
   return (
     <div className="fu3-page">
       {!me.connected && <div className="fus-note warn"><I n="warn" s={16} /><span>WhatsApp isn't connected yet — build and test plans now, turn them on after connecting.</span></div>}
@@ -234,14 +238,14 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   const upS = (i, o) => setP((x) => ({ ...x, steps: x.steps.map((s, j) => (j === i ? { ...s, ...o } : s)) }));
   const appr = useMemo(() => tpls.filter((t) => tinfo(t).ok && !tinfo(t).media), [tpls]);
   const byKey = useMemo(() => Object.fromEntries(tpls.map((t) => [tplKey(t), t])), [tpls]);
-  const seq = p.kind === "seq";
-  const dayDefault = () => { const ds = p.steps.map((s) => +s.d || 0); if (seq) return ds.length ? Math.max(...ds) + 3 : 1; if (p.rep === "monthly") return ds.length ? Math.min(28, Math.max(...ds) + 7) : 1; if (p.rep === "weekly") return 1; if (p.rep === "once") return addDays(p.start || today(), ds.length ? p.steps.length * 7 : 0); return 0; };
+  const seq = p.kind === "seq", win = p.kind === "win";
+  const dayDefault = () => { const ds = p.steps.map((s) => +s.d || 0); if (win) return ds.length ? Math.min(1430, Math.max(...ds) * 2) : 10; if (seq) return ds.length ? Math.max(...ds) + 3 : 1; if (p.rep === "monthly") return ds.length ? Math.min(28, Math.max(...ds) + 7) : 1; if (p.rep === "weekly") return 1; if (p.rep === "once") return addDays(p.start || today(), ds.length ? p.steps.length * 7 : 0); return 0; };
   const addStep = () => setP((x) => ({ ...x, steps: [...x.steps, blankStep(dayDefault())] }));
-  const setKind = (kind) => setP((x) => ({ ...x, kind, steps: x.steps.map((s, i) => ({ ...s, d: kind === "seq" ? (+s.d > 0 && +s.d < 367 ? +s.d : i * 3 + 1) : x.rep === "once" ? addDays(x.start || today(), i * 7) : x.rep === "weekly" ? 1 : Math.min(28, i * 7 + 1) })) }));
+  const setKind = (kind) => setP((x) => kind === "win" ? { ...x, kind, stopReply: false, steps: x.kind === "win" && x.steps.length ? x.steps : WIN_SUGGEST.map(([d, t, tx]) => blankStep(d, t, tx)) } : ({ ...x, kind, stopReply: x.kind === "win" ? true : x.stopReply, steps: x.kind === "win" ? [] : x.steps.map((s, i) => ({ ...s, d: kind === "seq" ? (+s.d > 0 && +s.d < 367 ? +s.d : i * 3 + 1) : x.rep === "once" ? addDays(x.start || today(), i * 7) : x.rep === "weekly" ? 1 : Math.min(28, i * 7 + 1) })) }));
   const setRep = (rep) => setP((x) => ({ ...x, rep, steps: x.steps.map((s, i) => ({ ...s, d: rep === "once" ? addDays(x.start || today(), i * 7) : rep === "weekly" ? (i + 1) % 7 : rep === "monthly" ? Math.min(28, i * 7 + 1) : 0 })) }));
   const suggest = (n) => setP((x) => ({ ...x, dur: n, steps: SUGGEST[n].map(([d, t, tx]) => blankStep(d, t, tx)) }));
   const lastDay = seq ? Math.max(0, ...p.steps.map((s) => +s.d || 0)) : 0;
-  const warnings = p.steps.map((s) => { if (s.type === "tpl") { const t = byKey[s.tpl + "|" + s.lang]; if (!s.tpl) return "Pick a template"; if (!t) return "Template not found — sync Templates"; if (!tinfo(t).ok) return "Waiting for Meta approval — it will be skipped until approved"; return ""; } if (!s.fb.tpl) return "No backup template — if their 24-hour window is closed this day is skipped"; return ""; });
+  const warnings = p.steps.map((s) => { if (win) { if (s.type === "media" && !s.url) return "Upload the " + (s.mt === "document" ? "PDF" : "picture") + " (or paste its link)"; if (s.type === "btns" && !(s.btns || []).some((b) => b && b.trim())) return "Add at least one button"; return ""; } if (s.type === "tpl") { const t = byKey[s.tpl + "|" + s.lang]; if (!s.tpl) return "Pick a template"; if (!t) return "Template not found — sync Templates"; if (!tinfo(t).ok) return "Waiting for Meta approval — it will be skipped until approved"; return ""; } if (!s.fb.tpl) return "No backup template — if their 24-hour window is closed this day is skipped"; return ""; });
   const save = async (on) => {
     setErr(""); setBusy(on ? "on" : "save");
     try {
@@ -266,9 +270,10 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
         <div className="fus-set">
           <div className="fus-box"><h4><i>1</i>Basics</h4>
             <label className="fus-f"><span>Plan name</span><input value={p.name} onChange={(e) => up({ name: e.target.value })} placeholder="e.g. 30 Days Customer Follow-up" maxLength={80} /></label>
-            <div className="fus-f"><span>Plan type</span><div className="fus-seg two">
+            <div className="fus-f"><span>Plan type</span><div className="fus-seg three">
+              <button className={win ? "on" : ""} onClick={() => setKind("win")}><b>⚡ Inside 24h</b><small>Free messages, minutes / hours after they write</small></button>
               <button className={seq ? "on" : ""} onClick={() => setKind("seq")}><b>Lead sequence</b><small>Day 1, 3, 7… from when each lead joins</small></button>
-              <button className={!seq ? "on" : ""} onClick={() => setKind("cal")}><b>Calendar dates</b><small>Same dates for everyone</small></button></div></div>
+              <button className={!seq && !win ? "on" : ""} onClick={() => setKind("cal")}><b>Calendar dates</b><small>Same dates for everyone</small></button></div></div>
           </div>
           <div className="fus-box"><h4><i>2</i>Who gets it</h4>
             <div className="fus-chips">{WHO.map(([k, l, s]) => <button key={k} className={p.who === k ? "on" : ""} title={s} onClick={() => up({ who: k })}>{l}</button>)}</div>
@@ -277,20 +282,23 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
               <div className="fus-pick-l">{pickList.map((c) => { const on = p.picks.includes(c.p); return <label key={c.p} className={on ? "on" : ""}><input type="checkbox" checked={on} onChange={() => up({ picks: on ? p.picks.filter((x) => x !== c.p) : [...p.picks, c.p] })} /><span className="fus-av" style={{ background: colorOf(c.p) }}>{initials(c.n, c.p)}</span><b>{c.n || fmtPhone(c.p)}</b><small>{fmtPhone(c.p)}</small>{c.opt === "out" && <em>Opted out</em>}</label>; })}{!pickList.length && <p className="fus-hint">No chats found.</p>}</div></div>}
           </div>
           <div className="fus-box"><h4><i>3</i>When</h4>
-            {seq ? <div className="fus-f"><span>Duration</span><div className="fus-chips">{[7, 15, 30, 60].map((n) => <button key={n} className={lastDay === n ? "on" : ""} onClick={() => { if (!p.steps.length || window.confirm(`Replace the schedule with a suggested ${n}-day plan?`)) suggest(n); }}>{n} days</button>)}</div><small className="fus-hint">Fills a suggested schedule you can change. Your last message is on Day {lastDay || "—"}.</small></div>
+            {win ? <div className="fus-f"><span>Quick timing</span><div className="fus-chips"><button onClick={() => { if (!p.steps.length || window.confirm("Replace the messages with the suggested 10 min · 1 h · 3 h · 20 h plan?")) up({ steps: WIN_SUGGEST.map(([d, t, tx]) => blankStep(d, t, tx)) }); }}>10 min · 1 h · 3 h · 20 h</button></div>
+              <small className="fus-hint">Each message is timed from the customer's <b>last</b> message. If they write again, the 24 hours start again and the messages not sent yet move with it. A message is never sent twice.</small></div>
+              : seq ? <div className="fus-f"><span>Duration</span><div className="fus-chips">{[7, 15, 30, 60].map((n) => <button key={n} className={lastDay === n ? "on" : ""} onClick={() => { if (!p.steps.length || window.confirm(`Replace the schedule with a suggested ${n}-day plan?`)) suggest(n); }}>{n} days</button>)}</div><small className="fus-hint">Fills a suggested schedule you can change. Your last message is on Day {lastDay || "—"}.</small></div>
               : <div className="fus-f"><span>Repeat</span><div className="fus-chips">{[["once", "One-time"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([k, l]) => <button key={k} className={p.rep === k ? "on" : ""} onClick={() => setRep(k)}>{l}</button>)}</div></div>}
             <div className="fus-row2">
               <label className="fus-f"><span>Start date</span><input type="date" value={p.start} onChange={(e) => up({ start: e.target.value })} /></label>
               <label className="fus-f"><span>End date <small>(optional)</small></span><input type="date" value={p.end} min={p.start} onChange={(e) => up({ end: e.target.value })} /></label>
             </div>
-            <div className="fus-row2">
+            {!win && <div className="fus-row2">
               <label className="fus-f"><span>Send time</span><input type="time" value={p.at} onChange={(e) => up({ at: e.target.value || "10:00" })} /></label>
               <label className="fus-f"><span>Time zone</span><select value={p.tz} onChange={(e) => up({ tz: e.target.value })}>{TZS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            </div>
-            <small className="fus-hint">{seq ? "New people join until the end date. Day 1 goes at the send time (or right away if that time has passed)." : "Nothing goes out after the end date."}</small>
+            </div>}
+            <small className="fus-hint">{win ? "People join when they message you after you turn the plan on. Nothing new starts after the end date." : seq ? "New people join until the end date. Day 1 goes at the send time (or right away if that time has passed)." : "Nothing goes out after the end date."}</small>
           </div>
           <div className="fus-box"><h4><i>4</i>Stop rules</h4>
-            <label className="fus-tog"><input type="checkbox" checked={p.stopReply} onChange={(e) => up({ stopReply: e.target.checked })} /><i /><span><b>Stop when they reply</b><small>After our first message, any reply ends the plan for that person</small></span></label>
+            {win && <small className="fus-hint fus-winstop">⏸ Waits while your team is chatting with them or a chat flow is waiting for their answer · 🛑 Stops for good when they send STOP.</small>}
+            {!win && <label className="fus-tog"><input type="checkbox" checked={p.stopReply} onChange={(e) => up({ stopReply: e.target.checked })} /><i /><span><b>Stop when they reply</b><small>After our first message, any reply ends the plan for that person</small></span></label>}
             <label className="fus-tog"><input type="checkbox" checked={p.stopConv} onChange={(e) => up({ stopConv: e.target.checked })} /><i /><span><b>Stop when they convert</b><small>When you mark the chat “Done” in the Inbox</small></span></label>
             <label className="fus-f fus-cap"><span>Daily sending limit <small>(0 = no limit)</small></span><input type="number" min="0" value={p.cap} onChange={(e) => up({ cap: Math.max(0, +e.target.value || 0) })} /></label>
           </div>
@@ -304,7 +312,8 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
             {p.steps.map((s, i) => { const t = s.type === "tpl" ? byKey[s.tpl + "|" + s.lang] : null, fbT = byKey[s.fb.tpl + "|" + s.fb.lang], nv = t ? tinfo(t).vars : 0; const prev = s.type === "tpl" ? (t ? fillVars(tplBody(t), Array.from({ length: nv }, (_, k) => (s.vars[k] || (k === 0 ? "{{name}}" : "")).replace(/\{\{name\}\}/g, "Ritu"))) : "") : s.text.replace(/\{\{name\}\}/g, "Ritu").replace(/\{\{full_name\}\}/g, "Ritu Sharma"); return (
               <li key={s.id} className="fus-step">
                 <div className="fus-when">
-                  {seq ? <label><small>Day</small><input type="number" min="1" max="366" value={s.d} onChange={(e) => upS(i, { d: Math.max(1, Math.min(366, +e.target.value || 1)) })} /></label>
+                  {win ? <label><small>After</small><input type="number" min="1" max={+s.d >= 60 && +s.d % 60 === 0 ? 23 : 1430} value={+s.d >= 60 && +s.d % 60 === 0 ? +s.d / 60 : s.d} onChange={(e) => { const v = Math.max(1, +e.target.value || 1); upS(i, { d: Math.min(1430, +s.d >= 60 && +s.d % 60 === 0 ? v * 60 : v) }); }} /><select value={+s.d >= 60 && +s.d % 60 === 0 ? "h" : "m"} onChange={(e) => upS(i, { d: e.target.value === "h" ? Math.min(1380, Math.max(1, Math.round(+s.d / 60)) * 60) : Math.max(1, Math.min(59, +s.d)) })}><option value="m">min</option><option value="h">hr</option></select></label>
+                    : seq ? <label><small>Day</small><input type="number" min="1" max="366" value={s.d} onChange={(e) => upS(i, { d: Math.max(1, Math.min(366, +e.target.value || 1)) })} /></label>
                     : p.rep === "monthly" ? <label><small>Date</small><select value={s.d} onChange={(e) => upS(i, { d: +e.target.value })}>{Array.from({ length: 31 }, (_, k) => <option key={k} value={k + 1}>{ordinal(k + 1)}</option>)}</select></label>
                     : p.rep === "weekly" ? <label><small>Every</small><select value={s.d} onChange={(e) => upS(i, { d: +e.target.value })}>{WEEK.map((w, k) => <option key={k} value={k}>{w}</option>)}</select></label>
                     : p.rep === "once" ? <label><small>Date</small><input type="date" value={s.d} onChange={(e) => upS(i, { d: e.target.value })} /></label>
@@ -317,7 +326,8 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
                     <button className="fus-ib del" title="Delete" onClick={() => setP((x) => ({ ...x, steps: x.steps.filter((_, j) => j !== i) }))}><I n="trash" s={15} /></button></div>
                   <div className="fus-step-b">
                     <div className="fus-step-in">
-                      {s.type === "tpl" ? <>
+                      {win ? <WinStep s={s} set={(o) => upS(i, o)} tpls={tpls} />
+                      : s.type === "tpl" ? <>
                         <TplSelect tpls={tpls} value={s.tpl ? s.tpl + "|" + s.lang : ""} onChange={(k) => { const [n, l] = k.split("|"); upS(i, { tpl: n || "", lang: l || "en", vars: [] }); }} />
                         {nv > 0 && <div className="fus-vars">{Array.from({ length: nv }, (_, k) => <label key={k}><span>{`{{${k + 1}}}`}</span><input value={s.vars[k] ?? (k === 0 ? "{{name}}" : "")} onChange={(e) => { const v = [...s.vars]; v[k] = e.target.value; upS(i, { vars: v }); }} placeholder={k === 0 ? "{{name}}" : "value"} /></label>)}</div>}
                         <button className="fus-swap" onClick={() => upS(i, { type: "text" })}>✏️ Write my own text instead</button>
@@ -330,7 +340,7 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
                       {warnings[i] && <div className={"fus-w " + (s.type === "tpl" && t && !tinfo(t).ok ? "warn" : s.type === "text" ? "info" : "bad")}><I n="warn" s={13} />{warnings[i]}</div>}
                       {testMsg && testMsg.i === i && <div className={"fus-w " + (testMsg.ok ? "ok" : "bad")}>{testMsg.t}</div>}
                     </div>
-                    <div className="fus-bub"><div>{prev ? <p>{prev}</p> : <p className="mut">{s.type === "tpl" ? "Pick a template to see it here" : "Your message preview"}</p>}{s.type === "tpl" && t && tplPart(t, "FOOTER") && <small className="ft">{tplPart(t, "FOOTER").text}</small>}<time>{p.at}</time></div>{s.type === "text" && fbT && <small className="fus-bub-fb">Backup: {fbT.name}</small>}</div>
+                    <div className="fus-bub"><div>{win && s.url && s.type !== "text" && (s.mt === "document" && s.type === "media" ? <span className="fus-bdoc">📄 {s.fname || "Document"}.pdf</span> : <img className="fus-bimg" src={s.url} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />)}{prev ? <p>{prev}</p> : <p className="mut">{s.type === "tpl" ? "Pick a template to see it here" : "Your message preview"}</p>}{s.type === "tpl" && t && tplPart(t, "FOOTER") && <small className="ft">{tplPart(t, "FOOTER").text}</small>}<time>{win ? "+" + minLbl(+s.d) : p.at}</time></div>{win && s.type === "btns" && (s.btns || []).filter((b) => b && b.trim()).length > 0 && <div className="fus-bbtn">{s.btns.filter((b) => b && b.trim()).map((b, k) => <span key={k}>↩ {b}</span>)}</div>}{s.type !== "tpl" && fbT && <small className="fus-bub-fb">Backup: {fbT.name}</small>}</div>
                   </div>
                 </div>
               </li>); })}
@@ -341,6 +351,26 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
       </div>
     </div>
   );
+}
+/* v265: one "Inside 24h" message — text, picture, PDF or reply buttons + the backup template for when their 24 hours ran out */
+function WinStep({ s, set, tpls }) {
+  const T = [["text", "✏️ Text"], ["image", "🖼 Picture"], ["document", "📄 PDF"], ["btns", "🔘 Buttons"]];
+  const cur = s.type === "media" ? s.mt || "image" : s.type === "btns" ? "btns" : "text";
+  const pick = (k) => set(k === "text" ? { type: "text" } : k === "btns" ? { type: "btns", btns: (s.btns || []).length ? s.btns : ["Yes, interested", "Call me"] } : { type: "media", mt: k });
+  const btns = s.btns || [];
+  return <>
+    <div className="fus-wt">{T.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => pick(k)}>{l}</button>)}</div>
+    {s.type === "media" && <div className="fus-wf"><FileUp type={s.mt === "document" ? "document" : "image"} onUrl={(u, n) => set({ url: u, fname: s.mt === "document" ? (n || "").replace(/\.pdf$/i, "") : s.fname })} /><input value={s.url || ""} onChange={(e) => set({ url: e.target.value.trim() })} placeholder="…or paste a https:// link" />{s.mt === "document" && <input value={s.fname || ""} onChange={(e) => set({ fname: e.target.value })} placeholder="File name shown, e.g. Price list" maxLength={60} />}</div>}
+    <textarea value={s.text} onChange={(e) => set({ text: e.target.value })} rows={3} placeholder={s.type === "media" ? "Caption (optional) — Hi {{name}}, here is…" : "Hi {{name}}, …"} maxLength={s.type === "text" ? 4000 : 1024} />
+    <div className="fus-ins">{[["{{name}}", "First name"], ["{{full_name}}", "Full name"]].map(([v, l]) => <button key={v} onClick={() => set({ text: (s.text || "") + (s.text && !/\s$/.test(s.text) ? " " : "") + v })}>+ {l}</button>)}</div>
+    {s.type === "btns" && <div className="fus-wb">{[0, 1, 2].map((k) => <input key={k} value={btns[k] || ""} maxLength={20} placeholder={["Button 1", "Button 2 (optional)", "Button 3 (optional)"][k]} onChange={(e) => { const b = [...btns]; b[k] = e.target.value; set({ btns: b }); }} />)}<small className="fus-hint">Max 20 letters each. Their tap comes into the Inbox — your chat flow or AI Chat Buddy answers it.</small></div>}
+    <div className="fus-fb"><span>⏳ Free messages only reach people inside their 24 hours. If the time ran out, send a template instead:</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="No backup — skip it" onChange={(k) => { const [n, l] = k.split("|"); set({ fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
+  </>;
+}
+function FileUp({ type, onUrl }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const pickF = async (file) => { if (!file) return; setBusy(true); setErr(""); try { const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); }); const r = await wb("file_put", { data }); onUrl(r.url, file.name); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <span className="fus-up"><label>{busy ? "Uploading…" : type === "document" ? "⬆ Upload PDF" : "⬆ Upload picture"}<input type="file" hidden accept={type === "document" ? "application/pdf" : "image/jpeg,image/png,image/webp"} onChange={(e) => { pickF(e.target.files[0]); e.target.value = ""; }} /></label>{err && <em>{err}</em>}</span>;
 }
 function TplSelect({ tpls, value, onChange, none = "Choose a template…" }) {
   const groups = [["Approved", tpls.filter((t) => tinfo(t).ok && !tinfo(t).media)], ["Picture not saved — open Templates → Edit and upload it", tpls.filter((t) => tinfo(t).ok && tinfo(t).media)], ["Not approved yet", tpls.filter((t) => !tinfo(t).ok)]];
