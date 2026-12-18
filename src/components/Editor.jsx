@@ -465,10 +465,10 @@ export default function Editor({ page, user, forms = [], events = [], onAddForm,
         out.push({ name: "robots.txt", data: `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n` });
         if (!list.some((p) => p.file === "404.html")) out.push({ name: "404.html", data: (await finalize(PAGE_TPLS.find((t) => t[0] === "404")[2]("Page not found"))).html });
       }
-      const a = document.createElement("a");
-      if (out.length === 1) { a.href = URL.createObjectURL(new Blob([out[0].data], { type: "text/html" })); a.download = "index.html"; }
-      else { a.href = URL.createObjectURL(makeZip(out)); a.download = slug(page.name) + ".zip"; }
-      a.click(); say(out.length === 1 ? "Exported index.html" : `Exported ${out.length} files (.zip)`);
+      const a = document.createElement("a"), fname = (String(page.name || "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)) || slug(page.name || "page");   /* v267: the file is named after the project, not "index" */
+      if (out.length === 1) { a.href = URL.createObjectURL(new Blob([out[0].data], { type: "text/html" })); a.download = fname + ".html"; }
+      else { a.href = URL.createObjectURL(makeZip(out)); a.download = fname + ".zip"; }
+      a.click(); say(out.length === 1 ? "Exported " + fname + ".html" : `Exported ${out.length} files (.zip)`);
     } catch (err) { alert("Export failed: " + err.message); }
     setBusy("");
   };

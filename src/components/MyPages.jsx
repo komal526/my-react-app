@@ -547,14 +547,16 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
   const list = (
     <>
       {(mode === "dash" || mode === "all") && sharedBlock}
-      <div className="db-lh"><h2>{mode === "website" ? "Your websites" : mode === "landing" ? "Your landing pages" : mode === "all" ? "Your projects" : "Recent projects"} <span>({mode === "dash" && !query ? shown.length + " of " + typed.length : typed.length})</span></h2>
+      <div className={"db-lh" + (mode === "all" ? " pj-oneline" : "")}>{mode === "all" ? <div className="pj-kinds pj-k1">{[["all", "All", projects.length, "layers"], ["website", "Websites", nWeb, "globe"], ["landing", "Landing", nLand, "pages"], ["domain", "Domain", nDom, "link"], ["drafts", "Drafts", drafts.length, "pen"]].map(([k, l, n, ic]) => (
+        <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><Icon n={ic} s={15} /><b>{l}</b><em>{n}</em></button>))}</div>
+        : <h2>{mode === "website" ? "Your websites" : mode === "landing" ? "Your landing pages" : "Recent projects"} <span>({mode === "dash" && !query ? shown.length + " of " + typed.length : typed.length})</span></h2>}
         {mode === "dash" && typed.length > 3 && <button className="link db-all" onClick={() => onViewAll && onViewAll()}>View all {typed.length} →</button>}
         <div className="grow" />
-        {onRestore && mode !== "dash" && <button className="pj-restore" onClick={onRestore} title="Look in every saved copy (this browser, your server and its backups, Supabase) for projects missing from this list">↺ Bring back projects</button>}
-        {onShare && mode !== "dash" && <button className="sh-open" onClick={onShare} title="Give your designs to customer accounts — they get their own editable copy">🎁 Share with users</button>}
+        {onRestore && mode !== "dash" && <button className="pj-restore" onClick={onRestore} title="Bring back projects — look in every saved copy (this browser, your server and its backups, Supabase) for projects missing from this list">{mode === "all" ? "↺" : "↺ Bring back projects"}</button>}
+        {onShare && mode !== "dash" && <button className="sh-open" onClick={onShare} title="Share with users — give your designs to customer accounts, they get their own editable copy">{mode === "all" ? "🎁 Share" : "🎁 Share with users"}</button>}
         {canSel && shown.length > 0 && <button className={"pj-selbtn" + (selOn ? " on" : "")} onClick={() => { setSelOn(!selOn); setSel(new Set()); }}>{selOn ? <><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>Cancel</> : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="m8 12.5 2.8 2.8L16.5 9" /></svg>Select</>}</button>}
         <div className="chips" style={{ margin: 0 }}>{["All", "Published", "Not live"].map((f) => <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f}</button>)}</div>
-        {mode === "all" && <button className="pri pj-new" onClick={() => onNew("landing")}>＋ New project</button>}</div>
+        {mode === "all" && <button className="pri pj-new" onClick={() => onNew("landing")} title="New project">＋ New</button>}</div>
       {selOn && <div className="pj-selbar"><label className="pj-selall"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(shown.map((p) => p.id)))} /><i className={"pj-cb" + (allSel ? " on" : sel.size ? " some" : "")}>{allSel ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg> : sel.size ? <b /> : null}</i><span>{allSel ? "All selected" : "Select all"} <em>({shown.length})</em></span></label>
         <b>{sel.size} selected</b><div className="grow" />
         <button className="pj-seldel" disabled={!sel.size} onClick={delSel}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>{isDraftList ? "Delete for good" : "Delete (to Drafts)"}{sel.size ? ` · ${sel.size}` : ""}</button></div>}
@@ -618,10 +620,8 @@ export default function MyPages({ onViewAll, projects, onOpen, onCanvas, onNew, 
 
   if (mode !== "dash") return (
     <div onClick={() => setMenu(null)}>
-      <div className={"top" + (mode === "all" ? " pj-top0" : "")}>{mode !== "all" && <div><h1>{mode === "website" ? "Websites" : mode === "landing" ? "Landing Pages" : "All projects"}</h1><p className="mut">{mode === "website" ? "Multi-page sites with a shared menu." : mode === "landing" ? "Single pages built to convert — offers, events, sign-ups." : "Every website and landing page you've built."}</p></div>}
-        {mode !== "all" && <button className="pri big" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ New {mode === "website" ? "website" : mode === "landing" ? "landing page" : "project"}</button>}
-      {mode === "all" && <div className="pj-kinds">{[["all", "All projects", projects.length, "layers"], ["website", "Websites", nWeb, "globe"], ["landing", "Landing pages", nLand, "pages"], ["domain", "With domain", nDom, "link"], ["drafts", "Drafts", drafts.length, "pen"]].map(([k, l, n, ic]) => (
-        <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}><Icon n={ic} s={16} /><b>{l}</b><em>{n}</em></button>))}</div>}</div>
+      {mode !== "all" && <div className="top"><div><h1>{mode === "website" ? "Websites" : mode === "landing" ? "Landing Pages" : "All projects"}</h1><p className="mut">{mode === "website" ? "Multi-page sites with a shared menu." : mode === "landing" ? "Single pages built to convert — offers, events, sign-ups." : "Every website and landing page you've built."}</p></div>
+        <button className="pri big" onClick={() => onNew(mode === "website" ? "website" : "landing")}>＋ New {mode === "website" ? "website" : mode === "landing" ? "landing page" : "project"}</button></div>}
       {shown.length > limit && <div ref={more} className="pc-more">Loading more projects…</div>}
       {list}
     </div>

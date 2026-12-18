@@ -103,7 +103,7 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
       <div className="fu3-body" key={edit ? "edit" : view}>
         {!data && !err && <div className="fus-load"><i className="wbn-spin" />Loading your plans…</div>}
         {data && edit && <Editor init={edit} tpls={tpls} convs={convs || []} me={me} go={go} onTest={openTest} onClose={() => setEdit(null)} onSaved={(pl, on) => { setEdit(null); load(); setView("plans"); flash(on ? `“${pl.name}” is on — messages go out at ${pl.at} on their day` : `“${pl.name}” saved as a draft`); }} />}
-        {data && !edit && view === "plans" && <Plans onReminder={() => setView("reminder")} data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
+        {data && !edit && view === "plans" && <Plans onReminder={() => setView("reminder")} convs={convs || []} data={{ ...data, plans }} me={me} onNew={(p) => setEdit(p || blankPlan())} onEdit={(p) => setEdit({ ...p, dur: 30 })} onTest={openTest} reload={load} flash={flash} />}
         {data && !edit && view === "test" && <TestLab plans={plans} init={testPlan} me={me} onEdit={(p) => setEdit({ ...p, dur: 30 })} onNew={() => setEdit(blankPlan())} flash={flash} />}
         {data && !edit && view === "scores" && <Audience convs={convs} data={data} setConvs={setConvs} reload={() => { load(); loadConvs(); }} flash={flash} />}
         {data && !edit && view === "activity" && <Reports data={data} reload={load} flash={flash} />}
@@ -126,8 +126,8 @@ function PlanMenu({ p, busy, act }) {
       : <button className="del" disabled={busy} onClick={() => { if (window.confirm(`Delete “${p.name}”? Messages already sent stay in the chats and Activity.`)) act(p, () => wb("fu_del", { id: p.id }), "Plan deleted"); }}><I n="trash" s={14} />Delete</button>}
   </span>}</span>;
 }
-function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
-  const [busy, setBusy] = useState("");
+function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash, convs = [] }) {
+  const [busy, setBusy] = useState(""), [add, setAdd] = useState(null);
   const act = async (p, fn, msg) => { setBusy(p.id); try { await fn(); await reload(); if (msg) flash(msg); } catch (e) { flash("⚠ " + e.message); } setBusy(""); };
   const okSet = fixedSet(data.log), attn = data.log.filter((e) => needsFix(e, okSet)).length;
   const tot = data.plans.reduce((a, p) => ({ on: a.on + (p.st === "active" ? 1 : 0), in: a.in + p.sum.live, sent: a.sent + p.sum.sent }), { on: 0, in: 0, sent: 0 });
@@ -150,18 +150,20 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash }) {
               <div className="fu3-ch"><b title={p.name}>{p.name}</b><span className={"fus-tag " + sc}>{sl}</span></div>
               <small className="fu3-line">{planLine(p)}</small>
               <div className="fu3-days">{p.steps.slice(0, 5).map((x, i) => <span key={x.id} className={x.type}>{dayLbl(p, x, i)}</span>)}{p.steps.length > 5 && <span>+{p.steps.length - 5}</span>}</div>
-              <div className="fu3-meta"><span><I n="clock" s={13} />{p.at}</span><span><I n="users" s={13} />{whoLine(p)}</span>{p.stopReply && <span><I n="stop" s={11} />Stops on reply</span>}</div>
+              <div className="fu3-meta">{p.kind !== "win" && <span><I n="clock" s={13} />{p.at}</span>}<span><I n="users" s={13} />{whoLine(p)}</span>{p.stopReply && <span><I n="stop" s={11} />Stops on reply</span>}</div>
               <div className="fu3-nums"><span><b>{s.live}</b>in plan</span><span><b>{s.sent}</b>sent</span><span><b>{s.stop + s.fin}</b>done</span><span className={s.fail + s.skip ? "bad" : ""}><b>{s.fail + s.skip}</b>issues</span></div>
-              <div className={"fu3-next" + (p.st === "active" ? " on" : "")}>{p.st === "active" ? (s.next ? <>Next: <b>{when(s.next)}</b></> : "Waiting for people to join") : p.st === "draft" ? "Draft — test it, then turn it on" : p.st === "paused" ? "Paused — nothing goes out" : p.st === "ended" ? "Finished — end date passed" : "Stopped"}</div>
+              <div className={"fu3-next" + (p.st === "active" && s.next ? " on" : "")}>{p.st === "active" ? (s.next ? <>Next: <b>{when(s.next)}</b></> : <span className="fu3-wait">{p.who === "pick" ? "Nobody picked yet" : p.who === "form" ? "Starts when someone fills a form" : p.kind === "win" || p.who === "new" ? "Starts when someone messages you" : "Nobody matches yet"} — or <button className="wba-link" onClick={() => setAdd(p)}>add people now</button></span>) : p.st === "draft" ? "Draft — test it, then turn it on" : p.st === "paused" ? "Paused — nothing goes out" : p.st === "ended" ? "Finished — end date passed" : "Stopped"}</div>
               <div className="fu3-acts">
                 {p.st === "active" ? <button className="fus-b2" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: "pause" }), "Plan paused — no messages go out")}><I n="pause" s={13} />Pause</button>
                   : <button className="fus-b2 main" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: p.st === "draft" ? "activate" : "resume" }), p.st === "draft" ? "Plan is on ✓" : "Resumed ✓")}><I n="play" s={13} />{p.st === "draft" ? "Turn on" : "Resume"}</button>}
+                <button className="fus-b2 add" onClick={() => setAdd(p)} title="Pick chats or type numbers — they start right away"><I n="users" s={13} />Add</button>
                 <button className="fus-b2" onClick={() => onEdit(p)}><I n="edit" s={13} />Edit</button>
-                <button className="fus-b2" onClick={() => onTest(p)}><I n="send" s={13} />Test</button>
+                <button className="fus-b2 ic" title="Test this plan" onClick={() => onTest(p)}><I n="send" s={13} /></button>
                 <PlanMenu p={p} busy={busy === p.id} act={act} />
               </div>
             </div>); })}
         </div>}
+      {add && <AddPeople plan={add} convs={convs} onClose={() => setAdd(null)} onDone={(r) => { setAdd(null); reload(); flash(r.added ? `${r.added} ${r.added === 1 ? "person" : "people"} added to “${add.name}”${add.st === "active" ? " — first message goes out " + (add.kind === "win" ? "after " + minLbl(+(add.steps[0] || {}).d || 0) : "on Day 1 at " + add.at) : " — turn the plan on to start"}` : "They are already in this plan"); }} />}
     </div>
   );
 }
@@ -351,6 +353,27 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
       </div>
     </div>
   );
+}
+/* v267: add people to a plan by hand — chats (filter: open 24h / form sign-ups / leads) or typed numbers */
+function AddPeople({ plan, convs, onClose, onDone }) {
+  const [q, setQ] = useState(""), [f, setF] = useState(plan.kind === "win" ? "open" : "all"), [pick, setPick] = useState(() => new Set()), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const now = Date.now(), open = (c) => c.lastIn && now - c.lastIn < 864e5 - 300000;
+  const F = [["open", "🟢 24h open", open], ["form", "📝 Form sign-ups", (c) => !!c.fT || c.src === "form"], ["leads", "⭐ Leads", (c) => !!c.lead], ["all", "All chats", () => true]];
+  const fn = (F.find((x) => x[0] === f) || F[3])[2];
+  const list = convs.filter((c) => c.opt !== "out" && fn(c) && (!q || (c.n + " " + c.p + " " + (c.no || "")).toLowerCase().includes(q.toLowerCase()))).slice(0, 300);
+  const nums = typed.split(/[\s,;]+/).map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 10);
+  const total = new Set([...pick, ...nums]).size;
+  const tog = (p) => setPick((x) => { const n = new Set(x); n.has(p) ? n.delete(p) : n.add(p); return n; });
+  const go = async () => { setBusy(true); setErr(""); try { const r = await wb("fu_add", { id: plan.id, ps: [...pick, ...nums] }); onDone(r); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <div className="wbz-modal" onClick={onClose}><div className="wbz-dlg fu5-add" onClick={(e) => e.stopPropagation()}>
+    <div className="fu5-add-h"><div><b>Add people to “{plan.name}”</b><small>{plan.kind === "win" ? "Free messages reach people whose 24 hours are open (🟢). Others get the backup template, or are skipped." : "They start right away — Day 1 goes at " + plan.at + "."}</small></div><button className="wbz-x" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="fu5-add-f">{F.map(([k, l, t]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l}<em>{convs.filter((c) => c.opt !== "out" && t(c)).length}</em></button>)}</div>
+    <div className="fus-search"><I n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, number or lead #…" /><button className="wba-link" onClick={() => setPick(new Set(list.map((c) => c.p)))}>Select all {list.length}</button></div>
+    <div className="fu5-add-l">{list.map((c) => { const on = pick.has(c.p); return <label key={c.p} className={on ? "on" : ""}><input type="checkbox" checked={on} onChange={() => tog(c.p)} /><span className="fus-av" style={{ background: colorOf(c.p) }}>{initials(c.n, c.p)}</span><span className="fu5-add-n"><b>{c.n || fmtPhone(c.p)}{c.no ? <em className="lno">#{String(c.no).padStart(3, "0")}</em> : null}</b><small>{fmtPhone(c.p)}{c.form ? " · " + c.form : ""}</small></span>{open(c) ? <i className="fu5-open">🟢 {fmtLeft(864e5 - (now - c.lastIn))}</i> : <i className="fu5-shut">Template only</i>}</label>; })}{!list.length && <p className="fus-hint">Nobody here.</p>}</div>
+    <label className="fus-f"><span>…or type numbers <small>(with country code, one per line)</small></span><textarea rows={2} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="919876543210" /></label>
+    {err && <div className="fus-err">{err}</div>}
+    <div className="fu5-add-a"><small>{plan.st !== "active" ? "This plan is off — they start when you turn it on." : ""}</small><button className="fus-btn" onClick={onClose}>Cancel</button><button className="fus-btn go" disabled={!total || busy} onClick={go}>{busy ? "Adding…" : `Add ${total || ""} ${total === 1 ? "person" : "people"}`}</button></div>
+  </div></div>;
 }
 /* v265: one "Inside 24h" message — text, picture, PDF or reply buttons + the backup template for when their 24 hours ran out */
 function WinStep({ s, set, tpls }) {

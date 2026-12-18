@@ -465,12 +465,16 @@ function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
     img.onerror = () => { URL.revokeObjectURL(url); setErr("This picture can't be opened in the browser — try PNG or JPG."); };
     img.src = url;
   };
+  const [opw, setOpw] = useState(""), [acc, setAcc] = useState(null);   /* v268: the client's login is created on Save */
   const save = async () => {
     setErr(""); setOk(""); setBusy(true);
     const app = String(v.app_domain || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
     /* simple defaults: software name = client name, their customers' subdomains under their own domain */
     const send = owner ? v : { ...v, app_domain: app, product: v.product || v.name, sites_domain: v.sites_domain || (app ? rootDomain(app) : "") };
-    try { const r = await admin("tenant_save", { tenant: send }); setV({ ...send, id: r.id }); if (owner) setOk("Saved — reload your builder address to see it."); else onDone(); }
+    try { const r = await admin("tenant_save", { tenant: send, owner_pw: opw }); setV({ ...send, id: r.id }); setOpw("");
+      if (owner) setOk("Saved — reload your builder address to see it.");
+      else if (r.account === "created" || r.account === "linked" || r.account_err) { setAcc({ kind: r.account, pw: r.pw || "", err: r.account_err || "", email: send.owner_email, host: send.app_domain }); }
+      else onDone(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -489,7 +493,8 @@ function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
       <div className="wl-fg">
         {owner ? F({ k: "product", l: "Software name", ph: "ABC Sites" }) : F({ k: "name", l: "Client / brand name", ph: "ABC Sites" })}
         {!owner && F({ k: "app_domain", l: "Their address for the builder", ph: "theirbrand.com or builder.theirbrand.com", hint: "A main domain or a subdomain — both work. Point it to this server and the builder opens there." })}
-        {!owner && F({ k: "owner_email", l: "Client's login email", ph: "owner@theirbrand.com", hint: "The client's own email (not yours). They sign up with it on their address and see their customers." })}
+        {!owner && F({ k: "owner_email", l: "Client's login email", ph: "owner@theirbrand.com", hint: v.owner_uid ? "Their login is ready — they log in with it on their address." : "The client's own email (not yours). Save creates their login right away — no sign-up needed." })}
+        {!owner && !v.owner_uid && v.owner_email && <label className="wl-f">Password for their login<input type="text" value={opw} onChange={(e) => setOpw(e.target.value)} placeholder="Leave empty — we make a strong one" autoComplete="new-password" /><small className="mut">8+ characters. Shown once after Save, to send to the client.</small></label>}
         {logo}
       </div>
       {!owner && <details className="wl-more"><summary>More options</summary>
@@ -507,6 +512,11 @@ function TenantForm({ t, owner = false, inline = false, onDone, onCancel }) {
       {!owner && v.id && <div className="wl-pw"><span className="wl-pw-i">🔑</span><div><b>Client's login password</b><small>{v.owner_email ? `Set a new password for ${v.owner_email}. Passwords are kept scrambled, so nobody (not even you) can read the old one.` : "Add the client's login email first, then Save."}</small></div>{v.owner_email && <button type="button" onClick={() => setPwOpen(true)}>Set new password</button>}</div>}
       {pwOpen && createPortal(<SetPassword u={{ uid: v.owner_uid, email: v.owner_email, name: v.name }} onClose={() => setPwOpen(false)} />, document.querySelector(".dash") || document.body)}
       {err && <div className="cw-st bad">{err}</div>}{ok && <div className="cw-st ok">{ok}</div>}
+      {acc && <div className={"wl-acc " + (acc.err ? "bad" : "ok")}>{acc.err ? <><b>⚠ {acc.err}</b></> : <>
+        <b>✓ {acc.kind === "created" ? "Login created" : "Login connected"} for {acc.email}</b>
+        <span>They open <b>https://{acc.host}</b> and log in{acc.pw ? <> with password <code>{acc.pw}</code> <button type="button" onClick={() => navigator.clipboard && navigator.clipboard.writeText(`Login: https://${acc.host}\nEmail: ${acc.email}\nPassword: ${acc.pw}`)}>Copy login details</button></> : acc.kind === "created" ? " with the password you typed." : " with their own password."} They now show in Accounts as this workspace's owner.</span>
+        {acc.pw && <small>This password is shown only now — copy it before closing.</small>}</>}
+        <button type="button" className="adm-go" onClick={() => { setAcc(null); onDone && onDone(); }}>Done</button></div>}
       <div className="row"><button className="adm-go" disabled={busy} onClick={save}>{busy ? "Saving…" : owner ? "Save" : v.id ? "Save" : "Save & get the message for the client"}</button>{onCancel && <button onClick={onCancel}>Cancel</button>}</div>
     </div>
   );

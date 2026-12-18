@@ -2157,6 +2157,8 @@ if ($act === 'adm_users') {
       'ip' => $OWN_T === null && isset($u['ip']) ? $u['ip'] : '', 'dev' => isset($u['dev']) ? $u['dev'] : '', 'disabled' => !empty($u['disabled']), 'never' => !empty($u['never']) || !empty($u['pre']), 'confirmed' => isset($u['confirmed']) ? $u['confirmed'] : null,
       'sub_limit' => isset($u['sub_limit']) ? $u['sub_limit'] : null, 'site_limit' => isset($u['site_limit']) ? $u['site_limit'] : null, 'dom_limit' => isset($u['dom_limit']) ? $u['dom_limit'] : null, 'admin' => lb_is_admin_email(isset($u['email']) ? $u['email'] : ''),
       'wsOwner' => $t !== '' && isset($tn[$t]['owner_email']) && $tn[$t]['owner_email'] === (isset($u['email']) ? $u['email'] : '')) + $k;
+    /* v268: a workspace's owner email that is not inside the workspace yet → still shown as its owner */
+    if ($t === '' && $OWN_T === null) { $ue = strtolower(isset($u['email']) ? (string)$u['email'] : ''); foreach ($tn as $tid2 => $tt2) if ($ue !== '' && strtolower(isset($tt2['owner_email']) ? (string)$tt2['owner_email'] : '') === $ue) { $list[count($list) - 1]['tenant'] = $tid2; $list[count($list) - 1]['tenantName'] = isset($tt2['name']) ? $tt2['name'] : $tid2; $list[count($list) - 1]['wsOwner'] = true; break; } }
     /* v261: the ceiling for a workspace user = the owner's limits (shown as the default and the maximum in the boxes) */
     $li = count($list) - 1;
     if ($t !== '' && !$list[$li]['wsOwner'] && lb_owner_rec($t, $DATA)) { $sc = lb_owner_cap($t, $DATA, 'sub_limit'); $list[$li]['caps'] = array('site_limit' => lb_owner_cap($t, $DATA, 'site_limit'), 'dom_limit' => lb_owner_cap($t, $DATA, 'dom_limit'), 'sub_limit' => $sc >= 1000 ? 0 : $sc); }
@@ -2406,6 +2408,36 @@ if ($act === 'adm_create_user') { @unlink($DATA . '/sb-users-cache.json');
   $where = $tid !== '' && !empty($tn[$tid]['app_domain']) ? $tn[$tid]['app_domain'] : lb_main_domain($DATA);
   out(array('ok' => true, 'uid' => $j['id'], 'login' => 'https://' . $where));
 }
+/* v268: make sure a workspace's owner email has a login, and that it is in this workspace.
+   Returns: created | linked | exists | ''  ($pwOut = the password when one was made for them) */
+function lb_tenant_owner_account($tid, $em, $pw, $name, &$pwOut, &$err) {
+  global $DATA, $ME; $em = strtolower(trim($em)); if (!filter_var($em, FILTER_VALIDATE_EMAIL) || lb_is_admin_email($em)) return '';
+  $f = $DATA . '/users.json'; $users = jread($f, array()); $uid = '';
+  foreach ($users as $k => $x) if (strtolower(isset($x['email']) ? (string)$x['email'] : '') === $em) { $uid = (string)$k; break; }
+  if ($uid !== '') {   /* already known here: put it in this workspace if it isn't in another one yet */
+    $t0 = isset($users[$uid]['tenant']) ? (string)$users[$uid]['tenant'] : '';
+    if ($t0 === $tid) return 'exists';
+    if ($t0 !== '') { $err = $em . ' already belongs to another client workspace — use another email.'; return ''; }
+    $LK = lb_lock($f); $users = jread($f, array()); $users[$uid]['tenant'] = $tid; lb_w($f, $users); lb_unlock($LK); @unlink($DATA . '/sb-users-cache.json'); return 'linked';
+  }
+  $S = lb_saas(); if (empty($S['service_key'])) { $err = 'Saved. To create their login from here, add the Supabase secret key (bash /opt/launchbuilder/vps/lb-saas-setup.sh). Until then they sign up themselves on their address.'; return ''; }
+  $base = rtrim($S['supabase_url'], '/');
+  for ($pg = 1; $uid === '' && $pg <= 10; $pg++) { list($code, $b) = lb_http($base . '/auth/v1/admin/users?per_page=200&page=' . $pg, sb_admin_headers($S), 15); $jj = json_decode((string)$b, true); $lst = isset($jj['users']) ? $jj['users'] : array(); if ($code !== 200 || !$lst) break; foreach ($lst as $su) if (strtolower(isset($su['email']) ? (string)$su['email'] : '') === $em) { $uid = (string)$su['id']; break; } }
+  $made = false;
+  if ($uid === '') {
+    if (strlen($pw) < 8) { $pw = substr(str_replace(array('+', '/', '='), array('x', 'y', ''), base64_encode(random_bytes(12))), 0, 12); $pwOut = $pw; }
+    if (strlen($pw) > 72) { $err = 'Password: 8 to 72 characters.'; return ''; }
+    list($code, $b) = lb_http_send($base . '/auth/v1/admin/users', sb_admin_headers($S), json_encode(array('email' => $em, 'password' => $pw, 'email_confirm' => true, 'user_metadata' => array('name' => $name)))); $j = json_decode((string)$b, true);
+    if ($code === 0) { $err = 'Saved, but Supabase could not be reached to create the login: ' . lb_http_why() . '. Press Save again in a minute.'; $pwOut = ''; return ''; }
+    if ($code >= 300 || empty($j['id'])) { $err = 'Saved, but Supabase did not create the login: ' . (isset($j['msg']) ? $j['msg'] : (isset($j['message']) ? $j['message'] : 'HTTP ' . $code)); $pwOut = ''; return ''; }
+    $uid = (string)$j['id']; $made = true;
+  }
+  $LK = lb_lock($f); $users = jread($f, array());
+  if (!isset($users[$uid])) $users[$uid] = array('email' => $em, 'name' => $name, 'tenant' => $tid, 'created' => time(), 'first_seen' => 0, 'seen' => 0, 'disabled' => false, 'by' => isset($ME['email']) ? $ME['email'] : 'admin', 'pre' => true);
+  elseif (empty($users[$uid]['tenant'])) $users[$uid]['tenant'] = $tid;
+  lb_w($f, $users); lb_unlock($LK); @unlink($DATA . '/sb-users-cache.json');
+  return $made ? 'created' : 'linked';
+}
 if ($act === 'adm_tenants') {
   $tn = lb_tenants($DATA); $users = jread($DATA . '/users.json', array()); $res = array();
   foreach ($tn as $id => $t) {
@@ -2460,7 +2492,10 @@ if ($act === 'adm_tenant_save') {
     if ($isNew) { $id = preg_replace('/[^a-z0-9-]+/', '-', strtolower($cur['name'])); $id = trim($id, '-') ?: 'ws'; $b0 = $id; $i = 2; while (isset($tn[$id])) $id = $b0 . '-' . $i++; }
   }
   $cur['updated'] = time(); $tn[$id] = $cur; lb_w($DATA . '/tenants.json', $tn);
-  out(array('ok' => true, 'id' => $id, 'tenant' => $cur));
+  /* v268: the client's login is made right here (no sign-up needed) and belongs to this workspace — it shows in Accounts at once */
+  $acc = ''; $accPw = ''; $accErr = '';
+  if ($OWN_T === null && !empty($cur['owner_email'])) { $acc = lb_tenant_owner_account($id, $cur['owner_email'], isset($d['owner_pw']) ? (string)$d['owner_pw'] : '', isset($cur['name']) ? $cur['name'] : '', $accPw, $accErr); }
+  out(array('ok' => true, 'id' => $id, 'tenant' => $cur, 'account' => $acc, 'pw' => $accPw, 'account_err' => $accErr));
 }
 if ($act === 'adm_tenant_del') {
   if ($OWN_T !== null) fail('Admins only.');

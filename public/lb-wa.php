@@ -263,7 +263,8 @@ function wb_ai_system($ai, $cname) {
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
     . "\n\nSTYLE: " . $ai['tone'] . ' tone. ' . $lang . " This is WhatsApp: keep replies short (1-4 short lines), warm and clear, no markdown headings or tables, at most one emoji."
     . "\nWRITE LIKE A REAL PERSON FROM THE TEAM typing on WhatsApp: natural, friendly and professional. Mirror the customer's language and style (Hindi, Hinglish or English) and their length. Use their name now and then, not in every message. No robotic phrases (\"I understand your concern\", \"As an AI\", \"I hope this helps\", \"Certainly!\"), no long lists, no over-apologising, no repeating what they said. Answer the actual question first, then one helpful next step. If someone sincerely asks whether they are talking to a bot, be honest that you are the business's assistant and offer a team member."
-    . "\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname : 'not known yet') . '.';
+    . "\nIf you don't know something, say a team member will confirm it. The customer's name is " . ($cname !== '' ? $cname . ' — this is their CURRENT name. If earlier messages in the chat used another name for them, that name is old or wrong: from now on call them ' . $cname . ' only.' : 'not known yet.')
+    . "\nIf the customer tells you their name (or asks to be called something), use that name from then on.";
 }
 /* v236: which company a key belongs to, from how it starts (so a Gemini key works even if the provider wasn't picked) */
 /* v238: a key that is clearly not an AI company's key (e.g. the Crecapo API key lbk_…) → a clear message instead of a confusing error later */
@@ -573,6 +574,12 @@ function wb_in_msg($v, $names) {
     if ($cv['cnt'] === 0 && $cv['ai'] === null) { $ai = wb_ai_cfg($c); $cv['ai'] = !empty($ai['new_on']); }
     if ($name !== '' && ($cv['n'] === '' || !empty($cv['nAuto']))) { $cv['n'] = $name; $cv['nAuto'] = true; }
     $isNew = $cv['cnt'] === 0;
+    /* v267: "my name is Komal" / "mera naam Komal hai" / "call me Komal" → the chat name changes, so the AI uses it at once */
+    $tx0 = isset($m['tx']) ? trim((string)$m['tx']) : '';
+    if ($tx0 !== '' && strlen($tx0) < 160 && preg_match('/(?:my name is|i am called|call me|mera naam|mera nam|meraa naam|मेरा नाम)\s*[:\-]?\s*([A-Za-z\x{0900}-\x{097F}][A-Za-z\x{0900}-\x{097F}.\']{1,20}(?:\s+[A-Za-z\x{0900}-\x{097F}][A-Za-z\x{0900}-\x{097F}.\']{1,20})?)/iu', $tx0, $nm0)) {
+      $nn = trim(preg_replace('/\s+(hai|he|h|hu|hoon|है|हूँ|and|aur|please|pls|ji)$/iu', '', $nm0[1]));
+      if ($nn !== '' && !preg_match('/^(not|no|nahi|is|the|a|tomorrow|later|back|now|at|on|after|kal|abhi|asap|in|today|tonight|when|soon|me|you|sir|madam|this|that)\b/i', $nn)) { $cv['n'] = mb_substr(mb_convert_case($nn, MB_CASE_TITLE, 'UTF-8'), 0, 60); $cv['nAuto'] = false; }
+    }
     $cv['t'] = $m['ts']; $cv['lastIn'] = wb_ms(); $cv['last'] = wb_preview($m); $cv['dir'] = 'in'; $cv['un']++; $cv['cnt']++;
     if (empty($cv['no'])) { $no = lb_lead_no(wb_t() === '' ? 'root' : wb_t(), array('p:' . substr($cv['p'], -10))); if ($no) $cv['no'] = $no; }   /* v265: Lead #001 — the same number forever for this person in this account */
     /* v248: remember what the CUSTOMER said (not us) — used by the lead score */
@@ -870,8 +877,8 @@ function wb_fu_send($pl, $st, $p, $cv) {
 }
 function wb_fu_temperr($e) { return (bool)preg_match('/timed? ?out|temporar|try again|rate limit|too many|131000|131016|130429|HTTP 5\d\d|couldn.t reach|connection/i', (string)$e); }
 /* v265: [key, step, dueMs] for an "Inside 24h" plan — counted from the customer's latest message */
-function wb_fu_windue($pl, $cv) {
-  $li = $cv ? (int)$cv['lastIn'] : 0; $o = array();
+function wb_fu_windue($pl, $cv, $run = null) {
+  $li = max($cv ? (int)$cv['lastIn'] : 0, $run && isset($run['a']) ? (int)$run['a'] : 0); $o = array();   /* v267: added by hand / from a form → counted from when they joined */
   foreach ($pl['steps'] as $st) $o[] = array($st['id'], $st, $li + (int)$st['d'] * 60000);
   usort($o, function ($x, $y) { return $x[2] - $y[2]; }); return $o;
 }
@@ -943,7 +950,8 @@ function wb_fu_tick($end) {
     if ($pl['kind'] === 'win') {
       /* v265 "Inside 24h": every message is timed from the customer's LAST message to us.
          They write again → the 24-hour window and every message not sent yet move with it. A message is never sent twice. */
-      $add = array(); foreach ($convs as $p => $cv) { $li = (int)$cv['lastIn']; if (!isset($runs[$p]) && $li > 0 && $li >= (float)$pl['act'] && $cv['opt'] !== 'out' && ($pl['who'] === 'new' || $pl['who'] === 'all' || wb_fu_who($pl, $p, $cv, $now))) $add[] = (string)$p; }
+      $add = array(); foreach ($convs as $p => $cv) { if (isset($runs[$p]) || $cv['opt'] === 'out') continue; $li = (int)$cv['lastIn'];
+        if ($pl['who'] === 'pick' ? in_array((string)$p, $pl['picks'], true) : ($pl['who'] === 'form' ? wb_fu_who($pl, $p, $cv, $now) : ($li > 0 && $li >= (float)$pl['act'] && ($pl['who'] === 'new' || $pl['who'] === 'all' || wb_fu_who($pl, $p, $cv, $now))))) $add[] = (string)$p; }
       if ($add) { $runs = wb_fu_runmut($pl['id'], function (&$R) use ($add, $now) { foreach ($add as $p) if (!isset($R[$p])) $R[$p] = array('a' => $now, 'done' => array(), 'x' => ''); return $R; }); }
       foreach ($runs as $p => $run) {
         if (microtime(true) > $end || $sent >= 40 || $capLeft <= 0) break;
@@ -952,7 +960,7 @@ function wb_fu_tick($end) {
         if ($why !== '') { wb_fu_runmut($pl['id'], function (&$R) use ($p, $why) { if (isset($R[$p]) && empty($R[$p]['x'])) { $R[$p]['x'] = $why; $R[$p]['xt'] = time(); } }); wb_fu_log(array('plan' => $pl['id'], 'pn' => $pl['name'], 'p' => (string)$p, 'n' => $cv ? $cv['n'] : '', 'st' => 'stopped', 'why' => $why)); continue; }
         if (wb_fu_busy($cv, $now)) continue;   /* a person is chatting / a flow waits for their answer → try again on the next run */
         $left = 0;
-        foreach (wb_fu_windue($pl, $cv) as $q) {
+        foreach (wb_fu_windue($pl, $cv, $run) as $q) {
           list($key, $st, $due) = $q; $cur = isset($run['done'][$key]) ? $run['done'][$key] : null;
           if ($cur && $cur[0] === 'retry' && $cur[5] > $now) { $left++; break; }
           if ($cur && $cur[0] !== 'retry') continue;
@@ -1066,7 +1074,7 @@ function wb_fu_sum($pl, $runs) {
   foreach ($runs as $p => $r) {
     $o['in']++; if (!empty($r['x'])) { if ($r['x'] === 'Finished') $o['fin']++; else { $o['stop']++; $o['why'][$r['x']] = (isset($o['why'][$r['x']]) ? $o['why'][$r['x']] : 0) + 1; } } else $o['live']++;
     foreach ($r['done'] as $k => $v) { if ($v[0] === 'sent') $o['sent']++; elseif ($v[0] === 'failed') $o['fail']++; elseif ($v[0] === 'skipped') $o['skip']++; elseif ($v[0] === 'retry') $o['wait']++; }
-    if ($pl['kind'] === 'win' && empty($r['x']) && $pl['st'] === 'active') { $cvs0 = isset($cvs0) ? $cvs0 : wb_convs(); if (isset($cvs0[$p])) foreach (wb_fu_windue($pl, $cvs0[$p]) as $q) if (!isset($r['done'][$q[0]])) { if (!$o['next'] || $q[2] < $o['next']) $o['next'] = $q[2]; break; } }
+    if ($pl['kind'] === 'win' && empty($r['x']) && $pl['st'] === 'active') { $cvs0 = isset($cvs0) ? $cvs0 : wb_convs(); if (isset($cvs0[$p])) foreach (wb_fu_windue($pl, $cvs0[$p], $r) as $q) if (!isset($r['done'][$q[0]])) { if (!$o['next'] || $q[2] < $o['next']) $o['next'] = $q[2]; break; } }
     if ($pl['kind'] === 'seq' && empty($r['x']) && $pl['st'] === 'active') foreach (wb_fu_seqdue($pl, $r) as $q) if (!isset($r['done'][$q[0]])) { if (!$o['next'] || $q[2] < $o['next']) $o['next'] = $q[2]; break; }
   }
   if ($pl['kind'] === 'cal' && $pl['st'] === 'active') { $t = wb_fu_ymd($pl, wb_ms()); for ($i = 0; $i < 400; $i++) { $d = wb_fu_addd($t, $i); if ($pl['end'] !== '' && $d > $pl['end']) break; if ($d < $pl['start']) continue; if (wb_fu_calstep($pl, $d)) { $at = wb_fu_at($pl, $d); if ($at > wb_ms()) { $o['next'] = $at; break; } } } }
@@ -1803,6 +1811,18 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     jmutate(wb_fu_file(), array(), function (&$a) use ($pl) { $a[$pl['id']] = $pl; });
     $pl['sum'] = wb_fu_sum($pl, wb_fu_runs($pl['id']));
     out(array('ok' => true, 'plan' => $pl));
+  }
+  /* v267: put people into a plan by hand (chats or typed numbers) — they start right away */
+  if ($act === 'wb_fu_add') {
+    $id = (string)(isset($d['id']) ? $d['id'] : ''); $pls = wb_fu_plans(); if (!isset($pls[$id])) fail('Plan not found.');
+    $ps = array(); foreach (array_slice(isset($d['ps']) && is_array($d['ps']) ? $d['ps'] : array(), 0, 5000) as $x) { $x = wb_phone((string)$x, $cc); if ($x !== '' && strlen($x) >= 10) $ps[$x] = 1; }
+    if (!$ps) fail('Pick at least one person (or type a number with country code).');
+    $convs = wb_convs(); $now = wb_ms(); $skip = 0;
+    foreach (array_keys($ps) as $x) { if (isset($convs[$x]) && $convs[$x]['opt'] === 'out') { unset($ps[$x]); $skip++; continue; } if (!isset($convs[$x])) wb_conv((string)$x, function (&$cv) { $cv['src'] = 'plan'; }); }
+    $n = 0; wb_fu_runmut($id, function (&$R) use ($ps, $now, &$n) { foreach (array_keys($ps) as $x) { $x = (string)$x; if (!isset($R[$x]) || !empty($R[$x]['x'])) { $R[$x] = array('a' => $now, 'done' => array(), 'x' => '', 'by' => 'hand'); $n++; } } });
+    if ($pls[$id]['st'] === 'active') wb_tick(6);
+    $pl = wb_fu_plans(); $pl = $pl[$id]; $pl['sum'] = wb_fu_sum($pl, wb_fu_runs($id));
+    out(array('ok' => true, 'added' => $n, 'skipped' => $skip, 'plan' => $pl));
   }
   if ($act === 'wb_fu_state') {
     $id = (string)(isset($d['id']) ? $d['id'] : ''); $do = (string)(isset($d['do']) ? $d['do'] : '');
