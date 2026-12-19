@@ -207,6 +207,8 @@ function TestLab({ plans, init, me, onEdit, onNew, flash }) {
 }
 
 /* ================= Editor ================= */
+/* v272: when each "Inside 24 h" message would go if a customer wrote right now — the same rule as the server */
+const winPlan = (steps) => { const now = new Date(); let t = new Date(now); return steps.map((st) => { const [h, m] = String(st.at || "10:00").split(":").map(Number); const d = new Date(t); d.setHours(h, m, 0, 0); if (d <= t) d.setDate(d.getDate() + 1); t = d; const tom = d.toDateString() !== now.toDateString(); return { label: (tom ? "tomorrow " : "today ") + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), late: d - now > 864e5 - 300000 }; }); };
 const WIN_TY = [["text", "Text"], ["ai", "AI writes it"], ["image", "Picture"], ["document", "PDF"], ["btns", "Buttons"]];
 const TPL_TY = [["tpl", "Template"], ["text", "Own text"], ["ai", "AI writes it"]];
 const pickType = (k, s, win) => k === "ai" ? { type: "ai", text: s.type === "ai" ? s.text : "" } : k === "tpl" ? { type: "tpl" } : k === "text" ? { type: "text", text: s.type === "ai" ? "" : s.text } : k === "btns" ? { type: "btns", text: s.type === "ai" ? "" : s.text, btns: (s.btns || []).length ? s.btns : ["Yes, interested", "Call me"] } : win ? { type: "media", mt: k, text: s.type === "ai" ? "" : s.text } : {};
@@ -264,7 +266,7 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
           {seq && <div className="fx-dur">{[7, 15, 30].map((n) => <button key={n} className={lastDay === n ? "on" : ""} onClick={() => { if (!p.steps.length || window.confirm(`Replace the messages with a ready ${n}-day plan?`)) suggest(n); }}>{n}-day plan</button>)}</div>}
           {!seq && !win && !dates && <div className="fx-dur">{[["once", "One-time"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([k, l]) => <button key={k} className={p.rep === k ? "on" : ""} onClick={() => setRep(k)}>{l}</button>)}</div>}
           <input className="fx-testp" value={testP} onChange={(e) => setTestP(e.target.value)} placeholder="Your number to test, e.g. 9198…" /></div>
-        {win && <p className="fy-note">Each message goes at its time after the customer's last message. If they write again, it starts over.</p>}
+        {win && <p className="fy-note">Each message goes at its clock time, in order, after the customer's last message. If they write again, it starts over.{p.steps.length > 0 && <> <b>If someone writes now:</b> {winPlan(p.steps).map((x, k) => <span key={k} className={"fy-ex" + (x.late ? " late" : "")}>#{k + 1} {x.label}{x.late ? " (after 24 h)" : ""}</span>)}</>}</p>}
         {!p.steps.length && <div className="fus-empty sm"><b>No messages yet</b><p>Add your first message below.</p></div>}
         <ol className="fx-list fy-list">
           {p.steps.map((s, i) => { const t = s.type === "tpl" ? byKey[s.tpl + "|" + s.lang] : null, nv = t ? tinfo(t).vars : 0;

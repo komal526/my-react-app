@@ -96,7 +96,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
         {tab === "ai-agent" && <WaAgent {...shared} />}
         {tab === "follow-ups" && <WaFollowups {...shared} />}
         {tab === "connect" && <WaConnect {...shared} />}
-        {tab === "scores" && <WaScores go={go} />}
+        {tab === "scores" && <WaScores go={go} me={me} />}
       </Suspense>
       </div>
     </div>

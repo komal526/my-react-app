@@ -226,6 +226,10 @@ function wbf_private($act, $d) {
       . "notify {text:'alert for the team'} exit 'out'. tag {add:'hot, demo'} exit 'out'. delay {mins:5} exit 'out'.\n"
       . "human {text:'Connecting you with our team 🙏'} (ends). ai {} (the AI Chat Buddy takes over, ends). end {} (ends).\n"
       . "Rules: follow the user's request exactly; friendly short messages in the user's language (Hindi/Hinglish/English as asked); every path ends in end, human or ai; connect every button/list row; ask for name before using {{your_name}}; save leads when contact details are collected; 3-14 nodes; use real links from the business info or the request, else 'https://'.";
+    /* v272: the approved templates it may use (a template also works after 24 h) */
+    if (!empty($d['tpl'])) { $tl = array(); foreach (jread(wb_dir() . '/tpls.json', array()) as $tp) { if (strtoupper(isset($tp['status']) ? $tp['status'] : '') !== 'APPROVED') continue; $bt = ''; $nv = 0; foreach (isset($tp['components']) ? $tp['components'] : array() as $cmp) if (strtoupper($cmp['type']) === 'BODY') { $bt = isset($cmp['text']) ? $cmp['text'] : ''; if (preg_match_all('/\{\{(\d+)\}\}/', $bt, $mm)) $nv = max(array_map('intval', $mm[1])); }
+        $tl[] = $tp['name'] . ' | ' . $tp['lang'] . ' | ' . $nv . ' blanks | "' . mb_substr(preg_replace('/\s+/', ' ', $bt), 0, 160) . '"'; if (count($tl) >= 25) break; }
+      if ($tl) $sys .= "\ntemplate {name, lang, vars:[{v:'{{first_name}}'}, …one per blank]} exit 'out' — an approved WhatsApp template; use one when it fits the request (e.g. a welcome or offer). Approved templates (name | lang | blanks | text):\n" . implode("\n", $tl); }
     try { $o = (string)wb_ai_text($sys, "Make this flow:\n" . $ask, 3500); } catch (Throwable $e) { fail(wb_ai_why($e->getMessage())); }
     if (trim($o) === '') fail('No AI key yet — add one in AI Chat Buddy → AI key.');
     $j = json_decode(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($o)), true);

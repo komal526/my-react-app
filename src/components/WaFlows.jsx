@@ -27,6 +27,7 @@ const ago = (s) => { if (!s) return "never"; const m = Math.round((Date.now() / 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export default function WaFlows(props) {
+  const [aiOpen, setAiOpen] = useState(false);
   const [flows, setFlows] = useState(null), [err, setErr] = useState(""), [edit, setEdit] = useState(null), [busy, setBusy] = useState("");
   const load = useCallback(() => wb("flows").then((r) => { setFlows(r.flows || []); setErr(""); }).catch((e) => { setErr(e.message); setFlows((f) => f || []); }), []);
   useEffect(() => { load(); }, [load]);
@@ -45,12 +46,11 @@ export default function WaFlows(props) {
     <div className="wfl">
       <div className="wfl-head">
         <div><h2>Chat flows</h2><p>Automatic WhatsApp chats — greet, show buttons, ask questions, save the lead and tell your team. A flow answers first; when no flow matches, the AI Chat Buddy replies.</p></div>
-        <button className="wfl-btn go" onClick={() => create("blank")}><Ic n="plus" />New flow</button>
+        <div className="wfl-hb"><button className="wfl-btn ai" onClick={() => setAiOpen(true)}>✨ Make flow with AI</button><button className="wfl-btn go" onClick={() => create("blank")}><Ic n="plus" />New flow</button></div>
       </div>
       {err && <div className="wfl-err"><Ic n="warn" s={15} /><span>{err}</span><button onClick={() => setErr("")} aria-label="Close"><Ic n="x" s={14} /></button></div>}
       {fe && <div className="wfl-err soft"><Ic n="warn" s={15} /><span><b>Last problem with a flow ({ago(fe.t)}):</b> {fe.m}</span><button onClick={() => { try { localStorage.setItem("lb_wfl_errhide", String(fe.t)); } catch { /* */ } setHideT(fe.t); }} aria-label="Hide"><Ic n="x" s={14} /></button></div>}
-      <div className="wfl-how"><b>How a flow runs:</b><span><em>1</em>Customer sends a Start word, e.g. “hi”</span><span><em>2</em>Flow is <i>● Live</i></span><span><em>3</em>Steps go out in order</span><span><em>4</em>No flow matches → AI replies</span></div>
-      <AiFlow onMade={(f) => open({ ...f, id: uid("f"), on: false, isNew: true })} />
+      {aiOpen && <AiFlow onClose={() => setAiOpen(false)} onMade={(f) => { setAiOpen(false); open({ ...f, id: uid("f"), on: false, isNew: true }); }} />}
       <div className="wfl-starts">
         <span className="wfl-lbl">Start from a ready flow</span>
         {[["welcome", "Welcome menu", "Greets new chats with 3 buttons: pricing, demo, talk to us", "reply", "#059669"], ["lead", "Lead capture", "Keyword “price” → asks name & need → saves the lead → alerts you", "user", "#7c3aed"], ["blank", "Blank flow", "Start with only the Start step", "plus", "#64748b"]].map(([k, t, d, ic, c]) => (
@@ -506,15 +506,16 @@ function Tester({ f, tpls, onClose }) {
 const FLOW_IDEAS = ["When someone says hi, greet them and show 3 buttons: Pricing, Book a demo, Talk to a person. Pricing → send our plans. Demo → ask name and email, save the lead, send the booking link. Person → hand to the team.",
   "Keyword 'course': ask their name, then a list of our 3 courses, save their choice and the lead, alert me on WhatsApp, and say we will call within 1 hour.",
   "First message of a new chat: welcome in Hinglish, ask what they need (Landing page / Website / WhatsApp automation), ask their budget, save the lead and let the AI Chat Buddy continue."];
-function AiFlow({ onMade }) {
-  const [t, setT] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const make = async () => { setBusy(true); setErr(""); try { const r = await wb("flow_ai", { prompt: t }); onMade(r.flow); } catch (e) { setErr(e.message); } setBusy(false); };
-  return <div className="wfl-ai">
-    <div className="wfl-ai-h"><b>✨ Make a flow with AI</b><small>Say or type what should happen — the AI draws the whole flow. You check it, then save.</small></div>
-    <div className="wfl-ai-in"><textarea rows={2} value={t} onChange={(e) => setT(e.target.value)} placeholder="e.g. When someone says hi, show 3 buttons: Pricing, Demo, Talk to us…" maxLength={2000} />
-      <Dictate big onText={(x) => setT((v) => (v && !/\s$/.test(v) ? v + " " : v) + x)} />
-      <button className="wfl-btn go" disabled={busy || t.trim().length < 8} onClick={make}>{busy ? "Making…" : "Make flow"}</button></div>
-    {!t && <div className="wfl-ai-ex">{FLOW_IDEAS.map((x, i) => <button key={i} onClick={() => setT(x)}>{x.slice(0, 70)}…</button>)}</div>}
+function AiFlow({ onMade, onClose }) {
+  const [t, setT] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tpl, setTpl] = useState(true);
+  const make = async () => { setBusy(true); setErr(""); try { const r = await wb("flow_ai", { prompt: t, tpl }); onMade(r.flow); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}><div className="wbz-dlg wfl-ai">
+    <div className="wfl-ai-h"><div><b>✨ Make a flow with AI</b><small>Type or speak what should happen. The AI draws the whole flow — you check it, then press Save.</small></div><button className="wbz-x" onClick={onClose} disabled={busy} aria-label="Close">✕</button></div>
+    <textarea rows={5} value={t} onChange={(e) => setT(e.target.value)} placeholder="e.g. When someone says hi, show 3 buttons: Pricing, Book a demo, Talk to us. Demo → ask name and email, save the lead and send the booking link." maxLength={2000} autoFocus />
+    <div className="wfl-ai-row"><Dictate onText={(x) => setT((v) => (v && !/\s$/.test(v) ? v + " " : v) + x)} />
+      <label className="wfl-ai-tg"><input type="checkbox" checked={tpl} onChange={(e) => setTpl(e.target.checked)} /> Use my approved templates where they fit</label></div>
+    <div className="wfl-ai-ex"><small>Ideas:</small>{FLOW_IDEAS.map((x, i) => <button key={i} onClick={() => setT(x)}>{x.slice(0, 64)}…</button>)}</div>
     {err && <div className="wfl-err"><span>{err}</span></div>}
-  </div>;
+    <div className="wfl-ai-f"><button className="wfl-btn" onClick={onClose} disabled={busy}>Cancel</button><button className="wfl-btn go" disabled={busy || t.trim().length < 8} onClick={make}>{busy ? "The AI is drawing your flow…" : "Make flow →"}</button></div>
+  </div></div>;
 }

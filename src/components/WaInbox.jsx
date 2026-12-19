@@ -1,6 +1,7 @@
 // v210 — WhatsApp Inbox: every customer chat, replies, templates, media, AI agent on/off and human takeover
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dictate } from "./waVoice.jsx";
+import { webmToOgg } from "./oggOpus.js";
 import { EmojiPicker, AttachMenu, QuickReplies, ACCEPT } from "./waPick.jsx";
 import { scoreOf, n2t, errHuman, openLeadScores, TEMP_L, wb, fmtPhone, initials, colorOf, hhmm, listTime, dayLabel, windowLeft, fmtLeft, k, fileB64, mediaUrl } from "./waKit.js";
 import { TplSend } from "./WaTemplates.jsx";
@@ -172,7 +173,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
             <div className="wbi-msgs" ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
               {grouped.map((m) => m.day ? <div key={m.key} className="wbi-day"><span>{m.day}</span></div> : (
                 <div key={m.id} className={"wbi-b " + (m.d === "out" ? "out" : "in") + (m.st === "failed" ? " fail" : "")}>
-                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "follow-up" && <span className="wbi-tag fu">⏰ Follow-up</span>}{m.by === "flow" && <span className="wbi-tag fl">🔀 Flow</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
+                  {m.by === "ai" && <span className="wbi-tag ai">🤖 AI</span>}{m.by === "follow-up" && <span className="wbi-tag fu">⏰ Follow-up</span>}{m.by === "fu-test" && <span className="wbi-tag fu">🧪 Test</span>}{m.by === "flow" && <span className="wbi-tag fl">🔀 Flow</span>}{m.by === "campaign" && <span className="wbi-tag">📣 {m.camp || "Campaign"}</span>}{m.ty === "template" && m.by !== "campaign" && <span className="wbi-tag">📋 {m.tpl}</span>}
                   {m.ref && <span className="wbi-tag">From ad: {m.ref}</span>}
                   <Media m={m} />
                   {m.ty === "template" && (() => { const t = (tpls || []).find((x) => x.name === m.tpl), h = t && (t.components || []).find((c) => String(c.type).toUpperCase() === "HEADER"), ty = (m.hty || (h && String(h.format || "").toLowerCase())) || "", u = m.hu || (t && t.hurl) || ""; return ty === "image" && u ? <img className="wbi-thimg" src={u} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : ty === "video" && u ? <video className="wbi-thimg" src={u} controls preload="none" /> : ty === "document" && u ? <a className="wbi-thdoc" href={u} target="_blank" rel="noopener">📄 PDF</a> : null; })()}
@@ -180,7 +181,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                   {m.tx && <p>{m.tx}</p>}
                   {m.ty === "template" && !Array.isArray(m.btns) && (() => { const t = (tpls || []).find((x) => x.name === m.tpl), b = t && (t.components || []).find((c) => String(c.type).toUpperCase() === "BUTTONS"); return b && b.buttons && b.buttons.length ? <div className="wbi-tbtns">{b.buttons.map((x, i) => <span key={i}>{/URL/i.test(x.type) ? "↗ " : /PHONE/i.test(x.type) ? "📞 " : "↩ "}{x.text}</span>)}</div> : null; })()}
                   {Array.isArray(m.btns) && m.btns.length > 0 && <div className="wbi-btns">{m.btns.map((b, i) => <span key={i}>{typeof b === "string" ? b : b.t || b.title || ""}</span>)}</div>}
-                  <span className="wbi-meta" title={m.d === "out" && m.by && !["ai", "campaign", "system", "follow-up", "flow", "phone"].includes(m.by) ? "Sent by " + m.by : undefined}>{m.d === "out" && m.by === "phone" && <em>📱 </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
+                  <span className="wbi-meta" title={m.d === "out" && m.by && !["ai", "campaign", "system", "follow-up", "fu-test", "flow", "phone"].includes(m.by) ? "Sent by " + m.by : undefined}>{m.d === "out" && m.by === "phone" && <em>📱 </em>}{hhmm(m.ts)}{m.d === "out" && <Ticks st={m.st} />}</span>
                   {m.er && (() => { const h = errHuman(m.er); return <span className="wbi-er" title={m.er}>{h.t}{h.link && <> <a href={h.link} target="_blank" rel="noopener">Fix it →</a></>}</span>; })()}
                 </div>))}
               {cur.aiT && Date.now() - cur.aiT < 90000 && <div className="wbi-b out wbi-typing" aria-label="AI is typing"><span className="wbi-tag ai">🤖 AI</span><span className="wbi-dots"><i /><i /><i /></span></div>}
@@ -191,6 +192,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <button className="wbi-pill t" onClick={() => setTplOpen(true)}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></i>Use template</button>
               <button className="wbi-pill m" disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg></i>Send media</button>
               <button className={"wbi-pill a" + (aiBusy ? " busy" : "")} disabled={aiBusy || !msgs.length} onClick={aiSuggest}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg></i>{aiBusy ? "Writing…" : "AI reply"}</button>
+              {!!left && <Dictate className="wbi-pill v" onText={(t) => insert((text && !/\s$/.test(text) ? " " : "") + t)} />}
             </div>
             {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}><XI /></button></div>}
             {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}><XI /></button></div>}
@@ -198,14 +200,12 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <div className="wbi-emo"><button className={"wbi-cbtn wbi-attbtn" + (att ? " on" : "")} onClick={() => { setAtt(!att); setEmo(false); }} aria-label="Attach" aria-expanded={att}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></button>
                 {att && <AttachMenu left={!!left} onClose={() => setAtt(false)} onTemplate={() => setTplOpen(true)} onQuick={() => setQr(true)} onFile={(k) => { const el = fileIn.current; if (!el) return; el.accept = ACCEPT[k]; el.click(); }} />}</div>
               <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,video/mp4,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" onChange={(e) => { setFile(e.target.files[0] || null); e.target.value = ""; }} />
-              {left ? <div className="wbi-fw"><div className="wbi-field"><div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div><textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message"} onInput={typing} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} /></div></div>
+              {left ? <div className="wbi-fw"><div className="wbi-field"><div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div><textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message"} onInput={typing} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} /></div></div>
                 : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
               {qr && <QuickReplies onPick={insert} onClose={() => setQr(false)} />}
-              {!!left && <Dictate onText={(t) => insert((text && !/\s$/.test(text) ? " " : "") + t)} />}
               {left && !text.trim() && !file ? <VoiceNote p={cur.p} onSent={(m) => { setMsgs((x) => [...x, m]); stick.current = true; poll(false, false); }} onErr={setErr} /> :
               <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>}
             </div>
-            {left && <div className="wbi-hint"><div>Enter to send · Shift + Enter for a new line</div></div>}
           </>}
         </div>
 
@@ -345,12 +345,13 @@ function VoiceNote({ p, onSent, onErr }) {
   const [st, setSt] = useState(""), [sec, setSec] = useState(0); const mr = useRef(null), chunks = useRef([]), tm = useRef(null), cancel = useRef(false);
   const begin = async () => {
     onErr(""); if (!navigator.mediaDevices || typeof MediaRecorder === "undefined") { onErr("This browser can't record audio."); return; }
-    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { onErr("Allow the microphone to record a voice note."); return; }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); } catch { onErr("Allow the microphone to record a voice note."); return; }
     const mime = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
     const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); chunks.current = []; cancel.current = false;
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.current.push(e.data); };
     r.onstop = async () => { stream.getTracks().forEach((t) => t.stop()); clearInterval(tm.current); if (cancel.current) { setSt(""); return; }
-      setSt("send"); try { const blob = new Blob(chunks.current, { type: (r.mimeType || "audio/webm").split(";")[0] }); if (blob.size < 800) throw new Error("Too short — hold on a little longer.");
+      setSt("send"); try { let blob = new Blob(chunks.current, { type: (r.mimeType || "audio/webm").split(";")[0] }); if (blob.size < 800) throw new Error("Too short — hold on a little longer.");
+        if (/webm/.test(blob.type)) { const ogg = webmToOgg(await blob.arrayBuffer()); if (ogg) blob = ogg; }   /* v272: WhatsApp's voice format, made right here in the browser */
         const b64 = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(blob); });
         const res = await wb("send", { p, text: "", media: { b64, mime: blob.type, name: "voice." + (/ogg/.test(blob.type) ? "ogg" : "webm") } }); onSent(res.msg); } catch (e) { onErr(e.message); } setSt(""); };
     mr.current = r; r.start(); setSt("rec"); setSec(0); tm.current = setInterval(() => setSec((x) => { if (x >= 179) { try { r.stop(); } catch { /* done */ } } return x + 1; }), 1000);

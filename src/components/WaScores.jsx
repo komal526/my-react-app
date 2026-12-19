@@ -13,7 +13,7 @@ const SRC = { ai: "AI read the chat", team: "Set by your team", rule: "From acti
 /* open one chat in the Inbox */
 export const openChat = (go, p) => { try { sessionStorage.setItem("lb_wa_open", p); } catch { /* private window */ } go("inbox"); };
 
-export default function LeadScores({ convs: given, modal = false, onClose, onOpen, go }) {
+export default function LeadScores({ convs: given, modal = false, onClose, onOpen, go, me }) {
   const [own, setOwn] = useState(null), [span, setSpan] = useState("24h"), [temp, setTemp] = useState("all"), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   useEffect(() => { if (given) return; wb("poll", { since: 0 }).then((r) => setOwn(r.convs || [])).catch(() => setOwn([])); }, [given]);
   useEffect(() => { if (!modal) return undefined; const k = (e) => e.key === "Escape" && onClose && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [modal, onClose]);
@@ -56,7 +56,7 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
         <span className="wls-tsp" />
         {tab === "scores" && <button className="wls-ai" disabled={busy} onClick={aiAll} title="AI reads each recent chat again and gives a fresh score">{busy ? `Scoring ${prog}…` : "✨ Score again with AI"}</button>}
       </div>}
-      {tab === "report" && !modal && <Suspense fallback={<div className="wrp-empty">Loading the report…</div>}><WaReports /></Suspense>}
+      {tab === "report" && !modal && <Suspense fallback={<div className="wrp-empty">Loading the report…</div>}><WaReports go={go} me={me} /></Suspense>}
       {tab === "how" && !modal && <HowScored />}
       {tab === "scores" && <>
       <div className="wls-bar">

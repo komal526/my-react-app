@@ -74,6 +74,9 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   };
   const faqs = (() => { try { const x = JSON.parse(a.faqs || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } })();
   const setFaqs = (l) => up({ faqs: JSON.stringify(l) });
+  /* v272: "Learn from my chats" — the AI turns your team's real answers into new questions & answers (you approve each) */
+  const [learn, setLearn] = useState(null);
+  const doLearn = async () => { setLearn("…"); try { const r = await wb("ai_learn", { have: faqs.map((f) => f.q) }); setLearn(r.faqs || []); } catch (e) { setLearn(e.message); } };
   const [adv, setAdv] = useState(true), [qk, setQk] = useState(""), [editKey, setEditKey] = useState(false);
   const PNAME = { gemini: "Gemini", openai: "OpenAI", claude: "Claude", deepseek: "DeepSeek" };
   const removeKey = async () => { setBusy(true); try { const r = await wb("ai_save", { ai: {}, nokey: 1 }); setA((x) => ({ ...x, last4: r.ai.last4 })); await reloadMe(); setMsg("Removed ✓ — now WhatsApp uses your Integrations key"); } catch (e) { setMsg(e.message); } setBusy(false); };
@@ -143,7 +146,10 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           <div className="wbz-cols2"><label className="wbz-f"><span>Tone</span><select value={a.tone} onChange={(e) => up({ tone: e.target.value })}>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label className="wbz-f"><span>Language</span><select value={a.lang} onChange={(e) => up({ lang: e.target.value })}>{LANG.map((x) => <option key={x}>{x}</option>)}</select></label></div>
         </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">3</i>Questions & answers</h4><button className="wba-link" onClick={() => setFaqs([...faqs, { q: "", a: "" }])}>＋ Add question</button></div>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">3</i>Questions & answers</h4><span className="wba-hb"><button className="wba-learn" disabled={learn === "…"} onClick={doLearn} title="The AI reads how your team answered customers and suggests new questions & answers">{learn === "…" ? "Reading your chats…" : "✨ Learn from my chats"}</button><button className="wba-link" onClick={() => setFaqs([...faqs, { q: "", a: "" }])}>＋ Add question</button></span></div>
+          {Array.isArray(learn) && <div className="wba-sug"><div className="wba-sug-h"><b>Suggested from your chats</b><small>Check each answer, then add it. Nothing is used until you add it and save.</small>{learn.length > 1 && <button onClick={() => { setFaqs([...faqs, ...learn]); setLearn(null); }}>Add all {learn.length}</button>}<button className="x" onClick={() => setLearn(null)}>✕</button></div>
+            {learn.length ? learn.map((x, k) => <div key={k} className="wba-sug-r"><span><b>{x.q}</b><small>{x.a}</small></span><button onClick={() => { setFaqs([...faqs, x]); setLearn(learn.filter((_, j) => j !== k)); }}>＋ Add</button></div>) : <p className="wbz-sub">Nothing new found — your team needs to answer a few customers by hand first.</p>}</div>}
+          {typeof learn === "string" && learn !== "…" && <p className="wbz-sub warn">{learn}</p>}
           <div className="wba-faqs">{faqs.map((f, i) => <div key={i} className="wba-faq">
             <input value={f.q} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, q: e.target.value }; setFaqs(l); }} placeholder="Question, e.g. What is the price?" />
             <textarea rows={2} value={f.a} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, a: e.target.value }; setFaqs(l); }} placeholder="Answer, e.g. Plans start at ₹999/month, with a 7-day free trial." />

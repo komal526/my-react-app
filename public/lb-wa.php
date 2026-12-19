@@ -860,6 +860,7 @@ function wb_fu_aitext($st, $p, $cv) {
   return mb_substr(trim(preg_replace('/^["“]|["”]$/u', '', $o)), 0, 1500);
 }
 /* send one step to one chat. Returns [status, why, wamid, sentAs]. status: sent | skipped | failed | retry */
+function wb_fu_by() { return !empty($GLOBALS['WB_FU_TEST']) ? 'fu-test' : 'follow-up'; }   /* v272: test messages are marked "Test" in the Inbox */
 function wb_fu_send($pl, $st, $p, $cv) {
   $now = wb_ms(); $open = $cv && (int)$cv['lastIn'] > $now - (24 * 3600 - 300) * 1000;
   $useTpl = null;
@@ -868,16 +869,16 @@ function wb_fu_send($pl, $st, $p, $cv) {
       $tx = trim(wb_fu_fill(isset($st['text']) ? $st['text'] : '', $cv, $p));
       if ($st['type'] === 'media') {
         $mt = isset($st['mt']) && $st['mt'] === 'document' ? 'document' : 'image'; $u = isset($st['url']) ? (string)$st['url'] : '';
-        if (!preg_match('#^https?://#i', $u)) { if ($tx === '') return array('skipped', 'No file and no text', '', 'text'); list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), 'follow-up'); return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text'); }
+        if (!preg_match('#^https?://#i', $u)) { if ($tx === '') return array('skipped', 'No file and no text', '', 'text'); list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), wb_fu_by()); return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text'); }
         $o = array('link' => $u); if ($tx !== '') $o['caption'] = mb_substr($tx, 0, 1024); if ($mt === 'document') $o['filename'] = (isset($st['fname']) && $st['fname'] !== '' ? $st['fname'] : 'file') . '.pdf';
-        list($w, $err) = wb_deliver($p, 'ia', array('payload' => array('type' => $mt, $mt => $o), 'tx' => ($mt === 'image' ? '🖼 ' : '📄 ') . ($tx !== '' ? $tx : ($mt === 'image' ? 'Picture' : 'PDF')) . "\n" . $u), 'follow-up');
+        list($w, $err) = wb_deliver($p, 'ia', array('payload' => array('type' => $mt, $mt => $o), 'tx' => ($mt === 'image' ? '🖼 ' : '📄 ') . ($tx !== '' ? $tx : ($mt === 'image' ? 'Picture' : 'PDF')) . "\n" . $u), wb_fu_by());
         return $err === '' ? array('sent', '', $w, 'media') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'media');
       }
       $btn = array(); foreach (array_slice(isset($st['btns']) ? $st['btns'] : array(), 0, 3) as $i => $b) { $b = mb_substr(trim((string)$b), 0, 20); if ($b !== '') $btn[] = array('type' => 'reply', 'reply' => array('id' => 'fu_' . $st['id'] . '_' . $i, 'title' => $b)); }
-      if (!$btn || $tx === '') { if ($tx === '') return array('skipped', 'The message is empty', '', 'text'); list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), 'follow-up'); return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text'); }
+      if (!$btn || $tx === '') { if ($tx === '') return array('skipped', 'The message is empty', '', 'text'); list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), wb_fu_by()); return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text'); }
       $ia = array('type' => 'button', 'body' => array('text' => mb_substr($tx, 0, 1024)), 'action' => array('buttons' => $btn));
       if (!empty($st['url']) && preg_match('#^https?://#i', $st['url'])) $ia['header'] = array('type' => 'image', 'image' => array('link' => $st['url']));
-      list($w, $err) = wb_deliver($p, 'ia', array('payload' => array('type' => 'interactive', 'interactive' => $ia), 'tx' => $tx, 'btns' => array_map(function ($b) { return $b['reply']['title']; }, $btn)), 'follow-up');
+      list($w, $err) = wb_deliver($p, 'ia', array('payload' => array('type' => 'interactive', 'interactive' => $ia), 'tx' => $tx, 'btns' => array_map(function ($b) { return $b['reply']['title']; }, $btn)), wb_fu_by());
       return $err === '' ? array('sent', '', $w, 'btns') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'btns');
     }
     if (empty($st['fb']['tpl'])) return array('skipped', 'Their 24-hour window had closed — no backup template, so this message was skipped', '', 'text');
@@ -886,7 +887,7 @@ function wb_fu_send($pl, $st, $p, $cv) {
     if ($open) {
       $tx = wb_fu_aitext($st, $p, $cv); if ($tx === '') $tx = trim(wb_fu_fill(isset($st['alt']) ? $st['alt'] : '', $cv, $p));
       if ($tx === '') return array('retry', 'The AI could not write the message right now', '', 'text');
-      list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), 'follow-up');
+      list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), wb_fu_by());
       return $err === '' ? array('sent', '', $w, 'ai') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'ai');
     }
     if (empty($st['fb']['tpl'])) return array('skipped', 'Their 24-hour window had closed — AI messages need the window open. Add a backup template.', '', 'text');
@@ -894,7 +895,7 @@ function wb_fu_send($pl, $st, $p, $cv) {
   } elseif ($st['type'] === 'text') {
     if ($open) {
       $tx = trim(wb_fu_fill($st['text'], $cv, $p)); if ($tx === '') return array('skipped', 'The message is empty', '', 'text');
-      list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), 'follow-up');
+      list($w, $err) = wb_deliver($p, 'text', array('text' => mb_substr($tx, 0, 4000)), wb_fu_by());
       return $err === '' ? array('sent', '', $w, 'text') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'text');
     }
     if (empty($st['fb']['tpl'])) return array('skipped', 'Outside the 24-hour window — WhatsApp only allows an approved template here. Add a backup template to this day.', '', 'text');
@@ -905,7 +906,7 @@ function wb_fu_send($pl, $st, $p, $cv) {
   if (!$info['ok']) return array('skipped', 'Template “' . $useTpl['tpl'] . '” is not approved by Meta yet', '', 'tpl');
   if ($info['media']) { $th = wb_tpl_hdr($useTpl['tpl'], $useTpl['lang'] ?: 'en'); if (!$th || $th['v'] === '') return array('skipped', 'Template “' . $useTpl['tpl'] . '” has a picture/video header but no file saved with it — open Templates → Edit, upload the picture once and save', '', 'tpl'); }   /* v264: its saved picture is used */
   $body = array(); for ($k = 0; $k < $info['vars']; $k++) { $v = trim(wb_fu_fill(isset($useTpl['vars'][$k]) && $useTpl['vars'][$k] !== '' ? $useTpl['vars'][$k] : ($k === 0 ? '{{name}}' : '-'), $cv, $p)); $body[] = $v !== '' ? $v : '-'; }
-  list($w, $err) = wb_deliver($p, 'template', array('name' => $useTpl['tpl'], 'lang' => $useTpl['lang'] ?: 'en', 'body' => $body), 'follow-up');
+  list($w, $err) = wb_deliver($p, 'template', array('name' => $useTpl['tpl'], 'lang' => $useTpl['lang'] ?: 'en', 'body' => $body), wb_fu_by());
   return $err === '' ? array('sent', '', $w, 'tpl') : array(wb_fu_temperr($err) ? 'retry' : 'failed', $err, '', 'tpl');
 }
 function wb_fu_temperr($e) { return (bool)preg_match('/timed? ?out|temporar|try again|rate limit|too many|131000|131016|130429|HTTP 5\d\d|couldn.t reach|connection/i', (string)$e); }
@@ -1142,7 +1143,7 @@ function wb_fu_test_tick($end) {
     if ($mine !== true) continue;
     $st = $t['steps'][$i]; $convs = wb_convs(); $cv = isset($convs[$t['p']]) ? $convs[$t['p']] : wb_conv_new($t['p']);
     $pl = array('id' => 'test', 'name' => $t['name']);
-    if ($cv['opt'] === 'out') { $r = array('skipped', 'This number sent STOP', '', ''); } else $r = wb_fu_send($pl, $st, $t['p'], $cv);
+    if ($cv['opt'] === 'out') { $r = array('skipped', 'This number sent STOP', '', ''); } else { $GLOBALS['WB_FU_TEST'] = 1; $r = wb_fu_send($pl, $st, $t['p'], $cv); $GLOBALS['WB_FU_TEST'] = 0; }
     if ($r[0] === 'retry') $r[0] = 'failed';
     $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3], 'tx' => mb_substr(wb_fu_senttx($t['p'], $r, $st, $cv), 0, 400));
     jmutate($f, array(), function (&$a) use ($t, $row, $i) { foreach ($a as &$x) if ($x['id'] === $t['id']) { $x['log'][] = $row; if ($i + 1 >= count($x['steps'])) $x['st'] = 'done'; } unset($x); });
@@ -1265,7 +1266,7 @@ function wb_report_auto() {
   $at = preg_match('/^(\d{1,2}):(\d{2})$/', isset($r['at']) ? $r['at'] : '', $m) ? (int)$m[1] * 60 + (int)$m[2] : 20 * 60;
   if ((int)$d->format('G') * 60 + (int)$d->format('i') < $at || (isset($r['last']) && $r['last'] === $ymd)) return;
   $claim = jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($ymd) { if (isset($x['rep']['last']) && $x['rep']['last'] === $ymd) return false; $x['rep']['last'] = $ymd; return true; }); if (!$claim) return;
-  $now = wb_ms(); $rep = wb_report_make($now - 864e5, $now, 'Last 24 hours · ' . $d->format('j M Y'));
+  $now = wb_ms(); $rep = wb_report_make($now - 864e5, $now, 'Last 24 hours · ' . $d->format('j M Y')); $rep['day'] = $ymd; $rep['span'] = '24h';
   jwrite(wb_rep_dir() . '/' . $ymd . '.json', $rep);
   global $DATA;
   if (!empty($r['email']) && !empty($r['uid']) && function_exists('mail_send_as')) { $e = mail_send_as($DATA, $r['uid'], $r['email'], 'WhatsApp daily report — ' . $d->format('j M Y'), wb_report_html($rep)); if ($e) jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($e) { $x['rep']['err'] = $e; }); }
@@ -1623,6 +1624,23 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   }
   /* v251: the customer sees "typing…" while someone on your team types a reply (Meta shows it for up to 25 s or until we send) */
   /* v271: "Write with AI" in the follow-up editor — writes (or improves) one message for the plan */
+  /* v272: learn from the chats — your team's own answers become suggested questions & answers for the AI Chat Buddy */
+  if ($act === 'wb_ai_learn') {
+    $skip = array('ai', 'flow', 'follow-up', 'fu-test', 'campaign', 'system'); $txt = ''; $n = 0;
+    $convs = wb_convs(); uasort($convs, function ($a, $b) { return (int)$b['t'] - (int)$a['t']; });
+    foreach ($convs as $p => $cv) { if ($n >= 30 || mb_strlen($txt) > 14000) break; $ms = array_slice(wb_msgs($p), -30); $team = false;
+      foreach ($ms as $m) if ($m['d'] === 'out' && !in_array(isset($m['by']) ? (string)$m['by'] : '', $skip, true) && !empty($m['tx'])) { $team = true; break; }
+      if (!$team) continue; $n++; $txt .= "\n--- chat " . $n . "\n";
+      foreach ($ms as $m) { $t = trim(preg_replace('/\s+/', ' ', (string)(isset($m['tx']) ? $m['tx'] : ''))); if ($t === '') continue; $by = isset($m['by']) ? (string)$m['by'] : ''; if ($m['d'] === 'out' && in_array($by, $skip, true)) continue; $txt .= ($m['d'] === 'in' ? 'Customer: ' : 'Team: ') . mb_substr($t, 0, 300) . "\n"; } }
+    if ($n === 0) out(array('ok' => true, 'faqs' => array()));
+    $have = array(); foreach (isset($d['have']) && is_array($d['have']) ? array_slice($d['have'], 0, 60) : array() as $q) $have[] = '- ' . mb_substr((string)$q, 0, 120);
+    $sys = "You read WhatsApp chats between a business's TEAM and customers and write FAQ entries for the business's AI assistant. Reply with ONLY JSON: {\"faqs\":[{\"q\":\"question a customer would ask\",\"a\":\"the business's answer, based ONLY on what the team actually said\"}]}. Rules: max 8 entries; only general facts about the business (prices, timings, services, process, offers, links) — never personal details of a customer; skip anything the team did not clearly answer; short answers (1-3 sentences) in the language the team used; no duplicates of the existing questions.";
+    try { $o = (string)wb_ai_text($sys, ($have ? "Existing questions:\n" . implode("\n", $have) . "\n\n" : '') . "Chats:" . $txt, 2500); } catch (Throwable $e) { fail(wb_ai_why($e->getMessage())); }
+    if (trim($o) === '') fail('No AI key yet — add one at the top (AI key).');
+    $j = json_decode(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($o)), true); if (!is_array($j) && preg_match('/\{[\s\S]*\}/', $o, $m)) $j = json_decode($m[0], true);
+    $l = array(); foreach (isset($j['faqs']) && is_array($j['faqs']) ? $j['faqs'] : array() as $f) { $q = mb_substr(trim((string)(isset($f['q']) ? $f['q'] : '')), 0, 200); $a = mb_substr(trim((string)(isset($f['a']) ? $f['a'] : '')), 0, 600); if ($q !== '' && $a !== '') $l[] = array('q' => $q, 'a' => $a); if (count($l) >= 8) break; }
+    out(array('ok' => true, 'faqs' => $l));
+  }
   if ($act === 'wb_fu_draft') {
     $ai = isset($c['ai']) ? $c['ai'] + wb_ai_defaults() : wb_ai_defaults(); $tx = mb_substr(trim((string)(isset($d['text']) ? $d['text'] : '')), 0, 2000); $ti = mb_substr(trim((string)(isset($d['title']) ? $d['title'] : '')), 0, 80);
     $sys = 'You write WhatsApp follow-up messages for ' . ($ai['biz'] !== '' ? $ai['biz'] : 'a business') . '. About the business: ' . mb_substr((string)$ai['about'], 0, 1500)
@@ -1947,15 +1965,22 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   /* ----- AI agent ----- */
   /* v269: reports */
   if ($act === 'wb_reports') {
-    $c = wb_cfg(); $list = array(); foreach (glob(wb_rep_dir() . '/*.json') ?: array() as $f) { $r = jread($f, array()); $list[] = array('id' => basename($f, '.json'), 'label' => isset($r['label']) ? $r['label'] : '', 't' => isset($r['t']) ? $r['t'] : 0, 'chats' => isset($r['stats']['chats']) ? $r['stats']['chats'] : 0, 'hot' => isset($r['stats']['hot']) ? $r['stats']['hot'] : 0); }
+    $c = wb_cfg(); $list = array(); foreach (glob(wb_rep_dir() . '/*.json') ?: array() as $f) { $r = jread($f, array()); $list[] = array('id' => basename($f, '.json'), 'day' => isset($r['day']) ? $r['day'] : substr(basename($f, '.json'), 0, 10), 'span' => isset($r['span']) ? $r['span'] : (strpos(isset($r['label']) ? $r['label'] : '', '7 days') !== false ? '7d' : '24h'), 'label' => isset($r['label']) ? $r['label'] : '', 't' => isset($r['t']) ? $r['t'] : 0, 'chats' => isset($r['stats']['chats']) ? $r['stats']['chats'] : 0, 'hot' => isset($r['stats']['hot']) ? $r['stats']['hot'] : 0); }
     usort($list, function ($a, $b) { return $b['t'] - $a['t']; });
     out(array('ok' => true, 'list' => array_slice($list, 0, 60), 'cfg' => isset($c['rep']) ? $c['rep'] : array('on' => false, 'at' => '20:00', 'email' => $ME['email'], 'wa' => false)));
   }
   if ($act === 'wb_report_get') { $id = preg_replace('/[^0-9A-Za-z_-]/', '', (string)(isset($d['id']) ? $d['id'] : '')); $r = jread(wb_rep_dir() . '/' . $id . '.json', array()); if (!$r) fail('Report not found.'); out(array('ok' => true, 'report' => $r, 'html' => wb_report_html($r))); }
   if ($act === 'wb_report_make') {
     @set_time_limit(120); $hrs = max(1, min(720, (int)(isset($d['hours']) ? $d['hours'] : 24))); $now = wb_ms();
-    $lab = $hrs === 24 ? 'Last 24 hours' : ($hrs === 168 ? 'Last 7 days' : ($hrs === 720 ? 'Last 30 days' : 'Last ' . $hrs . ' hours'));
-    $r = wb_report_make($now - $hrs * 3600000, $now, $lab . ' · ' . date('j M Y, H:i')); $id = date('Y-m-d-His'); jwrite(wb_rep_dir() . '/' . $id . '.json', $r);
+    $tz = new DateTimeZone('Asia/Kolkata'); $day = isset($d['day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$d['day']) ? (string)$d['day'] : '';
+    $today = (new DateTime('now', $tz))->format('Y-m-d');
+    if ($day !== '' && $day < $today) {   /* v272: a report for a date you pick — that whole day (or the 7 days up to it) */
+      $end = new DateTime($day . ' 23:59:59', $tz); $until = $end->getTimestamp() * 1000 + 999; $since = $until + 1 - ($hrs >= 168 ? 7 : 1) * 864e5;
+      $r = wb_report_make($since, $until, ($hrs >= 168 ? '7 days to ' : '') . $end->format('j M Y'));
+    } else { $day = $today; $lab = $hrs === 24 ? 'Last 24 hours' : ($hrs === 168 ? 'Last 7 days' : ($hrs === 720 ? 'Last 30 days' : 'Last ' . $hrs . ' hours'));
+      $r = wb_report_make($now - $hrs * 3600000, $now, $lab . ' · ' . (new DateTime('now', $tz))->format('j M Y, g:i A')); }
+    $r['day'] = $day; $r['span'] = $hrs >= 168 ? '7d' : '24h';
+    $id = $day . '-' . $r['span'] . '-' . date('His'); jwrite(wb_rep_dir() . '/' . $id . '.json', $r);
     $fs = glob(wb_rep_dir() . '/*.json') ?: array(); if (count($fs) > 90) { sort($fs); foreach (array_slice($fs, 0, count($fs) - 90) as $f) @unlink($f); }
     out(array('ok' => true, 'id' => $id, 'report' => $r, 'html' => wb_report_html($r)));
   }
@@ -2088,7 +2113,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $st = null; foreach ($pl['steps'] as $s) if ($s['id'] === $sid) $st = $s; if (!$st) $st = $pl['steps'][0];
     $convs = wb_convs(); $cv = isset($convs[$p]) ? $convs[$p] : wb_conv_new($p);
     if ($cv['opt'] === 'out') fail('This number opted out (sent STOP).');
-    list($s, $why) = wb_fu_send($pl, $st, $p, $cv);
+    $GLOBALS['WB_FU_TEST'] = 1; list($s, $why) = wb_fu_send($pl, $st, $p, $cv); $GLOBALS['WB_FU_TEST'] = 0;
     if ($s !== 'sent') fail(($s === 'skipped' ? 'Not sent: ' : 'WhatsApp said: ') . $why);
     out(array('ok' => true));
   }
