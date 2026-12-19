@@ -254,24 +254,27 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
 /* v270: the account's health on Meta in one card — can it send, payment method, business verification, display name, limits — with links */
 function MetaHealth({ me, onSync, busy, msg, onPhones, onReconnect, reconn }) {
   useEffect(() => { if (!me.health && !busy) onSync(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const h = me.health || null, W = me.waba_id ? "&waba_id=" + me.waba_id : "", B = h && h.biz_id ? "?business_id=" + h.biz_id : "";
-  const can = h && (h.health || h.ph_health) ? (h.health && h.health.can) || (h.ph_health && h.ph_health.can) : "";
-  const errs = h ? [...((h.health && h.health.errs) || []), ...((h.ph_health && h.ph_health.errs) || [])] : [];
+  const h = me.health || {}, W = me.waba_id ? "&waba_id=" + me.waba_id : "", B = h.biz_id ? "?business_id=" + h.biz_id : "";
+  const can = (h.health && h.health.can) || (h.ph_health && h.ph_health.can) || "";
+  const errs = [...((h.health && h.health.errs) || []), ...((h.ph_health && h.ph_health.errs) || [])].filter((e) => e.k === "err" && !/\bSIP\b|calling/i.test(e.t));
   const nice = (v) => String(v || "").replace(/_/g, " ").toLowerCase().replace(/^\w/, (x) => x.toUpperCase());
+  const BILL = "https://business.facebook.com/billing_hub/accounts" + B, WAM = "https://business.facebook.com/wa/manage/home/" + (B || "?") + W;
+  const verified = /^verified$/i.test(h.verify || "");
   const rows = [
-    ["💬", "Can send messages", can === "AVAILABLE" ? ["ok", "Yes — all good"] : can === "LIMITED" ? ["warn", "Limited"] : can === "BLOCKED" ? ["bad", "Blocked — see below"] : h && h.t ? (me.display ? ["ok", "Yes — number is active"] : ["mut", "—"]) : ["mut", "Checking…"], ""],
-    ["💳", "Payment method", h && h.pay === "added" ? ["ok", "Added" + (h.currency ? " · " + h.currency : "")] : h && h.pay === "missing" ? ["bad", "Missing — templates & campaigns won't send"] : ["mut", "—"], "https://business.facebook.com/billing_hub/accounts" + B],
-    ["🏢", "Business verification", h && h.verify ? [/verified/i.test(h.verify) && !/not|un/i.test(h.verify) ? "ok" : "warn", nice(h.verify)] : ["mut", "—"], "https://business.facebook.com/settings/security" + B],
-    ["🪪", "Display name", h && h.ph_name_status ? [/approved|available/i.test(h.ph_name_status) ? "ok" : /pending/i.test(h.ph_name_status) ? "warn" : "bad", nice(h.ph_name_status)] : ["mut", me.vname || "—"], "https://business.facebook.com/wa/manage/phone-numbers/" + (B || "?") + W],
-    ["📋", "Account review", h && h.review ? [/approved/i.test(h.review) ? "ok" : /pending/i.test(h.review) ? "warn" : "bad", nice(h.review)] : ["mut", "—"], "https://business.facebook.com/wa/manage/home/" + (B || "?") + W],
-    ["📈", "Daily limit · quality", [me.quality === "RED" ? "bad" : me.quality === "YELLOW" ? "warn" : "ok", (LIMITS2[me.limit] || "—") + " · " + (me.quality ? nice(me.quality) : "—")], "https://business.facebook.com/wa/manage/insights/" + (B || "?") + W],
+    ["Sending", can === "BLOCKED" ? ["bad", "Blocked — see the note below"] : can === "LIMITED" ? ["warn", "Limited"] : h.t ? ["ok", "Working"] : ["mut", "Checking…"], null],
+    ["Payment", h.pay === "added" ? ["ok", "Done" + (h.pay_type || h.pay_how ? " · " + [h.pay_type, h.pay_how].filter(Boolean).join(" ") : "")] : h.pay === "missing" ? ["bad", "Not added"] : ["mut", h.nowaba ? "Connect again to read it" : "Check in Meta"], h.pay === "added" ? ["Billing", BILL] : ["Add payment", BILL]],
+    ["Display name", h.ph_name_status ? [/approved|available/i.test(h.ph_name_status) ? "ok" : /pending/i.test(h.ph_name_status) ? "warn" : "bad", nice(h.ph_name_status)] : ["mut", me.vname || "—"], null],
+    ["Daily limit", [me.quality === "RED" ? "bad" : me.quality === "YELLOW" ? "warn" : "ok", (LIMITS2[me.limit] || "—") + (me.quality ? " · quality " + nice(me.quality === "GREEN" ? "high" : me.quality === "YELLOW" ? "medium" : me.quality === "RED" ? "low" : me.quality) : "")], null],
+    ...(h.verify && !verified ? [["Business", ["warn", nice(h.verify)], ["Verify", "https://business.facebook.com/settings/security" + B]]] : []),
+    ...(h.review && !/approved/i.test(h.review) ? [["Account review", [/pending/i.test(h.review) ? "warn" : "bad", nice(h.review)], ["Open", WAM]]] : []),
   ];
-  return <div className="wmh">
-    <div className="wmh-h"><b>Meta account status</b><small>{h && h.t ? "Checked " + new Date(h.t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not checked yet"}</small><button disabled={busy} onClick={onSync}>{busy ? "Checking…" : "↻ Check now"}</button>{onPhones && <button onClick={onPhones}>✎ Change number</button>}{onReconnect && <button className={reconn ? "on" : ""} onClick={onReconnect}>🔁 Connect again</button>}</div>
+  return <div className="wmh wmh2">
+    <div className="wmh-h"><b>Meta account</b><small>{h.t ? "Checked " + new Date(h.t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Checking…"}</small>
+      <button disabled={busy} onClick={onSync}>{busy ? "Checking…" : "Check now"}</button>{onPhones && <button onClick={onPhones}>Change number</button>}{onReconnect && <button className={reconn ? "on" : ""} onClick={onReconnect}>Connect again</button>}</div>
     {msg && <small className="wmh-msg">{msg}</small>}
-    <div className="wmh-g">{rows.map(([ic, l, [k, v], u]) => <div key={l} className={"wmh-r " + k}><i>{ic}</i><span><small>{l}</small><b>{v}</b></span>{u && <a href={u} target="_blank" rel="noopener noreferrer">Open ↗</a>}</div>)}</div>
-    {errs.length > 0 && <div className="wmh-e">{errs.map((e, i) => <p key={i} className={e.k}><b>{e.k === "err" ? "⚠" : "ℹ"} {nice(e.w)}</b> {e.t}</p>)}</div>}
-    <div className="wmh-l"><a href={"https://business.facebook.com/billing_hub/accounts" + B} target="_blank" rel="noopener noreferrer">💳 Meta billing & invoices</a><a href={"https://business.facebook.com/wa/manage/home/" + (B || "?") + W} target="_blank" rel="noopener noreferrer">⚙ WhatsApp Manager</a><a href="https://developers.facebook.com/docs/whatsapp/pricing" target="_blank" rel="noopener noreferrer">💰 Meta prices</a></div>
+    <div className="wmh-g">{rows.map(([l, [k, v], lk]) => <div key={l} className={"wmh-r " + k}><span><small>{l}</small><b>{v}</b></span>{lk && <a href={lk[1]} target="_blank" rel="noopener noreferrer">{lk[0]} ↗</a>}</div>)}</div>
+    {errs.length > 0 && <div className="wmh-e">{errs.slice(0, 2).map((e, i) => <p key={i} className="err"><b>{nice(e.w)}:</b> {e.t}</p>)}</div>}
+    <div className="wmh-l"><a href={BILL} target="_blank" rel="noopener noreferrer">Meta billing & invoices ↗</a><a href={WAM} target="_blank" rel="noopener noreferrer">WhatsApp Manager ↗</a><a href="https://developers.facebook.com/docs/whatsapp/pricing" target="_blank" rel="noopener noreferrer">Meta prices ↗</a></div>
   </div>;
 }
 const LIMITS2 = { TIER_250: "250 people / day", TIER_1K: "1,000 people / day", TIER_10K: "10,000 people / day", TIER_100K: "100,000 people / day", TIER_UNLIMITED: "Unlimited" };

@@ -57,22 +57,24 @@ export default function WaReports({ go, me }) {
   );
 }
 
-/* v274: daily report + appointment reminders → up to 3 WhatsApp numbers (email optional), saved with one button */
+/* v275: daily report + appointment reminders → up to 3 WhatsApp numbers. Clean pop-up: time · numbers · reminder · test · save */
 function DailyPop({ cfg, onSaved, onClose }) {
-  const [v, setV] = useState({ on: false, at: "20:00", email: "", wa: true, nums: "", rem: 60, ...cfg }), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [v, setV] = useState({ at: "20:00", wa: true, nums: "", rem: 60, ...cfg, on: !!(cfg && cfg.on) || !(cfg && cfg.nums), email: "" }), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [ok, setOk] = useState("");
   const nums = String(v.nums || "").split(",").map((x) => x.trim()).filter(Boolean); while (nums.length < 3) nums.push("");
   const setNum = (i, x) => { const n = [...nums]; n[i] = x; setV({ ...v, nums: n.filter((y) => y.trim()).join(", ") }); };
-  const save = async () => { setBusy(true); setErr(""); try { const r = await wb("report_cfg", { rep: v }); onSaved({ ...cfg, ...r.cfg }); } catch (e) { setErr(e.message); } setBusy(false); };
-  return <div className="wrp-pop wide">
-    <div className="wrp-pt-row"><b className="wrp-pt">⏰ Daily report & reminders</b><button className="wrp-px" onClick={onClose}>✕</button></div>
-    <label className="wrp-tg"><input type="checkbox" checked={!!v.on} onChange={(e) => setV({ ...v, on: e.target.checked })} /><span>Make the report every day</span></label>
-    <div className="wrp-times"><small>At</small>{["09:00", "13:00", "18:00", "20:00", "22:00"].map((t) => <button key={t} className={v.at === t ? "on" : ""} onClick={() => setV({ ...v, at: t })}>{hm12(t)}</button>)}<input type="time" value={v.at} onChange={(e) => setV({ ...v, at: e.target.value || "20:00" })} /></div>
-    <div className="wrp-f"><span>📲 Send to these WhatsApp numbers (up to 3)</span><div className="wrp-nums">{nums.slice(0, 3).map((x, i) => <input key={i} value={x} onChange={(e) => setNum(i, e.target.value)} placeholder={i === 0 ? "e.g. 98765 43210" : "optional"} />)}</div></div>
-    <label className="wrp-tg"><input type="checkbox" checked={!!v.wa} onChange={(e) => setV({ ...v, wa: e.target.checked })} /><span>Send the report summary to them</span></label>
-    <label className="wrp-f row"><span>📅 Remind them before each appointment</span><select value={v.rem} onChange={(e) => setV({ ...v, rem: +e.target.value })}><option value={0}>Off</option><option value={15}>15 min before</option><option value={30}>30 min before</option><option value={60}>1 hour before</option><option value={120}>2 hours before</option><option value={1440}>1 day before</option></select></label>
-    <label className="wrp-f"><span>✉️ Also email the PDF to <em>(optional)</em></span><input value={v.email || ""} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="you@email.com" /></label>
-    <small>WhatsApp messages reach a number freely if it sent “Hi” to your business number in the last 24 h — otherwise your alert template is used (AI Chat Buddy → Alerts).{cfg.werr ? " Last problem: " + cfg.werr : ""}</small>
-    {err && <div className="wrp-msg">{err}</div>}
-    <div className="wrp-pf"><button className="wrp-b" onClick={onClose}>Cancel</button><button className="wrp-go" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+  const save = async () => { setBusy("save"); setErr(""); try { const r = await wb("report_cfg", { rep: { ...v, wa: !!v.nums.trim() } }); onSaved({ ...cfg, ...r.cfg }); } catch (e) { setErr(e.message); } setBusy(""); };
+  const test = async () => { setBusy("test"); setErr(""); setOk(""); try { const r = await wb("report_test", { nums: v.nums }); setOk(`✓ Test sent to ${r.sent} number${r.sent > 1 ? "s" : ""} — check WhatsApp`); if (r.warn) setErr(r.warn); } catch (e) { setErr(e.message); } setBusy(""); };
+  return <div className="wrp-pop dp">
+    <div className="dp-h"><b>Daily report</b><label className="dp-sw"><input type="checkbox" checked={!!v.on} onChange={(e) => setV({ ...v, on: e.target.checked })} /><i /></label><button className="dp-x" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className={"dp-b" + (v.on ? "" : " off")}>
+      <div className="dp-row"><span>Every day at</span><label className="dp-time"><input type="time" value={v.at} onChange={(e) => setV({ ...v, at: e.target.value || "20:00" })} /></label></div>
+      <div className="dp-q">{["09:00", "13:00", "18:00", "20:00", "22:00"].map((t) => <button key={t} className={v.at === t ? "on" : ""} onClick={() => setV({ ...v, at: t })}>{hm12(t)}</button>)}</div>
+      <div className="dp-f"><span>Send to WhatsApp</span><div className="dp-nums">{nums.slice(0, 3).map((x, i) => <input key={i} value={x} inputMode="tel" onChange={(e) => setNum(i, e.target.value)} placeholder={i === 0 ? "98765 43210" : "+ another (optional)"} />)}</div></div>
+      <div className="dp-row"><span>Appointment reminder</span><select value={v.rem} onChange={(e) => setV({ ...v, rem: +e.target.value })}><option value={0}>Off</option><option value={15}>15 min before</option><option value={30}>30 min before</option><option value={60}>1 hour before</option><option value={120}>2 hours before</option><option value={1440}>1 day before</option></select></div>
+    </div>
+    <p className="dp-n">Tip: send “Hi” from each number to your business number once — then messages always arrive. (Or approve the alert template.)</p>
+    {cfg.werr && !ok && <p className="dp-e">Last time: {cfg.werr}</p>}
+    {ok && <p className="dp-ok">{ok}</p>}{err && <p className="dp-e">{err}</p>}
+    <div className="dp-f2"><button className="dp-t" disabled={!!busy || !v.nums.trim()} onClick={test}>{busy === "test" ? "Sending…" : "Send a test now"}</button><span /><button className="wrp-b" onClick={onClose}>Cancel</button><button className="wrp-go" disabled={!!busy} onClick={save}>{busy === "save" ? "Saving…" : "Save"}</button></div>
   </div>;
 }

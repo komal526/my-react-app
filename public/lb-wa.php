@@ -1168,6 +1168,7 @@ function wb_health_pick($h) {
   $o = array('can' => isset($h['can_send_message']) ? (string)$h['can_send_message'] : '', 'errs' => array());
   foreach (isset($h['entities']) && is_array($h['entities']) ? $h['entities'] : array() as $en) foreach (array('errors', 'additional_info') as $k) foreach (isset($en[$k]) && is_array($en[$k]) ? $en[$k] : array() as $er) {
     $t = is_array($er) ? trim((isset($er['error_description']) ? $er['error_description'] : '') . (isset($er['possible_solution']) && $er['possible_solution'] !== '' ? ' — ' . $er['possible_solution'] : '')) : (string)$er;
+    if ($k !== 'errors' || preg_match('/\bSIP\b|calling|call(s)? (are|is) not/i', $t)) continue;   /* v275: only real problems — not the WhatsApp calling (SIP) notes */
     if ($t !== '' && count($o['errs']) < 6) $o['errs'][] = array('w' => isset($en['entity_type']) ? (string)$en['entity_type'] : '', 't' => mb_substr($t, 0, 300), 'k' => $k === 'errors' ? 'err' : 'info'); }
   return $o;
 }
@@ -1181,11 +1182,23 @@ function wb_sync_meta($c) {
   $hl = array('t' => time());
   list(, $ph, $e1) = wb_api('GET', $c['phone_id'] . '?fields=status,name_status,code_verification_status,platform_type,health_status');
   if ($e1 === '' && is_array($ph)) { foreach (array('status', 'name_status', 'code_verification_status', 'platform_type') as $f) if (isset($ph[$f])) $hl['ph_' . $f] = (string)$ph[$f]; if (isset($ph['health_status'])) $hl['ph_health'] = wb_health_pick($ph['health_status']); }
-  if (!empty($c['waba_id'])) { list(, $wa, $e2) = wb_api('GET', $c['waba_id'] . '?fields=name,currency,account_review_status,business_verification_status,primary_funding_id,health_status,owner_business_info');
-    if ($e2 === '' && is_array($wa)) { $hl['waba_name'] = isset($wa['name']) ? (string)$wa['name'] : ''; $hl['currency'] = isset($wa['currency']) ? (string)$wa['currency'] : ''; $hl['review'] = isset($wa['account_review_status']) ? (string)$wa['account_review_status'] : '';
-      $hl['verify'] = isset($wa['business_verification_status']) ? (string)$wa['business_verification_status'] : ''; $hl['pay'] = !empty($wa['primary_funding_id']) ? 'added' : 'missing';
-      $hl['biz_id'] = isset($wa['owner_business_info']['id']) ? (string)$wa['owner_business_info']['id'] : ''; $hl['biz_name'] = isset($wa['owner_business_info']['name']) ? (string)$wa['owner_business_info']['name'] : '';
-      if (isset($wa['health_status'])) $hl['health'] = wb_health_pick($wa['health_status']); } }
+  /* v275: each group of fields asked on its own — one field Meta refuses (e.g. billing) no longer hides the rest */
+  if (empty($c['waba_id'])) $hl['nowaba'] = 1; else {
+    $W = $c['waba_id'];
+    foreach (array('name,currency,account_review_status,health_status,owner_business_info', 'business_verification_status', 'primary_funding_id') as $fl) {
+      list(, $wa, $e2) = wb_api('GET', $W . '?fields=' . $fl); if ($e2 !== '' || !is_array($wa)) { if ($fl === 'primary_funding_id') $hl['pay'] = 'unknown'; continue; }
+      if (isset($wa['name'])) $hl['waba_name'] = (string)$wa['name']; if (isset($wa['currency'])) $hl['currency'] = (string)$wa['currency'];
+      if (isset($wa['account_review_status'])) $hl['review'] = (string)$wa['account_review_status'];
+      if (isset($wa['business_verification_status'])) $hl['verify'] = (string)$wa['business_verification_status'];
+      if (isset($wa['owner_business_info']['id'])) { $hl['biz_id'] = (string)$wa['owner_business_info']['id']; $hl['biz_name'] = isset($wa['owner_business_info']['name']) ? (string)$wa['owner_business_info']['name'] : ''; }
+      if (isset($wa['health_status'])) $hl['health'] = wb_health_pick($wa['health_status']);
+      if ($fl === 'primary_funding_id') {
+        $hl['pay'] = !empty($wa['primary_funding_id']) ? 'added' : 'missing';
+        if (!empty($wa['primary_funding_id'])) { list(, $fs, $e3) = wb_api('GET', $wa['primary_funding_id'] . '?fields=display_string,type');
+          if ($e3 === '' && is_array($fs)) { $hl['pay_how'] = isset($fs['display_string']) ? (string)$fs['display_string'] : ''; $ty = isset($fs['type']) ? (int)$fs['type'] : 0; $hs = $hl['pay_how']; $hl['pay_type'] = preg_match('/upi/i', $hs) ? 'UPI' : ($ty === 1 || preg_match('/visa|master|rupay|amex|card|\*\d{4}/i', $hs) ? 'Card' : ($ty === 2 || $ty === 3 ? 'Prepaid balance' : '')); } }
+      }
+    }
+  }
   $j['_health'] = $hl;
   $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['health'] = $j['_health']; $x['synced_at'] = time(); return $x; });
   return array($c, '');
@@ -1323,10 +1336,11 @@ function wb_report_auto() {
   jwrite(wb_rep_dir() . '/' . $ymd . '.json', $rep);
   global $DATA;
   if (!empty($r['email']) && !empty($r['uid']) && function_exists('mail_send_as')) { $e = mail_send_as($DATA, $r['uid'], $r['email'], 'WhatsApp daily report — ' . $d->format('j M Y'), wb_report_html($rep)); if ($e) jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($e) { $x['rep']['err'] = $e; }); }
-  if (!empty($r['wa']) && !empty($r['nums'])) { $s0 = $rep['stats']; $mt = ''; foreach (array_slice(isset($rep['meets']) ? $rep['meets'] : array(), 0, 6) as $m) $mt .= "\n📅 " . $m['when'] . ' — ' . $m['n'];
+  if (empty($r['nums']) && !empty($c['alert']['to'])) $r['nums'] = (string)$c['alert']['to'];   /* v275: no report numbers → the alert numbers */
+  if (!empty($r['nums'])) { $s0 = $rep['stats']; $mt = ''; foreach (array_slice(isset($rep['meets']) ? $rep['meets'] : array(), 0, 6) as $m) $mt .= "\n📅 " . $m['when'] . ' — ' . $m['n'];
     $top = ''; foreach (array_slice($rep['rows'], 0, 5) as $x) $top .= "\n• " . $x['n'] . ' (' . $x['temp'] . ' ' . $x['score'] . '/10): ' . ($x['next'] !== '' ? $x['next'] : $x['status']);
-    list(, $e2) = wb_owner_msg($r['nums'], '📊 WhatsApp report — ' . $d->format('j M'), $s0['chats'] . ' chats · ' . $s0['new'] . ' new · 🔥 ' . $s0['hot'] . ' hot · ' . $s0['leads'] . ' leads · 📅 ' . (isset($s0['meets']) ? $s0['meets'] : 0) . ' meetings', mb_substr($rep['ai']['summary'], 0, 500) . $top . $mt . "\n\nFull report: Crecapo → WhatsApp → Lead scores");
-    if ($e2 !== '') jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($e2) { $x['rep']['werr'] = mb_substr($e2, 0, 300); }); }
+    list($okN, $e2) = wb_owner_msg($r['nums'], '📊 WhatsApp report — ' . $d->format('j M'), $s0['chats'] . ' chats · ' . $s0['new'] . ' new · 🔥 ' . $s0['hot'] . ' hot · ' . $s0['leads'] . ' leads · 📅 ' . (isset($s0['meets']) ? $s0['meets'] : 0) . ' meetings', mb_substr($rep['ai']['summary'], 0, 500) . $top . $mt . "\n\nFull report: Crecapo → WhatsApp → Lead scores");
+    jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($e2, $okN) { $x['rep']['werr'] = mb_substr($e2, 0, 300); $x['rep']['wsent'] = $okN ? time() : (isset($x['rep']['wsent']) ? $x['rep']['wsent'] : 0); }); }
   $al = isset($c['alert']) ? $c['alert'] : array(); if (false && !empty($r['wa']) && !empty($al['to'])) { $to = wb_phone((string)$al['to'], '91'); $s0 = $rep['stats'];
     if ($to !== '') wb_deliver($to, 'text', array('text' => "📊 Daily WhatsApp report — " . $d->format('j M') . "\n" . $s0['chats'] . ' chats · ' . $s0['new'] . ' new · 🔥 ' . $s0['hot'] . ' hot · ' . $s0['leads'] . " leads\n" . mb_substr($rep['ai']['summary'], 0, 600) . "\n\nFull report: Crecapo → WhatsApp → Lead scores → Reports"), 'system'); }
 }
@@ -2043,13 +2057,19 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     $fs = glob(wb_rep_dir() . '/*.json') ?: array(); if (count($fs) > 90) { sort($fs); foreach (array_slice($fs, 0, count($fs) - 90) as $f) @unlink($f); }
     out(array('ok' => true, 'id' => $id, 'report' => $r, 'html' => wb_report_html($r)));
   }
+  /* v275: "Send a test now" — proves the report can reach your numbers before the real time */
+  if ($act === 'wb_report_test') {
+    $nums = (string)(isset($d['nums']) ? $d['nums'] : ''); if (trim($nums) === '') fail('Add a WhatsApp number first.');
+    list($ok, $e) = wb_owner_msg($nums, '✅ Test from Crecapo', 'Daily WhatsApp report', 'Your daily report and appointment reminders will come to this number.');
+    if (!$ok) fail($e !== '' ? $e : 'Nothing was sent.'); out(array('ok' => true, 'sent' => $ok, 'warn' => $e));
+  }
   if ($act === 'wb_report_cfg') {
     $r = isset($d['rep']) && is_array($d['rep']) ? $d['rep'] : array(); $em = strtolower(trim((string)(isset($r['email']) ? $r['email'] : '')));
     if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.');
     $nums = array(); foreach (explode(',', (string)(isset($r['nums']) ? $r['nums'] : '')) as $raw) { $ph = wb_phone(trim($raw), '91'); if ($ph !== '') $nums[] = $ph; } $nums = array_slice(array_unique($nums), 0, 3);
     if (!empty($r['wa']) && !$nums) fail('Add at least one WhatsApp number for the report.');
     $o = array('on' => !empty($r['on']), 'at' => preg_match('/^\d{1,2}:\d{2}$/', isset($r['at']) ? (string)$r['at'] : '') ? (string)$r['at'] : '20:00', 'email' => $em, 'wa' => !empty($r['wa']), 'nums' => implode(', ', $nums), 'rem' => max(0, min(1440, (int)(isset($r['rem']) ? $r['rem'] : 60))), 'uid' => $ME['uid'], 'tz' => 'Asia/Kolkata');
-    jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($o) { $last = isset($x['rep']['last']) ? $x['rep']['last'] : ''; $x['rep'] = $o + array('last' => $last); });
+    jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($o) { $last = isset($x['rep']['last']) ? $x['rep']['last'] : ''; if (!isset($x['rep']['at']) || $x['rep']['at'] !== $o['at']) { $nd = new DateTime('now', new DateTimeZone('Asia/Kolkata')); list($hh, $mm) = array_map('intval', explode(':', $o['at'])); $last = (int)$nd->format('G') * 60 + (int)$nd->format('i') >= $hh * 60 + $mm ? $nd->format('Y-m-d') : ''; } /* v275: a new time → today's report still goes at it */ $x['rep'] = $o + array('last' => $last, 'wsent' => isset($x['rep']['wsent']) ? $x['rep']['wsent'] : 0); });
     out(array('ok' => true, 'cfg' => $o));
   }
   if ($act === 'wb_ai_save') {

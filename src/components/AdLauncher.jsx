@@ -9,13 +9,13 @@ const CTAS = [["LEARN_MORE", "Learn more"], ["SIGN_UP", "Sign up"], ["BOOK_TRAVE
 const inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
 const big = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n));
 
-export default function AdLauncher({ projects = [], integ }) {
+export default function AdLauncher({ projects = [], integ, embed = false }) {
   const [cfg, setCfg] = useState(null), [view, setView] = useState("home"), [err, setErr] = useState("");
   useEffect(() => { ads("get").then((r) => setCfg(r.cfg)).catch((e) => { setErr(e.message); setCfg({}); }); }, []);
   if (!cfg) return <div className="lazy-load"><span className="pub-spin" /></div>;
   return (
     <div className="adl">
-      <div className="adl-top"><div><h1>Ad Launcher</h1><p>Run Facebook & Instagram ads for your landing pages — or ads that open a WhatsApp chat with you.</p></div>
+      <div className="adl-top">{embed ? <span /> : <div><h1>Ad Launcher</h1><p>Run Facebook & Instagram ads for your landing pages — or ads that open a WhatsApp chat with you.</p></div>}
         <div className="adl-tabs">{[["home", "My ads"], ["new", "＋ New ad"], ["connect", cfg.connected ? "⚙ Meta account" : "Connect Meta"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div></div>
       {err && <div className="adl-err">{err}</div>}
       {view === "connect" || (!cfg.connected && view !== "home") ? <Connect cfg={cfg} onDone={(c) => { setCfg(c); setView("new"); }} />

@@ -1,7 +1,7 @@
 // LaunchBuilder v46 — Calendar.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import ScratchCard from "./Scratch.jsx";
-import { newEvent, EVENT_TEMPLATES, LOCATIONS, eventSlug, eventUrl, gcalLink, uid, serverOn, phpCall, defaultServerUrl, autoServer, filesForServer } from "../lib.js";
+import { newEvent, EVENT_TEMPLATES, LOCATIONS, eventSlug, eventUrl, gcalLink, uid, serverOn, phpCall, defaultServerUrl, autoServer, filesForServer, acctSrv } from "../lib.js";
 import { bookingWidget, bookingPageHtml, buildSite, finalize } from "./tools.js";
 import { Icon } from "./icons.jsx";
 
@@ -153,21 +153,62 @@ function EventEditor({ ev, onChange, onBack, onPublish, busy, note, integ }) {
 }
 
 /* ---------- meetings CRM ---------- */
-function MonthView({ items, onOpen }) {
+/* v275: connect calendars — (1) your bookings into Google / Outlook / Apple, (2) Google busy times out of your booking pages */
+const calApi = (action, body = {}) => phpCall(acctSrv(), { action: "cal_" + action, ...body });
+function CalConnect({ events, onGev }) {
+  const [st, setSt] = useState(null), [url, setUrl] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [ok, setOk] = useState(""), [off, setOff] = useState([]);
+  const cals = events.map((e) => ({ id: e.id, name: e.name }));
+  const load = (reset) => calApi(reset ? "feed" : "status", { cals, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reset: !!reset }).then((r) => { setSt(r); if (r.g && r.g.on) calApi("gevents").then((x) => { setOff(x.off || []); onGev(x.ev || []); if (x.err) setErr(x.err); }).catch(() => {}); }).catch((e) => setErr(e.message));
+  useEffect(() => { load(false); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const connect = async () => { setBusy("g"); setErr(""); setOk(""); try { const r = await calApi("google", { url: url.trim() }); setUrl(""); setOk(`✓ Connected — ${r.n} event${r.n === 1 ? "" : "s"} found`); await load(false); } catch (e) { setErr(e.message); } setBusy(""); };
+  const disconnect = async () => { if (!window.confirm("Disconnect Google Calendar? Your booking pages will stop hiding Google busy times.")) return; setBusy("g"); try { await calApi("google", { url: "" }); onGev([]); await load(false); } catch (e) { setErr(e.message); } setBusy(""); };
+  const toggle = async (id, on) => { setOff(on ? off.filter((x) => x !== id) : [...off, id]); try { await calApi("block", { fid: id, on }); } catch (e) { setErr(e.message); } };
+  const cp = (t) => { copy(t); setOk("✓ Link copied"); setTimeout(() => setOk(""), 2500); };
+  if (!st) return <div className="cc-wrap"><p className="mut">{err || "Loading…"}</p></div>;
+  const feed = st.feed, g = st.g || {};
+  return <div className="cc-wrap">
+    {(err || ok) && <p className={err ? "cc-err" : "cc-ok"}>{err || ok}</p>}
+    <div className="cc-card">
+      <div className="cc-h"><div><b>Google Calendar → your booking pages</b><p>Times you are busy in Google are hidden on your booking pages, so nobody books over them. Your Google events also show in Meetings → Month.</p></div>{g.on && <span className="cc-on">Connected</span>}</div>
+      {g.on ? <>
+        <div className="cc-list">{events.length ? events.map((e) => <label key={e.id} className="cc-row"><input type="checkbox" checked={!off.includes(e.id)} onChange={(x) => toggle(e.id, x.target.checked)} /><i style={{ background: e.color || "#3d6bff" }} /><span>{e.name}</span><small>{off.includes(e.id) ? "Ignores Google" : "Hides Google busy times"}</small></label>) : <p className="mut">Create a calendar first.</p>}</div>
+        <div className="cc-f"><small className="mut">Checked every 10 minutes. “Free” events in Google don't block.</small><button className="cc-lk red" disabled={!!busy} onClick={disconnect}>Disconnect</button></div>
+      </> : <>
+        <ol className="cc-steps"><li>Open <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">Google Calendar settings ↗</a></li><li>Left side → click your calendar → <b>Integrate calendar</b></li><li>Copy <b>Secret address in iCal format</b> and paste it here</li></ol>
+        <div className="cc-in"><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics" /><button className="pri" disabled={!url.trim() || !!busy} onClick={connect}>{busy ? "Checking…" : "Connect"}</button></div>
+        <small className="mut">This link is private — it is saved encrypted on the server and never shown again.</small>
+      </>}
+    </div>
+    <div className="cc-card">
+      <div className="cc-h"><div><b>Your bookings → Google, Outlook or Apple Calendar</b><p>Every new booking appears in your phone's calendar automatically, with the client's details.</p></div></div>
+      <div className="cc-in"><input readOnly value={feed} onFocus={(e) => e.target.select()} /><button className="pri" onClick={() => cp(feed)}>Copy link</button></div>
+      <div className="cc-apps">
+        <a href={"https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(feed.replace(/^https?:/, "webcal:"))} target="_blank" rel="noreferrer">Add to Google Calendar ↗</a>
+        <a href={feed.replace(/^https?:/, "webcal:")}>Apple / iPhone</a>
+        <a href={"https://outlook.live.com/calendar/0/addfromweb?url=" + encodeURIComponent(feed) + "&name=" + encodeURIComponent("My bookings")} target="_blank" rel="noreferrer">Outlook ↗</a>
+        <button className="cc-lk" onClick={() => { if (window.confirm("Make a new link? The old link stops working — you'll need to add the new one again.")) load(true); }}>New link</button>
+      </div>
+      <small className="mut">Google refreshes subscribed calendars every few hours; Apple and Outlook sooner. Keep this link private.</small>
+    </div>
+  </div>;
+}
+
+function MonthView({ items, onOpen, gev = [] }) {
   const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const fd = m.getDay(), n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), today = isoDay(new Date());
   const cells = [...Array(fd).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
   return <div className="ce-month">
     <div className="row between"><b>{MONTHS[m.getMonth()]} {m.getFullYear()}</b><div className="row"><button onClick={() => setM(new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button><button onClick={() => { const d = new Date(); setM(new Date(d.getFullYear(), d.getMonth(), 1)); }}>Today</button><button onClick={() => setM(new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button></div></div>
-    <div className="ce-mgrid">{DAYS.map((d) => <i key={d}>{d}</i>)}{cells.map((d, k) => { if (!d) return <span key={k} />; const key = isoDay(new Date(m.getFullYear(), m.getMonth(), d)), list = items.filter((b) => b.data.date === key);
-      return <div key={k} className={"ce-mday" + (key === today ? " today" : "")}><em>{d}</em>{list.slice(0, 3).map((b) => <button key={b.id} className={"ce-chip s-" + b.status} style={{ "--c": (b.ev && b.ev.color) || "#3d6bff" }} onClick={() => onOpen(b.id)}>{b.data.time} {b.data.name}</button>)}{list.length > 3 && <small>+{list.length - 3} more</small>}</div>; })}</div>
+    <div className="ce-mgrid">{DAYS.map((d) => <i key={d}>{d}</i>)}{cells.map((d, k) => { if (!d) return <span key={k} />; const key = isoDay(new Date(m.getFullYear(), m.getMonth(), d)), list = items.filter((b) => b.data.date === key), gl = gev.filter((g) => isoDay(new Date(g[0])) === key);
+      return <div key={k} className={"ce-mday" + (key === today ? " today" : "")}><em>{d}</em>{list.slice(0, 3).map((b) => <button key={b.id} className={"ce-chip s-" + b.status} style={{ "--c": (b.ev && b.ev.color) || "#3d6bff" }} onClick={() => onOpen(b.id)}>{b.data.time} {b.data.name}</button>)}{list.length > 3 && <small>+{list.length - 3} more</small>}{gl.slice(0, Math.max(0, 3 - list.length)).map((g, i) => <span key={"g" + i} className="ce-gchip" title={g[2] + " (Google)"}>{g[3] ? "" : new Date(g[0]).toTimeString().slice(0, 5) + " "}{g[2]}</span>)}</div>; })}</div>
   </div>;
 }
 
 export default function Calendar({ events, onSave, leads, projects, integ, onInteg, onAddToPage, onPatchLead, onDeleteLead }) {
   const [tab, setTab] = useState("events"), [open, setOpen] = useState(null), [menu, setMenu] = useState(""), [gal, setGal] = useState(false), [busy, setBusy] = useState(""), [note, setNote] = useState(""), [add, setAdd] = useState(null);
-  const [when, setWhen] = useState("upcoming"), [mview, setMview] = useState("list"), [q, setQ] = useState(""), [fev, setFev] = useState(""), [det, setDet] = useState(null);
+  const [gev, setGev] = useState([]), [when, setWhen] = useState("upcoming"), [mview, setMview] = useState("list"), [q, setQ] = useState(""), [fev, setFev] = useState(""), [det, setDet] = useState(null);
   const flash = (t) => { setNote(t); setTimeout(() => setNote(""), 3000); };
+  useEffect(() => { calApi("gevents").then((x) => setGev(x.ev || [])).catch(() => {}); }, []);
   const cur = events.find((x) => x.id === open);
   const put = (e) => onSave(events.some((x) => x.id === e.id) ? events.map((x) => (x.id === e.id ? e : x)) : [e, ...events]);
   const create = (t) => { const e = newEvent(t ? t.o : {}); onSave([e, ...events]); setGal(false); setOpen(e.id); };
@@ -205,8 +246,9 @@ export default function Calendar({ events, onSave, leads, projects, integ, onInt
       <div className="top"><div><h1>Calendar</h1><p className="mut">Create calendars, share a booking link or add one to any page. Every booking lands in Meetings.</p></div>
         <div className="row">{note && <span className="fb-note">{note}</span>}<button className="pri big" onClick={() => setGal(true)}>＋ Create calendar</button></div></div>
       <div className="stats"><div className="stat"><span>Calendars</span><b>{events.length}</b></div><div className="stat"><span>Upcoming meetings</span><b>{upcoming}</b></div><div className="stat"><span>Next 7 days</span><b>{thisWeek}</b></div></div>
-      <div className="ce-tabsbar">{[["events", "Calendars", events.length], ["meetings", "Meetings", bookings.length]].map(([k, l, n]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}<em>{n}</em></button>)}</div>
-      {tab === "events" ? (!events.length ? <InlineTemplates title="Start with a calendar template" onPreview={(k) => setGal(k)} onPick={create} />
+      <div className="ce-tabsbar">{[["events", "Calendars", events.length], ["meetings", "Meetings", bookings.length], ["connect", "Connect calendars", null]].map(([k, l, n]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}{n !== null && <em>{n}</em>}</button>)}</div>
+      {tab === "connect" && <CalConnect events={events} onGev={setGev} />}
+      {tab === "connect" ? null : tab === "events" ? (!events.length ? <InlineTemplates title="Start with a calendar template" onPreview={(k) => setGal(k)} onPick={create} />
         : <div className="ce-list">{events.map((e) => (
           <div key={e.id} className="ce-row" style={{ "--c": e.color }}>
             <div className="grow" onClick={() => setOpen(e.id)} style={{ cursor: "pointer" }}><b>{e.name}</b>
@@ -230,7 +272,7 @@ export default function Calendar({ events, onSave, leads, projects, integ, onInt
           {mview === "list" && <div className="seg2" style={{ width: 200 }}>{[["upcoming", "Upcoming"], ["past", "Past"]].map(([k, l]) => <button key={k} className={when === k ? "on" : ""} onClick={() => setWhen(k)}>{l}</button>)}</div>}
           {filtered.length > 0 && <button onClick={exportCsv}>Export CSV</button>}
         </div>
-        {mview === "month" ? <MonthView items={filtered} onOpen={setDet} />
+        {mview === "month" ? <MonthView gev={gev} items={filtered} onOpen={setDet} />
           : !shown.length ? <div className="empty"><b>No {when} meetings</b><p className="mut">Bookings from your booking links and pages appear here automatically.</p></div>
           : <div className="ltable"><table><thead><tr><th>When</th><th>Calendar</th><th>Booked by</th><th>Status</th><th></th></tr></thead><tbody>{shown.map((b) => (
             <tr key={b.id} onClick={() => setDet(b.id)} style={{ cursor: "pointer" }}><td><b>{fmtDate(b.data.date)}</b><div className="mut">{b.data.time} · {b.data.duration || ((b.ev && b.ev.duration) || 30) + " min"}</div></td>

@@ -24,8 +24,7 @@ const Analytics = lazy(() => import("./Analytics.jsx"));
 const Integrations = lazy(() => import("./Integrations.jsx"));
 const Calendar = lazy(() => import("./Calendar.jsx"));
 const Settings = lazy(() => import("./Settings.jsx"));
-const Pixels = lazy(() => import("./Pixels.jsx"));
-const AdLauncher = lazy(() => import("./AdLauncher.jsx"));
+const AdsHub = lazy(() => import("./AdsHub.jsx"));
 const LMS = lazy(() => import("./LMS.jsx"));
 const WhatsAppBiz = lazy(() => import("./WhatsApp.jsx"));   /* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent); WhatsApp Web stays inside it */
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
@@ -66,7 +65,7 @@ const syncFormInHtml = (html, f, integ) => {
 
 /* greeting · search · notifications · account */
 /* search across projects, forms, calendars and pages */
-const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["ads", "chart", "Ad Launcher"], ["settings", "gear", "Settings"]];
+const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Ads & Pixels"], ["settings", "gear", "Settings"]];
 function Search({ projects, forms, cal, onOpenProject, onGo }) {
   const [q, setQ] = useState(""), [open, setOpen] = useState(false), [hi, setHi] = useState(0), ref = useRef(null), box = useRef(null);
   useEffect(() => {
@@ -145,7 +144,7 @@ function TopBar({ full = true, title = "", onHome = () => {}, user, newLeads, on
       {!full && <div className="tb2-me" onClick={(e) => { e.stopPropagation(); setUm(!um); }}><span className="av">{(user.name || "U")[0].toUpperCase()}</span><b>{first}</b><Icon n="chevd" s={14} />
         {um && <div className="tb2-dd" role="menu" onClick={(e) => e.stopPropagation()}>
           <div className="tb2-ddh"><span className="av">{(user.name || "U")[0].toUpperCase()}</span><div><b>{user.name}</b><small>{user.email}</small></div></div>
-          {[["gear", "Settings", onSettings], ["eye", "Tracking Pixels", () => onGo("pixels")], ["apps", "Integrations", () => onGo("integrations")]].map(([ic, l, fn]) => (
+          {[["gear", "Settings", onSettings], ["eye", "Ads & Pixels", () => onGo("pixels")], ["apps", "Integrations", () => onGo("integrations")]].map(([ic, l, fn]) => (
             <button key={l} role="menuitem" onClick={() => { setUm(false); fn(); }}><Icon n={ic} s={16} /><span>{l}</span></button>))}
           <i className="tb2-sep" />
           <button role="menuitem" className="out" onClick={() => { setUm(false); onLogout(); }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg><span>Log out</span></button>
@@ -716,8 +715,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "domains" && <Domains projects={listed} onPatch={patch} onPatchPage={patchPage} onInteg={onInteg} onOpen={setOpenId} integ={integ} onSetup={(tile) => goView("integrations", typeof tile === "string" ? tile : "server")} onPublish={(p) => setModal({ type: "publish", id: p.id })} me={me} focus={domFocus} />}
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
-        {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
-        {view === "ads" && canView("ads") && <AdLauncher projects={listed} integ={integ} />}
+        {(view === "pixels" || view === "ads") && canView("pixels") && <AdsHub key={view} start={view === "ads" ? "ads" : "home"} integ={integ} onChange={onInteg} projects={listed} />}
         {view === "settings" && <Settings me={me} onBrand={(b) => { applyBrandMe(b, E); setMe((x) => ({ ...(x || {}), brand_me: b })); }} admin={!!(me && me.role === "admin")} owner={!!(me && me.role === "owner")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}

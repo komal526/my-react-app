@@ -165,6 +165,8 @@ $act = isset($d['action']) ? $d['action'] : (isset($_GET['action']) ? $_GET['act
 $cfg = jread($DATA . '/config.json', array());
 /* v210: WhatsApp Business — Meta's webhook (?wa=hook) and the campaign timer (?wa=tick) need no login; Meta's own signature is checked inside */
 if (isset($_GET['wa'])) { if (!file_exists(__DIR__ . '/lb-wa.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-wa.php is missing"}'; exit; } define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_public((string)$_GET['wa'], (string)$raw); exit; }
+/* v275: your bookings as a calendar feed (Google / Outlook / Apple subscribe to it) — the long secret token is the key */
+if (isset($_GET['ics'])) { if (!file_exists(__DIR__ . '/lb-cal.php')) { http_response_code(503); echo 'lb-cal.php is missing'; exit; } require __DIR__ . '/lb-cal.php'; cal_ics_public($DATA, (string)$_GET['ics']); }
 /* Lead API for outside apps (GET ?api=…, key-authenticated) */
 if (isset($_GET['api'])) { if (!file_exists(__DIR__ . '/lb-api.php')) { http_response_code(503); echo '{"ok":false,"error":"lb-api.php is missing"}'; exit; } require __DIR__ . '/lb-api.php'; }
 
@@ -513,7 +515,8 @@ if ($act === 'busy') {
   if ($fid !== '') foreach (jread($DATA . '/leads.json', array()) as $l) {
     if (isset($l['formId']) && $l['formId'] === $fid && isset($l['data']['date']) && isset($l['data']['time']) && (!isset($l['status']) || $l['status'] !== 'cancelled')) $busy[] = $l['data']['date'] . ' ' . $l['data']['time'];
   }
-  out(array('ok' => true, 'busy' => array_values(array_unique($busy))));
+  $gb = array(); if ($fid !== '' && is_file(__DIR__ . '/lb-cal.php')) { require_once __DIR__ . '/lb-cal.php'; $gb = cal_busy_for($DATA, $fid); }   /* v275: Google Calendar busy times */
+  out(array('ok' => true, 'busy' => array_values(array_unique($busy)), 'gb' => $gb));
 }
 
 if ($act === 'leadpay') {
@@ -777,6 +780,7 @@ if (isset($ME['access']) && is_array($ME['access'])) {
 
 /* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent) — only for the Crecapo team, checked inside */
 /* v274: Meta Ad Launcher */
+if (strpos((string)$act, 'cal_') === 0) { if (!file_exists(__DIR__ . '/lb-cal.php')) fail('lb-cal.php is missing next to lb-server.php — push all files and run lb-deploy.'); require __DIR__ . '/lb-cal.php'; }
 if (strpos((string)$act, 'ads_') === 0) { if (!file_exists(__DIR__ . '/lb-ads.php')) fail('lb-ads.php is missing next to lb-server.php — push all files and run lb-deploy.'); require __DIR__ . '/lb-ads.php'; }
 if (strpos((string)$act, 'wb_') === 0) { if (!file_exists(__DIR__ . '/lb-wa.php')) fail('lb-wa.php is missing next to lb-server.php — push all files to GitHub and run lb-deploy again.'); define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_private($act, $d, $ME, $IS_ADMIN); }
 /* v114: WhatsApp key — only for a logged-in account (these ran before the login check, so the key was saved under no account) */
