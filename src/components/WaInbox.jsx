@@ -200,7 +200,9 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               {left ? <div className="wbi-fw"><div className="wbi-field"><div className="wbi-emo"><button className={"wbi-cbtn wbi-emobtn" + (emo ? " on" : "")} onClick={() => { setEmo(!emo); setAtt(false); }} aria-label="Emoji" aria-expanded={emo}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" /></svg></button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={insert} />}</div><textarea ref={taRef} rows={1} value={text} placeholder={file ? "Add a caption…" : "Type a message"} onInput={typing} onChange={(e) => { setText(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(140, el.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} /></div></div>
                 : <button className="wbi-locked" onClick={() => setTplOpen(true)}>The 24-hour window is closed — <b>send an approved template</b> to start the chat again</button>}
               {qr && <QuickReplies onPick={insert} onClose={() => setQr(false)} />}
-              <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>
+              {!!left && <Dictate onText={(t) => insert((text && !/\s$/.test(text) ? " " : "") + t)} />}
+              {left && !text.trim() && !file ? <VoiceNote p={cur.p} onSent={(m) => { setMsgs((x) => [...x, m]); stick.current = true; poll(false, false); }} onErr={setErr} /> :
+              <button className="wbi-send" disabled={busy || !left || (!text.trim() && !file)} onClick={send} aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button>}
             </div>
             {left && <div className="wbi-hint"><div>Enter to send · Shift + Enter for a new line</div></div>}
           </>}
@@ -336,3 +338,36 @@ function History({ msgs, cur, onClose }) {
 }
 
 /* v246: lead scores inside the Inbox — every chat ranked 1–10; click one to open the chat */
+
+/* v270: speak → it types (browser speech recognition; हिंदी / English) */
+function Dictate({ onText }) {
+  const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  const [on, setOn] = useState(false), [lang, setLang] = useState(() => { try { return localStorage.getItem("lb_dict_lang") || "hi-IN"; } catch { return "hi-IN"; } });
+  const rec = useRef(null);
+  if (!SR) return null;
+  const start = () => { const r = new SR(); r.lang = lang; r.interimResults = false; r.continuous = true;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onText(e.results[i][0].transcript.trim()); };
+    r.onend = () => setOn(false); r.onerror = () => setOn(false); rec.current = r; r.start(); setOn(true); };
+  const stop = () => { try { rec.current && rec.current.stop(); } catch { /* ended */ } setOn(false); };
+  const flip = () => { const n = lang === "hi-IN" ? "en-IN" : "hi-IN"; setLang(n); try { localStorage.setItem("lb_dict_lang", n); } catch { /* ok */ } };
+  return <div className={"wbi-dict" + (on ? " on" : "")}><button className="wbi-cbtn" title={on ? "Stop — the words are in the box" : "Speak and it types for you"} aria-label="Speak to type" onClick={on ? stop : start}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7V5h16v2M9 19h6M12 5v14" /></svg></button><button className="wbi-dl" title="Language you speak" onClick={flip}>{lang === "hi-IN" ? "हि" : "EN"}</button></div>;
+}
+/* v270: record a voice note and send it as WhatsApp audio */
+function VoiceNote({ p, onSent, onErr }) {
+  const [st, setSt] = useState(""), [sec, setSec] = useState(0); const mr = useRef(null), chunks = useRef([]), tm = useRef(null), cancel = useRef(false);
+  const begin = async () => {
+    onErr(""); if (!navigator.mediaDevices || typeof MediaRecorder === "undefined") { onErr("This browser can't record audio."); return; }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { onErr("Allow the microphone to record a voice note."); return; }
+    const mime = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); chunks.current = []; cancel.current = false;
+    r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.current.push(e.data); };
+    r.onstop = async () => { stream.getTracks().forEach((t) => t.stop()); clearInterval(tm.current); if (cancel.current) { setSt(""); return; }
+      setSt("send"); try { const blob = new Blob(chunks.current, { type: (r.mimeType || "audio/webm").split(";")[0] }); if (blob.size < 800) throw new Error("Too short — hold on a little longer.");
+        const b64 = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(blob); });
+        const res = await wb("send", { p, text: "", media: { b64, mime: blob.type, name: "voice." + (/ogg/.test(blob.type) ? "ogg" : "webm") } }); onSent(res.msg); } catch (e) { onErr(e.message); } setSt(""); };
+    mr.current = r; r.start(); setSt("rec"); setSec(0); tm.current = setInterval(() => setSec((x) => { if (x >= 179) { try { r.stop(); } catch { /* done */ } } return x + 1; }), 1000);
+  };
+  const end = (drop) => { cancel.current = !!drop; try { mr.current && mr.current.stop(); } catch { /* done */ } };
+  if (st === "rec") return <div className="wbi-rec"><button className="wbi-rec-x" onClick={() => end(true)} title="Cancel">✕</button><i /><b>{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</b><button className="wbi-send" onClick={() => end(false)} aria-label="Send voice note"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5V14l9-2-9-2V3.5L22 12z" /></svg></button></div>;
+  return <button className="wbi-send wbi-mic" disabled={st === "send"} onClick={begin} title="Record a voice note" aria-label="Record a voice note">{st === "send" ? "…" : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}</button>;
+}

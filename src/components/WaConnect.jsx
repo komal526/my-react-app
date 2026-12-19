@@ -154,6 +154,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
         </div>
         <div className="wbn-how">
           <div className="wbn-status">{me.connected ? <><span className="wbz-pill ok">● Connected</span><b>{me.vname}</b><span>{me.display}</span><span className={"wbz-pill " + qc}>Quality: {ql}</span><span className="wbz-pill mut">{LIMITS[me.limit] || "—"}</span>{me.mode === "coex" && <span className="wbz-pill run">📱 + Crecapo</span>}</> : <><span className="wbz-pill bad">Not connected</span><span>Connect your number in 3 steps</span></>}</div>
+          {me.connected && <MetaHealth me={me} onSync={syncNow} busy={sync === "…"} />}
           {me.connected && <div className="wbn-acts">
             {me.admin && <button onClick={openPhones}>✎ Change number</button>}
             <button disabled={sync === "…"} onClick={syncNow}>{sync === "…" ? "Syncing…" : "↻ Sync with Meta now"}</button>
@@ -253,3 +254,26 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
     </div>
   );
 }
+
+/* v270: the account's health on Meta in one card — can it send, payment method, business verification, display name, limits — with links */
+function MetaHealth({ me, onSync, busy }) {
+  const h = me.health || null, W = me.waba_id ? "&waba_id=" + me.waba_id : "", B = h && h.biz_id ? "?business_id=" + h.biz_id : "";
+  const can = h && (h.health || h.ph_health) ? (h.health && h.health.can) || (h.ph_health && h.ph_health.can) : "";
+  const errs = h ? [...((h.health && h.health.errs) || []), ...((h.ph_health && h.ph_health.errs) || [])] : [];
+  const nice = (v) => String(v || "").replace(/_/g, " ").toLowerCase().replace(/^\w/, (x) => x.toUpperCase());
+  const rows = [
+    ["💬", "Can send messages", can === "AVAILABLE" ? ["ok", "Yes — all good"] : can === "LIMITED" ? ["warn", "Limited"] : can === "BLOCKED" ? ["bad", "Blocked — see below"] : ["mut", "Press Sync to check"], ""],
+    ["💳", "Payment method", h && h.pay === "added" ? ["ok", "Added" + (h.currency ? " · " + h.currency : "")] : h && h.pay === "missing" ? ["bad", "Missing — templates & campaigns won't send"] : ["mut", "—"], "https://business.facebook.com/billing_hub/accounts" + B],
+    ["🏢", "Business verification", h && h.verify ? [/verified/i.test(h.verify) && !/not|un/i.test(h.verify) ? "ok" : "warn", nice(h.verify)] : ["mut", "—"], "https://business.facebook.com/settings/security" + B],
+    ["🪪", "Display name", h && h.ph_name_status ? [/approved|available/i.test(h.ph_name_status) ? "ok" : /pending/i.test(h.ph_name_status) ? "warn" : "bad", nice(h.ph_name_status)] : ["mut", me.vname || "—"], "https://business.facebook.com/wa/manage/phone-numbers/" + (B || "?") + W],
+    ["📋", "Account review", h && h.review ? [/approved/i.test(h.review) ? "ok" : /pending/i.test(h.review) ? "warn" : "bad", nice(h.review)] : ["mut", "—"], "https://business.facebook.com/wa/manage/home/" + (B || "?") + W],
+    ["📈", "Daily limit · quality", [me.quality === "RED" ? "bad" : me.quality === "YELLOW" ? "warn" : "ok", (LIMITS2[me.limit] || "—") + " · " + (me.quality ? nice(me.quality) : "—")], "https://business.facebook.com/wa/manage/insights/" + (B || "?") + W],
+  ];
+  return <div className="wmh">
+    <div className="wmh-h"><b>Meta account status</b><small>{h && h.t ? "Checked " + new Date(h.t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not checked yet"}</small><button disabled={busy} onClick={onSync}>{busy ? "Checking…" : "↻ Check now"}</button></div>
+    <div className="wmh-g">{rows.map(([ic, l, [k, v], u]) => <div key={l} className={"wmh-r " + k}><i>{ic}</i><span><small>{l}</small><b>{v}</b></span>{u && <a href={u} target="_blank" rel="noopener noreferrer">Open ↗</a>}</div>)}</div>
+    {errs.length > 0 && <div className="wmh-e">{errs.map((e, i) => <p key={i} className={e.k}><b>{e.k === "err" ? "⚠" : "ℹ"} {nice(e.w)}</b> {e.t}</p>)}</div>}
+    <div className="wmh-l"><a href={"https://business.facebook.com/billing_hub/accounts" + B} target="_blank" rel="noopener noreferrer">💳 Meta billing & invoices</a><a href={"https://business.facebook.com/wa/manage/home/" + (B || "?") + W} target="_blank" rel="noopener noreferrer">⚙ WhatsApp Manager</a><a href="https://developers.facebook.com/docs/whatsapp/pricing" target="_blank" rel="noopener noreferrer">💰 Meta prices</a></div>
+  </div>;
+}
+const LIMITS2 = { TIER_250: "250 people / day", TIER_1K: "1,000 people / day", TIER_10K: "10,000 people / day", TIER_100K: "100,000 people / day", TIER_UNLIMITED: "Unlimited" };

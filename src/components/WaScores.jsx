@@ -1,9 +1,10 @@
 // v248 — Lead scores: every chat ranked 1–10 (who is most likely to buy).
 // Opens on the last 24 hours; switch to 7 days / 30 days / all time. Used as its own tab and as a pop-up in the Inbox.
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { wb, scoreOf, TEMP_L, fmtPhone, colorOf, initials, listTime, openLeadScores } from "./waKit.js";
 import { XI, WaToast } from "./waIcons.jsx";
 
+const WaReports = lazy(() => import("./WaReports.jsx"));   /* v270: the AI report opens from the Lead scores heading */
 const H = 3600e3;
 const SPANS = [["24h", "Last 24 hours", 24 * H], ["7d", "7 days", 7 * 24 * H], ["30d", "30 days", 30 * 24 * H], ["all", "All time", Infinity]];
 const TEMPS = [["all", "All"], ["hot", "Hot · 8–10"], ["warm", "Warm · 4–7"], ["cold", "Cold · 1–3"]];
@@ -29,7 +30,7 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
   const [tk, setTk] = useState("ok");
   const plain = (m) => { m = String(m || "").replace(/\s*(Stack trace|#0 ).*$/s, ""); return /undefined function|Uncaught|\.php|Server error/i.test(m) ? "The server needs the latest Crecapo update — deploy it, then press “Score again with AI”." : m; };
   /* v251: score chat by chat (3 at a time) — each row updates as soon as its score is back, so you see progress in seconds */
-  const [prog, setProg] = useState(""), [how, setHow] = useState(false);
+  const [prog, setProg] = useState(""), [how, setHow] = useState(false), [rep, setRep] = useState(false);
   const aiAll = async () => {
     /* only chats with something new since the AI last read them — much faster */
     const fresh = (c) => c.tempBy === "ai" && c.tempT && c.tempT * 1000 >= (c.lastIn || 0);
@@ -49,10 +50,12 @@ export default function LeadScores({ convs: given, modal = false, onClose, onOpe
     <div className={"wls" + (modal ? " modal" : "")}>
       <div className="wls-h">
         <div><h3>Lead scores</h3><small>Who is most likely to buy, 1–10 — highest first. Click a person to open the chat.</small></div>
+        {!modal && <button className={"wls-rep" + (rep ? " on" : "")} onClick={() => setRep(!rep)}>📊 AI business report</button>}
         {!modal && <button className="wls-hb" onClick={() => setHow(true)}>💡 How it's scored</button>}
         {!modal && <button className="wls-ai" disabled={busy} onClick={aiAll} title="AI reads each recent chat again and gives a fresh score">{busy ? `Scoring ${prog}…` : "✨ Score again with AI"}</button>}
         {modal && <button className="wls-x" onClick={onClose} aria-label="Close"><XI s={16} /></button>}
       </div>
+      {rep && !modal && <Suspense fallback={<div className="wrp-empty">Loading the report…</div>}><WaReports onClose={() => setRep(false)} /></Suspense>}
       <div className="wls-bar">
         <div className="wls-seg" role="tablist">{SPANS.map(([k, l]) => <button key={k} role="tab" aria-selected={span === k} className={span === k ? "on" : ""} onClick={() => setSpan(k)}>{l}</button>)}</div>
         <span className="wls-sep" />

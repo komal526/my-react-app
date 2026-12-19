@@ -13,7 +13,6 @@ const WaAgent = lazy(() => import("./WaAgent.jsx"));
 const WaFollowups = lazy(() => import("./WaFollowups.jsx"));   /* v243 */
 const WaConnect = lazy(() => import("./WaConnect.jsx"));
 const WaScores = lazy(() => import("./WaScores.jsx"));   /* v248: Lead scores as its own tab */
-const WaReports = lazy(() => import("./WaReports.jsx"));   /* v269: AI daily report */
 
 export const WaLogo = ({ s = 34 }) => (
   <svg width={s} height={s} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#25d366" /><path fill="#fff" d="M24.1 11.2c-7 0-12.8 5.7-12.8 12.8 0 2.3.6 4.4 1.7 6.3L11.2 37l6.9-1.8c1.8 1 3.9 1.5 6 1.5 7 0 12.8-5.7 12.8-12.8S31.1 11.2 24.1 11.2zm7.5 18.2c-.3.9-1.8 1.7-2.5 1.8-.6.1-1.5.1-2.4-.2-.5-.2-1.3-.4-2.2-.8-3.8-1.7-6.3-5.5-6.5-5.7-.2-.3-1.5-2-1.5-3.9s1-2.8 1.3-3.2c.4-.4.8-.5 1-.5h.8c.2 0 .6-.1.9.7.3.8 1.1 2.7 1.2 2.9.1.2.2.4 0 .7-.1.3-.2.4-.4.7l-.6.7c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1.2-.3 1-1.1 1.2-1.5.3-.4.5-.3.9-.2.4.1 2.3 1.1 2.7 1.3.4.2.7.3.8.4.1.3.1 1.1-.3 2z" /></svg>
@@ -97,7 +96,7 @@ export default function WhatsApp({ leads = [], onNav, addLead }) {
         {tab === "ai-agent" && <WaAgent {...shared} />}
         {tab === "follow-ups" && <WaFollowups {...shared} />}
         {tab === "connect" && <WaConnect {...shared} />}
-        {tab === "scores" && <><WaReports /><WaScores go={go} /></>}
+        {tab === "scores" && <WaScores go={go} />}
       </Suspense>
       </div>
     </div>

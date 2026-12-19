@@ -525,7 +525,10 @@ STEP 0 — BRIEF (silently, before writing code; never ask the user questions): 
 12. COPY — specific, not generic: speak to THIS audience's real desire and fear, concrete outcomes and numbers, short sentences, no filler, no lorem ipsum. Use every detail the user gave (names, dates, prices, links) exactly. Testimonials/stats must be realistic and editable — no fake guarantees, awards or fake scarcity.
 13. COUNTDOWN only when there is a date or a limited offer — the builder's live timer, no script: <div data-lb-countdown="YYYY-MM-DDTHH:MM"> with <b data-lb-cd="d">00</b> <b data-lb-cd="h">00</b> <b data-lb-cd="m">00</b> <b data-lb-cd="s">00</b> + labels. No date given → 7 days after TODAY (${today}) at 19:00.
 14. On phones a sticky bottom button bar (position:fixed;bottom:0 inside @media (max-width:767px)) that scrolls to #register.
-15. BEFORE YOU FINISH, check your own page: one <h1>; the form exists with name/email/WhatsApp; every button has a real href; every <img> has a real src + alt; no text wider than the screen at 360px; no section without content; contrast is readable. Fix anything that fails.`;
+15. BEFORE YOU FINISH, check your own page: one <h1>; the form exists with name/email/WhatsApp; every button has a real href; every <img> has a real src + alt; no text wider than the screen at 360px; no section without content; contrast is readable. Fix anything that fails.
+16. COLOUR THEME EVERYWHERE (v270): define the palette ONCE in :root (--brand, --brand2, --ink, --bg, --card) and use ONLY variables you defined. The page must look branded, not like a document: the hero has a coloured/dark or gradient background (never plain white), at least one more full-width coloured band (stats strip, marquee or the register section), and cards with tinted backgrounds or coloured borders. EVERY button has a SOLID filled background (brand colour or gradient) with high-contrast text, bold, padding 14px 26px+, radius 999px or 14px, an arrow → and a hover lift — never a white/transparent button with white text, never an outline-only main CTA.
+17. FACES: testimonials, mentor/speaker, team and author spots use real portrait photos: <img src="https://randomuser.me/api/portraits/women/44.jpg"> (or men/NN, NN 1-90) in a round frame — NEVER letters/initials in a circle.
+18. TIGHT SPACING (v270): section padding clamp(48px,6vw,80px) top/bottom, gaps between cards 16-24px, headings margin-bottom 12-16px. No tall empty areas, no hero taller than 100vh on laptops, no section with less than 2 meaningful blocks.`;
 const SITE1_RULES = `
 
 WEBSITE STUDIO — SINGLE-PAGE WEBSITE: build ONE long page that works as a complete business website: a sticky header whose menu links scroll to the sections on this page (href="#about", "#services" …), then hero, about, services, why us, gallery or work, testimonials, pricing (if it fits), FAQ, contact (form + map/address + WhatsApp) and a rich footer — 8 to 11 sections, each with id matching the menu.`;
@@ -544,6 +547,28 @@ export function lpQuality(html) {
   if (!/<form\b/i.test(h)) left.push("No form on the page");
   else if (!/data-lb-form=/i.test(h)) { h = h.replace(/<form\b/i, '<form data-lb-form="Registration"'); fixed.push("Connected the form to Leads"); }
   h = h.replace(/<script\b(?![^>]*application\/ld\+json)[\s\S]*?<\/script>/gi, () => { fixed.push("Removed a script"); return ""; });
+  /* v270: colours the AI used but never defined (var(--primary) with no --primary:) made buttons blank white → define them */
+  { const used = new Set([...h.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((m) => m[1])), def = new Set([...h.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])), miss = [...used].filter((v) => !def.has(v));
+    if (miss.length) { const hexes = (h.match(/#[0-9a-f]{6}\b/gi) || []).map((x) => x.toLowerCase()).filter((x) => { const n = parseInt(x.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx - mn > 60 && mx > 70; });
+      const cnt = {}; hexes.forEach((x) => { cnt[x] = (cnt[x] || 0) + 1; }); const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]); const P1 = top[0] || "#4f46e5", P2 = top[1] || "#f59e0b";
+      const pick = (v) => /bg|background|surface|paper|card|light|white|base/i.test(v) ? (/dark/i.test(v) ? "#0f172a" : /card|surface|paper/i.test(v) ? "#ffffff" : "#f8fafc") : /text|ink|fg|foreground|body|heading|dark|black/i.test(v) ? (/muted|soft|sub|light|gray|grey/i.test(v) ? "#64748b" : "#0f172a") : /muted|gray|grey|sub/i.test(v) ? "#64748b" : /border|line|stroke/i.test(v) ? "#e2e8f0" : /radius|r$/i.test(v) ? "16px" : /shadow/i.test(v) ? "0 20px 40px -20px rgba(15,23,42,.35)" : /font|family/i.test(v) ? "inherit" : /accent|second|highlight|gold|yellow|warm|cta2/i.test(v) ? P2 : /grad/i.test(v) ? `linear-gradient(135deg,${P1},${P2})` : P1;
+      const css = `<style>:root{${miss.map((v) => `${v}:${pick(v)}`).join(";")}}</style>`; h = /<\/head>/i.test(h) ? h.replace(/<\/head>/i, css + "</head>") : css + h; fixed.push(`Gave ${miss.length} missing colour${miss.length > 1 ? "s" : ""} a value (buttons were blank)`); } }
+  /* v270: letters in circles ("SO", "HN") instead of faces → real photos; a picture that fails to load gets a backup */
+  if (typeof DOMParser !== "undefined") { try {
+    const d = new DOMParser().parseFromString(h, "text/html"); let faces = 0, k = 0;
+    d.body.querySelectorAll("div,span,i,b,figure").forEach((el) => {
+      if (el.children.length || !/^[A-Z\u0900-\u097F]{1,3}$/u.test((el.textContent || "").trim())) return;
+      const tx = el.textContent.trim(); if (/^(NEW|HOT|AI|PDF|FAQ|VIP|OFF|YES|NO|OR|VS|TOP|LIVE|FREE|UPI|GST|CTA|USD|INR|SEO|API|UI|UX|PRO|ON|GO|OK|\d+)$/.test(tx)) return;
+      const cl = el.getAttribute("class") || "", sty = el.getAttribute("style") || "", ctx = (el.closest("section,article") || d.body).outerHTML.slice(0, 600);
+      const round = /border-radius:\s*(50%|9{2,}px|100px)/i.test(sty) || /rounded-full|circle|round/i.test(cl);
+      if (!/avatar|initial|face|author|person|user|profile|photo|pic/i.test(cl) && !(round && /(testimon|review|speaker|mentor|team|author|coach|trainer|student|founder|host|instructor|मेंटर)/i.test(ctx))) return;
+      const img = d.createElement("img"); const g = (k++ % 2) ? "women" : "men"; img.src = `https://randomuser.me/api/portraits/${g}/${(k * 7 + 11) % 90}.jpg`; img.alt = el.textContent.trim();
+      img.setAttribute("style", `${el.getAttribute("style") || ""};object-fit:cover;border-radius:50%;width:${/width:\s*\d/.test(el.getAttribute("style") || "") ? "" : "56px"};height:${/height:\s*\d/.test(el.getAttribute("style") || "") ? "" : "56px"};display:block`.replace(/(width|height):;/g, ""));
+      if (el.className) img.className = el.className; el.replaceWith(img); faces++;
+    });
+    let back = 0; d.querySelectorAll("img[src^='http']").forEach((im, i) => { if (!im.hasAttribute("onerror")) { im.setAttribute("onerror", `this.onerror=null;this.src='https://picsum.photos/seed/lb${i + 1}/1000/700'`); back++; } });
+    if (faces || back) { h = "<!DOCTYPE html>\n" + d.documentElement.outerHTML; if (faces) fixed.push(`Put real photos in place of ${faces} letter circle${faces > 1 ? "s" : ""}`); }
+  } catch { /* keep the page as it is */ } }
   if ((h.match(/<h1\b/gi) || []).length !== 1) left.push("The page should have exactly one main headline");
   if (!/id=["']register["']/i.test(h) && /<form\b(?![^>]*\bid=)/i.test(h)) { h = h.replace(/<form\b(?![^>]*\bid=)/i, '<form id="register"'); fixed.push("Buttons now scroll to the form"); }
   return { html: h, fixed, left };
