@@ -509,7 +509,7 @@ STEP 0 — BRIEF (silently, before writing code; never ask the user questions): 
    • VALUE (id="details") — what they get / learn / why us: 3-6 cards OR a numbered list; the expert/brand proof sits inside this section.
    • REGISTER (id="register") — the form card (unless the form is already in the hero in layout C).
    • FAQ (id="faq", optional) — 3-5 "Quick answers" as <details> or 3 small cards.
-3. LAYOUT — pick ONE per page:
+3. LAYOUT — if the brief gives a DESIGN STYLE, follow THAT style instead of A/B/C and use only the signature elements it names (no marquee unless it says so). Otherwise pick ONE per page:
    A) SPLIT HERO + SPLIT REGISTER CARD (default for webinars, courses, coaching): hero = left text column (55-60%) + right visual (expert/product photo inside a rounded frame, slightly tilted or with a stacked shadow card behind, a round rotated "FREE / LIVE" sticker badge on its corner, and a name-tag card overlapping its bottom edge). Register = ONE big rounded card (radius 24-32px, soft shadow or tinted background) split in two: left = small trainer chip + a headline like "Build your first … — live, with {name}" + 1-2 lines; right = a white form card.
    B) CENTRED CARD: a big central rounded card (max-width 1080px) with text on one side and image on the other, everything else centred with a 680-760px text column — calm, premium niches (real estate, beauty, wellness, finance, hotels).
    C) BENTO: hero text + image on top, then a bento grid of 3 tiles (live countdown tile · date tile · "₹0 · 0 coding · 0 tech" stats tile) and the form card in the hero's right column — energetic offers, challenges, launches.
@@ -569,6 +569,14 @@ export function lpQuality(html) {
     let back = 0; d.querySelectorAll("img[src^='http']").forEach((im, i) => { if (!im.hasAttribute("onerror")) { im.setAttribute("onerror", `this.onerror=null;this.src='https://picsum.photos/seed/lb${i + 1}/1000/700'`); back++; } });
     if (faces || back) { h = "<!DOCTYPE html>\n" + d.documentElement.outerHTML; if (faces) fixed.push(`Put real photos in place of ${faces} letter circle${faces > 1 ? "s" : ""}`); }
   } catch { /* keep the page as it is */ } }
+  /* v274: "half the page is empty" — the AI hid blocks with opacity:0 and waited for a script that adds a class (scripts aren't allowed),
+     or the answer was cut off. Hidden blocks now fade in by themselves; a cut-off page is closed properly and reported. */
+  { const css = [...h.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n").replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+    const hid = new Set(); css.replace(/([^{}@]+)\{([^{}]*)\}/g, (m0, sel, body) => { if (!/opacity\s*:\s*0(?:\.0+)?\s*(;|!|$)/i.test(body) || /animation\s*:/i.test(body)) return m0;
+      sel.split(",").map((x) => x.trim()).filter((x) => x && !/:(hover|focus|active|checked|not|before|after|placeholder)|::|\.lb-run|^(html|body|\*)$|\[data-lb-anim\]/i.test(x) && x.length < 120).forEach((x) => hid.add(x)); return m0; });
+    if (hid.size) { const list = [...hid].slice(0, 60).join(",\n"); h = h.replace(/<\/head>/i, `<style data-lb-failsafe>@keyframes lbShowIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}\n${list}{animation:lbShowIn .8s cubic-bezier(.2,.7,.2,1) .15s both}\n@media (prefers-reduced-motion:reduce){${list}{animation:none;opacity:1}}</style></head>`); fixed.push(`${hid.size} hidden block${hid.size > 1 ? "s" : ""} now appear${hid.size > 1 ? "" : "s"} (they waited for a script)`); } }
+  if (!/<\/html>\s*$/i.test(h.trim()) || !/<\/body>/i.test(h)) { h = h.replace(/\s*$/, "") + (/<\/body>/i.test(h) ? "" : "\n</body>") + (/<\/html>/i.test(h) ? "" : "\n</html>"); left.push("The AI stopped before the end of the page — press Generate again (or ask it to finish the missing sections)"); }
+  { const nSec = (h.match(/<section\b/gi) || []).length; if (nSec < 2) left.push("Only " + nSec + " section came back — the page looks cut short. Generate again."); }
   if ((h.match(/<h1\b/gi) || []).length !== 1) left.push("The page should have exactly one main headline");
   if (!/id=["']register["']/i.test(h) && /<form\b(?![^>]*\bid=)/i.test(h)) { h = h.replace(/<form\b(?![^>]*\bid=)/i, '<form id="register"'); fixed.push("Buttons now scroll to the form"); }
   return { html: h, fixed, left };
@@ -717,7 +725,7 @@ export async function phpCall(srv, body) {
     await phpCall(srv, { action: "setup" });
     return phpCall(srv, { ...body, _healed: true });
   }
-  if (!j.ok) { const m = String(j.error || "Server error"), c = (m.match(/^([A-Z_]{4,}): /) || [])[1] || ""; const e = new Error(c ? m.slice(c.length + 2) : m); e.code = c; if (c === "ACCOUNT_PAUSED" || c === "WRONG_WORKSPACE" || c === "ACCOUNT_DELETED") window.dispatchEvent(new CustomEvent("lb-blocked", { detail: { code: c, msg: e.message } })); throw e; }
+  if (!j.ok) { const m = String(j.error || "Server error"), c = (m.match(/^([A-Z_]{4,}): /) || [])[1] || ""; const e = new Error(c ? m.slice(c.length + 2) : m); e.code = c; if (c === "ACCOUNT_PAUSED" || c === "WRONG_WORKSPACE" || c === "ACCOUNT_DELETED" || c === "PLAN_EXPIRED") window.dispatchEvent(new CustomEvent("lb-blocked", { detail: { code: c, msg: e.message } })); throw e; }
   return j;
 }
 
@@ -733,6 +741,7 @@ export async function formFetch(id) {
   const j = await r.json().catch(() => ({})); if (!j.ok) throw new Error(j.error || "not found"); return j;
 }
 let _me = null;
+export const planRequest = (msg = "") => phpCall(acctSrv(), { action: "plan_request", msg });
 export const myAccount = (fresh = false) => { if (fresh || !_me) _me = phpCall(acctSrv(), { action: "me" }).catch((e) => { _me = null; throw e; }); return _me; };
 /* free subdomains are remembered on this device too, so project cards show them instantly */
 const SUBK = "lb_subs_cache";

@@ -57,6 +57,22 @@ function LinkUp({ onUrl }) {
   const pick = async (f) => { if (!f) return; if (f.size > 15e6) { window.alert("The file must be under 15 MB."); return; } setBusy(true); try { const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(f); }); const r = await wb("file_put", { data }); onUrl(r.url); } catch (e) { window.alert(e.message); } setBusy(false); };
   return <label className="wba-up" title="Upload a PDF or picture from your device">{busy ? "…" : "⬆"}<input type="file" hidden accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>;
 }
+/* v274: AI follow-up autopilot — the AI follows up by itself on every chat that went quiet */
+const tplVars = (t) => { const b = (t.components || []).find((c) => String(c.type).toUpperCase() === "BODY"); const m = String((b && b.text) || "").match(/\{\{\d+\}\}/g); return m ? new Set(m).size : 0; };
+function AutoFu({ a, up, tpls }) {
+  const f = { on: false, gaps: "1,4,20", goal: "", tpl: "", lang: "en", nv: 1, ...(a.afu || {}) }, set = (o) => up({ afu: { ...f, ...o } });
+  const ok = (tpls || []).filter((t) => String(t.status).toUpperCase() === "APPROVED");
+  const G = [["1,4,20", "1 h · 4 h · 20 h"], ["2,8,20", "2 h · 8 h · 20 h"], ["0.5,3,12,22", "30 min · 3 h · 12 h · 22 h"], ["6,20", "6 h · 20 h"]];
+  return <div className={"wba-afu" + (f.on ? " on" : "")}>
+    <label className="wba-tg sm"><Switch on={f.on} onClick={() => set({ on: !f.on })} /><span><b>✨ Follow up by itself</b><small>When a customer goes quiet, the AI reads that chat and sends a short personal follow-up — no plan needed.</small></span></label>
+    {f.on && <div className="wba-afu-b">
+      <label><span>When <em>(after their last message)</em></span><select value={f.gaps} onChange={(e) => set({ gaps: e.target.value })}>{G.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{!G.some(([v]) => v === f.gaps) && <option value={f.gaps}>{f.gaps} h</option>}</select></label>
+      <label><span>Goal <em>(optional)</em></span><input value={f.goal} onChange={(e) => set({ goal: e.target.value })} placeholder="e.g. get them to book a 10-min call" maxLength={200} /></label>
+      <label><span>After 24 h <em>(WhatsApp allows only a template)</em></span><select value={f.tpl ? f.tpl + "|" + f.lang : ""} onChange={(e) => { const [n, l] = e.target.value.split("|"); const t = ok.find((x) => x.name === n && x.lang === l); set({ tpl: n || "", lang: l || "en", nv: t ? tplVars(t) : 1 }); }}><option value="">Nothing — stop after 24 h</option>{ok.map((t) => <option key={t.name + t.lang} value={t.name + "|" + t.lang}>{t.name} · {t.lang}</option>)}</select></label>
+      <p className="wba-afu-n">It stops when they reply (and starts again from their new message), when you take over, or when they send STOP. Max one follow-up every 30 min per chat.</p>
+    </div>}
+  </div>;
+}
 export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const D0 = { on: false, who: "all", steps: [] }, A0 = { on: false, to: "", new: false, lead: true, hot: true, hand: true, tpl: "", lang: "en" };
   const [drip, setDrip] = useState(() => ({ ...D0, ...(me.drip || {}) })), [al, setAl] = useState(() => ({ ...A0, ...(me.alert || {}) })), [atMsg, setAtMsg] = useState("");
@@ -145,6 +161,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           <div className="wba-tgs">{Tg("new_on", "Reply to every new chat", "New customers get replies until a person takes over.")}
           {Tg("collect", "Ask name, need & email", "Saved on the chat — add it to Leads CRM with one click.")}
           {Tg("score", "Mark Hot / Warm / Cold", "After every reply the AI rates the chat.")}</div>
+          <AutoFu a={a} up={up} tpls={tpls} />
           <div className="wba-links"><span className="wba-lh">Links it can send <em>(it picks the right one)</em></span>
             <div className="wba-lrow"><i>📅</i><b>Book a call</b><input value={a.demo} onChange={(e) => up({ demo: e.target.value })} placeholder="https://calendly.com/you" /></div>
             {links.map((x, i) => <div key={i} className="wba-lrow"><i>{x.i || "🔗"}</i><input className="lbl" value={x.l} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, l: e.target.value } : y)))} placeholder="Name" /><input value={x.u} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, u: e.target.value.trim() } : y)))} placeholder={LPH[x.l] || "https://…"} /><LinkUp onUrl={(u) => setLinks(links.map((y, j) => (j === i ? { ...y, u } : y)))} /><button className="wbt-x" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}

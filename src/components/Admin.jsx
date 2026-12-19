@@ -215,14 +215,16 @@ function Users({ me }) {
     setBusy("");
   };
   const set = async (u, o) => { setBusy(u.uid); try { await admin("user", { uid: u.uid, ...o }); await load(); const k = Object.keys(o)[0]; setOk(u.uid + k); setTimeout(() => setOk(""), 2500); } catch (e) { window.alert(e.message); } setBusy(""); };
-  const [seg, setSeg] = useState("all");   /* v135: all · your main accounts · accounts inside client workspaces */
+  const [seg, setSeg] = useState("all"), [showOff, setShowOff] = useState(false);   /* v135: all · your main accounts · accounts inside client workspaces */
   const list = useMemo(() => {
     if (!d) return [];
     const now = Date.now() / 1000, s = q.trim().toLowerCase();
     return d.users.filter((u) => (!s || (u.email + " " + u.name).toLowerCase().includes(s))
-      && (f === "all" || (f === "active" && u.last_seen > now - 7 * 86400) || (f === "paused" && u.disabled) || (f === "never" && (u.never || !u.sites)))
+      && (f === "all" || f === "upgrade" || f === "expired" || (f === "active" && u.last_seen > now - 7 * 86400) || (f === "paused" && u.disabled) || (f === "never" && (u.never || !u.sites)))
       && (!ws || (ws === "_main" ? !u.tenant : u.tenant === ws))
-      && (seg === "all" || (seg === "main" ? !u.tenant : !!u.tenant)))
+      && (seg === "all" || (seg === "main" ? !u.tenant : !!u.tenant))
+      && (f === "upgrade" ? !!(u.plan && u.plan.req) : f === "expired" ? !!(u.plan && u.plan.expired) : true)
+      && (me.role !== "admin" || showOff || !u.tenant || u.wsOwner || !(u.plan && u.plan.expired)))   /* v274: the main admin sees only the client users who are still active */
       /* main accounts first, then each client workspace together */
       .sort((a, b) => (a.tenant ? 1 : 0) - (b.tenant ? 1 : 0) || String(a.tenantName || a.tenant).localeCompare(String(b.tenantName || b.tenant)) || (b.wsOwner ? 1 : 0) - (a.wsOwner ? 1 : 0));
   }, [d, q, f, ws, seg]);
@@ -247,7 +249,8 @@ function Users({ me }) {
       </div>
       <div className="adm-bar">
         <input className="adm-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email or name…" />
-        <select value={f} onChange={(e) => setF(e.target.value)}><option value="all">All accounts</option><option value="active">Active in 7 days</option><option value="never">Nothing published</option><option value="paused">Paused</option></select>
+        <select value={f} onChange={(e) => setF(e.target.value)}><option value="all">All accounts</option><option value="active">Active in 7 days</option><option value="never">Nothing published</option><option value="paused">Paused</option><option value="upgrade">⬆ Asked to upgrade</option><option value="expired">⏳ Trial / plan over</option></select>
+        {me.role === "admin" && <label className="adm-off" title="Client workspace users whose trial or plan is over are hidden"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} /> Show inactive client users</label>}
         {me.role === "admin" && wsList.length > 0 && <select value={ws} onChange={(e) => setWs(e.target.value)}><option value="">Every workspace</option><option value="_main">🏠 Your own accounts</option>{wsList.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
         <div className="grow" /><button onClick={load}>↻ Refresh</button><button onClick={csv}>⬇ Export CSV</button><button className="adm-go" onClick={() => setNew(true)}>＋ Create account</button>
       </div>
@@ -256,6 +259,8 @@ function Users({ me }) {
       {acc && createPortal(<AccessModal u={acc} onClose={() => setAcc(null)} onDone={() => { setAcc(null); load(); }} />, document.querySelector(".dash") || document.body)}
       {pw && createPortal(<SetPassword u={pw} onClose={() => setPw(null)} />, document.querySelector(".dash") || document.body)}
       {del && createPortal(<DelAccount u={del} hasKey={d.serviceKey} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />, document.querySelector(".dash") || document.body)}
+      {me.role === "admin" && <TrialCfg />}
+      {d.users.some((u) => u.plan && u.plan.req) && <div className="adm-upq" onClick={() => setF("upgrade")}>⬆ {d.users.filter((u) => u.plan && u.plan.req).length} account(s) asked to upgrade — <b>show them</b></div>}
       <p className="mut sm adm-hint">Limits: type a number in a box and press Enter — it stays until you change it (empty = default, 0 = unlimited). Works for accounts that haven't opened the builder yet too. Websites = live websites · Own domains = connected domains · Subdomains = free name.{me.subBase || "domain"}.</p>
       {!d.serviceKey && me.role === "admin" && <p className="mut sm adm-hint">Shows accounts that opened the builder. To also list accounts that only signed up, add the Supabase secret key when running <code>lb-saas-setup.sh</code>.</p>}
       <div className="adm-table"><div className="adm-th"><b><Ti d={TI.box} s={22} />Accounts</b>
@@ -265,16 +270,17 @@ function Users({ me }) {
       </div>}
       <span>Total: {list.length} account{list.length === 1 ? "" : "s"}</span></div>
 <table>
-        <thead><tr><th>Account</th><th>Joined · active</th><th title="used / allowed — Live websites">Sites</th><th title="used / allowed — Own domains">Domains</th><th title="used / allowed — Free subdomains">Subdomains</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
+        <thead><tr><th>Account</th><th>Joined · active</th><th title="used / allowed — Live websites">Sites</th><th title="used / allowed — Own domains">Domains</th><th title="used / allowed — Free subdomains">Subdomains</th><th title="Free trial → upgrade">Plan</th><th>Status</th><th className="adm-act-h">Actions</th></tr></thead>
         <tbody>{list.map((u, i) => {
           const g = u.tenant || "_main", head = me.role === "admin" && (i === 0 || (list[i - 1].tenant || "_main") !== g), cnt = head ? list.filter((x) => (x.tenant || "_main") === g).length : 0;
-          return [head && <tr key={"g" + g} className={"adm-grp " + (u.tenant ? "cl" : "mn")}><td colSpan="7"><span className="adm-gi">{u.tenant ? "🏷" : "🏠"}</span>{u.tenant ? <><b>{u.tenantName || u.tenant}</b> <em>client workspace · their own brand &amp; domain</em></> : <><b>{mainName}</b> <em>your own accounts</em></>}<i>{cnt} account{cnt === 1 ? "" : "s"}</i></td></tr>,
+          return [head && <tr key={"g" + g} className={"adm-grp " + (u.tenant ? "cl" : "mn")}><td colSpan="8"><span className="adm-gi">{u.tenant ? "🏷" : "🏠"}</span>{u.tenant ? <><b>{u.tenantName || u.tenant}</b> <em>client workspace · their own brand &amp; domain</em></> : <><b>{mainName}</b> <em>your own accounts</em></>}<i>{cnt} account{cnt === 1 ? "" : "s"}</i></td></tr>,
           <tr key={u.uid} className={(u.disabled ? "off " : "") + (u.tenant ? "is-cl" : "is-mn")}>
             <td><div className="adm-who"><span className="av">{(u.name || u.email || "?")[0].toUpperCase()}</span><div><b>{u.name || u.email.split("@")[0]}</b><small>{u.email}</small>
               <div className="adm-tags">{u.admin && <em className="t-adm">Admin</em>}{u.wsOwner && <em className="t-own">Client owner</em>}{Array.isArray(u.access) && <em className="t-lim" title={u.access.join(", ")}>🔑 Limited access</em>}{u.tenant && !u.wsOwner && me.role === "admin" && <em className="t-cl">🏷 {u.tenantName || u.tenant}</em>}{u.never && !u.last_login && <em>Never opened</em>}{u.confirmed === false && <em>Email not confirmed</em>}</div></div></div></td>
             <td className="adm-dt" title={"Last login " + since(u.last_login) + (u.ip ? " · " + u.ip : "") + (u.dev ? " · " + u.dev : "")}><b>{day(u.created)}</b><small>active {since(u.last_seen)}</small></td>
             {[["sites", "site_limit", "∞", "Live websites"], ["domains", "dom_limit", "∞", "Own domains"], ["subs", "sub_limit", "5", "Free subdomains"]].map(([n, lk, ph, t]) => (
               <td key={lk}><b>{u[n]}</b> / {(me.role === "admin" ? true : !u.admin && !u.wsOwner && u.email !== me.email) ? <><input key={u.uid + lk + (u[lk] ?? "")} className={"adm-lim" + (ok === u.uid + lk ? " saved" : "")} type="number" min="0" {...(u.caps && u.caps[lk] > 0 ? { max: u.caps[lk] } : {})} defaultValue={u[lk] ?? ""} placeholder={u.admin ? "∞" : u.caps ? String(u.caps[lk] || "∞") : ph} disabled={busy === u.uid} title={u.caps ? t + ": starts at the workspace owner's limit (" + (u.caps[lk] || "unlimited") + ") and can't go above it. Press Enter to save." : t + " allowed for this account (empty = default, 0 = unlimited). Press Enter to save."} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value; if (String(v) !== String(u[lk] ?? "")) set(u, { [lk]: v === "" ? null : +v }); }} />{ok === u.uid + lk && <small className="adm-saved">✓ Saved</small>}</> : <span className="adm-limro" title={u.wsOwner || u.email === me.email ? "Set by the main admin" : ""}>{u[lk] == null || u[lk] === "" ? (u.admin ? "∞" : ph) : u[lk] === 0 ? "∞" : u[lk]}</span>}</td>))}
+            <td><PlanCell u={u} me={me} busy={busy === u.uid} onSet={(o) => set(u, o)} /></td>
             <td>{u.disabled ? <span className="adm-pill off">● Paused</span> : <span className="adm-pill">● Active</span>}</td>
             <td className="adm-acts">{!(u.admin || u.email === me.email) ? <div>
               <button className={"adm-ib " + (u.disabled ? "go" : "pz")} disabled={busy === u.uid} title={u.disabled ? "Switch this account back on" : "Pause this account"} onClick={() => { if (u.disabled || window.confirm(`Pause ${u.email}? They can't publish or change anything until you switch them back on. Their live websites keep working.`)) set(u, { disabled: !u.disabled }); }}><Ti d={u.disabled ? AI.play : AI.pause} s={15} /></button>
@@ -285,13 +291,41 @@ function Users({ me }) {
             </div> : <span className="mut sm">—</span>}</td>
           </tr>];
         })}
-          {emptyWs.map((w) => [<tr key={"eg" + w.id} className="adm-grp cl"><td colSpan="7"><span className="adm-gi">🏷</span><b>{w.name}</b> <em>client workspace · {w.app_domain}</em><i>0 accounts</i></td></tr>,
-            <tr key={"ew" + w.id} className="is-cl adm-empty"><td colSpan="7"><div className="adm-ew"><span className="av">∅</span><div><b>No accounts yet</b><small>{w.pending ? "Waiting for your approval (Give software to a client). " : w.active ? "" : "This workspace is paused. "}{w.owner_email ? <>The owner <b>{w.owner_email}</b> hasn't signed up yet — they sign up at </> : "People sign up at "}<a href={"https://" + w.app_domain} target="_blank" rel="noopener">{w.app_domain} ↗</a> (once its DNS is connected).</small></div></div></td></tr>])}
-          {!list.length && !emptyWs.length && <tr><td colSpan="7" className="mut adm-none">No accounts match.</td></tr>}
+          {emptyWs.map((w) => [<tr key={"eg" + w.id} className="adm-grp cl"><td colSpan="8"><span className="adm-gi">🏷</span><b>{w.name}</b> <em>client workspace · {w.app_domain}</em><i>0 accounts</i></td></tr>,
+            <tr key={"ew" + w.id} className="is-cl adm-empty"><td colSpan="8"><div className="adm-ew"><span className="av">∅</span><div><b>No accounts yet</b><small>{w.pending ? "Waiting for your approval (Give software to a client). " : w.active ? "" : "This workspace is paused. "}{w.owner_email ? <>The owner <b>{w.owner_email}</b> hasn't signed up yet — they sign up at </> : "People sign up at "}<a href={"https://" + w.app_domain} target="_blank" rel="noopener">{w.app_domain} ↗</a> (once its DNS is connected).</small></div></div></td></tr>])}
+          {!list.length && !emptyWs.length && <tr><td colSpan="8" className="mut adm-none">No accounts match.</td></tr>}
         </tbody></table></div>
 
     </>
   );
+}
+
+/* v274: plan cell — trial / active till / over, and one menu to upgrade or extend */
+const DAY = 86400;
+function PlanCell({ u, me, busy, onSet }) {
+  const p = u.plan || {};
+  if (p.none) return <span className="adm-plan none">No limit</span>;
+  if (u.admin || u.email === me.email || (me.role !== "admin" && u.wsOwner)) return <span className={"adm-plan " + (p.expired ? "x" : p.trial ? "t" : "a")}>{p.expired ? "Over" : (p.trial ? "Trial · " : "") + p.left + "d left"}</span>;
+  const base = Math.max(Date.now() / 1000, p.until || 0);
+  const pick = (v) => { if (!v) return; if (v === "end") return onSet({ plan_until: Math.floor(Date.now() / 1000) - 60, plan_name: p.name || "" }); if (v === "trial") return onSet({ plan_until: 0 });
+    if (v === "date") { const x = window.prompt("Active until (YYYY-MM-DD):", new Date((base + 30 * DAY) * 1000).toISOString().slice(0, 10)); if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return; return onSet({ plan_until: Math.floor(new Date(x + "T23:59:00").getTime() / 1000), plan_name: "Custom" }); }
+    const [n, nm] = v.split("|"); onSet({ plan_until: Math.floor(base + +n * DAY), plan_name: nm }); };
+  return <div className="adm-planw">
+    <span className={"adm-plan " + (p.expired ? "x" : p.trial ? "t" : "a")} title={p.until ? "Until " + new Date(p.until * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) + (p.cap ? " (max: the workspace owner's plan)" : "") : ""}>{p.expired ? (p.trial ? "Trial over" : "Plan over") : p.trial ? `Trial · ${p.left}d` : `${p.name || "Active"} · ${p.left}d`}</span>
+    {p.req > 0 && <em className="adm-plan-req" title={u.plan_msg || "Asked to upgrade"}>⬆ asked</em>}
+    <select disabled={busy} value="" onChange={(e) => pick(e.target.value)} title="Upgrade or extend">
+      <option value="">{p.expired ? "Upgrade…" : "Extend…"}</option>
+      <option value="7|Trial+">+ 7 days</option><option value="30|Monthly">+ 1 month</option><option value="90|3 months">+ 3 months</option><option value="182|6 months">+ 6 months</option><option value="365|Yearly">+ 1 year</option>
+      <option value="date">Pick an end date…</option>{!p.expired && <option value="end">End now</option>}{!p.trial && <option value="trial">Back to free trial</option>}
+    </select></div>;
+}
+function TrialCfg() {
+  const [c, setC] = useState(null), [msg, setMsg] = useState("");
+  useEffect(() => { admin("plans").then((r) => setC(r.cfg)).catch(() => {}); }, []);
+  if (!c) return null;
+  const save = async (o) => { const n = { ...c, ...o }; setC(n); try { const r = await admin("plans", { set: n }); setC(r.cfg); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 1500); } catch (e) { setMsg(e.message); } };
+  return <div className="adm-trial"><label><input type="checkbox" checked={c.on} onChange={(e) => save({ on: e.target.checked })} /> <b>Free trial, then upgrade</b></label>
+    <span>New accounts get</span><input type="number" min="1" max="90" value={c.trial} onChange={(e) => setC({ ...c, trial: e.target.value })} onBlur={() => save({})} /><span>days free. After that they see “Ask to upgrade” until you extend them (Plan column).</span>{msg && <em>{msg}</em>}</div>;
 }
 
 /* create a login for a client: email + password you give them, with limits (e.g. 1 website, 1 subdomain, 1 domain) */

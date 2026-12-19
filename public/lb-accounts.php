@@ -206,6 +206,25 @@ function lb_sub_base($ME, $DATA) {
 }
 /* limits per account: websites (published), custom domains — 0 = unlimited. Account setting → workspace default → server default */
 /* v261: the workspace OWNER of a white-label workspace (the "Client owner" account) — their limits are the ceiling for every user in it */
+/* v274: PLANS — every account starts with a free trial (7 days by default), then the admin upgrades it.
+   Super admins never expire. Accounts that existed before plans were switched on get their trial from that day.
+   A client workspace's user never has more time than the workspace owner (the owner is upgraded by the super admin). */
+function lb_plan_cfg($DATA) {
+  $f = $DATA . '/plans.json'; $c = lb_j($f, array());
+  if (!isset($c['start'])) { $c = array('on' => true, 'trial' => 7, 'start' => time()); @file_put_contents($f, json_encode($c)); }
+  return $c + array('on' => true, 'trial' => 7);
+}
+function lb_plan($u, $DATA, $tid = '') {
+  $c = lb_plan_cfg($DATA); $em = isset($u['email']) ? (string)$u['email'] : '';
+  if (empty($c['on']) || ($em !== '' && lb_is_admin_email($em))) return array('none' => true);
+  $now = time(); $created = isset($u['created']) && (int)$u['created'] > 0 ? (int)$u['created'] : $now;
+  if (!empty($u['plan_until'])) { $until = (int)$u['plan_until']; $trial = false; }
+  else { $until = max($created, (int)$c['start']) + max(1, (int)$c['trial']) * 86400; $trial = true; }
+  $cap = 0;
+  if ($tid !== '') { $o = lb_owner_rec($tid, $DATA); if ($o && strtolower($o['email']) !== strtolower($em)) { $op = lb_plan($o, $DATA, ''); if (empty($op['none'])) { $cap = $op['until']; if ($cap < $until) $until = $cap; } } }
+  return array('until' => $until, 'trial' => $trial, 'left' => max(0, (int)ceil(($until - $now) / 86400)), 'expired' => $until < $now, 'name' => isset($u['plan_name']) ? (string)$u['plan_name'] : '',
+    'req' => isset($u['plan_req']) ? (int)$u['plan_req'] : 0, 'cap' => $cap, 'days' => max(1, (int)$c['trial']));
+}
 function lb_owner_rec($tid, $DATA) {
   static $cache = array(); if ($tid === '' || $tid === null) return null; if (array_key_exists($tid, $cache)) return $cache[$tid];
   $t = lb_tenants($DATA); $oe = strtolower(isset($t[$tid]['owner_email']) ? (string)$t[$tid]['owner_email'] : ''); $rec = null;

@@ -9,7 +9,7 @@ import { Icon } from "./icons.jsx";
 import { RailView, RI } from "./Rail.jsx";
 import { BRAND, applyBrandMe } from "../brand.js";
 import { ROUTES, viewFromUrl, urlForView, appUrl } from "../route.js";
-import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl, browserAi, phpCall as phpCallAi, acctSrv as acctSrvAi } from "../lib.js";
+import { allFileTemplates, loadSiteTemplates, asTemplate, shrinkDataUrl, browserAi, phpCall as phpCallAi, acctSrv as acctSrvAi, planRequest } from "../lib.js";
 import { cloudOn, flush } from "../cloud.js";
 import { adoptPageForms } from "./formFromPage.js";
 import { openWhatsApp, shareList, shareUse, shareDone, formPublish, saveProjectsSafe, hasBigImg, offloadImages, imgPut, setProjLimit, projLimit, limitText, LIMIT, uid, slugify, pg, loadProjects, saveProjects, loadLeads, loadForms, saveForms, loadEvents, previewToken, previewUrl, loadInteg, saveInteg, syncServerLeads, serverOn, loadCal, saveCal, saveLeads, loadMyTpl, saveMyTpl, loadTemplateHtml, syncServerEvents, fuDue, myAccount, FILE_TEMPLATES } from "../lib.js";
@@ -25,6 +25,7 @@ const Integrations = lazy(() => import("./Integrations.jsx"));
 const Calendar = lazy(() => import("./Calendar.jsx"));
 const Settings = lazy(() => import("./Settings.jsx"));
 const Pixels = lazy(() => import("./Pixels.jsx"));
+const AdLauncher = lazy(() => import("./AdLauncher.jsx"));
 const LMS = lazy(() => import("./LMS.jsx"));
 const WhatsAppBiz = lazy(() => import("./WhatsApp.jsx"));   /* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent); WhatsApp Web stays inside it */
 const ImportPage = lazy(() => import("./ImportPage.jsx"));
@@ -65,7 +66,7 @@ const syncFormInHtml = (html, f, integ) => {
 
 /* greeting · search · notifications · account */
 /* search across projects, forms, calendars and pages */
-const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]];
+const PAGES = [["pages", "grid", "Dashboard"], ["projects", "globe", "Projects"], ["templates", "card", "Templates"], ["landings", "pages", "Landing Pages"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["lms", "pages", "Courses (Academy)"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"], ["leads", "users", "Leads"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"], ["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["ads", "chart", "Ad Launcher"], ["settings", "gear", "Settings"]];
 function Search({ projects, forms, cal, onOpenProject, onGo }) {
   const [q, setQ] = useState(""), [open, setOpen] = useState(false), [hi, setHi] = useState(0), ref = useRef(null), box = useRef(null);
   useEffect(() => {
@@ -189,7 +190,7 @@ export default function Dashboard({ user, onLogout }) {
   const [forms, setForms] = useState(() => loadForms(E)), [leads, setLeads] = useState(() => loadLeads(E)), [events, setEvents] = useState(() => loadEvents(E));
   const [view, setView] = useState(() => viewFromUrl()), [openId, setOpenId] = useState(null), [modal, setModal] = useState(null);
   /* v150: views this account may open (null = all). Dashboard / websites / landing pages belong to "projects" */
-  const VIEW_KEY = { studio: "projects", whatsapp: "whatsapp", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
+  const VIEW_KEY = { ads: "pixels", studio: "projects", whatsapp: "whatsapp", pages: "projects", websites: "projects", landings: "projects", projects: "projects", import: "projects" };
   const syncT = useRef(0);
   const [integ, setInteg] = useState(() => loadInteg(E));
   /* v231: an AI key connected in Integrations → AI is also saved (encrypted) on your server, so server-side AI — WhatsApp AI Chat Buddy, scoring, workspace accounts — uses it too */
@@ -675,6 +676,8 @@ export default function Dashboard({ user, onLogout }) {
     </Suspense>
   );
 
+  /* v274: free trial / plan over → an upgrade screen (live websites and forms keep working) */
+  if ((me && me.plan && me.plan.expired) || (blocked && blocked.code === "PLAN_EXPIRED")) return <PlanOver plan={(me && me.plan) || {}} onLogout={onLogout} />;
   if (blocked) return (
     <div className="acct-block"><div><span className="acct-ic">{blocked.code === "WRONG_WORKSPACE" ? "↪" : blocked.code === "ACCOUNT_DELETED" ? "🗑" : "⏸"}</span>
       <h2>{blocked.code === "WRONG_WORKSPACE" ? "This account belongs to another workspace" : blocked.code === "ACCOUNT_DELETED" ? "This account has been deleted" : "Your account is paused"}</h2>
@@ -688,6 +691,7 @@ export default function Dashboard({ user, onLogout }) {
       <Sidebar role={me ? me.role : ""} access={me && Array.isArray(me.access) ? me.access : null} mini={mini && wide} onMini={() => { const v = !mini; setMini(v); localStorage.setItem("lb_nav_mini", v ? "1" : "0"); }} open={navOpen} onClose={() => setNavOpen(false)} view={view} onView={navTo} count={listed.length} user={user} onLogout={onLogout} badges={{ leads: leads.filter((l) => l.status === "new").length, followups: leads.filter((l) => l.fu && l.fu.at).length,   /* every follow-up still to do (due now + upcoming) */ forms: forms.length, calendar: cal.length }} />
       {navOpen && <div className="nv-ov" onClick={() => setNavOpen(false)} />}
       <section><Suspense fallback={<div className="lazy-load"><span className="pub-spin" /></div>}>
+        {me && me.plan && me.plan.until && !me.plan.expired && (me.plan.trial || me.plan.left <= 5) && <PlanBar plan={me.plan} />}
         <div className="mbar"><button className="mbar-btn" onClick={() => setNavOpen(true)} aria-label="Open menu"><span /><span /><span /></button>
           <div className="mbar-brand">{BRAND.logo ? <img className="mbar-img" src={BRAND.logo} alt="" /> : <span className="mbar-logo">⬡</span>}{BRAND.product}</div>
           {["pages", "websites", "landings", "projects"].includes(view) && <button className="mbar-new" onClick={() => startNew(view === "websites" ? "website" : "landing")} aria-label="Create new">＋</button>}</div>
@@ -713,6 +717,7 @@ export default function Dashboard({ user, onLogout }) {
         {view === "lms" && <LMS user={user} />}
         {view === "whatsapp" && <WhatsAppBiz leads={leads} onNav={navTo} addLead={(l) => { const list = [l, ...leads]; setLeads(list); saveLeads(E, list); }} />}
         {view === "pixels" && <Pixels integ={integ} onChange={onInteg} projects={listed} />}
+        {view === "ads" && canView("ads") && <AdLauncher projects={listed} integ={integ} />}
         {view === "settings" && <Settings me={me} onBrand={(b) => { applyBrandMe(b, E); setMe((x) => ({ ...(x || {}), brand_me: b })); }} admin={!!(me && me.role === "admin")} owner={!!(me && me.role === "owner")} user={user} count={listed.length} onDeleteAll={() => { projects.forEach((p) => window.lbDeleted && window.lbDeleted(p.id)); setProjects([]); }} />}
       </Suspense></section>
       {modal && modal.type === "new" && <NewModal mine={myTpl} kind={modal.kind || "landing"} onClose={() => setModal(null)} onCreate={create} onImport={() => { setModal(null); setView("import"); }} ai={integ.ai} onSetupAI={() => { setModal(null); setView("integrations"); }} onStudio={(o) => { setModal(null); studioTab(o); }} />}
@@ -750,4 +755,22 @@ function ProjectPeek({ p, onClose, onEdit, onSave, onDiscard, onTab, onPublish, 
       <iframe title={p.name} srcDoc={page.html} sandbox="allow-scripts allow-forms" />
     </RailView>
   );
+}
+
+/* v274: trial / plan ending soon — a slim bar with "Upgrade" (sends a request to the admin) */
+function PlanBar({ plan }) {
+  const [sent, setSent] = useState(!!plan.req);
+  const ask = async () => { try { await planRequest(); setSent(true); } catch (e) { window.alert(e.message); } };
+  return <div className={"plan-bar" + (plan.left <= 2 ? " hot" : "")}><span>{plan.trial ? "🎁 Free trial" : "⭐ Your plan"} · <b>{plan.left} day{plan.left === 1 ? "" : "s"} left</b> <em>(till {new Date(plan.until * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})</em></span>{sent ? <i>✓ Upgrade asked — your admin will contact you</i> : <button onClick={ask}>Upgrade →</button>}</div>;
+}
+function PlanOver({ plan, onLogout }) {
+  const [msg, setMsg] = useState(""), [sent, setSent] = useState(!!plan.req), [err, setErr] = useState("");
+  const ask = async () => { setErr(""); try { await planRequest(msg); setSent(true); } catch (e) { setErr(e.message); } };
+  return <div className="acct-block plan-over"><div><span className="acct-ic">⏳</span>
+    <h2>{plan.trial ? `Your ${plan.days || 7}-day free trial has ended` : "Your plan has ended"}</h2>
+    <p>Your live websites, forms and WhatsApp keep working. To edit, publish and use the builder again, ask your admin to upgrade your account.</p>
+    {sent ? <p className="plan-ok">✓ Upgrade request sent — your admin will contact you.</p> : <><textarea rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Message to your admin (optional) — e.g. which plan you want" maxLength={300} /><button className="pri" onClick={ask}>Ask to upgrade</button></>}
+    {err && <p className="plan-err">{err}</p>}
+    {BRAND.email && <p>Help: <a href={"mailto:" + BRAND.email}>{BRAND.email}</a></p>}
+    <button className="ghost" onClick={onLogout}>Log out</button></div></div>;
 }

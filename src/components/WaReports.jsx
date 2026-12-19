@@ -21,7 +21,6 @@ export default function WaReports({ go, me }) {
   useEffect(() => { load(true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (list) pick(list, day, span); }, [day, span]);   // eslint-disable-line react-hooks/exhaustive-deps
   const make = async () => { setBusy("make"); setMsg(""); try { const r = await wb("report_make", { hours: HRS[span] || 24, day }); setView({ id: r.id, r: r.report }); wb("reports").then((x) => setList(x.list || [])).catch(() => {}); } catch (e) { setMsg(e.message); } setBusy(""); };
-  const saveCfg = async (o) => { const n = { ...cfg, ...o }; setCfg(n); try { const r = await wb("report_cfg", { rep: n }); setCfg((c) => ({ ...c, ...r.cfg })); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 1800); } catch (e) { setMsg(e.message); } };
   const pdf = async () => { setBusy("pdf"); try { await downloadReportPdf(view.r, "WhatsApp report " + (view.r.label || view.id)); } catch (e) { setMsg("Could not make the PDF: " + e.message); } setBusy(""); };
   const sendLink = async (x) => { setSent((s) => ({ ...s, [x.p]: "…" })); try { await wb("send", { p: x.p, text: `Hi ${(x.n || "").split(" ")[0] || "there"} 👋 Here is the link to book a time that suits you: ${demo}` }); setSent((s) => ({ ...s, [x.p]: "✓ Sent" })); } catch (e) { setSent((s) => ({ ...s, [x.p]: "" })); setMsg(e.message); } };
   const isToday = day === today, has = (list || []).filter((x) => x.day === day).length;
@@ -34,14 +33,7 @@ export default function WaReports({ go, me }) {
         {view && <button className="wrp-pdf" disabled={busy === "pdf"} onClick={pdf}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg>{busy === "pdf" ? "Making PDF…" : "Download PDF"}</button>}
         <span className="wrp-sp" />
         <div className="wrp-autow"><button className={"wrp-daily" + (cfg && cfg.on ? " on" : "")} onClick={() => setOpen(!open)}><span className="ic">⏰</span><span><b>Daily report</b><small>{cfg && cfg.on ? "On · every day " + hm12(cfg.at || "20:00") : "Off — tap to set up"}</small></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg></button>
-          {open && cfg && <div className="wrp-pop" onMouseLeave={() => setOpen(false)}>
-            <b className="wrp-pt">⏰ Daily report</b>
-            <label className="wrp-tg"><input type="checkbox" checked={!!cfg.on} onChange={(e) => saveCfg({ on: e.target.checked })} /><span>Make it every day</span></label>
-            <div className="wrp-times"><small>At</small>{["09:00", "13:00", "18:00", "20:00", "22:00"].map((t) => <button key={t} className={(cfg.at || "20:00") === t ? "on" : ""} onClick={() => saveCfg({ at: t })}>{hm12(t)}</button>)}<input type="time" value={cfg.at || "20:00"} onChange={(e) => saveCfg({ at: e.target.value || "20:00" })} title="Or pick any time" /></div>
-            <label className="wrp-f"><span>Email the PDF to</span><input value={cfg.email || ""} onChange={(e) => setCfg({ ...cfg, email: e.target.value })} onBlur={() => saveCfg({})} placeholder="you@email.com" /></label>
-            <label className="wrp-tg"><input type="checkbox" checked={!!cfg.wa} onChange={(e) => saveCfg({ wa: e.target.checked })} /><span>Short summary on my WhatsApp</span></label>
-            <small>Email goes from the email connected in Integrations; WhatsApp to your alert number (AI Chat Buddy).{cfg.err ? " Last email error: " + cfg.err : ""}</small>
-          </div>}</div>
+          {open && cfg && <DailyPop cfg={cfg} onSaved={(c) => { setCfg(c); setOpen(false); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 1800); }} onClose={() => setOpen(false)} />}</div>
       </div>
       {msg && <div className={"wrp-msg" + (/✓/.test(msg) ? " ok" : "")}>{msg}</div>}
       {!view && list && <div className="wrp-none"><b>No report for {isToday ? "today" : new Date(day + "T12:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}{span === "7d" ? " (7 days)" : ""} yet</b><span>Press <b>Make report</b> — the AI reads the chats of that time and writes it.{has ? " (There is a report for this day with the other time span.)" : ""}</span></div>}
@@ -63,4 +55,24 @@ export default function WaReports({ go, me }) {
       </div>}
     </div>
   );
+}
+
+/* v274: daily report + appointment reminders → up to 3 WhatsApp numbers (email optional), saved with one button */
+function DailyPop({ cfg, onSaved, onClose }) {
+  const [v, setV] = useState({ on: false, at: "20:00", email: "", wa: true, nums: "", rem: 60, ...cfg }), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const nums = String(v.nums || "").split(",").map((x) => x.trim()).filter(Boolean); while (nums.length < 3) nums.push("");
+  const setNum = (i, x) => { const n = [...nums]; n[i] = x; setV({ ...v, nums: n.filter((y) => y.trim()).join(", ") }); };
+  const save = async () => { setBusy(true); setErr(""); try { const r = await wb("report_cfg", { rep: v }); onSaved({ ...cfg, ...r.cfg }); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <div className="wrp-pop wide">
+    <div className="wrp-pt-row"><b className="wrp-pt">⏰ Daily report & reminders</b><button className="wrp-px" onClick={onClose}>✕</button></div>
+    <label className="wrp-tg"><input type="checkbox" checked={!!v.on} onChange={(e) => setV({ ...v, on: e.target.checked })} /><span>Make the report every day</span></label>
+    <div className="wrp-times"><small>At</small>{["09:00", "13:00", "18:00", "20:00", "22:00"].map((t) => <button key={t} className={v.at === t ? "on" : ""} onClick={() => setV({ ...v, at: t })}>{hm12(t)}</button>)}<input type="time" value={v.at} onChange={(e) => setV({ ...v, at: e.target.value || "20:00" })} /></div>
+    <div className="wrp-f"><span>📲 Send to these WhatsApp numbers (up to 3)</span><div className="wrp-nums">{nums.slice(0, 3).map((x, i) => <input key={i} value={x} onChange={(e) => setNum(i, e.target.value)} placeholder={i === 0 ? "e.g. 98765 43210" : "optional"} />)}</div></div>
+    <label className="wrp-tg"><input type="checkbox" checked={!!v.wa} onChange={(e) => setV({ ...v, wa: e.target.checked })} /><span>Send the report summary to them</span></label>
+    <label className="wrp-f row"><span>📅 Remind them before each appointment</span><select value={v.rem} onChange={(e) => setV({ ...v, rem: +e.target.value })}><option value={0}>Off</option><option value={15}>15 min before</option><option value={30}>30 min before</option><option value={60}>1 hour before</option><option value={120}>2 hours before</option><option value={1440}>1 day before</option></select></label>
+    <label className="wrp-f"><span>✉️ Also email the PDF to <em>(optional)</em></span><input value={v.email || ""} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="you@email.com" /></label>
+    <small>WhatsApp messages reach a number freely if it sent “Hi” to your business number in the last 24 h — otherwise your alert template is used (AI Chat Buddy → Alerts).{cfg.werr ? " Last problem: " + cfg.werr : ""}</small>
+    {err && <div className="wrp-msg">{err}</div>}
+    <div className="wrp-pf"><button className="wrp-b" onClick={onClose}>Cancel</button><button className="wrp-go" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+  </div>;
 }

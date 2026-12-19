@@ -183,15 +183,15 @@ const GROUPS = [
   ["studio", "sparkle", "AI Studio", [["st-landing", "pages", "Landing Page"], ["st-website", "globe", "Website"], ["st-canvas", "phone", "Landing Page Canvas"]]],
   ["collect", "form", "Create & Collect", [["leads", "users", "Leads CRM"], ["finder", "search", "Lead Finder"], ["followups", "clock", "Follow-ups"], ["whatsapp", "whatsapp", "WhatsApp"], ["forms", "form", "Forms"], ["calendar", "calendar", "Calendar"]]],
   ["academy", "star", "Academy", [["lms", "pages", "Courses"]]],
-  ["grow", "share", "Connect & Grow", [["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
+  ["grow", "share", "Connect & Grow", [["ads", "chart", "Ad Launcher"], ["domains", "share", "Domains"], ["integrations", "apps", "Integrations"]]],
   ["reports", "gear", "Reports & Settings", [["analytics", "chart", "Analytics"], ["pixels", "eye", "Tracking Pixels"], ["settings", "gear", "Settings"]]],
 ];
 export function Sidebar({ view, onView, count, user, onLogout, badges = {}, open = false, onClose = () => {}, mini = false, onMini = () => {}, role = "", access = null }) {
   /* the collapsed menu stays short: the main pages only */
-  const HIDE_MINI = ["followups", "analytics", "pixels", "lms", "st-landing", "st-website", "st-canvas"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
+  const HIDE_MINI = ["followups", "analytics", "pixels", "ads", "lms", "st-landing", "st-website", "st-canvas"]; /* v178: collapsed menu = the same short list as before (AI Studio stays in the full menu) */
   /* admin (you) and white-label owners get an "Admin panel" link — it opens the panel at the bottom of Domains */
   /* v150: an account limited by its admin only sees the parts it was given */
-  const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k))]).filter(([, , , items]) => items.length);
+  const groups = !Array.isArray(access) ? GROUPS : GROUPS.map(([g, ic, l, items]) => [g, ic, l, items.filter(([k]) => access.includes(/^st-/.test(k) ? "projects" : k === "ads" ? "pixels" : k))]).filter(([, , , items]) => items.length);
   const [shut, setShut] = useState(() => { try { return JSON.parse(localStorage.getItem("lb_nav_shut") || "[]"); } catch { return []; } }), [fly, setFly] = useState("");
   const toggle = (g) => { const n = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]; setShut(n); localStorage.setItem("lb_nav_shut", JSON.stringify(n)); };
   const go = (k) => { onView(k); onClose(); };

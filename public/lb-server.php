@@ -746,6 +746,16 @@ if (!$ME) {
 }
 if ($ME['disabled']) fail('ACCOUNT_PAUSED: Your account is paused. Please contact support.');
 if ($ME['tenant'] !== '' && $ME['role'] !== 'admin') { $t0 = lb_tenants($DATA); if (isset($t0[$ME['tenant']]) && isset($t0[$ME['tenant']]['active']) && !$t0[$ME['tenant']]['active']) fail('ACCOUNT_PAUSED: This workspace is paused. Please contact support.'); }
+/* v274: free trial over → only "me" and "ask for an upgrade" still work (live websites and forms keep working) */
+$UREC0 = $ME['uid'] !== 'owner' ? (function () use ($DATA, $ME) { $a = jread($DATA . '/users.json', array()); return isset($a[$ME['uid']]) ? $a[$ME['uid']] : array('email' => $ME['email']); })() : array('email' => $ME['email']);
+$PLAN = $ME['role'] === 'admin' ? array('none' => true) : lb_plan($UREC0 + array('email' => $ME['email']), $DATA, $ME['tenant']);
+if (!empty($PLAN['expired']) && !in_array($act, array('me', 'plan_request', 'theme_my', 'theme_my_save'), true) && true)
+  fail('PLAN_EXPIRED: Your ' . (!empty($PLAN['trial']) ? 'free trial' : 'plan') . ' has ended. Ask your admin to upgrade your account.');
+if ($act === 'plan_request') {
+  $f = $DATA . '/users.json'; $LK = lb_lock($f); $all = jread($f, array());
+  if (isset($all[$ME['uid']])) { $all[$ME['uid']]['plan_req'] = time(); $all[$ME['uid']]['plan_msg'] = mb_substr(trim((string)(isset($d['msg']) ? $d['msg'] : '')), 0, 300); lb_w($f, $all); }
+  lb_unlock($LK); out(array('ok' => true));
+}
 /* private files (AI key, voice notes) per account; the owner keeps the files made with the old key */
 $KID = $LEGACY ? substr(hash('sha256', $key), 0, 16) : substr(hash('sha256', 'uid:' . $ME['uid']), 0, 16);
 $IS_ADMIN = $ME['role'] === 'admin';
@@ -766,6 +776,8 @@ if (isset($ME['access']) && is_array($ME['access'])) {
 }
 
 /* v210: WhatsApp Business (Inbox, Templates, Campaigns, AI agent) — only for the Crecapo team, checked inside */
+/* v274: Meta Ad Launcher */
+if (strpos((string)$act, 'ads_') === 0) { if (!file_exists(__DIR__ . '/lb-ads.php')) fail('lb-ads.php is missing next to lb-server.php — push all files and run lb-deploy.'); require __DIR__ . '/lb-ads.php'; }
 if (strpos((string)$act, 'wb_') === 0) { if (!file_exists(__DIR__ . '/lb-wa.php')) fail('lb-wa.php is missing next to lb-server.php — push all files to GitHub and run lb-deploy again.'); define('LB_WA', 1); require __DIR__ . '/lb-wa.php'; wb_private($act, $d, $ME, $IS_ADMIN); }
 /* v114: WhatsApp key — only for a logged-in account (these ran before the login check, so the key was saved under no account) */
 if ($IS_ADMIN && !file_exists(wa_file($DATA, $ME['uid'])) && file_exists(wa_file($DATA, ''))) { $w0 = jread(wa_file($DATA, ''), array()); if (!empty($w0['enc'])) { jwrite(wa_file($DATA, $ME['uid']), $w0); jwrite(wa_file($DATA, 'admin'), $w0); @chmod(wa_file($DATA, $ME['uid']), 0600); } @unlink(wa_file($DATA, '')); }
@@ -1362,7 +1374,7 @@ if ($act === 'me') {
   out(array('ok' => true, 'uid' => $ME['uid'], 'email' => $ME['email'], 'name' => $ME['name'], 'role' => $ME['role'], 'accounts' => (bool)lb_saas(), 'legacy' => !$TU,
     'brand_me' => !empty($bm['name']) || !empty($bm['logo']) ? array('name' => isset($bm['name']) ? $bm['name'] : '', 'logo' => isset($bm['logo']) ? $bm['logo'] : '') : null,
     'tenant' => $ME['tenant'] !== '' && isset($ts[$ME['tenant']]) ? lb_tenant_public($ME['tenant'], $ts[$ME['tenant']]) : null,
-    'subBase' => lb_sub_base($ME, $DATA), 'subLimit' => lb_sub_limit($ME, $DATA), 'subsUsed' => count(lb_my_subs($ME, $DATA)), 'siteLimit' => lb_limit($ME, $DATA, 'site_limit'), 'sitesUsed' => lb_count_owned($ME, $DATA, 'site'), 'domLimit' => lb_limit($ME, $DATA, 'dom_limit'), 'domsUsed' => lb_count_owned($ME, $DATA, 'custom'), 'canCreate' => !empty(lb_saas()['service_key']), 'ip' => vps_info()['ip'], 'access' => isset($ME['access']) ? $ME['access'] : null));
+    'subBase' => lb_sub_base($ME, $DATA), 'subLimit' => lb_sub_limit($ME, $DATA), 'subsUsed' => count(lb_my_subs($ME, $DATA)), 'siteLimit' => lb_limit($ME, $DATA, 'site_limit'), 'sitesUsed' => lb_count_owned($ME, $DATA, 'site'), 'domLimit' => lb_limit($ME, $DATA, 'dom_limit'), 'domsUsed' => lb_count_owned($ME, $DATA, 'custom'), 'canCreate' => !empty(lb_saas()['service_key']), 'ip' => vps_info()['ip'], 'access' => isset($ME['access']) ? $ME['access'] : null, 'plan' => $PLAN));
 }
 
 /* ---------- free subdomains: name.crecapo.tech (or name.<white-label domain>) — 5 per account ---------- */
@@ -2103,6 +2115,11 @@ function lb_counts($DATA) {
   return $c;
 }
 /* every connected domain + free subdomain, with its account — the admin can disconnect any of them */
+if ($act === 'adm_plans') {   /* v274: free trial on/off + length (super admin only) */
+  $c = lb_plan_cfg($DATA);
+  if (isset($d['set'])) { if ($OWN_T !== null) fail('Only the main admin can change this.'); $c['on'] = !empty($d['set']['on']); $c['trial'] = max(1, min(90, (int)(isset($d['set']['trial']) ? $d['set']['trial'] : 7))); jwrite($DATA . '/plans.json', $c); }
+  out(array('ok' => true, 'cfg' => array('on' => !empty($c['on']), 'trial' => (int)$c['trial'], 'start' => (int)$c['start'])));
+}
 if ($act === 'adm_domains') {
   $map = jread($DATA . '/domains.json', array()); $dw = lb_downers($DATA); $users = jread($DATA . '/users.json', array()); $res = array();
   foreach ($map as $h => $t) {
@@ -2163,6 +2180,7 @@ if ($act === 'adm_users') {
     $li = count($list) - 1;
     if ($t !== '' && !$list[$li]['wsOwner'] && lb_owner_rec($t, $DATA)) { $sc = lb_owner_cap($t, $DATA, 'sub_limit'); $list[$li]['caps'] = array('site_limit' => lb_owner_cap($t, $DATA, 'site_limit'), 'dom_limit' => lb_owner_cap($t, $DATA, 'dom_limit'), 'sub_limit' => $sc >= 1000 ? 0 : $sc); }
   }
+  foreach ($list as $li2 => $lu) { $rr = isset($users[$lu['uid']]) ? $users[$lu['uid']] : array(); $list[$li2]['plan'] = lb_plan($rr + array('email' => $lu['email'], 'created' => $lu['created']), $DATA, $lu['tenant']); $list[$li2]['plan_msg'] = isset($rr['plan_msg']) ? $rr['plan_msg'] : ''; }
   usort($list, function ($a, $b) { return max($b['last_seen'], $b['last_login']) - max($a['last_seen'], $a['last_login']); });
   $tot = array('users' => count($list), 'active7' => $act7, 'sites' => array_sum(array_column($list, 'sites')), 'subs' => array_sum(array_column($list, 'subs')), 'domains' => array_sum(array_column($list, 'domains')), 'tenants' => $OWN_T === null ? count($tn) : 1);
   /* v143: every client workspace — also the ones with no accounts yet, so they show in the list too */
@@ -2193,6 +2211,14 @@ if ($act === 'adm_user') {
   $utid = isset($users[$id]['tenant']) ? (string)$users[$id]['tenant'] : ''; $uo = lb_owner_rec($utid, $DATA);
   if ($isLim && $utid !== '' && $uo && strtolower(isset($users[$id]['email']) ? $users[$id]['email'] : '') !== $uo['email']) {
     foreach (array('sub_limit' => 'free subdomains', 'site_limit' => 'websites', 'dom_limit' => 'own domains') as $lk => $lt) if (array_key_exists($lk, $d) && $d[$lk] !== null && $d[$lk] !== '') { $cap = lb_owner_cap($utid, $DATA, $lk); if ($lk === 'sub_limit' && $cap >= 1000) $cap = 0; if ($cap > 0 && ((int)$d[$lk] === 0 || (int)$d[$lk] > $cap)) { lb_unlock($LK); fail('At most ' . $cap . ' ' . $lt . ' — that is the workspace owner\'s limit. Raise the owner\'s limit first.'); } }
+  }
+  /* v274: upgrade / extend / end a plan. A workspace owner can't give more time than they have themselves */
+  if (array_key_exists('plan_until', $d)) {
+    $pu = (int)$d['plan_until'];
+    if ($OWN_T !== null) { if ($id === $ME['uid']) { lb_unlock($LK); fail('Your own plan is set by the main admin.'); } $mp = lb_plan(jread($DATA . '/users.json', array())[$ME['uid']] ?? array('email' => $ME['email']), $DATA, ''); if (empty($mp['none']) && $pu > $mp['until']) { lb_unlock($LK); fail('You can give time up to your own plan end: ' . date('j M Y', $mp['until']) . '.'); } }
+    if ($pu <= 0) unset($users[$id]['plan_until']); else $users[$id]['plan_until'] = $pu;
+    if (isset($d['plan_name'])) $users[$id]['plan_name'] = mb_substr(trim((string)$d['plan_name']), 0, 40);
+    unset($users[$id]['plan_req'], $users[$id]['plan_msg']);
   }
   if (isset($d['disabled'])) $users[$id]['disabled'] = (bool)$d['disabled'];
   if (array_key_exists('access', $d)) { if ($d['access'] === null) unset($users[$id]['access']); elseif (is_array($d['access'])) { $users[$id]['access'] = array_values(array_intersect(lb_access_keys(), array_map('strval', $d['access']))); $users[$id]['access'][] = '_wa2'; } }
