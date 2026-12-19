@@ -131,7 +131,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 <Avatar c={c} />
                 <span className="wbi-it-m"><span className="wbi-it-r1"><b>{c.n || fmtPhone(c.p)}</b>{c.opt === "out" ? <i className="wbi-temp out sm">⛔ Out</i> : c.cnt > 0 && tempOf(c) ? <i className={"wbi-temp sm " + tempOf(c)} title={(scoreOf(c).why || "") + " — score " + scoreOf(c).n + "/10"}>{TEMP[tempOf(c)]} {scoreOf(c).n}</i> : null}<small className={c.un ? "new" : ""}>{listTime(c.t)}</small></span>
                   {c.n && <small className="wbi-ph">{fmtPhone(c.p)}</small>}
-                  <span className="wbi-it-r2"><em>{c.dir === "out" && "✓ "}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
+                  <span className="wbi-it-r2">{c.aiT && Date.now() - c.aiT < 60000 ? <em className="wbi-typ">typing…</em> : null}<em style={c.aiT && Date.now() - c.aiT < 60000 ? { display: "none" } : undefined}>{c.dir === "out" && <b className={"wbi-lt " + (c.lst || "sent")} title={c.lst || "sent"}>{c.lst === "failed" ? "!" : c.lst === "delivered" || c.lst === "read" ? "✓✓" : "✓"}</b>}{c.last || "—"}</em>{c.un ? <i className="wbi-badge">{c.un}</i> : c.hand ? <i className="wbi-hand" title="Needs a person">🙋</i> : c.star ? <i className="wbi-star">★</i> : null}</span>
 </span>
               </button>
             ))}
@@ -184,6 +184,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
                 </div>))}
               {cur.aiT && Date.now() - cur.aiT < 90000 && <div className="wbi-b out wbi-typing" aria-label="AI is typing"><span className="wbi-tag ai">🤖 AI</span><span className="wbi-dots"><i /><i /><i /></span></div>}
               {!msgs.length && <div className="wbi-none">{cur.cnt ? "Loading messages…" : "No messages yet. Start with an approved template — WhatsApp needs one for the first message."}</div>}
+              {cur.aiT && Date.now() - cur.aiT < 60000 && <div className="wbi-b out wbi-typing" title="Your AI is writing a reply"><span><i /><i /><i /></span><small>AI is typing…</small></div>}
             </div>
             <div className="wbi-quick">
               <button className="wbi-pill t" onClick={() => setTplOpen(true)}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></i>Use template</button>

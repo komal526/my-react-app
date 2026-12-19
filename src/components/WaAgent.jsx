@@ -90,7 +90,10 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   /* the switch and the key save at once — no separate Save needed */
   const quickOn = async () => { const v = !a.on; setA((x) => ({ ...x, on: v })); try { const r = await wb("ai_save", { ai: { on: v } }); setA((x) => ({ ...x, on: r.ai.on })); await reloadMe(); setMsg(v ? "AI Chat Buddy is ON ✓" : "AI Chat Buddy is OFF"); setTimeout(() => setMsg(""), 2500); } catch (e) { setA((x) => ({ ...x, on: !v })); setMsg(e.message); } };
   const quickKey = async () => { const k = qk.trim(); setBusy(true); try { const r = await wb("ai_save", { ai: { provider: keyProv(k), model: "" }, aikey: k }); setA((x) => ({ ...x, provider: r.ai.provider, model: "", last4: r.ai.last4 })); setQk(""); setEditKey(false); await reloadMe(); if (r.warn) { setErrT(r.warn); } else setMsg(a.on ? "Key saved ✓ — the AI replies with it now" : "Key saved ✓ — now switch the AI on"); } catch (e) { setMsg(e.message); } setBusy(false); };
-  const Tg = (k, title, sub) => <label className="wba-tg" key={k}><Switch on={!!a[k]} onClick={() => up({ [k]: !a[k] })} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span></label>;
+  const Tg = (k, title, sub) => <label className="wba-tg sm" key={k} title={sub || ""}><Switch on={!!a[k]} onClick={() => up({ [k]: !a[k] })} /><span><b>{title}</b></span></label>;
+  /* v269: links the AI can send (booking, form, payment, brochure…) */
+  const links = (() => { try { const l = JSON.parse(a.links || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } })();
+  const setLinks = (l) => up({ links: JSON.stringify(l.slice(0, 8)) });
   /* v249: the AI's last problem is shown once as a pop-up, not as red text */
   const [errT, setErrT] = useState("");
   useEffect(() => { if (me.ai_err && Date.now() / 1000 - me.ai_err.t < 86400 && !errSeen(me.ai_err.t)) setErrT("AI couldn't reply: " + me.ai_err.m); }, [me.ai_err]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,20 +126,19 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
       </div>
 
       <div className="wba-col">
-        <div className="wbz-card"><h4><i className="wba-n">1</i>Who is your agent?</h4>
+        <div className="wbz-card"><h4><i className="wba-n">1</i>Your business</h4>
           <div className="wbz-cols2"><label className="wbz-f"><span>Agent name</span><input value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="Sunny" /></label><label className="wbz-f"><span>Business name</span><input value={a.biz} onChange={(e) => up({ biz: e.target.value })} placeholder="SDC Business" /></label></div>
-          <label className="wbz-f"><span>About your business <em>(the AI only uses these facts)</em></span><textarea rows={5} value={a.about} onChange={(e) => up({ about: e.target.value })} placeholder={"What you sell + prices: Landing page builder ₹999/month…\nTimings: Mon–Sat 10 AM – 7 PM\nAddress / city: Shimla, Himachal Pradesh"} /></label>
+          <label className="wbz-f"><span>What should it know? <em>(products, prices, timings, address)</em></span><textarea rows={5} value={a.about} onChange={(e) => up({ about: e.target.value })} placeholder={"What you sell + prices: Landing page builder ₹999/month…\nTimings: Mon–Sat 10 AM – 7 PM\nAddress / city: Shimla, Himachal Pradesh"} /></label>
         </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">2</i>Common questions</h4><button className="wba-link" onClick={() => setFaqs([...faqs, { q: "", a: "" }])}>＋ Add question</button></div>
-          <p className="wbz-sub">The AI answers these exactly. Add the questions customers ask most.</p>
+        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">2</i>Questions & answers</h4><button className="wba-link" onClick={() => setFaqs([...faqs, { q: "", a: "" }])}>＋ Add question</button></div>
           <div className="wba-faqs">{faqs.map((f, i) => <div key={i} className="wba-faq">
             <input value={f.q} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, q: e.target.value }; setFaqs(l); }} placeholder="Question, e.g. What is the price?" />
             <textarea rows={2} value={f.a} onChange={(e) => { const l = [...faqs]; l[i] = { ...f, a: e.target.value }; setFaqs(l); }} placeholder="Answer, e.g. Plans start at ₹999/month, with a 7-day free trial." />
             <button className="wbt-x" onClick={() => setFaqs(faqs.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
             {!faqs.length && <button className="wba-empty" onClick={() => setFaqs([{ q: "What is the price?", a: "" }, { q: "What are your timings?", a: "" }])}>＋ Add your first questions</button>}</div>
         </div>
-        <div className="wbz-card"><div className="wba-h"><h4><i className="wba-n">5</i>Follow-up messages</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
-          <p className="wbz-sub">When a customer stops replying, send a reminder after a few days — like a drip campaign. Days count from their <b>last message</b>; if they reply, the reminders start again from that reply. Uses approved templates (WhatsApp needs one after 24 hours).</p>
+        {drip.on && <div className="wbz-card wba-old"><div className="wba-h"><h4>⏰ Old reminder (on)</h4><Switch on={!!drip.on} onClick={() => upD({ on: !drip.on, steps: steps.length ? steps : [{ d: 5, tpl: "", lang: "en", vars: [] }, { d: 10, tpl: "", lang: "en", vars: [] }, { d: 13, tpl: "", lang: "en", vars: [] }, { d: 16, tpl: "", lang: "en", vars: [] }] })} /></div>
+          <p className="wbz-sub">Follow-ups now live in <b>Follow-ups → Plans</b> (easier, with times). Turn this old one off when your plan is ready.</p>
           {drip.on && <>
             <label className="wbz-f"><span>Who gets them</span><select value={drip.who} onChange={(e) => upD({ who: e.target.value })}><option value="all">Every chat</option><option value="leads">Only leads (Hot / Warm or details collected)</option><option value="manual">Only chats where I press "Start follow-ups"</option></select></label>
             <div className="wba-steps">{steps.map((st, i) => <StepRow key={i} st={st} i={i} tpls={approved} onChange={(o) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...o } : x)))} onDel={() => setSteps(steps.filter((_, j) => j !== i))} />)}</div>
@@ -144,7 +146,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
             {!approved.length && <p className="wbz-sub warn">No approved templates yet — make them in <b>Templates</b> (e.g. "Hi {"{{1}}"}, just checking in…"). Meta approves them in a few minutes.</p>}
             <p className="wbz-sub">Never sent to chats that opted out, are marked done, or were stopped in the Inbox.</p>
           </>}
-        </div>
+        </div>}
         <div className="wbz-card">
           <button className="wbn-acc-h" onClick={() => setAdv(!adv)}><h4>⚙️ Advanced <em className="wbz-sub" style={{ margin: 0 }}>prompt, AI model, memory</em></h4><span>{adv ? "–" : "+"}</span></button>
           {adv && <div style={{ marginTop: 12 }}>
@@ -164,19 +166,23 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
       </div>
 
       <div className="wba-col mid">
-        <div className="wbz-card"><h4><i className="wba-n">3</i>What should it do?</h4>
+        <div className="wbz-card"><h4><i className="wba-n">3</i>What it does</h4>
 
-          {Tg("new_on", "Switch AI on for every new chat", "New customers get replies until a person takes over.")}
-          {Tg("collect", "Collect name, need & email", "Saved on the chat — add it to Leads CRM with one click.")}
-          {Tg("score", "Mark leads Hot / Warm / Cold", "After every reply the AI rates the chat — see it in the Inbox and on the Dashboard.")}
-          <label className="wbz-f"><span>Demo / booking link <em>(shared when they're interested)</em></span><input value={a.demo} onChange={(e) => up({ demo: e.target.value })} placeholder="https://crecapo.tech/book" /></label>
+          <div className="wba-tgs">{Tg("new_on", "Reply to every new chat", "New customers get replies until a person takes over.")}
+          {Tg("collect", "Ask name, need & email", "Saved on the chat — add it to Leads CRM with one click.")}
+          {Tg("score", "Mark Hot / Warm / Cold", "After every reply the AI rates the chat.")}</div>
+          <div className="wba-links"><span className="wba-lh">Links it can send <em>(it picks the right one)</em></span>
+            <div className="wba-lrow"><i>📅</i><b>Book a call</b><input value={a.demo} onChange={(e) => up({ demo: e.target.value })} placeholder="https://calendly.com/you" /></div>
+            {links.map((x, i) => <div key={i} className="wba-lrow"><i>{x.i || "🔗"}</i><input className="lbl" value={x.l} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, l: e.target.value } : y)))} placeholder="Name" /><input value={x.u} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, u: e.target.value.trim() } : y)))} placeholder="https://…" /><button className="wbt-x" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
+            {links.length < 7 && <div className="wba-ladd">{[["📝", "Form to fill"], ["💳", "Payment"], ["📄", "Brochure"], ["📍", "Location"], ["🔗", "Other"]].filter(([, l]) => !links.some((x) => x.l === l)).map(([ic, l]) => <button key={l} onClick={() => setLinks([...links, { i: ic, l: l === "Other" ? "" : l, u: "" }])}>+ {ic} {l}</button>)}</div>}
+          </div>
           <div className="wbz-cols2"><label className="wbz-f"><span>Tone</span><select value={a.tone} onChange={(e) => up({ tone: e.target.value })}>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>
             <label className="wbz-f"><span>Language</span><select value={a.lang} onChange={(e) => up({ lang: e.target.value })}>{LANG.map((x) => <option key={x}>{x}</option>)}</select></label></div>
         </div>
-        <div className="wbz-card"><h4><i className="wba-n">4</i>When to hand over to your team</h4>
-          {Tg("h_ask", "Customer asks for a person", "\"talk to someone\", \"call me\", \"इंसान से बात\"…")}
-          {Tg("h_complain", "Customer complains", "\"refund\", \"not working\", \"शिकायत\"…")}
-          <label className="wbz-f"><span>Message when handing over</span><input value={a.h_msg} onChange={(e) => up({ h_msg: e.target.value })} /></label>
+        <div className="wbz-card"><h4><i className="wba-n">4</i>Hand over to you</h4>
+          <div className="wba-tgs">{Tg("h_ask", "They ask for a person", "\"talk to someone\", \"call me\", \"इंसान से बात\"…")}
+          {Tg("h_complain", "They complain", "\"refund\", \"not working\", \"शिकायत\"…")}</div>
+          <label className="wbz-f"><span>It says</span><input value={a.h_msg} onChange={(e) => up({ h_msg: e.target.value })} /></label>
           {/* v253: phone alerts in one simple line (templates & test moved out — they work by themselves) */}
           <label className="wba-tg"><Switch on={!!al.on} onClick={() => { upA({ on: !al.on, lead: true, hot: true, hand: true }); if (!al.on && me.connected && !tpls.some((t) => t.name === "crecapo_alert")) makeAlertTpl(); }} /><span><b>Also message me on WhatsApp</b><small>New lead, hot chat or "talk to a person" → a short alert on your phone.</small></span></label>
           {al.on && <label className="wbz-f"><span>Your WhatsApp number</span><input value={al.to} onChange={(e) => upA({ to: e.target.value })} placeholder="98765 43210" /></label>}

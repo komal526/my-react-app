@@ -799,7 +799,7 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
   const [i, setI] = useState(0), [dev, setDev] = useState("desktop"), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]), chatRef = useRef(null), [rep, setRep] = useState(false), [pics, setPics] = useState([]), picIn = useRef(null);
   /* v165: paste (Ctrl+V) or attach a screenshot — "make this part look like this" */
-  const addPics = async (list) => { for (const f of [...list].filter((x) => /^image\//.test(x.type)).slice(0, 3)) { try { const r = await shrink(f); setPics((x) => [...x, { thumb: r.forAi, b64: r.forRef.split(",")[1], name: f.name || "screenshot.png" }].slice(-3)); } catch (e) { setErr(e.message); } } };
+  const addPics = async (list) => { for (const f of [...list].filter((x) => /^image\//.test(x.type)).slice(0, 6)) { try { const r = await shrink(f); setPics((x) => [...x, { thumb: r.forAi, page: r.forPage, b64: r.forRef.split(",")[1], name: f.name || "screenshot.png" }].slice(-6)); } catch (e) { setErr(e.message); } } };
   const onPaste = (e) => { const fl = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fl.some((f) => /^image\//.test(f.type))) { e.preventDefault(); addPics(fl); } };
   useEffect(() => { const c = chatRef.current; if (c) c.scrollTop = c.scrollHeight; }, [log, busy, err]);
   const page = res.pages[Math.min(i, res.pages.length - 1)];
@@ -810,18 +810,23 @@ function StudioPreview({ res, setRes, ai, lang, mic, listen, stopMic, err, setEr
     setErr(""); setBusy(true);
     try {
       let out;
+      /* v269: attached pictures are saved on the server first, so the AI can PUT THEM IN the page (not only look at them) */
+      let tx = t;
+      if (pf.length) { const urls = []; for (const x of pics) { try { urls.push(await imgPut(x.page || x.thumb)); } catch { urls.push(""); } }
+        const ok = urls.filter(Boolean);
+        if (ok.length) tx += `\n\nATTACHED PICTURES (${ok.length}) — they are also saved online at these exact links:\n${ok.map((u, k) => `picture ${k + 1}: ${u}`).join("\n")}\nDecide from the user's words: if they want these pictures used IN the page (photos, logo, gallery, "use these images", "add this") → put them in with <img src="…exact link…"> (object-fit:cover, rounded, good size) where they fit best, replacing placeholders or stock photos. If a picture is a screenshot of a design they like → copy that look instead. Never leave a letter / initials / empty box where a picture should be.`; }
       /* v155: a big page (an exact copy with the site's whole CSS) → the AI edits the body only; the site's CSS stays as it is */
       const hm = page.html.match(/^([\s\S]*?<style[^>]*>)([\s\S]*?)(<\/style>[\s\S]*?<\/head>)\s*(<body[^>]*>)([\s\S]*)<\/body>\s*<\/html>\s*$/i);
       if (page.html.length > 100000 && hm) {
         if (hm[5].length > 110000) throw new Error("This page is too long for AI changes in one go — open it in the editor and change that part there (or select a section and use AI on it).");
         const [slim, back] = slimPics(`<!DOCTYPE html><html><head><style>/* the site's own CSS is kept separately */</style></head>${hm[4]}${hm[5]}</body></html>`);
-        const o2 = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is. The page's main CSS is not shown but stays — put any NEW CSS you need in the <style>.)", pf));
+        const o2 = back(await aiEditPage(ai || {}, slim, tx + "\n(Keep every image link written like lb-pic:N exactly as it is. The page's main CSS is not shown but stays — put any NEW CSS you need in the <style>.)", pf));
         const st = [...o2.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1].replace("/* the site's own CSS is kept separately */", "").trim()).filter(Boolean).join("\n");
         const bm = o2.match(/(<body[^>]*>)([\s\S]*)<\/body>/i); if (!bm) throw new Error("The AI didn't return the page — try again.");
         out = hm[1] + hm[2] + (st ? "\n/* AI change */\n" + st : "") + hm[3] + bm[1] + bm[2] + "</body></html>";
       } else {
         const [slim, back] = slimPics(page.html);
-        out = back(await aiEditPage(ai || {}, slim, t + "\n(Keep every image link written like lb-pic:N exactly as it is.)", pf));
+        out = back(await aiEditPage(ai || {}, slim, tx + "\n(Keep every image link written like lb-pic:N exactly as it is.)", pf));
       }
       setRes((r) => ({ ...r, hist: [...r.hist, r.pages].slice(-10), pages: r.pages.map((x, k) => (k === Math.min(i, r.pages.length - 1) ? { ...x, html: out } : x)) }));
       setAsk(""); if (pf.length) setPics([]); setLog((l) => [...l, { who: "me", t, pics: pf.length ? pics.map((x) => x.thumb) : null }, { who: "ai", t: "Done — the preview is updated." }].slice(-30));

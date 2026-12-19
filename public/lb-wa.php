@@ -226,6 +226,7 @@ function wb_deliver($p, $kind, $data, $by, $camp = null) {
 }
 function wb_conv_out(&$cv, $m, $camp) {
   $cv['t'] = $m['ts']; $cv['last'] = wb_preview($m); $cv['dir'] = 'out'; $cv['cnt']++;
+  $cv['lw'] = isset($m['w']) ? (string)$m['w'] : ''; $cv['lst'] = isset($m['st']) ? $m['st'] : 'sent';   /* v269: ticks of the last message in the chat list */
   if ($m['by'] !== 'ai' && $m['by'] !== 'campaign' && $m['by'] !== 'system') $cv['aiN'] = 0;
   if ($camp) { $cv['lc'] = array($camp[0], $camp[1], time(), isset($m['w']) ? $m['w'] : ''); unset($cv['lcR']); if ($cv['n'] === '' && !empty($camp[2])) $cv['n'] = $camp[2]; }
 }
@@ -249,7 +250,7 @@ function wb_upload_media($c, $bytes, $mime, $name) {
 /* ---------- AI agent ---------- */
 function wb_ai_defaults() {
   return array('on' => false, 'name' => 'Sunny', 'biz' => 'Crecapo', 'about' => '', 'prompt' => "You are {{agent_name}}, the friendly sales & support executive of {{business_name}}.\nWelcome customers, understand what they need, explain our products simply, collect their name and requirement, and offer a demo or a call with the team.\nNever say you are an AI or a bot.",
-    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true, 'faqs' => '[]', 'collect' => true, 'demo' => '', 'score' => true);
+    'tone' => 'Friendly', 'lang' => 'Same as the customer', 'memory' => 20, 'h_ask' => true, 'h_complain' => true, 'h_after' => 0, 'h_msg' => 'Sure — I\'m connecting you with our team. Someone will reply here shortly 🙏', 'provider' => '', 'model' => '', 'last4' => '', 'new_on' => true, 'links' => '[]', 'faqs' => '[]', 'collect' => true, 'demo' => '', 'score' => true);
 }
 function wb_ai_cfg($c = null) { if ($c === null) $c = wb_cfg(); return array_merge(wb_ai_defaults(), isset($c['ai']) && is_array($c['ai']) ? $c['ai'] : array()); }
 function wb_ai_system($ai, $cname) {
@@ -258,6 +259,11 @@ function wb_ai_system($ai, $cname) {
   $fq = ''; $fl = json_decode(isset($ai['faqs']) ? (string)$ai['faqs'] : '[]', true); if (is_array($fl)) foreach ($fl as $x) if (!empty($x['q']) && !empty($x['a'])) $fq .= "Q: " . trim($x['q']) . "\nA: " . trim($x['a']) . "\n";
   $goal = "\n\nRULES: Ask at most ONE question per reply. Don't push a demo in the very first reply — first understand what they need (2-3 messages).";
   if (!empty($ai['demo'])) $goal .= " When they are interested, share this booking / demo link: " . $ai['demo'];
+  /* v269: more links the AI may send when they fit (booking calendar, a form to fill, payment, brochure…) */
+  $lk = json_decode(isset($ai['links']) ? (string)$ai['links'] : '[]', true); $ll = array();
+  if (is_array($lk)) foreach (array_slice($lk, 0, 8) as $x) if (!empty($x['u']) && preg_match('#^https?://#', $x['u'])) $ll[] = '- ' . (isset($x['l']) && $x['l'] !== '' ? $x['l'] : 'Link') . ': ' . $x['u'] . (!empty($x['w']) ? ' (send when: ' . $x['w'] . ')' : '');
+  if ($ll) $goal .= "\nLINKS you can send — only the right one, only when it fits the moment (e.g. they want to book → booking link; they need to give details → the form link; they're ready to pay → payment link). Never invent other links:\n" . implode("\n", $ll);
+  $goal .= "\nACT LIKE A REAL TEAM MEMBER: handle the whole conversation yourself — answer, discuss details, suggest the next step and send the right link. Hand over to a person only when the rules above say so.";
   if (!empty($ai['collect'])) $goal .= "\nCOLLECT DETAILS: naturally, one at a time, learn the customer's name, what they need, and their email. As soon as you know at least their name and need, add ONE extra line at the very end of that reply, exactly: [[LEAD]]{\"name\":\"…\",\"email\":\"…\",\"need\":\"…\"} (empty string if unknown). Never mention this line, never show JSON otherwise.";
   if (!isset($ai['score']) || $ai['score']) $goal .= "\nLEAD SCORE: at the very end of EVERY reply add one more hidden line, exactly: [[SCORE]]N — a reason in 3-8 words, where N is a number from 1 to 10 for how likely they are to buy. Judge the WHOLE chat, mostly the customer's own words: 9-10 = ready now (asked for payment / booking / to join, gave a date); 7-8 = strong interest (asked price, demo or details AND has a clear need); 5-6 = interested, still asking questions; 3-4 = only a greeting or one vague question; 1-2 = not interested, said no / too costly, wrong number, spam. Score lower if they stopped replying to our last messages. Never mention this line.";
   return $p . ($ai['about'] !== '' ? "\n\nABOUT THE BUSINESS (use only these facts; never invent prices, offers or promises):\n" . $ai['about'] : '') . ($fq !== '' ? "\n\nFAQs (answer from these when they match):\n" . $fq : '') . $goal
@@ -606,6 +612,7 @@ function wb_in_status($s) {
     for ($i = count($v) - 1, $n = 0; $i >= 0 && $n < 600; $i--, $n++) if (isset($v[$i]['w']) && $v[$i]['w'] === $w) { if (wb_rank($st) > wb_rank($v[$i]['st'])) { $v[$i]['st'] = $st; if ($er !== '') $v[$i]['er'] = $er; $changed = true; } break; }
   });
   if ($changed && ($st === 'delivered' || $st === 'read')) wb_stat($st);
+  if ($changed) wb_conv($p, function (&$cv) use ($w, $st) { if (isset($cv['lw']) && $cv['lw'] === $w && wb_rank($st) > wb_rank(isset($cv['lst']) ? $cv['lst'] : '')) $cv['lst'] = $st; });
   if ($map[1] !== '' && $map[2] >= 0) wb_camp_ev($map[1], $map[2], $w, $st, $er);
 }
 function wb_in_tpl($v) {
@@ -879,7 +886,12 @@ function wb_fu_temperr($e) { return (bool)preg_match('/timed? ?out|temporar|try 
 /* v265: [key, step, dueMs] for an "Inside 24h" plan — counted from the customer's latest message */
 function wb_fu_windue($pl, $cv, $run = null) {
   $li = max($cv ? (int)$cv['lastIn'] : 0, $run && isset($run['a']) ? (int)$run['a'] : 0); $o = array();   /* v267: added by hand / from a form → counted from when they joined */
-  foreach ($pl['steps'] as $st) $o[] = array($st['id'], $st, $li + (int)$st['d'] * 60000);
+  /* v269: messages at a clock time (6:00 PM…) — each goes at the next such time after the one before it, counted from their last message */
+  $t = $li;
+  foreach ($pl['steps'] as $st) {
+    if (!empty($st['at'])) { $ymd = wb_fu_ymd($pl, $t + 60000); $due = wb_fu_at(array('at' => $st['at']) + $pl, $ymd); if ($due <= $t) $due = wb_fu_at(array('at' => $st['at']) + $pl, wb_fu_addd($ymd, 1)); $t = $due; $o[] = array($st['id'], $st, $due); continue; }
+    $o[] = array($st['id'], $st, $li + (int)$st['d'] * 60000); }
+  if (!empty($pl['steps'][0]['at'])) return $o;
   usort($o, function ($x, $y) { return $x[2] - $y[2]; }); return $o;
 }
 /* v265: don't talk over a live chat — a person from the team took over, a chat flow waits for an answer, or a message went either way in the last 2 minutes */
@@ -893,7 +905,7 @@ function wb_fu_busy($cv, $now) {
 /* the list of [key, step, dueMs] for one person in a "seq" plan */
 function wb_fu_seqdue($pl, $run) {
   $o = array(); $a = (int)$run['a']; $d0 = wb_fu_ymd($pl, $a);
-  foreach ($pl['steps'] as $st) { $day = max(1, (int)$st['d']); $due = wb_fu_at($pl, wb_fu_addd($d0, $day - 1)); if ($due < $a) $due = $a; $o[] = array($st['id'], $st, $due); }
+  foreach ($pl['steps'] as $st) { $day = max(1, (int)$st['d']); $due = wb_fu_at(!empty($st['at']) ? array('at' => $st['at']) + $pl : $pl, wb_fu_addd($d0, $day - 1)); if ($due < $a) $due = $a; $o[] = array($st["id"], $st, $due); }   /* v269: each message can have its own time */
   usort($o, function ($x, $y) { return $x[2] - $y[2]; }); return $o;
 }
 /* which step a "cal" plan sends on this date (null = none) */
@@ -1060,11 +1072,12 @@ function wb_fu_clean($d, $old) {
     $vars = array(); foreach (array_slice(isset($s['vars']) && is_array($s['vars']) ? $s['vars'] : array(), 0, 10) as $v) $vars[] = mb_substr((string)$v, 0, 300);
     $sid = isset($s['id']) && preg_match('/^[a-z0-9]{4,16}$/', (string)$s['id']) ? (string)$s['id'] : substr(bin2hex(random_bytes(5)), 0, 8);
     $pl['steps'][] = array('id' => $sid, 'd' => $dd, 'title' => mb_substr(trim((string)(isset($s['title']) ? $s['title'] : '')), 0, 60), 'type' => $type, 'tpl' => $tn, 'lang' => $lg, 'vars' => $vars, 'text' => $tx, 'fb' => $fb)
+      + (preg_match('/^\d{1,2}:\d{2}$/', isset($s['at']) ? (string)$s['at'] : '') && $kind !== 'cal' ? array('at' => (string)$s['at']) : array())
       + ($kind === 'win' ? array('mt' => isset($s['mt']) && $s['mt'] === 'document' ? 'document' : 'image', 'url' => $url, 'fname' => mb_substr(preg_replace('/[^\p{L}\p{N} _.-]/u', '', (string)(isset($s['fname']) ? $s['fname'] : '')), 0, 60), 'btns' => $bt) : array());
   }
   if (!$pl['steps']) fail('Add at least one message to the schedule.');
   $ids = array(); foreach ($pl['steps'] as &$s) { while (isset($ids[$s['id']])) $s['id'] = substr(bin2hex(random_bytes(5)), 0, 8); $ids[$s['id']] = 1; } unset($s);
-  if ($kind === 'win') usort($pl['steps'], function ($a, $b) { return (int)$a['d'] - (int)$b['d']; });
+  if ($kind === 'win' && empty($pl['steps'][0]['at'])) usort($pl['steps'], function ($a, $b) { return (int)$a['d'] - (int)$b['d']; });
   elseif ($kind === 'seq' || $rep === 'monthly' || $rep === 'weekly' || $rep === 'once') usort($pl['steps'], function ($a, $b) { return strcmp(str_pad((string)$a['d'], 10, '0', STR_PAD_LEFT), str_pad((string)$b['d'], 10, '0', STR_PAD_LEFT)); });
   return $pl;
 }
@@ -1123,9 +1136,82 @@ function wb_sync_meta($c) {
   $c = wb_cfg_mut(function (&$x) use ($j) { unset($x['tok_bad']); foreach (array('display' => 'display_phone_number', 'vname' => 'verified_name', 'quality' => 'quality_rating', 'limit' => 'messaging_limit_tier') as $a => $b) if (isset($j[$b])) $x[$a] = $j[$b]; $x['synced_at'] = time(); return $x; });
   return array($c, '');
 }
+/* ================= v269: daily AI report of the WhatsApp business ================= */
+/* any short AI job with the account's own key (or the shared / platform key) */
+function wb_ai_text($sys, $user, $max = 1800) {
+  global $DATA; $c = wb_cfg(); $ai = isset($c['ai']) ? $c['ai'] + wb_ai_defaults() : wb_ai_defaults(); $mods = ai_models();
+  $own = !empty($c['ai_key']) ? ai_dec($c['ai_key'], $DATA) : '';
+  if ($own !== '' && wb_key_bad($own) === '') { $k = $own; $prov = $ai['provider'] ?: wb_key_prov($k); if (!isset($mods[$prov])) $prov = wb_key_prov($k); $model = $ai['model'] !== '' && $ai['provider'] === $prov ? $ai['model'] : $mods[$prov]; }
+  else { $pl = lb_ai_shared(wb_t()); if (!$pl) $pl = ai_platform(); if (!$pl) return ''; $k = $pl['key']; $prov = $pl['provider']; $model = !empty($pl['model']) ? $pl['model'] : $mods[$prov]; }
+  if ($k === '' || !isset($mods[$prov])) return '';
+  $soft0 = !empty($GLOBALS['LB_SOFT']); $GLOBALS['LB_SOFT'] = true;   /* errors come back as exceptions — the report still saves its numbers */
+  try { $r = (string)ai_run($prov, $k, $model, $sys, array(array('role' => 'user', 'content' => $user)), $max); } finally { $GLOBALS['LB_SOFT'] = $soft0; }
+  return $r;
+}
+function wb_rep_dir() { $d = wb_dir() . '/reports'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
+/* build one report: numbers for the period + an AI summary of every active chat (what they want, what was said, the next step) */
+function wb_report_make($since, $until, $label) {
+  $convs = wb_convs(); $now = wb_ms(); $act = array(); $st = array('chats' => 0, 'new' => 0, 'leads' => 0, 'in' => 0, 'out' => 0, 'ai' => 0, 'hot' => 0, 'warm' => 0, 'cold' => 0, 'hand' => 0, 'fu' => 0);
+  foreach ($convs as $p => $cv) {
+    if ((int)$cv['t'] < $since || (int)$cv['t'] > $until + 60000) continue;
+    $st['chats']++; if ((int)(isset($cv['c0']) ? $cv['c0'] : 0) >= $since) $st['new']++; if (!empty($cv['lead'])) $st['leads']++; if (!empty($cv['hand'])) $st['hand']++;
+    $sc = wb_score_of($cv, $now); $tp = wb_n2t($sc[0]); if (isset($st[$tp])) $st[$tp]++;
+    $act[(string)$p] = array($cv, $sc);
+  }
+  uasort($act, function ($a, $b) { return $b[1][0] - $a[1][0] ?: (int)$b[0]['t'] - (int)$a[0]['t']; });
+  $act = array_slice($act, 0, 30, true); $txt = ''; $rows = array();
+  foreach ($act as $p => $x) { list($cv, $sc) = $x; $ms = wb_msgs($p); $lines = array();
+    foreach ($ms as $m) { if ((int)$m['ts'] < $since || (int)$m['ts'] > $until + 60000) continue; if ($m['d'] === 'in') $st['in']++; else { $st['out']++; if (isset($m['by']) && $m['by'] === 'ai') $st['ai']++; if (isset($m['by']) && $m['by'] === 'follow-up') $st['fu']++; } }
+    foreach (array_slice($ms, -14) as $m) { $t = trim(preg_replace('/\s+/', ' ', (string)(isset($m['tx']) ? $m['tx'] : (isset($m['cap']) ? $m['cap'] : '')))); if ($t === '') $t = '[' . (isset($m['ty']) ? $m['ty'] : 'media') . ']'; $lines[] = ($m['d'] === 'in' ? 'Customer: ' : 'Us: ') . mb_substr($t, 0, 220); }
+    $nm = $cv['n'] !== '' ? $cv['n'] : '+' . $p; $no = !empty($cv['no']) ? '#' . str_pad((string)$cv['no'], 3, '0', STR_PAD_LEFT) : '';
+    $lastIn = ''; foreach (array_reverse($ms) as $m) if ($m['d'] === 'in' && !empty($m['tx'])) { $lastIn = mb_substr(trim($m['tx']), 0, 160); break; }
+    $rows[$p] = array('p' => (string)$p, 'n' => $nm, 'no' => $no, 'score' => $sc[0], 'temp' => wb_n2t($sc[0]), 'last' => (int)$cv['t'], 'email' => isset($cv['em']) ? $cv['em'] : '',
+      'status' => !empty($cv['hand']) ? 'Needs reply' : ($cv['dir'] === 'in' ? 'Needs reply' : (wb_n2t($sc[0]) === 'hot' ? 'Interested' : 'New')), 'need' => '', 'talk' => $lastIn !== '' ? 'Last message: “' . $lastIn . '”' : '', 'next' => $cv['dir'] === 'in' ? 'Reply to them' : '');
+    $txt .= "\n### " . $p . ' | ' . $nm . ' ' . $no . ' | score ' . $sc[0] . "/10\n" . mb_substr(implode("\n", $lines), 0, 1500) . "\n";
+  }
+  $ai = array('summary' => '', 'tips' => array()); $aiErr = '';
+  if ($rows) { try {
+    $out = wb_ai_text("You are a sharp sales manager reading a business's WhatsApp chats. Reply ONLY with JSON, no markdown.",
+      "Period: " . $label . ". For EVERY chat below (id = the phone after ###) give: status (one of: New, Interested, Booking, Won, Lost, Needs reply), need (what they want, max 12 words), talk (what was discussed, max 25 words), next (the best next step for the team, max 15 words). Then a short overall summary (3-4 sentences, plain English) and up to 4 tips to get more sales.\nJSON shape: {\"summary\":\"…\",\"tips\":[\"…\"],\"leads\":[{\"p\":\"phone\",\"status\":\"…\",\"need\":\"…\",\"talk\":\"…\",\"next\":\"…\"}]}\n\nCHATS:" . mb_substr($txt, 0, 30000), 3500);
+    $j = json_decode(preg_replace('/^```(?:json)?|```$/m', '', trim($out)), true);
+    if (!is_array($j) && preg_match('/\{[\s\S]*\}/', $out, $mm)) $j = json_decode($mm[0], true);
+    if (is_array($j)) { $ai['summary'] = isset($j['summary']) ? mb_substr((string)$j['summary'], 0, 1500) : ''; $ai['tips'] = array_slice(array_map('strval', isset($j['tips']) && is_array($j['tips']) ? $j['tips'] : array()), 0, 6);
+      foreach (isset($j['leads']) && is_array($j['leads']) ? $j['leads'] : array() as $l) { $k = preg_replace('/\D/', '', (string)(isset($l['p']) ? $l['p'] : '')); if (isset($rows[$k])) foreach (array('status', 'need', 'talk', 'next') as $f) $rows[$k][$f] = mb_substr((string)(isset($l[$f]) ? $l[$f] : ''), 0, 240); } }
+    elseif ($out === '') $aiErr = 'No AI key — add one in AI Chat Buddy to get the written summary.';
+  } catch (Throwable $e) { $aiErr = 'AI summary failed: ' . mb_substr($e->getMessage(), 0, 160); } }
+  return array('t' => time(), 'label' => $label, 'from' => $since, 'to' => $until, 'stats' => $st, 'ai' => $ai, 'aiErr' => $aiErr, 'rows' => array_values($rows));
+}
+/* once a day at the chosen time: make yesterday→now's report, keep it, email / WhatsApp the owner */
+function wb_report_auto() {
+  $c = wb_cfg(); $r = isset($c['rep']) ? $c['rep'] : array(); if (empty($r['on'])) return;
+  $tz = new DateTimeZone(!empty($r['tz']) ? $r['tz'] : 'Asia/Kolkata'); $d = new DateTime('now', $tz); $ymd = $d->format('Y-m-d');
+  $at = preg_match('/^(\d{1,2}):(\d{2})$/', isset($r['at']) ? $r['at'] : '', $m) ? (int)$m[1] * 60 + (int)$m[2] : 20 * 60;
+  if ((int)$d->format('G') * 60 + (int)$d->format('i') < $at || (isset($r['last']) && $r['last'] === $ymd)) return;
+  $claim = jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($ymd) { if (isset($x['rep']['last']) && $x['rep']['last'] === $ymd) return false; $x['rep']['last'] = $ymd; return true; }); if (!$claim) return;
+  $now = wb_ms(); $rep = wb_report_make($now - 864e5, $now, 'Last 24 hours · ' . $d->format('j M Y'));
+  jwrite(wb_rep_dir() . '/' . $ymd . '.json', $rep);
+  global $DATA;
+  if (!empty($r['email']) && !empty($r['uid']) && function_exists('mail_send_as')) { $e = mail_send_as($DATA, $r['uid'], $r['email'], 'WhatsApp daily report — ' . $d->format('j M Y'), wb_report_html($rep)); if ($e) jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($e) { $x['rep']['err'] = $e; }); }
+  $al = isset($c['alert']) ? $c['alert'] : array(); if (!empty($r['wa']) && !empty($al['to'])) { $to = wb_phone((string)$al['to'], '91'); $s0 = $rep['stats'];
+    if ($to !== '') wb_deliver($to, 'text', array('text' => "📊 Daily WhatsApp report — " . $d->format('j M') . "\n" . $s0['chats'] . ' chats · ' . $s0['new'] . ' new · 🔥 ' . $s0['hot'] . ' hot · ' . $s0['leads'] . " leads\n" . mb_substr($rep['ai']['summary'], 0, 600) . "\n\nFull report: Crecapo → WhatsApp → Lead scores → Reports"), 'system'); }
+}
+function wb_report_html($r) {
+  $e = function ($x) { return htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8'); }; $s = $r['stats'];
+  $h = '<div style="font-family:Arial,sans-serif;max-width:720px;margin:auto;color:#16142b"><h2 style="margin:0 0 4px">📊 WhatsApp report</h2><p style="color:#667085;margin:0 0 16px">' . $e($r['label']) . '</p>';
+  $h .= '<table style="width:100%;border-collapse:collapse;margin-bottom:16px"><tr>';
+  foreach (array(array('Chats', $s['chats']), array('New', $s['new']), array('Leads', $s['leads']), array('🔥 Hot', $s['hot']), array('Warm', $s['warm']), array('AI replies', $s['ai'])) as $k) $h .= '<td style="text-align:center;background:#f3faf6;border:4px solid #fff;padding:10px;border-radius:10px"><b style="font-size:20px">' . $e($k[1]) . '</b><br><small>' . $e($k[0]) . '</small></td>';
+  $h .= '</tr></table>';
+  if ($r['ai']['summary'] !== '') $h .= '<p style="background:#f8fafc;border-radius:12px;padding:12px 14px;line-height:1.55">' . nl2br($e($r['ai']['summary'])) . '</p>';
+  $h .= '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#0f3d2e;color:#fff"><th align="left" style="padding:8px">Lead</th><th align="left">Status</th><th align="left">What they want / what was said</th><th align="left">Next step</th></tr>';
+  foreach ($r['rows'] as $x) $h .= '<tr style="border-bottom:1px solid #eee"><td style="padding:8px;vertical-align:top"><b>' . $e($x['n']) . '</b> ' . $e($x['no']) . '<br><small>+' . $e($x['p']) . ' · ' . $e($x['temp']) . ' ' . $e($x['score']) . '/10</small></td><td style="vertical-align:top">' . $e($x['status']) . '</td><td style="vertical-align:top">' . $e($x['need']) . ($x['talk'] !== '' ? '<br><small style="color:#667085">' . $e($x['talk']) . '</small>' : '') . '</td><td style="vertical-align:top">' . $e($x['next']) . '</td></tr>';
+  $h .= '</table>';
+  if (!empty($r['ai']['tips'])) { $h .= '<h3>Tips</h3><ul>'; foreach ($r['ai']['tips'] as $t) $h .= '<li>' . $e($t) . '</li>'; $h .= '</ul>'; }
+  return $h . '</div>';
+}
 function wb_tick($secs) {
   $lk = @fopen(wb_dir() . '/tick.lock', 'c'); if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) return 0;
   $end = microtime(true) + $secs; $sent = 0; $now = time(); $c = wb_cfg();
+  if (!empty($c['rep']['on']) && $secs >= 10) { try { wb_report_auto(); } catch (Throwable $e) { /* next minute */ } }
   if (!empty($c['tok']) && !empty($c['phone_id']) && empty($c['tok_bad']) && $now - (int)(isset($c['synced_at']) ? $c['synced_at'] : 0) > 1800) { try { list($c) = wb_sync_meta($c); } catch (Throwable $e) { /* next time */ } }   /* v258: quality & limit stay synced by themselves */
   foreach (jread(wb_dir() . '/camps.json', array()) as $meta) {
     if (microtime(true) > $end) break;
@@ -1755,9 +1841,30 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   }
 
   /* ----- AI agent ----- */
+  /* v269: reports */
+  if ($act === 'wb_reports') {
+    $c = wb_cfg(); $list = array(); foreach (glob(wb_rep_dir() . '/*.json') ?: array() as $f) { $r = jread($f, array()); $list[] = array('id' => basename($f, '.json'), 'label' => isset($r['label']) ? $r['label'] : '', 't' => isset($r['t']) ? $r['t'] : 0, 'chats' => isset($r['stats']['chats']) ? $r['stats']['chats'] : 0, 'hot' => isset($r['stats']['hot']) ? $r['stats']['hot'] : 0); }
+    usort($list, function ($a, $b) { return $b['t'] - $a['t']; });
+    out(array('ok' => true, 'list' => array_slice($list, 0, 60), 'cfg' => isset($c['rep']) ? $c['rep'] : array('on' => false, 'at' => '20:00', 'email' => $ME['email'], 'wa' => false)));
+  }
+  if ($act === 'wb_report_get') { $id = preg_replace('/[^0-9A-Za-z_-]/', '', (string)(isset($d['id']) ? $d['id'] : '')); $r = jread(wb_rep_dir() . '/' . $id . '.json', array()); if (!$r) fail('Report not found.'); out(array('ok' => true, 'report' => $r, 'html' => wb_report_html($r))); }
+  if ($act === 'wb_report_make') {
+    @set_time_limit(120); $hrs = max(1, min(720, (int)(isset($d['hours']) ? $d['hours'] : 24))); $now = wb_ms();
+    $lab = $hrs === 24 ? 'Last 24 hours' : ($hrs === 168 ? 'Last 7 days' : ($hrs === 720 ? 'Last 30 days' : 'Last ' . $hrs . ' hours'));
+    $r = wb_report_make($now - $hrs * 3600000, $now, $lab . ' · ' . date('j M Y, H:i')); $id = date('Y-m-d-His'); jwrite(wb_rep_dir() . '/' . $id . '.json', $r);
+    $fs = glob(wb_rep_dir() . '/*.json') ?: array(); if (count($fs) > 90) { sort($fs); foreach (array_slice($fs, 0, count($fs) - 90) as $f) @unlink($f); }
+    out(array('ok' => true, 'id' => $id, 'report' => $r, 'html' => wb_report_html($r)));
+  }
+  if ($act === 'wb_report_cfg') {
+    $r = isset($d['rep']) && is_array($d['rep']) ? $d['rep'] : array(); $em = strtolower(trim((string)(isset($r['email']) ? $r['email'] : '')));
+    if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Type a valid email.');
+    $o = array('on' => !empty($r['on']), 'at' => preg_match('/^\d{1,2}:\d{2}$/', isset($r['at']) ? (string)$r['at'] : '') ? (string)$r['at'] : '20:00', 'email' => $em, 'wa' => !empty($r['wa']), 'uid' => $ME['uid'], 'tz' => 'Asia/Kolkata');
+    jmutate(wb_dir() . '/cfg.json', array(), function (&$x) use ($o) { $last = isset($x['rep']['last']) ? $x['rep']['last'] : ''; $x['rep'] = $o + array('last' => $last); });
+    out(array('ok' => true, 'cfg' => $o));
+  }
   if ($act === 'wb_ai_save') {
     $a = isset($d['ai']) && is_array($d['ai']) ? $d['ai'] : array(); $def = wb_ai_defaults(); $o = array();
-    foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' || $k === 'faqs' ? 12000 : 400)); }
+    foreach ($def as $k => $v) { if (!array_key_exists($k, $a)) { $o[$k] = isset($c['ai'][$k]) ? $c['ai'][$k] : $v; continue; } $o[$k] = is_bool($v) ? (bool)$a[$k] : (is_int($v) ? (int)$a[$k] : mb_substr((string)$a[$k], 0, $k === 'prompt' || $k === 'about' || $k === 'faqs' ? 12000 : ($k === 'links' ? 3000 : 400))); }
     $o['memory'] = max(5, min(40, $o['memory'])); $o['h_after'] = max(0, min(50, $o['h_after']));
     if (!in_array($o['provider'], array('', 'openai', 'claude', 'gemini', 'deepseek'), true)) $o['provider'] = '';
     /* v249: the AI key comes as "aikey" — "key" is the account key every request carries (it used to overwrite the pasted AI key) */
@@ -1940,7 +2047,7 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
       $rows = array(); $cvx = $cv; if ($pl['who'] === 'new' || !$cvx['lastIn']) $cvx['lastIn'] = $now;   /* a new chat joins right after writing to you */
       if ($pl['kind'] === 'win') {
         foreach (wb_fu_windue($pl, $cvx) as $q) { list($key, $st, $due) = $q; if ($due < $now) $due = $now; $m = $mode($st, $cvx, $due);
-          $mm = (int)$st['d']; $rows[] = array('day' => $mm >= 60 ? '+' . round($mm / 60, 1) . ' h' : '+' . $mm . ' min', 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1], 'tx' => mb_substr($txOf($st, $m[0], $cvx, $cvx['p']), 0, 600), 'kind' => $st['type'], 'tpl' => $m[0] === 'backup' ? $st['fb']['tpl'] : $st['tpl']); }
+          $mm = (int)$st['d']; $rows[] = array('day' => !empty($st['at']) ? '⏰ ' . $st['at'] : ($mm >= 60 ? '+' . round($mm / 60, 1) . ' h' : '+' . $mm . ' min'), 'title' => $st['title'], 'at' => $due, 'mode' => $m[0], 'why' => $m[1], 'tx' => mb_substr($txOf($st, $m[0], $cvx, $cvx['p']), 0, 600), 'kind' => $st['type'], 'tpl' => $m[0] === 'backup' ? $st['fb']['tpl'] : $st['tpl']); }
       } elseif ($pl['kind'] === 'seq') {
         $sd = new DateTime($pl['start'] . ' 00:00:00', wb_fu_tz($pl)); $start = max($now, $sd->getTimestamp() * 1000);
         foreach (wb_fu_seqdue($pl, array('a' => $start)) as $q) { list($key, $st, $due) = $q; $m = $mode($st, $cvx, $due);
