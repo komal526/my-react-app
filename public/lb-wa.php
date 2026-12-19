@@ -1971,15 +1971,15 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
   }
   if ($act === 'wb_report_get') { $id = preg_replace('/[^0-9A-Za-z_-]/', '', (string)(isset($d['id']) ? $d['id'] : '')); $r = jread(wb_rep_dir() . '/' . $id . '.json', array()); if (!$r) fail('Report not found.'); out(array('ok' => true, 'report' => $r, 'html' => wb_report_html($r))); }
   if ($act === 'wb_report_make') {
-    @set_time_limit(120); $hrs = max(1, min(720, (int)(isset($d['hours']) ? $d['hours'] : 24))); $now = wb_ms();
+    @set_time_limit(120); $hrs = max(1, min(8760, (int)(isset($d['hours']) ? $d['hours'] : 24))); $now = wb_ms();
     $tz = new DateTimeZone('Asia/Kolkata'); $day = isset($d['day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$d['day']) ? (string)$d['day'] : '';
     $today = (new DateTime('now', $tz))->format('Y-m-d');
     if ($day !== '' && $day < $today) {   /* v272: a report for a date you pick — that whole day (or the 7 days up to it) */
-      $end = new DateTime($day . ' 23:59:59', $tz); $until = $end->getTimestamp() * 1000 + 999; $since = $until + 1 - ($hrs >= 168 ? 7 : 1) * 864e5;
-      $r = wb_report_make($since, $until, ($hrs >= 168 ? '7 days to ' : '') . $end->format('j M Y'));
-    } else { $day = $today; $lab = $hrs === 24 ? 'Last 24 hours' : ($hrs === 168 ? 'Last 7 days' : ($hrs === 720 ? 'Last 30 days' : 'Last ' . $hrs . ' hours'));
+      $end = new DateTime($day . ' 23:59:59', $tz); $until = $end->getTimestamp() * 1000 + 999; $nd = max(1, (int)round($hrs / 24)); $since = $until + 1 - $nd * 864e5;
+      $r = wb_report_make($since, $until, ($nd > 1 ? ($nd >= 365 ? '1 year' : $nd . ' days') . ' to ' : '') . $end->format('j M Y'));
+    } else { $day = $today; $lab = $hrs === 24 ? 'Last 24 hours' : ($hrs === 168 ? 'Last 7 days' : ($hrs === 720 ? 'Last 30 days' : ($hrs >= 8760 ? 'Last 1 year' : 'Last ' . $hrs . ' hours')));
       $r = wb_report_make($now - $hrs * 3600000, $now, $lab . ' · ' . (new DateTime('now', $tz))->format('j M Y, g:i A')); }
-    $r['day'] = $day; $r['span'] = $hrs >= 168 ? '7d' : '24h';
+    $r['day'] = $day; $r['span'] = $hrs >= 8760 ? '1y' : ($hrs >= 720 ? '30d' : ($hrs >= 168 ? '7d' : '24h'));
     $id = $day . '-' . $r['span'] . '-' . date('His'); jwrite(wb_rep_dir() . '/' . $id . '.json', $r);
     $fs = glob(wb_rep_dir() . '/*.json') ?: array(); if (count($fs) > 90) { sort($fs); foreach (array_slice($fs, 0, count($fs) - 90) as $f) @unlink($f); }
     out(array('ok' => true, 'id' => $id, 'report' => $r, 'html' => wb_report_html($r)));

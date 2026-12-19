@@ -50,6 +50,13 @@ function ScoreStrip({ go }) {
     {go && <button onClick={() => go("scores")}>View all scores →</button>}
   </div>;
 }
+/* v273: what each link is for (shown in the empty box) + upload a file (PDF / picture) from your device instead of a link */
+const LPH = { "Form to fill": "Link to your form — e.g. a Crecapo form", "Payment": "UPI / Razorpay / payment page link", "Brochure": "PDF link — or press ⬆ to upload your PDF", "Location": "Google Maps link of YOUR shop / office", "Other": "https://…" };
+function LinkUp({ onUrl }) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (f) => { if (!f) return; if (f.size > 15e6) { window.alert("The file must be under 15 MB."); return; } setBusy(true); try { const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(f); }); const r = await wb("file_put", { data }); onUrl(r.url); } catch (e) { window.alert(e.message); } setBusy(false); };
+  return <label className="wba-up" title="Upload a PDF or picture from your device">{busy ? "…" : "⬆"}<input type="file" hidden accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => { pick(e.target.files[0]); e.target.value = ""; }} /></label>;
+}
 export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
   const D0 = { on: false, who: "all", steps: [] }, A0 = { on: false, to: "", new: false, lead: true, hot: true, hand: true, tpl: "", lang: "en" };
   const [drip, setDrip] = useState(() => ({ ...D0, ...(me.drip || {}) })), [al, setAl] = useState(() => ({ ...A0, ...(me.alert || {}) })), [atMsg, setAtMsg] = useState("");
@@ -140,7 +147,7 @@ export default function WaAgent({ me, reloadMe, tpls = [], loadTpls, go }) {
           {Tg("score", "Mark Hot / Warm / Cold", "After every reply the AI rates the chat.")}</div>
           <div className="wba-links"><span className="wba-lh">Links it can send <em>(it picks the right one)</em></span>
             <div className="wba-lrow"><i>📅</i><b>Book a call</b><input value={a.demo} onChange={(e) => up({ demo: e.target.value })} placeholder="https://calendly.com/you" /></div>
-            {links.map((x, i) => <div key={i} className="wba-lrow"><i>{x.i || "🔗"}</i><input className="lbl" value={x.l} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, l: e.target.value } : y)))} placeholder="Name" /><input value={x.u} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, u: e.target.value.trim() } : y)))} placeholder="https://…" /><button className="wbt-x" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
+            {links.map((x, i) => <div key={i} className="wba-lrow"><i>{x.i || "🔗"}</i><input className="lbl" value={x.l} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, l: e.target.value } : y)))} placeholder="Name" /><input value={x.u} onChange={(e) => setLinks(links.map((y, j) => (j === i ? { ...y, u: e.target.value.trim() } : y)))} placeholder={LPH[x.l] || "https://…"} /><LinkUp onUrl={(u) => setLinks(links.map((y, j) => (j === i ? { ...y, u } : y)))} /><button className="wbt-x" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label="Remove"><XI /></button></div>)}
             {links.length < 7 && <div className="wba-ladd">{[["📝", "Form to fill"], ["💳", "Payment"], ["📄", "Brochure"], ["📍", "Location"], ["🔗", "Other"]].filter(([, l]) => !links.some((x) => x.l === l)).map(([ic, l]) => <button key={l} onClick={() => setLinks([...links, { i: ic, l: l === "Other" ? "" : l, u: "" }])}>+ {ic} {l}</button>)}</div>}
           </div>
           <div className="wbz-cols2"><label className="wbz-f"><span>Tone</span><select value={a.tone} onChange={(e) => up({ tone: e.target.value })}>{TONES.map((x) => <option key={x}>{x}</option>)}</select></label>

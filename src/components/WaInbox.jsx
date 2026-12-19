@@ -98,6 +98,8 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
     } catch (e) { if (/^More than 24 hours/.test(e.message) || e.code === "WINDOW") { setErr(e.message); setTplOpen(true); } else setErr(e.message); }
     setBusy(false);
   };
+  /* v273: the box grows with its text (typed, spoken or an AI suggestion) and keeps the end in view */
+  useEffect(() => { const el = taRef.current; if (!el) return; el.style.height = "auto"; el.style.height = Math.min(160, el.scrollHeight) + "px"; el.style.overflowY = el.scrollHeight > 160 ? "auto" : "hidden"; el.scrollTop = el.scrollHeight; }, [text]);
   /* v227: put an emoji / quick reply where the cursor is */
   const insert = (x) => { const el = taRef.current; if (!el) { setText((t) => t + x); return; } const a = el.selectionStart ?? text.length, b = el.selectionEnd ?? text.length; const v = text.slice(0, a) + x + text.slice(b); setText(v); requestAnimationFrame(() => { try { el.focus(); el.setSelectionRange(a + x.length, a + x.length); } catch { /* */ } }); };
   const aiSuggest = async () => {
@@ -105,6 +107,8 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
     try { const r = await wb("ai_test", { msgs: msgs.slice(-20).map((m) => ({ d: m.d, tx: m.tx || (m.ty !== "text" ? `[${m.ty}]` : "") })), cname: cur.n }); setText(r.reply); } catch (e) { flash(e.message); }
     setAiBusy(false);
   };
+  /* v273: opened from the AI report with "Reply with AI" → a suggested reply is typed into the box for you to check and send */
+  useEffect(() => { if (!open || !msgs.length || aiBusy) return; let d = ""; try { d = sessionStorage.getItem("lb_wa_draft") || ""; } catch { /* */ } if (d === open) { try { sessionStorage.removeItem("lb_wa_draft"); } catch { /* */ } aiSuggest(); } }, [open, msgs.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggleGlobalAi = async () => { const v = !aiOn; setAiOn(v); try { await wb("ai_save", { ai: { on: v } }); reloadMe(); flash(v ? "AI Chat Buddy is ON — it replies to all chats (except ones you take over)" : "AI is OFF — it only replies in chats you switch on one by one"); } catch (e) { setAiOn(!v); flash(e.message); } };
 
   /* KPI cards: last 7 days vs the 7 days before */
@@ -192,7 +196,7 @@ export default function WaInbox({ me, reloadMe, tpls, loadTpls, onCampaign, go, 
               <button className="wbi-pill t" onClick={() => setTplOpen(true)}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></i>Use template</button>
               <button className="wbi-pill m" disabled={!left} title={left ? "" : "Only inside the 24-hour window"} onClick={() => fileIn.current && fileIn.current.click()}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg></i>Send media</button>
               <button className={"wbi-pill a" + (aiBusy ? " busy" : "")} disabled={aiBusy || !msgs.length} onClick={aiSuggest}><i><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16v4M17 18h4" /></svg></i>{aiBusy ? "Writing…" : "AI reply"}</button>
-              {!!left && <Dictate className="wbi-pill v" onText={(t) => insert((text && !/\s$/.test(text) ? " " : "") + t)} />}
+              {!!left && <Dictate onText={(t) => insert((text && !/\s$/.test(text) ? " " : "") + t)} />}
             </div>
             {err && <div className="wbi-err">{err}<button onClick={() => setErr("")}><XI /></button></div>}
             {file && <div className="wbi-filechip">📎 {file.name} <small>{Math.round(file.size / 1024)} KB</small><button onClick={() => setFile(null)}><XI /></button></div>}
