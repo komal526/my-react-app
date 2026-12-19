@@ -1,8 +1,9 @@
 // v243/v244 — WhatsApp Follow-up Studio (crecapo.tech/whatsapp/follow-ups). Separate from the Forms follow-ups.
 // Plans (day-wise lead sequences or calendar dates), Templates (Meta status), Audience (who is in which plan), Reports (every message).
 // Custom messages go out as normal text only inside the 24-hour window; outside it a Meta-approved backup template is used.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { WaPhone } from "./WaPhone.jsx";
+import { EmojiPicker } from "./waPick.jsx";
 import { wb, fmtPhone, initials, colorOf, listTime, windowLeft, fmtLeft, tplBody, tplPart, varCount, fillVars, langName, STATUS_PILL, scoreOf, TEMP_L } from "./waKit.js";
 
 const I = ({ n, s = 18 }) => {
@@ -60,9 +61,8 @@ const whoLine = (p) => (p.who === "pick" ? `${(p.picks || []).length} picked cha
 /* v246: the side journey (from the "Follow-up Funnel" design) — numbers only, the open step glows, a flowing line leads to the next */
 const TABS = [["plans", "Plans", "Decide what goes when"], ["templates", "Templates", "Get messages approved"], ["scores", "Audience", "Who gets them · lead scores"], ["test", "Test lab", "Check before going live"], ["activity", "Reports", "See what worked"]];
 /* v247: the reminder is no longer its own step — a slim row under Plans opens it */
-const HEADS = { plans: ["Automation plans", "Choose which message goes on which day. Plans run on the server — even when Crecapo is closed."], templates: ["Templates", "The same templates as WhatsApp → Templates. Only approved ones can reach people after 24 hours."], scores: ["Audience · lead scores", "Everyone who chatted with you, ranked 1–10. Add people to a plan in one click."], test: ["Test lab", "See exactly what customers will get — a preview here (nothing is sent), or real messages to your own phone."], activity: ["Reports", "Every follow-up message and what happened to it."], reminder: ["WhatsApp reminder", "A gentle nudge when a customer stops replying — set once, runs by itself."] };
+const HEADS = { plans: ["Automation plans", "Choose which message goes on which day. Plans run on the server — even when Crecapo is closed."], templates: ["Templates", "The same templates as WhatsApp → Templates. Only approved ones can reach people after 24 hours."], scores: ["Audience · lead scores", "Everyone who chatted with you, ranked 1–10. Add people to a plan in one click."], test: ["Test lab", "Send every message of a plan to your own phone, right now — see exactly what customers get."], activity: ["Reports", "Every follow-up message and what happened to it."], reminder: ["WhatsApp reminder", "A gentle nudge when a customer stops replying — set once, runs by itself."] };
 /* numbers that count up when they appear */
-const Count = ({ n }) => { const [v, setV] = useState(0); useEffect(() => { if (!n) { setV(0); return undefined; } let c = 0; const step = Math.max(1, Math.ceil(n / 16)); const t = setInterval(() => { c = Math.min(n, c + step); setV(c); if (c >= n) clearInterval(t); }, 40); return () => clearInterval(t); }, [n]); return <>{v}</>; };
 
 export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
   const [view, setView] = useState(() => { try { const t = sessionStorage.getItem("lb_fu_tab"); sessionStorage.removeItem("lb_fu_tab"); return TABS.some((x) => x[0] === t) || t === "reminder" ? t : "plans"; } catch { return "plans"; } });
@@ -120,10 +120,11 @@ export default function WaFollowups({ me, tpls = [], loadTpls, go }) {
 }
 
 /* ================= Plans ================= */
-function PlanMenu({ p, busy, act }) {
+function PlanMenu({ p, busy, act, onTest }) {
   const [o, setO] = useState(false);
   useEffect(() => { if (!o) return undefined; const f = () => setO(false); setTimeout(() => document.addEventListener("click", f), 0); return () => document.removeEventListener("click", f); }, [o]);
   return <span className="fu3-more"><button className="fus-ib" title="More" onClick={() => setO(!o)}><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>{o && <span className="fu3-menu">
+    <button onClick={() => onTest(p)}><I n="send" s={14} />Test on my phone</button>
     <button disabled={busy} onClick={() => act(p, () => wb("fu_dup", { id: p.id }), "Copy made — it's a draft")}><I n="copy" s={14} />Duplicate</button>
     {p.st === "active" || p.st === "paused" ? <button disabled={busy} onClick={() => { if (window.confirm(`Stop “${p.name}”? Nobody gets more messages from it. You can turn it on again later.`)) act(p, () => wb("fu_state", { id: p.id, do: "stop" }), "Stopped"); }}><I n="stop" s={13} />Stop for good</button>
       : <button className="del" disabled={busy} onClick={() => { if (window.confirm(`Delete “${p.name}”? Messages already sent stay in the chats and Activity.`)) act(p, () => wb("fu_del", { id: p.id }), "Plan deleted"); }}><I n="trash" s={14} />Delete</button>}
@@ -161,8 +162,7 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash, con
                   : <button className="fus-b2 main" disabled={busy === p.id} onClick={() => act(p, () => wb("fu_state", { id: p.id, do: p.st === "draft" ? "activate" : "resume" }), p.st === "draft" ? "Plan is on ✓" : "Resumed ✓")}><I n="play" s={13} />{p.st === "draft" ? "Turn on" : "Resume"}</button>}
                 <button className="fus-b2 add" onClick={() => setAdd(p)} title="Pick chats or type numbers — they start right away"><I n="users" s={13} />Add</button>
                 <button className="fus-b2" onClick={() => onEdit(p)}><I n="edit" s={13} />Edit</button>
-                <button className="fus-b2 ic" title="Test this plan" onClick={() => onTest(p)}><I n="send" s={13} /></button>
-                <PlanMenu p={p} busy={busy === p.id} act={act} />
+                <PlanMenu p={p} busy={busy === p.id} act={act} onTest={onTest} />
               </div>
             </div>); })}
         </div>}
@@ -173,72 +173,47 @@ function Plans({ onReminder, data, me, onNew, onEdit, onTest, reload, flash, con
 
 /* ================= Test (inside a phone) ================= */
 function TestLab({ plans, init, me, onEdit, onNew, flash }) {
+  /* v271: one simple test — every message of the plan goes to your own phone now, one after another */
   const [pid, setPid] = useState(() => (init && init.id) || (plans[0] && plans[0].id) || "");
   const plan = init && (!init.id || init.id === pid) ? init : plans.find((p) => p.id === pid);
-  const [mode, setMode] = useState("dry");
-  const [sim, setSim] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [replay, setReplay] = useState(0);
-  const [num, setNum] = useState(() => { try { return localStorage.getItem("lb_fu_testnum") || ""; } catch { return ""; } }), [every, setEvery] = useState(5);
-  const [tests, setTests] = useState(null);
-  const loadTests = useCallback((stop) => wb("fu_tests", stop ? { stop } : {}).then((r) => setTests(r.tests)).catch(() => setTests([])), []);
-  const runRef = useRef(false); runRef.current = !!(tests || []).some((x) => x.st === "run");
-  useEffect(() => { loadTests(); const t = setInterval(() => { if (document.hidden) return; if (runRef.current) wb("tick").catch(() => {}).finally(() => loadTests()); else loadTests(); }, 10000); return () => clearInterval(t); }, [loadTests]);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [t0, setT0] = useState(null);
+  const [num, setNum] = useState(() => { try { return localStorage.getItem("lb_fu_testnum") || ""; } catch { return ""; } });
   const body = (p) => { const b = { ...p }; delete b.sum; delete b.dur; return b; };
-  const dry = async () => { if (!plan) return; setBusy("dry"); setErr(""); try { setSim(await wb("fu_sim", { plan: body(plan) })); setReplay((x) => x + 1); } catch (e) { setErr(e.message); setSim(null); } setBusy(""); };
-  useEffect(() => { if (plan) dry(); }, [pid, init]); // eslint-disable-line react-hooks/exhaustive-deps
-  const real = async () => { if (!plan) return; setBusy("real"); setErr(""); try { localStorage.setItem("lb_fu_testnum", num); } catch { /* */ } try { const r = await wb("fu_trun", { plan: body(plan), p: num, every }); setTests(r.tests); flash(`Test started — message 1 sent, then one every ${every < 60 ? every + " min" : every / 60 + " h"}`); } catch (e) { setErr(e.message); } setBusy(""); };
-  const MODE = { text: ["Sends as your text", "ok"], tpl: ["Sends the approved template", "ok"], backup: ["Window closed → backup template", "warn"], skip: ["Skipped", "bad"] };
-  const t0 = (tests || [])[0];
-  const pp = sim && sim.people[0];
+  const send = async () => { if (!plan) return; setBusy(true); setErr(""); setT0(null); try { localStorage.setItem("lb_fu_testnum", num); } catch { /* */ }
+    try { const r = await wb("fu_trun", { plan: body(plan), p: num, every: 0 }); const t = (r.tests || [])[0]; setT0(t); const ok = t ? t.log.filter((x) => x.st === "sent").length : 0; flash(ok ? `✓ ${ok} of ${plan.steps.length} messages sent to your phone` : "Nothing was sent — see the reason in the phone"); } catch (e) { setErr(e.message); } setBusy(false); };
   if (!plan) return <div className="fu3-page"><div className="fu3-empty"><b>No plan to test yet</b><p>Create a plan first, then test it here.</p><button className="fus-b2 main" onClick={onNew}><I n="plus" s={14} />New plan</button></div></div>;
   return (
     <div className="fu3-page fu3-test">
       <div className="fu3-tl">
-        <label className="fus-f"><span>Plan</span><select value={init && !init.id ? "__new" : pid} onChange={(e) => setPid(e.target.value)}>{init && !init.id && <option value="__new">{init.name || "New plan (not saved)"}</option>}{plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {(ST[p.st] || ST.draft)[0]}</option>)}</select></label>
-        <div className="fu3-seg">{[["dry", "Preview", "Nothing is sent"], ["real", "Send to my phone", "Real messages, fast"]].map(([k, l, s]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}><b>{l}</b><small>{s}</small></button>)}</div>
-        {mode === "dry" ? <>
-          <p className="fu3-help">A pretend run: the phone shows, day by day, the exact messages one customer would get from this plan — and any that WhatsApp would block. <b>Nothing is sent to anyone.</b></p>
-          {sim && <div className="fu3-sum"><div><b><Count n={sim.aud.n} /></b><small>in this plan now</small></div><div><b>{pp ? pp.rows.filter((r) => r.mode !== "skip").length : 0}/{pp ? pp.rows.length : 0}</b><small>messages they get</small></div><div><b>{sim.aud.out}</b><small>opted out</small></div></div>}
-          {sim && <div className="fu3-checks">{sim.good.map((g, i) => <div key={"g" + i} className="ok"><I n="check" s={13} />{g}</div>)}{sim.warn.map((g, i) => <div key={"w" + i} className="warn"><I n="warn" s={13} />{g}</div>)}</div>}
-          <div className="fu3-row"><button className="fus-b2" disabled={busy === "dry"} onClick={dry}><I n="retry" s={13} />{busy === "dry" ? "Checking…" : "Run preview again"}</button><button className="fus-b2" onClick={() => onEdit(plan)}><I n="edit" s={13} />Edit plan</button></div>
-        </> : <>
-          <p className="fu3-help">Every day of the plan goes to <b>your own number</b>, one after another — so you see the real messages in minutes. It runs on the server; you can close this page.</p>
-          <div className="fus-row2"><label className="fus-f"><span>Your WhatsApp number</span><input value={num} onChange={(e) => setNum(e.target.value)} placeholder="e.g. 91 98765 43210" /></label>
-            <label className="fus-f"><span>One message every</span><select value={every} onChange={(e) => setEvery(+e.target.value)}>{[[2, "2 minutes"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [180, "3 hours"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>
-          <div className="fu3-tip"><span>1</span><p>From that phone, send <b>“Hi”</b> to your business number first — it opens the 24-hour window, so custom messages go as normal text.</p></div>
-          <div className="fu3-tip"><span>2</span><p>Press Start. Message 1 goes now, the rest follow on the time you picked.</p></div>
-          <div className="fu3-row"><button className="fus-b2 main" disabled={!num.trim() || busy === "real" || !me.connected} onClick={real}><I n="send" s={14} />{busy === "real" ? "Starting…" : `Start real test (${plan.steps.length})`}</button>{t0 && t0.st === "run" && <button className="fus-b2" onClick={() => loadTests(t0.id)}><I n="stop" s={12} />Stop test</button>}<button className="fus-b2" onClick={() => onEdit(plan)}><I n="edit" s={13} />Edit the messages</button></div>
-          <p className="fu3-help sm">The messages come from this plan — press <b>Edit the messages</b> to change their text, then start the test again.</p>
-          {!me.connected && <small className="fus-hint">Connect WhatsApp to run a real test.</small>}
-        </>}
+        <label className="fus-f"><span>Plan</span><select value={init && !init.id ? "__new" : pid} onChange={(e) => { setPid(e.target.value); setT0(null); }}>{init && !init.id && <option value="__new">{init.name || "New plan (not saved)"}</option>}{plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {(ST[p.st] || ST.draft)[0]}</option>)}</select></label>
+        <label className="fus-f"><span>Your WhatsApp number</span><input value={num} onChange={(e) => setNum(e.target.value)} placeholder="e.g. 91 98765 43210" /></label>
+        <div className="fu3-tip"><span>💡</span><p>First send <b>“Hi”</b> from that phone to your business number — then text, pictures and AI messages can go. All {plan.steps.length} messages are sent <b>right now</b>, one after another.</p></div>
+        <div className="fu3-row"><button className="fus-b2 main" disabled={!num.trim() || busy || !me.connected} onClick={send}><I n="send" s={14} />{busy ? "Sending…" : `Send test to my phone (${plan.steps.length})`}</button><button className="fus-b2" onClick={() => onEdit(plan)}><I n="edit" s={13} />Edit messages</button></div>
+        {!me.connected && <small className="fus-hint">Connect WhatsApp to send a test.</small>}
         {err && <div className="fus-w bad"><I n="warn" s={13} />{err}</div>}
       </div>
       <div className="fu3-phone-w">
-        <WaPhone name={me.vname || "Your business"} sub={mode === "dry" ? (pp ? (pp.sample ? "What a new lead would see" : "What " + pp.n + " would see") : "Preview") : t0 ? (t0.st === "run" ? `Test running · ${t0.log.length}/${t0.steps.length} sent` : t0.st === "done" ? "Test finished" : "Test stopped") : "No test yet"}>
-          {mode === "dry" ? (!pp ? <div className="fu3-pe">{busy === "dry" ? "Simulating…" : "Pick a plan"}</div> : <div className="fu3-chat" key={replay}>
-            {pp.rows.map((r, i) => <div key={i} className="fu3-msg" style={{ animationDelay: 0.15 + i * 0.35 + "s" }}>
-              <span className="fu3-day">{/^\d{4}-/.test(r.day) ? nice(r.day).replace(/ \d{4}$/, "") : r.day} · {new Date(r.at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
-              <div className={"fu3-bub " + r.mode}>{(r.mode === "tpl" || r.mode === "backup") && <small className="fu3-btag">Template · {r.tpl}</small>}<p>{r.tx || (r.kind === "tpl" ? "Template: " + r.tpl : "…")}</p><time>{p2(r.at)}{r.mode !== "skip" && " ✓✓"}</time></div>
-              <span className={"fu3-res " + MODE[r.mode][1]}>{r.mode === "skip" ? "⚠ " + r.why : "✓ " + MODE[r.mode][0]}</span>
-            </div>)}</div>)
-            : (!t0 ? <div className="fu3-pe">Start a real test — the messages appear here as they are sent.</div> : <div className="fu3-chat">
-              {t0.log.map((r) => <div key={r.i} className="fu3-msg"><span className="fu3-day">{typeof r.d === "number" ? "Day " + r.d : r.title || "#" + (r.i + 1)} · sent {new Date(r.t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-                <div className={"fu3-bub " + (r.st === "sent" ? (r.as === "text" ? "text" : "tpl") : "skip")}><p>{r.tx || r.title || "Message"}</p><time>{new Date(r.t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{r.st === "sent" && " ✓"}</time></div>
-                {r.st !== "sent" && <span className="fu3-res bad">⚠ {r.why}</span>}</div>)}
-              {t0.st === "run" && t0.i < t0.steps.length && <div className="fu3-msg"><div className="fu3-bub wait"><p>⏳ Message {t0.i + 1} at {new Date(t0.a + t0.i * t0.every * 60000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p></div></div>}
-              {t0.st === "run" && !t0.open && <span className="fu3-res warn">Window closed on this number — send “Hi” from it so text messages can go.</span>}
-            </div>)}
+        <WaPhone name={me.vname || "Your business"} sub={t0 ? `Test · ${t0.log.filter((x) => x.st === "sent").length}/${t0.steps.length} sent` : "Test"}>
+          {!t0 ? <div className="fu3-pe">{busy ? "Sending…" : "Press “Send test” — the messages appear here as they go out."}</div> : <div className="fu3-chat">
+            {t0.log.map((r) => <div key={r.i} className="fu3-msg"><span className="fu3-day">{r.title || "Message " + (r.i + 1)}</span>
+              <div className={"fu3-bub " + (r.st === "sent" ? (r.as === "tpl" ? "tpl" : "text") : "skip")}><p>{r.tx || "Message"}</p><time>{new Date(r.t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{r.st === "sent" && " ✓"}</time></div>
+              {r.st !== "sent" && <span className="fu3-res bad">⚠ {r.why}</span>}</div>)}
+            {!t0.open && <span className="fu3-res warn">Your 24 h window is closed on this number — send “Hi” from it, then test again.</span>}
+          </div>}
         </WaPhone>
-        {mode === "dry" && pp && <button className="fus-replay" onClick={() => setReplay((x) => x + 1)}><I n="retry" s={13} />Replay</button>}
       </div>
     </div>
   );
 }
-const p2 = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 /* ================= Editor ================= */
+const WIN_TY = [["text", "Text"], ["ai", "AI writes it"], ["image", "Picture"], ["document", "PDF"], ["btns", "Buttons"]];
+const TPL_TY = [["tpl", "Template"], ["text", "Own text"], ["ai", "AI writes it"]];
+const pickType = (k, s, win) => k === "ai" ? { type: "ai", text: s.type === "ai" ? s.text : "" } : k === "tpl" ? { type: "tpl" } : k === "text" ? { type: "text", text: s.type === "ai" ? "" : s.text } : k === "btns" ? { type: "btns", text: s.type === "ai" ? "" : s.text, btns: (s.btns || []).length ? s.btns : ["Yes, interested", "Call me"] } : win ? { type: "media", mt: k, text: s.type === "ai" ? "" : s.text } : {};
 function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   const [p, setP] = useState(() => ({ ...blankPlan(), ...init, steps: (init.steps || []).map((s, i) => ({ ...blankStep(s.d), ...s, at: s.at || (init.kind === "win" ? WIN_AT[i % 4] : ""), fb: { tpl: "", lang: "en", ...(s.fb || {}) } })) }));
   const [more, setMore] = useState(false);
+  const [sameAt, setSameAt] = useState(() => { const l = (init.steps || []).map((x) => x.at || ""); return !l.length || l.every((x) => x === l[0]); });
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [pickQ, setPickQ] = useState(""), [testP, setTestP] = useState(""), [testI, setTestI] = useState(null), [testMsg, setTestMsg] = useState(null);
   const up = (o) => setP((x) => ({ ...x, ...o }));
   const upS = (i, o) => setP((x) => ({ ...x, steps: x.steps.map((s, j) => (j === i ? { ...s, ...o } : s)) }));
@@ -253,11 +228,11 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
   const setRep = (rep) => setP((x) => ({ ...x, rep, steps: x.steps.map((s, i) => ({ ...s, d: rep === "once" ? addDays(x.start || today(), i * 7) : rep === "weekly" ? (i + 1) % 7 : rep === "monthly" ? Math.min(28, i * 7 + 1) : 0 })) }));
   const suggest = (n) => setP((x) => ({ ...x, dur: n, steps: (SUGGEST[n] || SUGGEST[30]).map(([d, t, tx]) => ({ ...blankStep(d, t, tx), at: x.at })) }));
   const lastDay = seq ? Math.max(0, ...p.steps.map((s) => +s.d || 0)) : 0;
-  const warnings = p.steps.map((s) => { if (win) { if (s.type === "media" && !s.url) return "Upload the " + (s.mt === "document" ? "PDF" : "picture") + " (or paste its link)"; if (s.type === "btns" && !(s.btns || []).some((b) => b && b.trim())) return "Add at least one button"; return ""; } if (s.type === "tpl") { const t = byKey[s.tpl + "|" + s.lang]; if (!s.tpl) return "Pick a template"; if (!t) return "Template not found — sync Templates"; if (!tinfo(t).ok) return "Waiting for Meta approval — it will be skipped until approved"; return ""; } if (s.type === "ai" && !(s.text || "").trim()) return "Tell the AI what this message should do"; if (!s.fb.tpl) return "No backup template — if their 24-hour window is closed this day is skipped"; return ""; });
+  const warnings = p.steps.map((s) => { if (win) { if (s.type === "media" && !s.url) return "Upload the " + (s.mt === "document" ? "PDF" : "picture") + " (or paste its link)"; if (s.type === "btns" && !(s.btns || []).some((b) => b && b.trim())) return "Add at least one button"; return ""; } if (s.type === "tpl") { const t = byKey[s.tpl + "|" + s.lang]; if (!s.tpl) return "Pick a template"; if (!t) return "Template not found — sync Templates"; if (!tinfo(t).ok) return "Waiting for Meta approval — it will be skipped until approved"; return ""; } if (!s.fb.tpl) return "No backup template — if their 24-hour window is closed this day is skipped"; return ""; });
   const save = async (on) => {
     setErr(""); setBusy(on ? "on" : "save");
     try {
-      const body = { ...p, steps: p.steps.map((st, i) => (win ? { ...st, d: i + 1 } : st)) }; delete body.sum; delete body.dur;
+      const body = { ...p, steps: p.steps.map((st, i) => (win ? { ...st, d: i + 1 } : dates && sameAt ? { ...st, at: p.at } : st)) }; delete body.sum; delete body.dur;
       if (seq && !body.end && p.dur && !p.id) body.end = "";
       const r = await wb("fu_save", { plan: body });
       if (on && r.plan.st !== "active") await wb("fu_state", { id: r.plan.id, do: r.plan.st === "draft" ? "activate" : "resume" });
@@ -274,57 +249,74 @@ function Editor({ init, tpls, convs, me, go, onClose, onSaved, onTest }) {
       <div className="fus-head fx-head"><div className="fx-crumb"><button className="fus-back" onClick={onClose}><I n="back" s={16} />All plans</button><span>›</span><b>{p.id ? "Edit plan" : "New plan"}</b></div>
         <div className="fus-hacts">{p.id && <span className={"fus-pill " + (ST[p.st] || ST.draft)[1]}>{(ST[p.st] || ST.draft)[0]}</span>}<button className="fus-btn test" disabled={!p.steps.length} title="Dry run (nothing is sent) or a fast real test to your own number" onClick={() => onTest({ ...p, name: p.name || "New plan" })}>Test plan</button><button className="fus-btn" disabled={!!busy} onClick={() => save(false)}>{busy === "save" ? "Saving…" : p.st === "active" ? "Save changes" : "Save draft"}</button>{p.st !== "active" && <button className="fus-btn go" disabled={!!busy} onClick={() => save(true)}><I n="play" s={14} />{busy === "on" ? "Turning on…" : "Save & turn on"}</button>}</div></div>
       {err && <div className="fus-err"><I n="warn" s={16} />{err}</div>}
-      <div className="fx-top">
+      <div className="fx-top fy-top">
         <input className="fx-name" value={p.name} onChange={(e) => up({ name: e.target.value })} placeholder="Plan name — e.g. Welcome follow-up" maxLength={80} />
-        <div className="fx-types">
-          <button className={win ? "on" : ""} onClick={() => setKind("win")}><span>💬</span><b>Free messages · 24 h</b><small>Text, photo, PDF or buttons — only to people who wrote in the last 24 hours</small></button>
-          <button className={seq || dates ? "on" : ""} onClick={() => { if (!seq && !dates) setKind("seq"); }}><span>📋</span><b>Templates · any day</b><small>Reaches everyone — by day number or on dates you pick</small></button>
-          {!seq && !win && !dates && <button className="on"><span>📅</span><b>Same dates for everyone</b><small>Repeats on fixed dates</small></button>}
+        <div className="fy-kinds">
+          <button className={win ? "on" : ""} onClick={() => setKind("win")}><b>Free messages · 24 h</b><small>Only to people who wrote in the last 24 h</small></button>
+          <button className={seq || dates ? "on" : ""} onClick={() => { if (!dates) setDates(); }}><b>Templates · on dates</b><small>Reaches everyone, on the dates you pick</small></button>
+          {!seq && !win && !dates && <button className="on"><b>Repeats</b><small>Same dates every month / week</small></button>}
         </div>
       </div>
 
       <div className="fx-msgs">
         <div className="fx-msgs-h"><h4>Messages <em>{p.steps.length}</em></h4>
-          {(seq || dates) && <div className="fx-dur fx-mode"><button className={seq ? "on" : ""} onClick={() => { if (!seq) setKind("seq"); }}>Day 1, 3, 7…</button><button className={dates ? "on" : ""} onClick={() => { if (!dates) setDates(); }}>📅 Pick dates</button></div>}
+          {dates && <div className="fy-same"><span>Time</span><button className={sameAt ? "on" : ""} onClick={() => { setSameAt(true); setP((x) => ({ ...x, steps: x.steps.map((st) => ({ ...st, at: x.at })) })); }}>Same for all</button><button className={!sameAt ? "on" : ""} onClick={() => setSameAt(false)}>Different for each</button>{sameAt && <input type="time" value={p.at} onChange={(e) => { const v = e.target.value || "10:00"; setP((x) => ({ ...x, at: v, steps: x.steps.map((st) => ({ ...st, at: v })) })); }} />}</div>}
           {seq && <div className="fx-dur">{[7, 15, 30].map((n) => <button key={n} className={lastDay === n ? "on" : ""} onClick={() => { if (!p.steps.length || window.confirm(`Replace the messages with a ready ${n}-day plan?`)) suggest(n); }}>{n}-day plan</button>)}</div>}
           {!seq && !win && !dates && <div className="fx-dur">{[["once", "One-time"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([k, l]) => <button key={k} className={p.rep === k ? "on" : ""} onClick={() => setRep(k)}>{l}</button>)}</div>}
           <input className="fx-testp" value={testP} onChange={(e) => setTestP(e.target.value)} placeholder="Your number to test, e.g. 9198…" /></div>
-        {win && <p className="fx-note">⏰ Each message goes at its time, after the customer's last message. If they write again, it starts over. A message that falls after their 24 hours goes as the backup template — or is skipped.</p>}
+        {win && <p className="fy-note">Each message goes at its time after the customer's last message. If they write again, it starts over.</p>}
         {!p.steps.length && <div className="fus-empty sm"><b>No messages yet</b><p>Add your first message below.</p></div>}
-        <ol className="fx-list">
-          {p.steps.map((s, i) => { const t = s.type === "tpl" ? byKey[s.tpl + "|" + s.lang] : null, fbT = byKey[s.fb.tpl + "|" + s.fb.lang], nv = t ? tinfo(t).vars : 0; const prev = s.type === "ai" ? "✨ The AI writes this for each person from their chat — e.g. “Hi Ritu, you asked about the landing page plan yesterday… want me to book a 10-min call?”" : s.type === "tpl" ? (t ? fillVars(tplBody(t), Array.from({ length: nv }, (_, k) => (s.vars[k] || (k === 0 ? "{{name}}" : "")).replace(/\{\{name\}\}/g, "Ritu"))) : "") : s.text.replace(/\{\{name\}\}/g, "Ritu").replace(/\{\{full_name\}\}/g, "Ritu Sharma"); return (
-            <li key={s.id} className="fx-card">
-              <div className="fx-when"><i>{i + 1}</i>{by[s.id] && <span className="fx-st" title={`${by[s.id][0]} sent · ${by[s.id][1]} skipped · ${by[s.id][2]} failed`}>{ordinal(i + 1)} · ✓ {by[s.id][0]} sent{by[s.id][2] ? ` · ${by[s.id][2]} ✕` : ""}</span>}
-                {win ? <label><small>Send at</small><input type="time" value={s.at || "10:00"} onChange={(e) => upS(i, { at: e.target.value || "10:00" })} /></label>
-                  : seq ? <><label><small>Day</small><input type="number" min="1" max="366" value={s.d} onChange={(e) => upS(i, { d: Math.max(1, Math.min(366, +e.target.value || 1)) })} /></label><label><small>at</small><input type="time" value={s.at || p.at} onChange={(e) => upS(i, { at: e.target.value || p.at })} /></label></>
-                  : p.rep === "monthly" ? <label><small>Date</small><select value={s.d} onChange={(e) => upS(i, { d: +e.target.value })}>{Array.from({ length: 31 }, (_, k) => <option key={k} value={k + 1}>{ordinal(k + 1)}</option>)}</select></label>
-                  : p.rep === "weekly" ? <label><small>Every</small><select value={s.d} onChange={(e) => upS(i, { d: +e.target.value })}>{WEEK.map((w, k) => <option key={k} value={k}>{w}</option>)}</select></label>
-                  : p.rep === "once" ? <><label><small>Date</small><input type="date" min={today()} value={s.d} onChange={(e) => upS(i, { d: e.target.value })} /></label><label><small>at</small><input type="time" value={s.at || p.at} onChange={(e) => upS(i, { at: e.target.value || p.at })} /></label></>
-                  : <label><small>Turn</small><b>#{i + 1}</b></label>}
+        <ol className="fx-list fy-list">
+          {p.steps.map((s, i) => { const t = s.type === "tpl" ? byKey[s.tpl + "|" + s.lang] : null, nv = t ? tinfo(t).vars : 0;
+            const prev = s.type === "ai" ? "" : s.type === "tpl" ? (t ? fillVars(tplBody(t), Array.from({ length: nv }, (_, k) => (s.vars[k] || (k === 0 ? "{{name}}" : "")).replace(/\{\{name\}\}/g, "Ritu"))) : "") : (s.text || "").replace(/\{\{name\}\}/g, "Ritu").replace(/\{\{full_name\}\}/g, "Ritu Sharma");
+            const ck = s.type === "media" ? s.mt || "image" : s.type; const TY = win ? WIN_TY : TPL_TY;
+            const needFb = s.type !== "tpl"; const w = warnings[i] && !/backup template/i.test(warnings[i]) ? warnings[i] : "";
+            const set = (o) => upS(i, o);
+            return (
+            <li key={s.id} className={"fy-card k-" + ck}>
+              <div className="fy-h"><i className="fy-n">{i + 1}</i>
+                <input className="fy-title" value={s.title} onChange={(e) => set({ title: e.target.value })} placeholder={"Message " + (i + 1)} maxLength={60} />
+                <div className="fy-when">
+                  {win ? <label><small>Send at</small><input type="time" value={s.at || "10:00"} onChange={(e) => set({ at: e.target.value || "10:00" })} /></label>
+                    : dates ? <><label><small>Date</small><input type="date" min={today()} value={s.d} onChange={(e) => set({ d: e.target.value })} /></label>{!sameAt && <label><small>At</small><input type="time" value={s.at || p.at} onChange={(e) => set({ at: e.target.value || p.at })} /></label>}</>
+                    : seq ? <><label><small>Day</small><input type="number" min="1" max="366" value={s.d} onChange={(e) => set({ d: Math.max(1, Math.min(366, +e.target.value || 1)) })} /></label><label><small>At</small><input type="time" value={s.at || p.at} onChange={(e) => set({ at: e.target.value || p.at })} /></label></>
+                    : p.rep === "monthly" ? <label><small>Date</small><select value={s.d} onChange={(e) => set({ d: +e.target.value })}>{Array.from({ length: 31 }, (_, k) => <option key={k} value={k + 1}>{ordinal(k + 1)}</option>)}</select></label>
+                    : p.rep === "weekly" ? <label><small>Every</small><select value={s.d} onChange={(e) => set({ d: +e.target.value })}>{WEEK.map((wk, k) => <option key={k} value={k}>{wk}</option>)}</select></label>
+                    : <label><small>Turn</small><b>#{i + 1}</b></label>}
+                </div>
+                {by[s.id] && <span className="fx-st" title={`${by[s.id][0]} sent · ${by[s.id][1]} skipped · ${by[s.id][2]} failed`}>✓ {by[s.id][0]} sent{by[s.id][2] ? ` · ${by[s.id][2]} ✕` : ""}</span>}
+                <span className="fy-acts">
+                  <button className="fus-ib" title={testP ? "Send this message to your test number now" : "Type your number above to test"} disabled={!testP || busy === "t" + i} onClick={() => test(i)}><I n="send" s={14} /></button>
+                  <button className="fus-ib" title="Duplicate" onClick={() => setP((x) => ({ ...x, steps: [...x.steps.slice(0, i + 1), { ...s, id: sid(), d: seq ? +s.d + 1 : dates ? addDays(s.d || today(), 1) : s.d, at: win ? addHm(s.at, 2) : s.at }, ...x.steps.slice(i + 1)] }))}><I n="copy" s={14} /></button>
+                  <button className="fus-ib del" title="Delete" onClick={() => setP((x) => ({ ...x, steps: x.steps.filter((_, j) => j !== i) }))}><I n="trash" s={14} /></button></span>
               </div>
-              <div className="fx-body">
-                <div className="fus-step-h"><input className="fus-title" value={s.title} onChange={(e) => upS(i, { title: e.target.value })} placeholder="Message name (only you see it)" maxLength={60} />
-                  <button className="fus-ib" title={testP ? "Send this message to your test number now" : "Type your number above to test"} disabled={!testP || busy === "t" + i} onClick={() => test(i)}><I n="send" s={15} /></button>
-                  <button className="fus-ib" title="Duplicate" onClick={() => setP((x) => ({ ...x, steps: [...x.steps.slice(0, i + 1), { ...s, id: sid(), d: seq ? +s.d + 1 : s.d, at: win ? addHm(s.at, 2) : s.at }, ...x.steps.slice(i + 1)] }))}><I n="copy" s={15} /></button>
-                  <button className="fus-ib del" title="Delete" onClick={() => setP((x) => ({ ...x, steps: x.steps.filter((_, j) => j !== i) }))}><I n="trash" s={15} /></button></div>
-                {win ? <WinStep s={s} set={(o) => upS(i, o)} tpls={tpls} me={me} />
-                : s.type === "tpl" ? <>
-                  <TplSelect tpls={tpls} value={s.tpl ? s.tpl + "|" + s.lang : ""} onChange={(k) => { const [n, l] = k.split("|"); upS(i, { tpl: n || "", lang: l || "en", vars: [] }); }} />
-                  {nv > 0 && <div className="fus-vars">{Array.from({ length: nv }, (_, k) => <label key={k}><span>{`{{${k + 1}}}`}</span><input value={s.vars[k] ?? (k === 0 ? "{{name}}" : "")} onChange={(e) => { const v = [...s.vars]; v[k] = e.target.value; upS(i, { vars: v }); }} placeholder={k === 0 ? "{{name}}" : "value"} /></label>)}</div>}
-                  <div className="fx-swaps"><button className="fus-swap" onClick={() => upS(i, { type: "text" })}>✏️ Write my own text</button><button className="fus-swap" onClick={() => upS(i, { type: "ai", text: AI_GOAL })}>✨ Let AI write it</button></div>
-                </> : s.type === "ai" ? <>
-                  <AiStep s={s} set={(o) => upS(i, o)} tpls={tpls} />
-                  <div className="fx-swaps"><button className="fus-swap" onClick={() => upS(i, { type: "tpl", text: "" })}>📋 Use a template</button><button className="fus-swap" onClick={() => upS(i, { type: "text", text: "" })}>✏️ Write my own text</button></div>
-                </> : <>
-                  <textarea value={s.text} onChange={(e) => upS(i, { text: e.target.value })} rows={3} placeholder="Hi {{name}}, …" maxLength={4000} />
-                  <InsBar me={me} add={(v) => upS(i, { text: (s.text || "") + (s.text && !/\s$/.test(s.text) ? " " : "") + v })} />
-                  <div className="fx-swaps"><button className="fus-swap" onClick={() => upS(i, { type: "tpl" })}>📋 Use a template</button><button className="fus-swap" onClick={() => upS(i, { type: "ai", text: AI_GOAL })}>✨ Let AI write it</button></div>
-                  <div className="fus-fb"><span>After 24 h send:</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="Nothing — skip them" onChange={(k) => { const [n, l] = k.split("|"); upS(i, { fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
-                </>}
-                {warnings[i] && <div className={"fus-w " + (s.type === "tpl" && t && !tinfo(t).ok ? "warn" : s.type === "text" ? "info" : "bad")}><I n="warn" s={13} />{warnings[i]}</div>}
-                {testMsg && testMsg.i === i && <div className={"fus-w " + (testMsg.ok ? "ok" : "bad")}>{testMsg.t}</div>}
+              <div className="fy-tabs" role="tablist">{TY.map(([k, l]) => <button key={k} role="tab" aria-selected={ck === k} className={ck === k ? "on" : ""} onClick={() => set(pickType(k, s, win))}>{l}</button>)}</div>
+              <div className="fy-b">
+                <div className="fy-ed">
+                  {s.type === "tpl" ? <>
+                    <TplSelect tpls={tpls} value={s.tpl ? s.tpl + "|" + s.lang : ""} onChange={(k) => { const [n, l] = k.split("|"); set({ tpl: n || "", lang: l || "en", vars: [] }); }} />
+                    {nv > 0 && <div className="fus-vars">{Array.from({ length: nv }, (_, k) => <label key={k}><span>{`{{${k + 1}}}`}</span><input value={s.vars[k] ?? (k === 0 ? "{{name}}" : "")} onChange={(e) => { const v = [...s.vars]; v[k] = e.target.value; set({ vars: v }); }} placeholder={k === 0 ? "{{name}}" : "value"} /></label>)}</div>}
+                  </> : s.type === "ai" ? <div className="fy-ai">
+                    <p><b>✨ The AI writes this one.</b> At send time it reads this person's chat and writes a short, personal message in their language — e.g. about the landing page they asked for.</p>
+                    <input value={s.text} onChange={(e) => set({ text: e.target.value })} placeholder="Goal (optional) — e.g. invite them to book a call" maxLength={300} />
+                  </div> : <>
+                    {s.type === "media" && <div className="fus-wf"><FileUp type={s.mt === "document" ? "document" : "image"} onUrl={(u, n) => set({ url: u, fname: s.mt === "document" ? (n || "").replace(/\.pdf$/i, "") : s.fname })} /><input value={s.url || ""} onChange={(e) => set({ url: e.target.value.trim() })} placeholder="…or paste a https:// link" />{s.mt === "document" && <input value={s.fname || ""} onChange={(e) => set({ fname: e.target.value })} placeholder="PDF name" />}</div>}
+                    <textarea value={s.text} onChange={(e) => set({ text: e.target.value })} rows={s.type === "text" ? 4 : 2} placeholder={s.type === "media" ? "Caption (optional) — Hi {{name}}, here is…" : "Hi {{name}}, …"} maxLength={s.type === "text" ? 4000 : 1024} />
+                    {s.type === "btns" && <div className="fy-btns">{[0, 1, 2].map((k) => <input key={k} value={(s.btns || [])[k] || ""} maxLength={20} placeholder={["Button 1", "Button 2", "Button 3"][k]} onChange={(e) => { const b = [...(s.btns || [])]; b[k] = e.target.value; set({ btns: b }); }} />)}</div>}
+                    <Tools me={me} text={s.text} kind={win ? "win" : "tpl"} title={s.title} add={(v) => set({ text: (s.text || "") + (s.text && !/\s$/.test(s.text) ? " " : "") + v })} put={(v) => set({ text: v })} />
+                  </>}
+                </div>
+                <div className="fy-pv"><div className="fus-bub fx-bub"><div>
+                  {win && s.url && s.type === "media" && (s.mt === "document" ? <span className="fus-bdoc">📄 {s.fname || "Document"}.pdf</span> : <img className="fus-bimg" src={s.url} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />)}
+                  {s.type === "ai" ? <p className="ai">✨ Written by AI for each person{s.text ? " — " + s.text : ""}</p> : prev ? <p>{prev}</p> : <p className="mut">{s.type === "tpl" ? "Pick a template to see it here" : "Your message preview"}</p>}
+                  {s.type === "btns" && (s.btns || []).filter((x) => x && x.trim()).map((x, k) => <span key={k} className="fy-pb">↩ {x}</span>)}
+                  {s.type === "tpl" && t && tplPart(t, "FOOTER") && <small className="ft">{tplPart(t, "FOOTER").text}</small>}
+                  <time>{win ? hm12(s.at) : dates ? (s.d ? new Date(s.d + "T12:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) + " · " : "") + hm12(sameAt ? p.at : s.at || p.at) : seq ? "Day " + s.d : ""}</time>
+                </div></div></div>
               </div>
-              <div className="fus-bub fx-bub"><div>{win && s.url && s.type !== "text" && (s.mt === "document" && s.type === "media" ? <span className="fus-bdoc">📄 {s.fname || "Document"}.pdf</span> : <img className="fus-bimg" src={s.url} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />)}{prev ? <p>{prev}</p> : <p className="mut">{s.type === "tpl" ? "Pick a template to see it here" : "Your message preview"}</p>}{s.type === "tpl" && t && tplPart(t, "FOOTER") && <small className="ft">{tplPart(t, "FOOTER").text}</small>}<time>{win ? hm12(s.at) : seq ? "Day " + s.d + " · " + hm12(s.at || p.at) : p.at}</time></div>{win && s.type === "btns" && (s.btns || []).filter((b) => b && b.trim()).length > 0 && <div className="fus-bbtn">{s.btns.filter((b) => b && b.trim()).map((b, k) => <span key={k}>↩ {b}</span>)}</div>}{s.type !== "tpl" && fbT && <small className="fus-bub-fb">Backup: {fbT.name}</small>}</div>
+              {needFb && <div className="fy-fb"><span>After 24 h send</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="Nothing — skip" onChange={(k) => { const [n, l] = k.split("|"); set({ fb: { tpl: n || "", lang: l || "en" } }); }} /><small>{s.fb.tpl ? "for people whose 24 h are over" : "people whose 24 h are over won't get it"}</small></div>}
+              {w && <div className="fy-w">{w}</div>}
+              {testMsg && testMsg.i === i && <div className={"fus-w " + (testMsg.ok ? "ok" : "bad")}>{testMsg.t}</div>}
             </li>); })}
         </ol>
         <button className="fus-add" onClick={addStep}><I n="plus" s={16} />Add message</button>
@@ -372,39 +364,19 @@ function AddPeople({ plan, convs, onClose, onDone }) {
     <div className="fu5-add-a"><small>{plan.st !== "active" ? "This plan is off — they start when you turn it on." : ""}</small><button className="fus-btn" onClick={onClose}>Cancel</button><button className="fus-btn go" disabled={!total || busy} onClick={go}>{busy ? "Adding…" : `Add ${total || ""} ${total === 1 ? "person" : "people"}`}</button></div>
   </div></div>;
 }
-/* v270: the AI writes the message for each person from their own chat */
-const AI_GOAL = "Follow up on what they asked about, answer anything left open, and invite them to the next step (book a call / fill the form).";
-function AiStep({ s, set, tpls }) {
-  return <div className="fx-ai">
-    <label className="fus-f"><span>✨ What should this message do? <small>The AI reads their chat and writes it in their language</small></span><textarea rows={2} value={s.text} onChange={(e) => set({ text: e.target.value })} placeholder={AI_GOAL} maxLength={600} /></label>
-    <div className="fx-ai-ex">{["Remind them about the offer and ask if they have questions", "Share the booking link and ask for a good time to call", "Ask how their plan is going and offer help", "Last reminder — the offer ends today"].map((x) => <button key={x} onClick={() => set({ text: x })}>{x}</button>)}</div>
-    <div className="fus-fb"><span>After 24 h send:</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="No backup — skip it" onChange={(k) => { const [n, l] = k.split("|"); set({ fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
-  </div>;
-}
-/* v270: name, emoji and your links (booking, form, payment…) one tap away */
-function InsBar({ me, add }) {
+/* v271: one small toolbar under a message — name, emoji, your links, and "Write with AI" */
+function Tools({ me, text, kind, title, add, put }) {
+  const [emo, setEmo] = useState(false), [lk, setLk] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const ai = (me && me.ai) || {}; let L = []; try { L = JSON.parse(ai.links || "[]") || []; } catch { L = []; }
   const links = [...(ai.demo ? [{ i: "📅", l: "Booking link", u: ai.demo }] : []), ...L.filter((x) => x && x.u)];
-  return <div className="fus-ins">{[["{{name}}", "Name"]].map(([v, l]) => <button key={v} onClick={() => add(v)}>+ {l}</button>)}
-    {["😊", "🙏", "👉", "✅", "🎉", "🔥"].map((e) => <button key={e} className="emo" onClick={() => add(e)}>{e}</button>)}
-    {links.map((x, k) => <button key={k} className="lnk" title={x.u} onClick={() => add(x.u)}>{x.i || "🔗"} {x.l}</button>)}
-    {!links.length && <small className="fus-hint">Add booking / form links in AI Chat Buddy → Links</small>}</div>;
-}
-/* v265: one "Inside 24h" message — text, picture, PDF or reply buttons + the backup template for when their 24 hours ran out */
-function WinStep({ s, set, tpls, me }) {
-  const T = [["text", "✏️ Text"], ["ai", "✨ AI writes it"], ["image", "🖼 Picture"], ["document", "📄 PDF"], ["btns", "🔘 Buttons"]];
-  const cur = s.type === "media" ? s.mt || "image" : s.type === "btns" ? "btns" : s.type === "ai" ? "ai" : "text";
-  if (s.type === "ai") return <><div className="fus-wt">{T.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => set(k === "ai" ? {} : k === "text" ? { type: "text", text: "" } : k === "btns" ? { type: "btns", text: "", btns: ["Yes, interested", "Call me"] } : { type: "media", text: "", mt: k })}>{l}</button>)}</div><AiStep s={s} set={set} tpls={tpls} /></>;
-  const pick = (k) => set(k === "ai" ? { type: "ai", text: AI_GOAL } : k === "text" ? { type: "text" } : k === "btns" ? { type: "btns", btns: (s.btns || []).length ? s.btns : ["Yes, interested", "Call me"] } : { type: "media", mt: k });
-  const btns = s.btns || [];
-  return <>
-    <div className="fus-wt">{T.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => pick(k)}>{l}</button>)}</div>
-    {s.type === "media" && <div className="fus-wf"><FileUp type={s.mt === "document" ? "document" : "image"} onUrl={(u, n) => set({ url: u, fname: s.mt === "document" ? (n || "").replace(/\.pdf$/i, "") : s.fname })} /><input value={s.url || ""} onChange={(e) => set({ url: e.target.value.trim() })} placeholder="…or paste a https:// link" />{s.mt === "document" && <input value={s.fname || ""} onChange={(e) => set({ fname: e.target.value })} placeholder="File name shown, e.g. Price list" maxLength={60} />}</div>}
-    <textarea value={s.text} onChange={(e) => set({ text: e.target.value })} rows={3} placeholder={s.type === "media" ? "Caption (optional) — Hi {{name}}, here is…" : "Hi {{name}}, …"} maxLength={s.type === "text" ? 4000 : 1024} />
-    <InsBar me={me} add={(v) => set({ text: (s.text || "") + (s.text && !/\s$/.test(s.text) ? " " : "") + v })} />
-    {s.type === "btns" && <div className="fus-wb">{[0, 1, 2].map((k) => <input key={k} value={btns[k] || ""} maxLength={20} placeholder={["Button 1", "Button 2 (optional)", "Button 3 (optional)"][k]} onChange={(e) => { const b = [...btns]; b[k] = e.target.value; set({ btns: b }); }} />)}<small className="fus-hint">Max 20 letters each. Their tap comes into the Inbox — your chat flow or AI Chat Buddy answers it.</small></div>}
-    <div className="fus-fb"><span>After 24 h send:</span><TplSelect tpls={tpls} value={s.fb.tpl ? s.fb.tpl + "|" + s.fb.lang : ""} none="No backup — skip it" onChange={(k) => { const [n, l] = k.split("|"); set({ fb: { tpl: n || "", lang: l || "en" } }); }} /></div>
-  </>;
+  const write = async () => { setBusy(true); setErr(""); try { const r = await wb("fu_draft", { text, kind, title }); put(r.text); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <div className="fy-tools">
+    <button onClick={() => add("{{name}}")} title="Their first name">+ Name</button>
+    <span className="fy-pop"><button className="wbi-emobtn" onClick={() => { setEmo(!emo); setLk(false); }}>😊 Emoji</button>{emo && <EmojiPicker onClose={() => setEmo(false)} onPick={(e) => add(e)} />}</span>
+    <span className="fy-pop"><button onClick={() => { setLk(!lk); setEmo(false); }}>🔗 Link</button>{lk && <div className="fy-menu" onMouseLeave={() => setLk(false)}>{links.length ? links.map((x, k) => <button key={k} onClick={() => { add(x.u); setLk(false); }}><b>{x.i || "🔗"} {x.l}</b><small>{x.u}</small></button>) : <p>Add your booking / form / payment links in <b>AI Chat Buddy → Links it can send</b>.</p>}</div>}</span>
+    <button className="ai" disabled={busy} onClick={write} title={text ? "Make my text better" : "AI writes the message for you"}>{busy ? "Writing…" : text ? "✨ Improve with AI" : "✨ Write with AI"}</button>
+    {err && <em>{err}</em>}
+  </div>;
 }
 function FileUp({ type, onUrl }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");

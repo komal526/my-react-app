@@ -1,4 +1,5 @@
 // v227 — WhatsApp → Flows: build automatic chats by joining steps on a canvas, then test them before going live.
+import { Dictate } from "./waVoice.jsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { wb, tplBody, varCount } from "./waKit.js";
 import { EmojiPicker } from "./waPick.jsx";
@@ -49,6 +50,7 @@ export default function WaFlows(props) {
       {err && <div className="wfl-err"><Ic n="warn" s={15} /><span>{err}</span><button onClick={() => setErr("")} aria-label="Close"><Ic n="x" s={14} /></button></div>}
       {fe && <div className="wfl-err soft"><Ic n="warn" s={15} /><span><b>Last problem with a flow ({ago(fe.t)}):</b> {fe.m}</span><button onClick={() => { try { localStorage.setItem("lb_wfl_errhide", String(fe.t)); } catch { /* */ } setHideT(fe.t); }} aria-label="Hide"><Ic n="x" s={14} /></button></div>}
       <div className="wfl-how"><b>How a flow runs:</b><span><em>1</em>Customer sends a Start word, e.g. “hi”</span><span><em>2</em>Flow is <i>● Live</i></span><span><em>3</em>Steps go out in order</span><span><em>4</em>No flow matches → AI replies</span></div>
+      <AiFlow onMade={(f) => open({ ...f, id: uid("f"), on: false, isNew: true })} />
       <div className="wfl-starts">
         <span className="wfl-lbl">Start from a ready flow</span>
         {[["welcome", "Welcome menu", "Greets new chats with 3 buttons: pricing, demo, talk to us", "reply", "#059669"], ["lead", "Lead capture", "Keyword “price” → asks name & need → saves the lead → alerts you", "user", "#7c3aed"], ["blank", "Blank flow", "Start with only the Start step", "plus", "#64748b"]].map(([k, t, d, ic, c]) => (
@@ -498,4 +500,21 @@ function Tester({ f, tpls, onClose }) {
       </div>
     </div>
   );
+}
+
+/* v271: describe the flow (type or speak) → the AI draws it; you check it in the builder, then save */
+const FLOW_IDEAS = ["When someone says hi, greet them and show 3 buttons: Pricing, Book a demo, Talk to a person. Pricing → send our plans. Demo → ask name and email, save the lead, send the booking link. Person → hand to the team.",
+  "Keyword 'course': ask their name, then a list of our 3 courses, save their choice and the lead, alert me on WhatsApp, and say we will call within 1 hour.",
+  "First message of a new chat: welcome in Hinglish, ask what they need (Landing page / Website / WhatsApp automation), ask their budget, save the lead and let the AI Chat Buddy continue."];
+function AiFlow({ onMade }) {
+  const [t, setT] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const make = async () => { setBusy(true); setErr(""); try { const r = await wb("flow_ai", { prompt: t }); onMade(r.flow); } catch (e) { setErr(e.message); } setBusy(false); };
+  return <div className="wfl-ai">
+    <div className="wfl-ai-h"><b>✨ Make a flow with AI</b><small>Say or type what should happen — the AI draws the whole flow. You check it, then save.</small></div>
+    <div className="wfl-ai-in"><textarea rows={2} value={t} onChange={(e) => setT(e.target.value)} placeholder="e.g. When someone says hi, show 3 buttons: Pricing, Demo, Talk to us…" maxLength={2000} />
+      <Dictate big onText={(x) => setT((v) => (v && !/\s$/.test(v) ? v + " " : v) + x)} />
+      <button className="wfl-btn go" disabled={busy || t.trim().length < 8} onClick={make}>{busy ? "Making…" : "Make flow"}</button></div>
+    {!t && <div className="wfl-ai-ex">{FLOW_IDEAS.map((x, i) => <button key={i} onClick={() => setT(x)}>{x.slice(0, 70)}…</button>)}</div>}
+    {err && <div className="wfl-err"><span>{err}</span></div>}
+  </div>;
 }

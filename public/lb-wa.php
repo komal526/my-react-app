@@ -413,8 +413,14 @@ function wb_score_chat($c, $p, $cv) {
   $ai['prompt'] = "You are an experienced sales manager for {{business_name}}. Read the whole WhatsApp chat between our team (assistant) and one customer (user) and judge how likely this customer is to buy soon.";
   $ai['about'] = ''; $ai['faqs'] = '[]'; $ai['collect'] = false; $ai['demo'] = ''; $ai['score'] = false;
   $hist[] = array('in', "[Instruction from the manager, not the customer] " . $facts . "\nScore 1-10 on this scale, judging mostly the CUSTOMER's own words:\n9-10 ready to buy: asked to pay / book / join, gave a date, said yes.\n7-8 strong interest: asked price, demo or details AND has a clear need.\n5-6 interested: asking questions or comparing, no clear need yet.\n3-4 low: only a greeting or one vague question.\n1-2 not a lead: said no / too costly / not interested, wrong number, spam.\nThen lower it by 1 if 2 or more of our messages are unanswered, and by 1 more if they have been quiet for over 7 days (never below 1).\nReply with ONE line only, exactly: [[SCORE]]N — a reason in 4-9 words.");
-  $r = wb_ai_reply($c, $ai, $hist, isset($cv['n']) ? $cv['n'] : '', 220); $sc = wb_ai_score($r);   /* v252: a short answer = a faster score */
-  return $sc ? $sc : array('', '');
+  $r = wb_ai_reply($c, $ai, $hist, isset($cv['n']) ? $cv['n'] : '', 600); $sc = wb_ai_score($r);   /* v270: more room — "thinking" models used up 220 */
+  if ($sc) return $sc;
+  /* v271: the AI forgot the [[SCORE]] line → read a "7/10" from its answer, else ask once more in a strict short format */
+  if (preg_match('/\b(10|[1-9])\s*\/\s*10\b/', (string)$r, $m)) return array(wb_n2t((int)$m[1]), mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string)$r))), 0, 120), (int)$m[1]);
+  $txt = ''; foreach (array_slice($hist, 0, -1) as $h) $txt .= ($h[0] === 'in' ? 'Customer: ' : 'Business: ') . mb_substr($h[1], 0, 300) . "\n";
+  $o = wb_ai_text('You are a sales manager. Reply with ONE line only, exactly: SCORE: <1-10> | <reason, max 12 words>', $facts . "\nScale: 9-10 ready to buy, 7-8 strong interest, 5-6 interested, 3-4 low, 1-2 not interested.\n\nChat:\n" . mb_substr($txt, -6000), 400);
+  if (preg_match('/SCORE\s*[:=]?\s*(10|[1-9])\s*(?:\/\s*10)?\s*[|:\-—]*\s*([^\n]*)/i', (string)$o, $m) || preg_match('/\b(10|[1-9])\b\s*[|:\-—]*\s*([^\n]*)/', (string)$o, $m)) return array(wb_n2t((int)$m[1]), mb_substr(trim($m[2]), 0, 120), (int)$m[1]);
+  return array('', '');
 }
 
 /* ---------- v219: alerts on your own WhatsApp (new lead, hot lead, needs a person, new chat) ---------- */
@@ -849,7 +855,7 @@ function wb_fu_aitext($st, $p, $cv) {
   $nm = trim((string)(isset($cv['n']) ? $cv['n'] : ''));
   $sys = 'You write ONE short WhatsApp follow-up message for ' . ($ai['biz'] !== '' ? $ai['biz'] : 'the business') . ', as ' . ($ai['name'] !== '' ? $ai['name'] : 'the team') . '. About the business: ' . mb_substr((string)$ai['about'], 0, 1500)
     . "\nRules: personal and specific to THIS chat (what they asked about, their need), 1-4 short lines, natural like a real person, same language the customer used (Hindi / Hinglish / English), at most 1-2 emojis, no greeting like 'Dear customer', never invent prices or facts that are not in the business info. Reply with ONLY the message text.";
-  $usr = 'Goal of this message: ' . mb_substr((string)$st['text'], 0, 600) . "\nCustomer name: " . ($nm !== '' ? $nm : 'unknown') . (!empty($ai['demo']) ? "\nBooking link you may add if it fits: " . $ai['demo'] : '') . "\n\nThe chat so far:\n" . ($lines ? implode("\n", $lines) : '(no messages yet)');
+  $usr = 'Goal of this message: ' . (trim((string)$st['text']) !== '' ? mb_substr((string)$st['text'], 0, 600) : 'follow up on what they asked about, answer anything left open, and invite them to the next step (book a call / fill the form / buy)') . "\nCustomer name: " . ($nm !== '' ? $nm : 'unknown') . (!empty($ai['demo']) ? "\nBooking link you may add if it fits: " . $ai['demo'] : '') . "\n\nThe chat so far:\n" . ($lines ? implode("\n", $lines) : '(no messages yet)');
   try { $o = trim(wb_ai_text($sys, $usr, 500)); } catch (Throwable $e) { return ''; }
   return mb_substr(trim(preg_replace('/^["“]|["”]$/u', '', $o)), 0, 1500);
 }
@@ -1085,7 +1091,7 @@ function wb_fu_clean($d, $old) {
     if ($type === 'tpl' && $tn === '') fail('Day ' . $dd . ': pick a template (or switch to a custom message).');
     $wl = $kind === 'win' ? 'Message after ' . ($dd >= 60 ? round($dd / 60, 1) . ' h' : $dd . ' min') : 'Day ' . $dd;
     if ($type === 'text' && trim($tx) === '') fail($wl . ': write the message.');
-    if ($type === 'ai' && trim($tx) === '') fail($wl . ': tell the AI what this message should do (e.g. "remind them about the offer and ask if they have questions").');
+    if ($type === 'ai' && trim($tx) === '') $tx = '';   /* v271: the goal is optional — the AI follows up on their chat */
     $url = trim((string)(isset($s['url']) ? $s['url'] : '')); if ($url !== '' && !preg_match('#^https?://[^\s"<>]+$#i', $url)) fail($wl . ': the file link must start with https://');
     if ($type === 'media' && $url === '') fail($wl . ': upload the picture / PDF (or paste its link).');
     $bt = array(); foreach (array_slice(isset($s['btns']) && is_array($s['btns']) ? $s['btns'] : array(), 0, 3) as $b) { $b = mb_substr(trim((string)$b), 0, 20); if ($b !== '') $bt[] = $b; }
@@ -1116,6 +1122,13 @@ function wb_fu_sum($pl, $runs) {
   return $o;
 }
 /* v244: the fast test runs (Follow-up Studio → Test plan → Real test) */
+/* v271: what really went out (the last message we sent this person), for the test log */
+function wb_fu_senttx($p, $r, $st, $cv) {
+  if ($r[0] === 'sent') { $ms = wb_msgs($p); for ($k = count($ms) - 1; $k >= 0 && $k >= count($ms) - 5; $k--) if ($ms[$k]['d'] === 'out') { $t = isset($ms[$k]['tx']) ? (string)$ms[$k]['tx'] : ''; if ($t !== '') return $t; break; } }
+  if ($st['type'] === 'tpl') return 'Template: ' . $st['tpl'];
+  if ($st['type'] === 'ai') return '✨ AI message';
+  return wb_fu_fill((string)$st['text'], $cv, $p);
+}
 function wb_fu_test_tick($end) {
   $f = wb_dir() . '/fu-tests.json'; if (!file_exists($f)) return 0;
   $sent = 0;
@@ -1131,7 +1144,7 @@ function wb_fu_test_tick($end) {
     $pl = array('id' => 'test', 'name' => $t['name']);
     if ($cv['opt'] === 'out') { $r = array('skipped', 'This number sent STOP', '', ''); } else $r = wb_fu_send($pl, $st, $t['p'], $cv);
     if ($r[0] === 'retry') $r[0] = 'failed';
-    $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3], 'tx' => mb_substr($st['type'] === 'text' && $r[3] === 'text' ? wb_fu_fill($st['text'], $cv, $t['p']) : ($st['type'] === 'text' ? 'Template: ' . $st['fb']['tpl'] : 'Template: ' . $st['tpl']), 0, 400));
+    $row = array('i' => $i, 'd' => $st['d'], 'title' => $st['title'], 't' => time(), 'st' => $r[0], 'why' => mb_substr($r[1], 0, 220), 'as' => $r[3], 'tx' => mb_substr(wb_fu_senttx($t['p'], $r, $st, $cv), 0, 400));
     jmutate($f, array(), function (&$a) use ($t, $row, $i) { foreach ($a as &$x) if ($x['id'] === $t['id']) { $x['log'][] = $row; if ($i + 1 >= count($x['steps'])) $x['st'] = 'done'; } unset($x); });
     if ($r[0] === 'sent') $sent++;
   }
@@ -1609,6 +1622,16 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     out(array('ok' => true, 'display' => $c['display']));
   }
   /* v251: the customer sees "typing…" while someone on your team types a reply (Meta shows it for up to 25 s or until we send) */
+  /* v271: "Write with AI" in the follow-up editor — writes (or improves) one message for the plan */
+  if ($act === 'wb_fu_draft') {
+    $ai = isset($c['ai']) ? $c['ai'] + wb_ai_defaults() : wb_ai_defaults(); $tx = mb_substr(trim((string)(isset($d['text']) ? $d['text'] : '')), 0, 2000); $ti = mb_substr(trim((string)(isset($d['title']) ? $d['title'] : '')), 0, 80);
+    $sys = 'You write WhatsApp follow-up messages for ' . ($ai['biz'] !== '' ? $ai['biz'] : 'a business') . '. About the business: ' . mb_substr((string)$ai['about'], 0, 1500)
+      . "\nRules: 2-4 short lines, warm and natural like a real person, start with Hi {{name}} (keep {{name}} exactly), one clear next step, 1-2 emojis at most, no fake facts or prices that are not in the business info. Reply with ONLY the message.";
+    $usr = ($tx !== '' ? "Improve this message (keep its meaning and language):\n" . $tx : 'Write a follow-up message' . ($ti !== '' ? ' called "' . $ti . '"' : '') . '.') . (isset($d['kind']) && $d['kind'] === 'win' ? "\nIt goes within 24 hours of their last message." : '');
+    try { $o = trim(wb_ai_text($sys, $usr, 500)); } catch (Throwable $e) { fail(wb_ai_why($e->getMessage())); }
+    if ($o === '') fail('No AI key yet — add one in AI Chat Buddy → AI key.');
+    out(array('ok' => true, 'text' => mb_substr(trim(preg_replace('/^["“]|["”]$/u', '', $o)), 0, 2000)));
+  }
   if ($act === 'wb_typing') {
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', ''); $mid = '';
     foreach (array_reverse(array_slice(wb_msgs($p), -30)) as $m) if ($m['d'] === 'in' && !empty($m['w'])) { $mid = $m['w']; if (isset($m['ts']) && wb_ms() - $m['ts'] > 23.5 * 3600e3) $mid = ''; break; }
@@ -2155,12 +2178,14 @@ function wb_private($act, $d, $ME, $IS_SUPER) {
     if (empty($c['phone_id'])) fail('Connect WhatsApp first.');
     $p = wb_phone(isset($d['p']) ? $d['p'] : '', $cc); if ($p === '') fail('Enter your test WhatsApp number with country code.');
     $in = isset($d['plan']) && is_array($d['plan']) ? $d['plan'] : array(); if (!isset($in['name']) || trim((string)$in['name']) === '') $in['name'] = 'Test';
-    $pl = wb_fu_clean($in, null); $every = max(1, min(1440, (int)(isset($d['every']) ? $d['every'] : 60)));
+    $pl = wb_fu_clean($in, null); $every = isset($d['every']) && (int)$d['every'] === 0 ? 0 : max(1, min(1440, (int)(isset($d['every']) ? $d['every'] : 60)));
     $convs = wb_convs(); if (isset($convs[$p]) && $convs[$p]['opt'] === 'out') fail('This number sent STOP — send “START” or any message from it first.');
     $t = array('id' => 't' . substr(bin2hex(random_bytes(5)), 0, 8), 'name' => $pl['name'], 'p' => $p, 'every' => $every, 'a' => wb_ms(), 'i' => 0, 'st' => 'run', 'steps' => $pl['steps'], 'log' => array(), 'by' => $who);
     jmutate(wb_dir() . '/fu-tests.json', array(), function (&$a) use ($t) { foreach ($a as &$x) if ($x['st'] === 'run' && $x['p'] === $t['p']) $x['st'] = 'stopped'; unset($x); $a[] = $t; if (count($a) > 20) $a = array_slice($a, -20); });
-    wb_fu_test_tick(microtime(true) + 8);
-    out(array('ok' => true, 'tests' => array_reverse(jread(wb_dir() . '/fu-tests.json', array()))));
+    if ($every === 0) { @set_time_limit(120); $stop = microtime(true) + 90; for ($k = 0; $k < count($pl['steps']) && microtime(true) < $stop; $k++) { if ($k) usleep(1500000); wb_fu_test_tick(microtime(true) + 25); } }   /* v271: send them all now, one after another */
+    else wb_fu_test_tick(microtime(true) + 8);
+    $convs = wb_convs(); $ts = array_reverse(jread(wb_dir() . '/fu-tests.json', array())); foreach ($ts as &$x) { $x['open'] = isset($convs[$x['p']]) && $convs[$x['p']]['lastIn'] > wb_ms() - 864e5; } unset($x);
+    out(array('ok' => true, 'tests' => $ts));
   }
   if ($act === 'wb_fu_tests') {
     if (!empty($d['stop'])) jmutate(wb_dir() . '/fu-tests.json', array(), function (&$a) use ($d) { foreach ($a as &$x) if ($x['id'] === $d['stop'] && $x['st'] === 'run') $x['st'] = 'stopped'; unset($x); });

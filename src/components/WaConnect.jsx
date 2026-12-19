@@ -41,6 +41,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
   /* v253: change number + sync with Meta live here (the green "Connected" button opens this page) */
   const [phones, setPhones] = useState(null), [phErr, setPhErr] = useState(""), [sync, setSync] = useState("");
   const openPhones = () => { setPhErr(""); setPhones([]); wb("phones").then((r) => setPhones(r.phones || [])).catch((e) => setPhErr(e.message)); };
+  const [reconn, setReconn] = useState(false);   /* v271: the connect steps stay folded while connected */
   const syncNow = async () => { setSync("…"); try { await wb("refresh", { force: 1 }); await reloadMe(); setSync("✓ Synced with Meta just now"); } catch (e) { setSync(e.message); } };
   const appReady = !!(me.app_id && me.config_id && me.has_secret);
   const digits = String(me.display || "").replace(/\D/g, "");
@@ -154,12 +155,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
         </div>
         <div className="wbn-how">
           <div className="wbn-status">{me.connected ? <><span className="wbz-pill ok">● Connected</span><b>{me.vname}</b><span>{me.display}</span><span className={"wbz-pill " + qc}>Quality: {ql}</span><span className="wbz-pill mut">{LIMITS[me.limit] || "—"}</span>{me.mode === "coex" && <span className="wbz-pill run">📱 + Crecapo</span>}</> : <><span className="wbz-pill bad">Not connected</span><span>Connect your number in 3 steps</span></>}</div>
-          {me.connected && <MetaHealth me={me} onSync={syncNow} busy={sync === "…"} />}
-          {me.connected && <div className="wbn-acts">
-            {me.admin && <button onClick={openPhones}>✎ Change number</button>}
-            <button disabled={sync === "…"} onClick={syncNow}>{sync === "…" ? "Syncing…" : "↻ Sync with Meta now"}</button>
-            {sync && sync !== "…" && <small>{sync}</small>}
-          </div>}
+          {me.connected && <MetaHealth me={me} onSync={syncNow} busy={sync === "…"} msg={sync && sync !== "…" ? sync : ""} onPhones={me.admin ? openPhones : null} onReconnect={me.admin ? () => setReconn(!reconn) : null} reconn={reconn} />}
           {phones && <div className="wbz-modal" onMouseDown={(e) => e.target === e.currentTarget && setPhones(null)}><div className="wbz-dlg wbd-phd">
             <h3>Your WhatsApp numbers</h3><p className="wbz-sub">Pick the number this inbox uses. To add a brand-new number, use <b>Connect again / change number</b> below — Meta's pop-up adds it.</p>
             {phErr && <div className="wbi-err">{phErr}</div>}
@@ -167,7 +163,7 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
             <div className="wbd-phl">{phones.map((p) => <button key={p.id} className={p.on ? "on" : ""} disabled={p.on} onClick={async () => { setPhErr(""); try { await wb("phone_pick", { id: p.id }); window.location.reload(); } catch (e) { setPhErr(e.message); } }}><b>{p.num}</b><small>{p.name || "—"}</small><em>{p.on ? "In use" : "Use this"}</em></button>)}</div>
             <div className="wbz-row"><button className="wbz-btn ghost" onClick={() => setPhones(null)}>Close</button></div>
           </div></div>}
-          {!me.admin ? <p className="wbz-sub">Only the {me.tenant ? "workspace owner" : "super admin"} can connect or change the WhatsApp number.</p> : <>
+          {me.connected && !reconn && !flow ? null : !me.admin ? <p className="wbz-sub">Only the {me.tenant ? "workspace owner" : "super admin"} can connect or change the WhatsApp number.</p> : <>
             <div className="wbt-seg wbn-way"><button className={way === "scan" ? "on" : ""} onClick={() => setWay("scan")}>📱 I use the WhatsApp Business app</button><button className={way === "new" ? "on" : ""} onClick={() => setWay("new")}>🆕 New number</button></div>
             <ol className="wbn-steps">{way === "scan" ? <>
               <li><i>1</i><span>Click <b>Connect with Facebook</b> and log in.</span></li>
@@ -256,13 +252,14 @@ export default function WaConnect({ me, reloadMe, loadTpls, go }) {
 }
 
 /* v270: the account's health on Meta in one card — can it send, payment method, business verification, display name, limits — with links */
-function MetaHealth({ me, onSync, busy }) {
+function MetaHealth({ me, onSync, busy, msg, onPhones, onReconnect, reconn }) {
+  useEffect(() => { if (!me.health && !busy) onSync(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const h = me.health || null, W = me.waba_id ? "&waba_id=" + me.waba_id : "", B = h && h.biz_id ? "?business_id=" + h.biz_id : "";
   const can = h && (h.health || h.ph_health) ? (h.health && h.health.can) || (h.ph_health && h.ph_health.can) : "";
   const errs = h ? [...((h.health && h.health.errs) || []), ...((h.ph_health && h.ph_health.errs) || [])] : [];
   const nice = (v) => String(v || "").replace(/_/g, " ").toLowerCase().replace(/^\w/, (x) => x.toUpperCase());
   const rows = [
-    ["💬", "Can send messages", can === "AVAILABLE" ? ["ok", "Yes — all good"] : can === "LIMITED" ? ["warn", "Limited"] : can === "BLOCKED" ? ["bad", "Blocked — see below"] : ["mut", "Press Sync to check"], ""],
+    ["💬", "Can send messages", can === "AVAILABLE" ? ["ok", "Yes — all good"] : can === "LIMITED" ? ["warn", "Limited"] : can === "BLOCKED" ? ["bad", "Blocked — see below"] : h && h.t ? (me.display ? ["ok", "Yes — number is active"] : ["mut", "—"]) : ["mut", "Checking…"], ""],
     ["💳", "Payment method", h && h.pay === "added" ? ["ok", "Added" + (h.currency ? " · " + h.currency : "")] : h && h.pay === "missing" ? ["bad", "Missing — templates & campaigns won't send"] : ["mut", "—"], "https://business.facebook.com/billing_hub/accounts" + B],
     ["🏢", "Business verification", h && h.verify ? [/verified/i.test(h.verify) && !/not|un/i.test(h.verify) ? "ok" : "warn", nice(h.verify)] : ["mut", "—"], "https://business.facebook.com/settings/security" + B],
     ["🪪", "Display name", h && h.ph_name_status ? [/approved|available/i.test(h.ph_name_status) ? "ok" : /pending/i.test(h.ph_name_status) ? "warn" : "bad", nice(h.ph_name_status)] : ["mut", me.vname || "—"], "https://business.facebook.com/wa/manage/phone-numbers/" + (B || "?") + W],
@@ -270,7 +267,8 @@ function MetaHealth({ me, onSync, busy }) {
     ["📈", "Daily limit · quality", [me.quality === "RED" ? "bad" : me.quality === "YELLOW" ? "warn" : "ok", (LIMITS2[me.limit] || "—") + " · " + (me.quality ? nice(me.quality) : "—")], "https://business.facebook.com/wa/manage/insights/" + (B || "?") + W],
   ];
   return <div className="wmh">
-    <div className="wmh-h"><b>Meta account status</b><small>{h && h.t ? "Checked " + new Date(h.t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not checked yet"}</small><button disabled={busy} onClick={onSync}>{busy ? "Checking…" : "↻ Check now"}</button></div>
+    <div className="wmh-h"><b>Meta account status</b><small>{h && h.t ? "Checked " + new Date(h.t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Not checked yet"}</small><button disabled={busy} onClick={onSync}>{busy ? "Checking…" : "↻ Check now"}</button>{onPhones && <button onClick={onPhones}>✎ Change number</button>}{onReconnect && <button className={reconn ? "on" : ""} onClick={onReconnect}>🔁 Connect again</button>}</div>
+    {msg && <small className="wmh-msg">{msg}</small>}
     <div className="wmh-g">{rows.map(([ic, l, [k, v], u]) => <div key={l} className={"wmh-r " + k}><i>{ic}</i><span><small>{l}</small><b>{v}</b></span>{u && <a href={u} target="_blank" rel="noopener noreferrer">Open ↗</a>}</div>)}</div>
     {errs.length > 0 && <div className="wmh-e">{errs.map((e, i) => <p key={i} className={e.k}><b>{e.k === "err" ? "⚠" : "ℹ"} {nice(e.w)}</b> {e.t}</p>)}</div>}
     <div className="wmh-l"><a href={"https://business.facebook.com/billing_hub/accounts" + B} target="_blank" rel="noopener noreferrer">💳 Meta billing & invoices</a><a href={"https://business.facebook.com/wa/manage/home/" + (B || "?") + W} target="_blank" rel="noopener noreferrer">⚙ WhatsApp Manager</a><a href="https://developers.facebook.com/docs/whatsapp/pricing" target="_blank" rel="noopener noreferrer">💰 Meta prices</a></div>

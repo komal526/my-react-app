@@ -208,6 +208,41 @@ function wbf_private($act, $d) {
     $out = array(); foreach (wbf_all() as $f) { $f['stats'] = isset($st[$f['id']]) ? $st[$f['id']] : array(); $f['live'] = isset($live[$f['id']]) ? $live[$f['id']] : 0; $out[] = $f; }
     out(array('ok' => true, 'flows' => $out));
   }
+  /* v271: the AI makes a whole flow from a few words (typed or spoken) — returned as a draft to check in the builder */
+  if ($act === 'wb_flow_ai') {
+    $ask = mb_substr(trim((string)(isset($d['prompt']) ? $d['prompt'] : '')), 0, 2000); if (mb_strlen($ask) < 8) fail('Tell the AI what the flow should do — e.g. "When someone says hi, show 3 buttons: price, demo, talk to us…"');
+    $c = wb_cfg(); $ai = isset($c['ai']) ? $c['ai'] + wb_ai_defaults() : wb_ai_defaults();
+    $sys = 'You design WhatsApp chat flows (chatbots) for ' . ($ai['biz'] !== '' ? $ai['biz'] : 'a business') . '. About the business: ' . mb_substr((string)$ai['about'], 0, 1200) . "\n"
+      . "Reply with ONLY JSON, no markdown: {\"name\":\"short flow name\",\"nodes\":[...],\"edges\":[...]}\n"
+      . "Node = {\"id\":\"short id\",\"type\":TYPE,\"data\":{...}}. Edge = {\"f\":fromId,\"h\":exit,\"t\":toId}.\n"
+      . "TYPES and data:\n"
+      . "start {trig:'keyword'|'first'|'any', kw:'hi, hello'} — exactly ONE start. exit 'out'.\n"
+      . "text {text} exit 'out'. Use {{first_name}} for the customer's first name and {{var}} for saved answers.\n"
+      . "buttons {text, btns:[{t:'max 20 chars'}] (1-3), var:'save_choice_as'} exits 'b0','b1','b2' (one per button) and 'other'.\n"
+      . "list {text, btn:'View options', rows:[{t:'max 24 chars', d:'short description'}] (2-10), var} exits 'r0','r1',… and 'other'.\n"
+      . "cta {text, label:'max 20 chars', url:'https://…'} exit 'out'.\n"
+      . "ask {text:'question', var:'snake_case_name', kind:'text'|'email'|'phone'|'number', err:'message when the answer is wrong'} exit 'out'.\n"
+      . "lead {name:'{{your_name}}', email:'{{email}}', need:'{{need}}'} saves the lead. exit 'out'.\n"
+      . "notify {text:'alert for the team'} exit 'out'. tag {add:'hot, demo'} exit 'out'. delay {mins:5} exit 'out'.\n"
+      . "human {text:'Connecting you with our team 🙏'} (ends). ai {} (the AI Chat Buddy takes over, ends). end {} (ends).\n"
+      . "Rules: follow the user's request exactly; friendly short messages in the user's language (Hindi/Hinglish/English as asked); every path ends in end, human or ai; connect every button/list row; ask for name before using {{your_name}}; save leads when contact details are collected; 3-14 nodes; use real links from the business info or the request, else 'https://'.";
+    try { $o = (string)wb_ai_text($sys, "Make this flow:\n" . $ask, 3500); } catch (Throwable $e) { fail(wb_ai_why($e->getMessage())); }
+    if (trim($o) === '') fail('No AI key yet — add one in AI Chat Buddy → AI key.');
+    $j = json_decode(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($o)), true);
+    if (!is_array($j) && preg_match('/\{[\s\S]*\}/', $o, $m)) $j = json_decode($m[0], true);
+    if (!is_array($j) || empty($j['nodes'])) fail('The AI answer was not a flow — try again, or say it in more detail.');
+    foreach ($j['nodes'] as &$n) { if (!is_array($n)) continue; $n['id'] = preg_replace('/[^a-z0-9_-]/i', '', (string)(isset($n['id']) ? $n['id'] : '')) ?: 'n' . bin2hex(random_bytes(3)); if (isset($n['data']['btns'])) foreach ($n['data']['btns'] as &$b) if (!is_array($b)) $b = array('t' => (string)$b); unset($b); if (isset($n['data']['rows'])) foreach ($n['data']['rows'] as &$r) if (!is_array($r)) $r = array('t' => (string)$r, 'd' => ''); unset($r); } unset($n);
+    $f = wbf_clean(array('name' => isset($j['name']) ? $j['name'] : 'AI flow', 'nodes' => $j['nodes'], 'edges' => isset($j['edges']) ? $j['edges'] : array(), 'on' => false));
+    $starts = array_values(array_filter($f['nodes'], function ($n) { return $n['type'] === 'start'; }));
+    if (!$starts) { array_unshift($f['nodes'], array('id' => 's', 'type' => 'start', 'x' => 0, 'y' => 0, 'data' => array('trig' => 'keyword', 'kw' => 'hi, hello', 'match' => 'contains'))); if (count($f['nodes']) > 1) $f['edges'][] = array('f' => 's', 'h' => 'out', 't' => $f['nodes'][1]['id']); }
+    elseif (count($starts) > 1) { $keep = $starts[0]['id']; $f['nodes'] = array_values(array_filter($f['nodes'], function ($n) use ($keep) { return $n['type'] !== 'start' || $n['id'] === $keep; })); }
+    /* lay the steps out left → right by depth, so the canvas is readable */
+    $st = null; foreach ($f['nodes'] as $n) if ($n['type'] === 'start') $st = $n['id'];
+    $depth = array($st => 0); $q = array($st);
+    while ($q) { $a = array_shift($q); foreach ($f['edges'] as $e) if ($e['f'] === $a && !isset($depth[$e['t']])) { $depth[$e['t']] = $depth[$a] + 1; $q[] = $e['t']; } }
+    $row = array(); foreach ($f['nodes'] as &$n) { $dd = isset($depth[$n['id']]) ? $depth[$n['id']] : (max($depth) + 1); $r = isset($row[$dd]) ? $row[$dd] : 0; $row[$dd] = $r + 1; $n['x'] = 40 + $dd * 360; $n['y'] = 80 + $r * 230; if ($n['type'] === 'start' && !isset($n['data']['match'])) $n['data']['match'] = 'contains'; } unset($n);
+    out(array('ok' => true, 'flow' => $f));
+  }
   if ($act === 'wb_flow_save') {
     $f = wbf_clean(isset($d['flow']) && is_array($d['flow']) ? $d['flow'] : array());
     $cnt = 0; foreach ($f['nodes'] as $n) if ($n['type'] === 'start') $cnt++;
